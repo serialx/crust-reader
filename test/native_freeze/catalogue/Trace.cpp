@@ -84,6 +84,10 @@ struct {
 } Storage;
 extern "C" bool xp_update_open_manifest(void*, void*, XpJsonInput*);
 extern "C" void xp_update_close_manifest(void*, void*);
+#ifdef LIVE
+#include "Live.h"
+#include "catalogue.inc"
+#else
 #define xp_update_allocate native_allocate
 #include "catalogue.inc"
 #undef xp_update_allocate
@@ -95,6 +99,9 @@ extern "C" {
 const char* parse_catalogue(Canvas*);
 void lock_catalogue(Canvas* c) { xSemaphoreTakeRecursive(c->resourceMutex, portMAX_DELAY); }
 void unlock_catalogue(Canvas* c) { xSemaphoreGiveRecursive(c->resourceMutex); }
+}
+#endif
+extern "C" {
 bool refuse_url() {
   printf("url refused %d\n", failUrl);
   return failUrl;
@@ -109,6 +116,9 @@ void end_probe(void* file) {
   std::destroy_at(f);
   puts("end probe");
 }
+}
+#ifndef LIVE
+extern "C" {
 // Rust usize is wider on this host. Keep the native allocation signature intact.
 bool xp_update_allocate(Canvas* c, size_t bytes, size_t files, size_t groups, size_t families, CatalogLoan* loan) {
   printf("loan %zu %zu %zu %zu\n", bytes, files, groups, families);
@@ -228,6 +238,8 @@ void rows(Canvas& c, int status) {
   dump(c);
 }
 
+#endif
+
 std::string generate(int groups, int count) {
   std::string s = R"({"version":1,"baseUrl":"https://127.0.0.1/","scriptGroups":[)";
   for (int i = 0; i < groups; ++i) {
@@ -252,6 +264,7 @@ std::string generate(int groups, int count) {
   }
   return s + "]}";
 }
+#ifndef LIVE
 void clear(Canvas& c) {
   puts("clear catalogue");
   xp_update_clear_rows(&c);
@@ -260,10 +273,15 @@ void clear(Canvas& c) {
   assert(!c.stringArena_ && !c.files_ && c.scriptGroupLabels_.empty() && c.families_.empty() &&
          c.filteredIndices_.empty());
 }
+#endif
 void parse(int status = 0, int fail = 0, int expected = -1, int groups = 0) {
   printf("case U %zu %d %d %d %d %d\n", manifest.size(), status, fail, failOpen, failRead, failUrl);
   reads = 0;
   removed = false;
+#ifdef LIVE
+  attempts::observe(fail, [&] { exercise(status, expected, groups, -1); });
+  assert(removed && !depth);
+#else
   fileCount = arenaLen = 0;
   attempts::observe(fail, [&] {
     Canvas c("catalogue", renderer, mapped);
@@ -282,7 +300,9 @@ void parse(int status = 0, int fail = 0, int expected = -1, int groups = 0) {
     puts("end row loans");
     clear(c);
   });
+#endif
 }
+#ifndef LIVE
 // Keep throwing host STL allocations out of Rust frames. Exercise the same
 // native reserve and row calls in isolation, once at each allocation ordinal.
 void reserve(int groups, int count) {
@@ -303,7 +323,24 @@ void reserve(int groups, int count) {
     attempts::observe(i, body);
   }
 }
+#endif
 int main(int argc, char** argv) {
+  if (argc == 2 && strcmp(argv[1], "--abi") == 0) {
+    printf("%zu %zu\n", sizeof(std::string), sizeof(fui::ListItem));
+    return 0;
+  }
+#ifdef LIVE
+  if (argc == 5) {
+    attempts::fault = argv[1];
+    int groups = atoi(argv[2]), count = atoi(argv[3]), fail = atoi(argv[4]);
+    if (fail)
+      printf("case U reserve %d %d %d\n", groups, count, fail);
+    else
+      printf("case U sweep %d %d\n", groups, count);
+    attempts::observe(fail, [&] { exercise(3, 0, groups, count); });
+    return 0;
+  }
+#endif
   attempts::fault = argc > 1 ? argv[1] : nullptr;
   for (int groups : {0, 1, 32, 33})
     for (int n : {0, 1, 2, 17, 33}) {
@@ -336,6 +373,8 @@ int main(int argc, char** argv) {
   manifest = generate(1, 1);
   manifest.erase(manifest.find("g0"), 2);
   parse();
+#ifndef LIVE
   reserve(3, 4);
   reserve(6, 3);
+#endif
 }

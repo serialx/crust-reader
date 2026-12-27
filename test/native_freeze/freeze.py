@@ -161,16 +161,8 @@ def main():
                 *rust_link_flags(str(args.archive))],
                 ['header', 'installed', 'skip-refresh', 'extra-refresh', 'late-refresh',
                  'shift', 'viewport', 'early', 'missing-dismiss', 'extra-input'])
-            deps = args.archive.absolute().parent / 'deps'
-            core = max(deps.glob('libxp_core-*.rlib'), key=lambda path: path.stat().st_mtime)
-            parser_lib = directory / 'manifest.a'
-            subprocess.run(['rustc', '--edition=2021', '--crate-type=staticlib', '-Cpanic=abort',
-                            '-Clto=fat', '-Copt-level=1', '-L', f'dependency={deps}',
-                            '--extern', f'xp_core={core}', HERE / 'catalogue/manifest.rs',
-                            '-o', parser_lib], check=True)
-            run(directory, 'catalogue', reader_sources.catalogue_candidate(),
-                ['-I', sdk / 'include', parser_lib],
-                ['all', 'status', 'late-status', 'extra-clear', 'release-order'])
+            import catalogue_check
+            catalogue_check.run(directory, args.archive.absolute().parent / 'deps', sdk / 'include')
         if args.suite == 'dict':
             archive = args.archive
             if not archive:

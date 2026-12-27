@@ -83,7 +83,7 @@ cutoff. The original host discovery transcript remains a separate check.
 
 Use the repository host build, pinned Rust 1.99.1 and the pinned FreeInk SDK.
 Here `host` is an already configured CMake test directory. Building the host
-archive once also supplies the matching xp-core dependency for the parser.
+archive once also supplies matching xp-core and xp-ui dependencies.
 
     export RUSTUP_TOOLCHAIN=1.99.1 RUSTC_BOOTSTRAP=1 CARGO_BUILD_JOBS=4
     cmake --build "$host" --target xp_ffi_host_build --parallel 4
@@ -100,7 +100,7 @@ opens private state, omits target pointer-size assertions and limits the
 text settings switch to constructing and releasing storage. Both programs
 mark logical clears and transfers in temporary copies. Each host allocation
 under observation gets a sequence number. Releases use that number. The
-transcript compares host sizes within a run and never records addresses.
+transcript compares requests within a run and never records addresses.
 The reference stays fixed when the candidate moves to Rust.
 
 * **M** exercises selection, sync and account layouts, Files flags and
@@ -133,16 +133,30 @@ The reference stays fixed when the candidate moves to Rust.
   previous picture is retained. Other sweeps cover placement and destruction.
   The faults shift a hit, scroll an older viewport, confirm before closing,
   publish twice, reverse the two releases, omit a dismissal and add an input.
-* **U** runs the shared two-pass Rust parser against generated manifests
-  in a fake file and the native catalogue under a traced recursive lock.
-  It compares reads, close and removal, packed strings, families, files,
-  group membership, both All predicates, dirty and clean row loans, status
-  changes and releases. The faults change an All index, skip or delay a
-  status change, clear twice and reverse the final buffer release order.
-  The canvas uses the SDK list item. No network or partition is involved.
+* **U** pairs the J5D native catalogue and its J5I parser
+  (`catalogue/reference.rs`, from `8983f077d`) with the current Rust
+  manifest parser, catalogue banks and view. Both use the same generated
+  manifests and fake file. The live side extracts the shipping native file
+  operations. The comparison covers reads, close and removal, packed strings,
+  files, families, membership, row order, label bytes, repeated row loans,
+  both All predicates and status changes. The planted faults change an All
+  index, skip or delay a status change, clear twice, reverse the final bank
+  releases and supply a block after a fatal refusal.
 
-Host vector growth can throw. The U sweep injects these refusals directly
-in C++, away from Rust frames. Only fallible factories return a refusal
-through the parser. This checks native cleanup and ordering on the host.
-It does not predict an embedded allocator's policy. Keep the independent
-Rust painter, manifest and update flow checks when changing those owners.
+`catalogue_check.py` maps native requests to Rust banks in `BANKS`. It
+checks request numbers, sites and sizes, using element counts for the two
+host-dependent row banks. A zero-file array maps to a one-byte sentinel.
+Label growth requests match byte for byte. Every normal release must refer
+to a live allocation. Bank releases stay ordered. Individual string releases
+can move because C++ assignment can reuse capacity across rebuilds and
+Rust clears the label vector. A failed two-bank allocation has no readable
+catalogue, so the test only checks ownership of the surviving half.
+
+The two native reserve sweeps supply every refusal ordinal. Each runs in
+its own live process. The first two allocations can return errors. For
+throwing vector and string growth, compare the prefix through the refusal,
+then require the allocation-error hook, its exact request ID and bank, and
+exit 86 as in `test/ui_updates/trace/verify.py`. Native exception cleanup
+has no counterpart after the Rust process terminates. On the mini this
+gives 109 file schedules, two successful sweeps and 34 reserve refusals.
+The count of string requests can depend on the host standard library.

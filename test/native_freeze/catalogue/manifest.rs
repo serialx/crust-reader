@@ -1,6 +1,7 @@
 // SAFETY(unsafe_code): The host driver holds the native canvas and fake file live and copies the URL during each parser call.
-//! Call both passes of the real parser with the native storage under test.
+//! Run the same file, lock and URL observers on the J5I and shipping parsers.
 #![allow(dead_code)]
+#![cfg_attr(live, feature(allocator_api, alloc_error_hook))]
 use std::{
     ffi::{c_char, c_void, CStr},
     mem::MaybeUninit,
@@ -12,7 +13,9 @@ use xp_core::i18n::ids::{STR_INVALID_FONT_MANIFEST, STR_MEMORY_ERROR};
 mod json;
 #[path = "../../../rust/crates/xp-ffi/src/json_value.rs"]
 mod json_value;
-#[path = "../../../rust/crates/xp-ffi/src/app/updates/manifest.rs"]
+#[cfg(live)]
+include!("live.rs");
+#[cfg_attr(not(live), path = "reference.rs")]
 mod manifest;
 
 type Raw = *mut c_void;

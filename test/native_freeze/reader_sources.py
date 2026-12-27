@@ -83,20 +83,9 @@ def reader():
 
 def catalogue():
     base = ACT / 'settings'
-    canvas = (base / 'UpdateCanvas.cpp').read_text()
     storage = (base / 'UpdateStorage.cpp').read_text()
-    parts = [
-        definition((base / 'FontManifestReader.h').read_text(), 'class FontManifestReader {') + ';',
-        span((base / 'UpdateCanvas.h').read_text(), 'struct UpdateCanvas {'),
-        span(canvas, 'UpdateCanvas::UpdateCanvas(', '// Plain measurements'),
-        span(canvas, 'void UpdateCanvas::clearManifest(', '// Standard CRC'),
-        span(canvas, 'void UpdateCanvas::rebuildRowItems(', 'void UpdateCanvas::prepareText('),
-        definition(canvas, 'void UpdateCanvas::setFamilyStatus('),
-        definition(storage, 'void xp_update_counts('),
-        span(storage, 'struct CatalogLoan {', 'extern "C" {'),
-        span(storage, 'bool xp_update_open_manifest(', 'bool xp_update_active('),
-    ]
-    return {'catalogue.inc': '\n'.join(parts)}
+    reader = definition((base / 'FontManifestReader.h').read_text(), 'class FontManifestReader {')
+    return {'catalogue.inc': reader + ';\n' + span(storage, 'bool xp_update_open_manifest(', 'bool xp_update_active(')}
 
 
 def observe(files):
@@ -168,19 +157,6 @@ def candidate():
     publish = 'popup->interactions.publish();'
     code = replace_once(code, publish, publish + '\n    if (planted("double-publish")) ' + publish)
     files['reader.inc'] = replace_once(code, action, mutant)
-    return files
-
-
-def catalogue_candidate():
-    files = catalogue()
-    code = files['catalogue.inc']
-    # Both buffers are still owned. Change only the order of their release.
-    first = 'files_.reset();'
-    second = 'stringArena_.reset();'
-    order = 'if (planted("release-order")) '
-    code = replace_once(code, first, 'RESET_FIRST_OWNER;')
-    code = replace_once(code, second, order + first + ' else ' + second)
-    files['catalogue.inc'] = replace_once(code, 'RESET_FIRST_OWNER;', order + second + ' else ' + first)
     return files
 
 

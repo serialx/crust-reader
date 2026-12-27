@@ -112,7 +112,7 @@ def main():
                 return
             copied = work / 'source'
             shutil.copytree(root / 'rust', copied / 'rust', ignore=shutil.ignore_patterns('target', '__pycache__'))
-            for name in ('scripts', 'lib', 'src'):
+            for name in ('scripts', 'lib', 'src', 'test'):
                 (copied / name).symlink_to(root / name, target_is_directory=True)
             target = work / 'target'
             for name, (before, after) in mutations.items():

@@ -20,6 +20,7 @@ release-rustslot Transfer.PresentationSource.replay xp_transfer_replay # transfe
 
 
 # Diagnostic-only X3 contracts.
+import xp_native_boot_logo # startup.rs passes the destination rectangle by value. The logo stays in flash.
 import xp_native_simple_screen # 1607c1cf1: bind one UC8253 header/footer to the calling keyboard, settings, network menu, dialog or startup presentation.
 callback xp_native_simple_screen # The synchronous loan supplies writable page target storage. Rust constructs the paint table.
 import xp_native_simple_chrome # 1607c1cf1: paint only the two physical chrome handles from the same presentation.
@@ -30,8 +31,7 @@ dispatch simple.standard_labels _ZN24SimpleScreenPresentation11paintChromeERK11X
 dispatch simple.keyboard_labels _ZN24SimpleScreenPresentation11paintChromeERK11XpUiCommand8XpUiRect _ZZ23xp_native_simple_screenENUlPKvE0_4_FUNES0_ # 1607c1cf1: keyboard presentation reads mapped left and right hints.
 dispatch simple.crash_labels _ZN24SimpleScreenPresentation11paintChromeERK11XpUiCommand8XpUiRect _ZZ23xp_native_simple_screenENUlPKvE1_4_FUNES0_ # Crash borrows mapped Back as its only footer label during the diagnostic loan.
 
-owned xp_native_header_measure xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
-owned xp_native_header_measure xp_prepared_take textm # Native comparison glyphs visit the shared checked cursor.
+owned xp_native_boot_logo xp_ui_plan_image ui_plan # GfxRenderer::drawImage records the logo when a plan is active.
 owned xp_native_simple_chrome xp_book_bidi_should_shape textm # Checked native label preparation.
 owned xp_native_simple_chrome xp_font_glyph_miss font_runtime # 1607c1cf1 / 88a8aea60: record a missing glyph.
 owned xp_native_simple_chrome xp_font_lookup font # 1607c1cf1 / 88a8aea60: read a glyph from the selected face.

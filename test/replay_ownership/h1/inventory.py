@@ -366,16 +366,19 @@ def check(name, rows):
         raise ValueError("\n".join(diff))
 
 
-def destinations(native, slots):
+def destinations(native, slots, *, comparison=False):
     """A hot key alone cannot distinguish a shifted method or swapped operations."""
     _, _, symbols, tables, _, local = native
     # Include every numeric application-local key plus the shared theme vtables. Fields named by the ABI are checked by the gate.
     wanted = {(table, index) for table, index in slots if index.isdigit()
               and ("@src/" in table or "Theme" in table)}
-    # No theme painter remains hot in the band build. Keep checking the
-    # concrete destructor and selector ordinals independently of hot keys.
+    if comparison:
+        buffered = {"_ZTV17PreparedGfxTarget", "_ZTVN7freeink2ui17GfxRendererTargetE"}
+        wanted.update((table, index) for table, index in slots if table in buffered)
+    # BaseTheme.h inserts two hint painters before showsFileIcons in the
+    # buffered build. Include that selector even when its slot is cold.
     for table in ("_ZTV9BaseTheme", "_ZTV9LyraTheme", "_ZTV16Lyra3CoversTheme", "_ZTV16RoundedRaffTheme"):
-        wanted.update((table, str(index)) for index in range(2, 7))
+        wanted.update((table, str(index)) for index in range(2, 9 if comparison else 7))
     names = {name for name, _ in wanted}
     result = {}
     for key, (node, start, size) in symbols.items():
@@ -412,22 +415,24 @@ def compiled():
             raise ValueError("port gate failed")
     native = inventory.call_args.args[0]
     slots = compare.call_args.args[0]
-    actual = list(destinations(native, slots))
-    check("targets.txt", actual)
+    comparison = "--fbf-compare" in sys.argv
+    actual = list(destinations(native, slots, comparison=comparison))
+    check("targets-compare.txt" if comparison else "targets.txt", actual)
 
     # Swap two theme selector relocations. Both keys and the set of reachable methods
     # survive. The frozen ordinal-to-method map must still reject the copy.
     graph, definitions, symbols, tables, functions, local = native
     altered = tables.copy()
+    icon_slot = 8 if comparison else 6
     for (_, name), (node, start, size) in symbols.items():
         if name == "_ZTV9BaseTheme" and size:
-            battery, icons = start + 4 * 5, start + 4 * 6
+            battery, icons = start + 4 * 5, start + 4 * icon_slot
             offsets = {battery: icons, icons: battery}
             altered[node] = [(offsets.get(o, o), target, kind) for o, target, kind in tables[node]]
     copy = (graph, definitions, symbols, altered, functions, local)
-    if list(destinations(copy, slots)) == actual:
-        raise ValueError("accepted swapped BaseTheme slots 5 and 6")
-    print("Rejected swapped BaseTheme slots 5 and 6")
+    if list(destinations(copy, slots, comparison=comparison)) == actual:
+        raise ValueError(f"accepted swapped BaseTheme slots 5 and {icon_slot}")
+    print(f"Rejected swapped BaseTheme slots 5 and {icon_slot}")
 
 
 # Two owners in this file have the same call. The text up to the call names the lookup.

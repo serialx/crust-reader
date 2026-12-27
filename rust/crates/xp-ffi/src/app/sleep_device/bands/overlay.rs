@@ -182,9 +182,11 @@ impl Artwork<'_, '_> {
                     payload,
                     |slice| {
                         self.scratch.because(Reason::Unreadable);
+                        // Do not carry the decoder frame into the HAL open-error path.
+                        let file = self.card.open(path).ok_or(ov::Error::Decode)?;
                         art::decode(
                             &self.card,
-                            path,
+                            file,
                             png,
                             art::Destination::Slice(slice),
                             &mut self.scratch,

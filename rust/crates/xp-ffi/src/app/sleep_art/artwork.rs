@@ -179,12 +179,11 @@ pub fn probe<C: Storage>(
 #[inline(never)]
 pub fn decode<C: Storage>(
     card: &C,
-    path: &CStr,
+    mut file: C::File,
     png: &Png,
     dest: Destination<'_>,
     s: &mut impl Scratch,
 ) -> Paint {
-    let mut file = card.open(path).ok_or(Refused)?;
     unsafe { png.decode(&card.png(&mut file)?, dest, s) }
 }
 
@@ -293,7 +292,15 @@ impl<C: Storage, S: Scratch, D: Bands> Artwork<'_, C, S, D> {
                 Overlay::Png(&png),
                 self.scratch,
                 self.out,
-                |frame, s| decode(card, path, &png, Destination::Dense(frame), s),
+                |frame, s| {
+                    decode(
+                        card,
+                        card.open(path).ok_or(Refused)?,
+                        &png,
+                        Destination::Dense(frame),
+                        s,
+                    )
+                },
             );
         }
         let mut file = card.open(path).ok_or(Refused)?;

@@ -6,9 +6,9 @@ mod inflate;
 #[cfg(not(overlay_file))]
 mod png;
 #[cfg(overlay_file)]
-use xp_core::png;
-#[cfg(overlay_file)]
 use xp_core::image::overlay as codec;
+#[cfg(overlay_file)]
+use xp_core::png;
 #[cfg(overlay_file)]
 mod overlay;
 use png::{Diagnostic, Mode, Source};

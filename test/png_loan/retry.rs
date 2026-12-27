@@ -205,7 +205,8 @@ fn main() {
         page.background(0, first as i32, 99, &band[..n * 99], false);
     }
     STOP.store(fail, Relaxed);
-    let ok = unsafe { png.decode(&io.services(), Destination::Dense(&mut page), &mut heap) }.is_ok();
+    let ok =
+        unsafe { png.decode(&io.services(), Destination::Dense(&mut page), &mut heap) }.is_ok();
     if ok {
         let modes = if physical {
             &[(0, false), (1, true), (2, true), (1, false), (2, false)][..]

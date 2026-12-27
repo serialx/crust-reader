@@ -665,13 +665,28 @@ In the emulator the 528 × 792 picture matched CrossPoint 2.1.0 pixel
 for pixel. Before NEXT, the same test showed a black screen with the
 Crust Reader logo and “SLEEPING”.
 
-With the same picture, Crust can run out of memory even with Wi-Fi off.
-For this PNG, Crust normally needs 104,544 bytes for the page and 44,842
-bytes to decode the picture. CrossPoint 2.1.0 already has the page in
-memory and uses 60,512 bytes for the decoder and its output. Crust tries
-to compress the page if it cannot get the decoder window. A busy page,
-Home with covers or a page with many different characters from an SD
-card font, such as Korean, can still bring up the default sleep screen.
+On the X3, **Transparent** now converts each selected PNG into a
+[copy in panel order](file-formats.md#transparent-png-overlays-on-the-x3).
+The copy takes 156,852 bytes on the SD card at
+`/.crosspoint/sleep_<path hash>.ovl`. CrossPoint 2.1.0 ignores it.
+Crust leaves your PNG alone. It replaces the copy when the picture's
+length, time or PNG chunk fingerprint changes, or when the panel or
+display settings in the file header no longer match. Moving a picture
+creates a new copy at the next use. You can delete old copies yourself.
+
+The first sleep takes longer. With a 528 × 792 PNG on Home, the X3
+emulator took 4.8 seconds from Power to the last panel command on first
+use and 2.0 seconds on the next sleep. If memory is tight, Crust can
+read the PNG in more passes. If it must release the page to finish the
+copy, you see the default sleep screen once. The copy is ready for the
+next sleep. A full or read-only card can prevent a new copy from being
+saved. In that case Crust shows the default screen and logs the reason.
+
+On the Korean test page with an SD card font, the picture and the page
+now match CrossPoint in the emulator. Crust can still run out of memory
+while keeping the page itself, as on a test page with many distinct
+characters. This change does not apply to the X4, BMP overlays or
+**Cover + Transparent**.
 
 In an earlier test build, when Crust could not keep the page, you could
 see the picture over a white background. Since NEXT, Crust shows the

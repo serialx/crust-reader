@@ -7,7 +7,7 @@ on the same ordered chunks and checks the result and bytes after each call.
 `transparent.json` lists six release cases. The hashes cover the 528 × 792
 grayscale bytes in display order. Each case checks the page before Power,
 the final screen and the sleep refusal in the log. The target is the published
-CrossPoint 2.1.0 screen. Two cases record the current difference explicitly.
+CrossPoint 2.1.0 screen. Only `r55` still records a difference.
 
 | Case | Screen before Power |
 |---|---|

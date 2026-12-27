@@ -1,6 +1,6 @@
 # Linked X3 stack audit
 
-Build the ordinary X3 `default` firmware and compare its linked stack bounds with the integrated reference and the pinned 5caf54ee9 screen reference. Both the release and the diagnostic automatically select the corresponding simple-screen checks. The audit reads RISC-V instructions, DWARF call-frame information, linked callback tables and checked route specifications. It writes the protected-route table and all changed totals to `summary.json` under the output directory.
+Build the ordinary X3 `default` firmware and compare its linked stack bounds with the integrated reference and the pinned 5caf54ee9 screen reference. The audit reads RISC-V instructions, DWARF call-frame information, linked callback tables and checked route specifications. It writes the protected-route table and all changed totals to `summary.json` under the output directory.
 
 From the firmware checkout, with PlatformIO, Python 3.11 or later, and `patch` installed, run:
 
@@ -11,7 +11,13 @@ export PATH="$HOME/.platformio/packages/toolchain-riscv32-esp/bin:$PATH"
 python3 test/stack_routes/audit.py --elf .pio/build/default/firmware.elf --out build/stack-audit
 ```
 
-Use the same command with `--elf .pio/build/gh_release/firmware.elf` and a different output directory for the release build. Use `--tool-prefix /path/to/riscv32-esp-elf-` for a different toolchain installation.
+Use this command for the X3 `default` build. At step 53 the audit stops on
+`.pio/build/gh_release/firmware.elf` in
+[`dictionary_rebind.py`](dictionary_rebind.py) at line 365. It cannot
+verify the call to `operator delete` on the dictionary selection path.
+The `default` result does not establish stack bounds for `gh_release`.
+
+Use `--tool-prefix /path/to/riscv32-esp-elf-` for a different toolchain installation.
 
 The X3 `default` audit at `8ffb6d1e0` counted 3,893 selected routes and 1,280
 sleep continuations in `summary.json`, and 5,399 routes in

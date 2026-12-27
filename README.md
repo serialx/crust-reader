@@ -46,14 +46,47 @@ Crust lacks the release key for LCP-protected books. If you need LCP, use an off
 
 See the [list of differences](docs/crust-differences.md) for details, measurements and known gaps.
 
+## What changes in NEXT
+
+- **Saved OPDS credentials.** If memory runs out while decoding a saved
+  password, request header or LCP device identity, Crust shows “Memory error”.
+  It keeps the original file and blocks saves to it until it can read it again.
+- **Charging on the X3.** The charging symbol could disappear from the
+  Library when two parts of the reader checked the battery at once.
+  Crust now reads the current in one operation.
+- **OPDS downloads.** Crust draws the title before sending the request.
+  A quick reply no longer hides the [“Signing in…” message](docs/crust-differences.md#starting-an-opds-download).
+- **The X3/X4 release image is smaller.** It takes SIZE bytes against
+  5,446,960 bytes for CrossPoint 2.1.0.
+- **Show page as QR** and plugin sign-in now use a larger QR code when the
+  text would not fit. Codes that already worked look the same.
+- **When memory runs out** during the first check for EPUB protection,
+  the reader shows "Memory error" and stops before opening a saved chapter.
+- **Built-in Noto fonts** can now draw some pages that used to fail when
+  memory was short.
+- **EPUB books** can open with less memory when they contain
+  [small compressed files](docs/crust-differences.md#small-files-inside-an-epub).
+- **The smaller hyphenation and font tables** can take more work on the
+  first visit to a page. In [two X3 emulator tests](docs/crust-differences.md#first-layout-and-drawing)
+  on dense pages, layout took 1.8% more instructions in one test and
+  drawing took 1.28% more in the other.
+
 ## Measurements so far
 
-Measured on one Xteink X3 against CrossPoint 2.1.0 with instrumented development
-builds, medians of three to five interleaved rounds, times include the panel
-refresh; details and full tables are in the
-[list of differences](docs/crust-differences.md#measurements-during-development).
+In the [step 53 X3 emulator tests](docs/crust-differences.md#step-53-in-the-x3-emulator),
+a gray XTC page that needed resizing took longer to turn in Crust than
+in CrossPoint 2.1.0. A page that fit the screen turned faster. These
+tests do not tell us which firmware is faster on a reader.
 
-Highlights:
+### Earlier X3 device tests
+
+The times and memory figures below compare **2.1.0-crust.2** with
+CrossPoint 2.1.0 on one Xteink X3. Both were instrumented development
+builds. The times include the panel refresh and are medians of three to
+five interleaved rounds. See the
+[full results](docs/crust-differences.md#x3-memory-and-speed-2026-12-21).
+
+#### Highlights
 
 - **More free memory**: free heap at Home is 195,136 bytes against 120,288
   (+74,848 bytes); in the reader it is 183,576 bytes against 124,636
@@ -69,15 +102,12 @@ Highlights:
   (115 ms faster), and XTC at page 3 opens in 2,364 ms against 2,483 ms
   (119 ms faster).
 
-Regressions:
+#### Regressions and earlier issues
 
 - **Home to Files is slower**: 712 ms against 638 ms (74 ms slower, 11.6%).
 - **Home to Library is slower**: 710 ms against 638 ms (72 ms slower, 11.3%).
 - **Opening the keyboard is slower**: 587 ms against 556 ms (31 ms slower, 5.6%).
 - **Opening a BMP is slower**: 4,224 ms against 4,013 ms (211 ms slower, 5.3%).
-- **The firmware image is larger**: the 2.1.0-crust.8 X3/X4 release image is
-  5,744,624 bytes against 5,446,960 bytes for CrossPoint 2.1.0. It uses 87.7%
-  of the application slot against 83.1%.
 - **The image viewer could not open PNG and JPEG files**: in
   2.1.0-crust.1 and 2.1.0-crust.2, it showed "Cannot open file" for PNG
   and JPEG files. BMP files opened. This is fixed in 2.1.0-crust.3.
@@ -106,8 +136,9 @@ Regressions:
   2.1.0-crust.5 the page stays behind the message when memory allows it.
 - **A large picture for the Transparent sleep screen could be left out**: up to
   2.1.0-crust.4, the default sleep screen showed instead. In 2.1.0-crust.5 a PNG
-  or BMP picture as large as the panel shows, except for
-  [a PNG in one case on the X3](docs/crust-differences.md#known-gaps).
+  or BMP can fill the panel. The X3 can still leave
+  out a PNG [over a gray XTC page](docs/crust-differences.md#known-gaps)
+  or [when Wi-Fi is on](docs/crust-differences.md#transparent-sleep-with-wi-fi-on).
 - **Indic text looked worse than in CrossPoint**: up to 2.1.0-crust.5, most Indic
   fonts did not join letters on the X3 and X4, Indic titles and file names showed
   as question marks, and the book language was not used. All three are repaired in

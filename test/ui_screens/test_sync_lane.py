@@ -8,6 +8,7 @@ import unittest
 from unittest.mock import patch
 
 import sync_lane as lane
+import session_clock
 
 
 class SyncTest(unittest.TestCase):
@@ -87,6 +88,45 @@ class SyncTest(unittest.TestCase):
 
 
 class ContractTest(unittest.TestCase):
+    def test_binary_session_tracks_its_own_renders(self):
+        def compare(first, last, start, secs, title='Oracle', saved=None, rtc_error=0):
+            rows = [dict(text='wait-log:Page render', guest_ms=guest, fw_ms=fw) for guest, fw in (first, last)]
+            raw = json.dumps(dict(start=lane.RTC + start, secs=secs, title=title), separators=(',', ':')).encode()
+            trace = 'uc8279_refresh frames\n'
+            for (guest, _), now in zip((first, last), saved or [first[1], last[1]]):
+                for value in [0, guest // 1000, 0, 9, 4, 1, 1, 26]:
+                    trace += f'i2c_recv recv(addr:0x68) data:0x{value:02d}\n'
+                epoch = lane.RTC + guest // 1000 + rtc_error
+                trace += f' x11/a1   {now:08x}\n x12/a2   {epoch:08x} x13/a3   00000000\n'
+            return lane.session_bytes(raw, trace, rows)
+
+        first = (17580, 17019)
+        last = (33246, 32695)
+        ref = compare(first, last, 17, 15)
+        self.assertEqual(ref, compare((18105, 17581), (34156, 33534), 18, 15))
+        self.assertEqual(ref, compare((17729, 17169), (34154, 33595), 17, 16))
+        # A 16,997 ms paint interval crossed the second during progress save.
+        self.assertEqual(ref, compare((19915, 19407), (37053, 36404), 19, 17, saved=[19420, 36420]))
+        self.assertNotEqual(ref, compare(first, last, 17, 15, 'Other'))
+        for start, secs in [(18, 15), (17, 16), (17, 15.0)]:
+            with self.subTest(start=start, secs=secs), self.assertRaises(ValueError):
+                compare(first, last, start, secs)
+        with self.assertRaises(ValueError):
+            lane.session_bytes(b'{}', '', [{}, {}])
+        with self.assertRaises(ValueError):
+            compare(first, last, 17, 15, saved=[17018, 32700])
+        with self.assertRaisesRegex(ValueError, 'RTC'):
+            compare(first, last, 18, 15, rtc_error=1)
+
+    def test_missing_or_ambiguous_session_symbol_stops_capture(self):
+        symbol = '422ff4a8 t <xp_ui::reader::session::SessionAccounting>::render\n'
+        with patch.object(session_clock, 'tool', return_value='nm'), \
+                patch.object(session_clock.subprocess, 'check_output', side_effect=[symbol, '', symbol * 2]):
+            self.assertIn('--qemu-arg=0x422ff4a8+1', lane.session_trace_args(self.out))
+            for _ in range(2):
+                with self.assertRaisesRegex(ValueError, 'Expected one'):
+                    lane.session_trace_args(self.out)
+
     def setUp(self):
         temp = TemporaryDirectory()
         self.addCleanup(temp.cleanup)

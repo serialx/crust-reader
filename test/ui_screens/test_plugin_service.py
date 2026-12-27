@@ -16,7 +16,8 @@ class ServiceTests(unittest.TestCase):
         nic = '-nic user,model=esp32_wifi'
         restricted = nic + ',restrict=on'
         http = restricted + ',guestfwd=tcp:10.0.2.2:19310-guest-http'
-        expected = dict.fromkeys(('reader', 'budget', 'catalog', 'password', 'login'), nic)
+        expected = dict.fromkeys(('budget', 'catalog', 'password', 'login'), nic)
+        expected['reader'] = restricted + ',guestfwd=tcp:10.0.2.2:19310-cmd:RELAY'
         expected.update(dict.fromkeys(('offline', 'download', 'replace', 'cut', 'error', 'timeout', 'lists'), http))
         expected['jobs'] = (restricted + ',hostfwd=tcp:127.0.0.1:19310-:80,'
                             'guestfwd=tcp:10.0.2.2:19410-cmd:RELAY')
@@ -32,11 +33,14 @@ class ServiceTests(unittest.TestCase):
 
             with self.subTest(name=name), tempfile.TemporaryDirectory() as tmp, \
                     patch.object(service, 'fixture', return_value=([], [])), patch.object(service, 'HTTPServer'), \
+                    patch.object(service, 'session_trace_args', return_value=[]), \
                     patch.object(service.subprocess, 'run', capture_network), \
                     patch.object(service.subprocess, 'call', capture_network):
                 with self.assertRaisesRegex(RuntimeError, 'Stop before launch|Web server did not start'):
                     service.run(identity, Path(tmp), Path(tmp) / 'out', 19310, name)
                 script = '#!/bin/sh\nexec nc 127.0.0.1 19410\n' if name == 'jobs' else None
+                if name == 'reader':
+                    script = '#!/bin/sh\nexec nc 127.0.0.1 19310\n'
                 self.assertEqual(seen, [(network, script)])
 
     def test_all_cards_are_local(self):

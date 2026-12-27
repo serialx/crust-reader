@@ -5,11 +5,21 @@ import re
 from theme_oracle import theme
 
 
-def check(source):
+def installed_metrics(text, name):
+    start = text.index(f"namespace {name} {{")
+    return text[start:text.index(f"}}  // namespace {name}", start)]
+
+
+def check(source, installed=None):
     base = source("BaseTheme.cpp")
     metrics = source("BaseTheme.h")
-    rounded_metrics = source("roundedraff/RoundedRaffTheme.h")
-    lyra_metrics = source("lyra/LyraTheme.h")
+    rounded_header = source("roundedraff/RoundedRaffTheme.h")
+    if installed is None:
+        rounded_metrics = rounded_header
+        lyra_metrics = source("lyra/LyraTheme.h")
+    else:
+        rounded_metrics = installed_metrics(installed, "RoundedRaffMetrics")
+        lyra_metrics = installed_metrics(installed, "LyraMetrics")
 
     # The system header's clock/battery location is independent of built-in theme metrics.
     for text in ("HEADER_STATUS_TOP = 10", "HEADER_STATUS_HEIGHT = 20",
@@ -89,8 +99,8 @@ def check(source):
 
     # RoundedRaff's Home screen must not suppress the shared status line when
     # it draws a header without a book title.
-    assert "class RoundedRaffTheme : public BaseTheme" in rounded_metrics
-    assert not re.search(r"\bdrawHeader\s*\(", rounded_metrics)
+    assert "class RoundedRaffTheme : public BaseTheme" in rounded_header
+    assert not re.search(r"\bdrawHeader\s*\(", rounded_header)
 
     # Verify the geometry keeps the bottom edge fixed, including for
     # short Home bands and when a board's headerOffsetY shifts the top edge.
@@ -116,8 +126,5 @@ def check(source):
 
 check(theme)
 live = Path(__file__).resolve().parents[1] / "src/components/themes"
-headers = ("BaseTheme.h", "roundedraff/RoundedRaffTheme.h", "lyra/LyraTheme.h")
-if (live / "BaseTheme.cpp").exists() and all((live / name).exists() for name in headers):
-    if "int headerBandTopShift(" in (live / "BaseTheme.cpp").read_text():
-        check(lambda name: (live / name).read_text())
+check(lambda name: (live / name).read_text(), (live / "Installed.h").read_text())
 print("Built-in theme header normalization: PASS")

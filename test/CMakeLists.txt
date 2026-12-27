@@ -179,6 +179,14 @@ add_test(NAME replay_ownership_h1 COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_
 add_test(NAME release_license COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_release_license.py)
 add_test(NAME build_cost_tools COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_build_cost_tools.py)
 add_test(NAME builtin_font_tables COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_builtin_font_tables.py)
+add_test(NAME builtin_header_layout COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_builtin_header_layout.py)
+find_program(NODE_EXECUTABLE node)
+if(NODE_EXECUTABLE)
+  add_test(NAME webui_plugin_navigation COMMAND ${NODE_EXECUTABLE} --test
+    ${CMAKE_CURRENT_SOURCE_DIR}/test_webui_plugin_navigation.cjs)
+else()
+  message(STATUS "Skipping webui_plugin_navigation (requires Node.js)")
+endif()
 add_test(NAME c3_jump_layout COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_c3_jump_layout.py)
 add_test(NAME cost_meter COMMAND ${Python3_EXECUTABLE} -m unittest discover -s ${CMAKE_CURRENT_SOURCE_DIR} -p test_cost.py)
 add_test(NAME service_logs COMMAND ${Python3_EXECUTABLE} -m unittest discover -s ${CMAKE_CURRENT_SOURCE_DIR} -p test_service_logs.py)
@@ -229,6 +237,10 @@ add_test(NAME selection_buttons COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SO
 add_test(NAME button_remap_release COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_button_remap_release.py)
 add_test(NAME touch_off_menu_tap COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_touch_off_menu_tap.py)
 add_test(NAME side_button_orientation COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_side_button_orientation.py)
+add_test(NAME dictionary_side_button_navigation COMMAND ${Python3_EXECUTABLE}
+  ${CMAKE_CURRENT_SOURCE_DIR}/test_dictionary_side_button_navigation.py
+  WORKING_DIRECTORY ${REPO_ROOT}/rust)
+set_tests_properties(dictionary_side_button_navigation PROPERTIES ENVIRONMENT "CARGO_NET_OFFLINE=true")
 add_test(NAME legacy_confirmation COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/dlg_legacy/confirmation.py)
 
 # The keyboard probe links an rlib. Use the host archive's compiler even when
@@ -250,6 +262,10 @@ add_subdirectory(expat_compat)
 set_tests_properties(clipping_selection_text recursive_dictionary PROPERTIES
   ENVIRONMENT "XP_TEST_RUST_ARCHIVE=${XP_FFI_HOST_ARCHIVE}")
 add_subdirectory(text_golden)
+# Rebuilds two targets with temporary omissions in their generated sources.
+add_test(NAME owner_mutations COMMAND ${Python3_EXECUTABLE}
+  ${CMAKE_CURRENT_SOURCE_DIR}/text_golden/owner_mutations.py ${CMAKE_BINARY_DIR})
+set_tests_properties(owner_mutations PROPERTIES LABELS mutation RUN_SERIAL TRUE)
 add_subdirectory(textm_diff)
 add_subdirectory(font_diff)
 

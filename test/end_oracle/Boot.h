@@ -187,6 +187,7 @@ struct {
   }
 } Frontlight;
 namespace SerialControl {
+bool consumeSleepRestart() { return false; }
 void beginFrame() { trace("serial.begin"); }
 void endFrame() { trace("serial.end"); }
 }  // namespace SerialControl

@@ -9,6 +9,9 @@ import sys
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
+sys.path.insert(0, str(ROOT / 'test'))
+from rust_host import cxx_command, rustc_cxx_link_args
+
 FLAGS = ['-std=c++20', '-I', HERE / 'stubs', '-I', ROOT / 'lib/Logging',
          '-I', ROOT / 'rust/crates/xp-ffi/include']
 
@@ -25,7 +28,7 @@ def transcript(work, level):
     binary = work / 'probe'
     flags = [] if level < 0 else ['-DENABLE_SERIAL_LOG', f'-DLOG_LEVEL={level}']
     source = HERE / 'probe.cpp'
-    subprocess.run(['c++', *FLAGS, *flags, '-I', HERE, source, '-o', binary], check=True)
+    subprocess.run([*cxx_command(), *FLAGS, *flags, '-I', HERE, source, '-o', binary], check=True)
     # Darwin and glibc print a null pointer differently.
     return subprocess.check_output([binary]).replace(b'server=(nil)', b'server=0x0')
 
@@ -73,11 +76,15 @@ def shipping(work, level, fault):
     cfg = 'off' if level < 0 else str(level)
     flags = [] if level < 0 else ['-DENABLE_SERIAL_LOG', f'-DLOG_LEVEL={level}']
     binary = work / 'shipping'
-    links = ['-lc++' if sys.platform == 'darwin' else '-lstdc++']
+    objects = []
     for source in (HERE / 'probe.cpp', ROOT / 'src/network/NetLog.cpp'):
         obj = work / (source.stem + '.o')
-        subprocess.run(['c++', *FLAGS, *flags, '-DNETD', '-c', source, '-o', obj], check=True)
-        links.append(f'-Clink-arg={obj}')
+        subprocess.run([*cxx_command(), *FLAGS, *flags, '-DNETD', '-c', source, '-o', obj], check=True)
+        objects.append(obj)
+    if sys.platform == 'darwin':
+        links = ['-lc++', *(f'-Clink-arg={obj}' for obj in objects)]
+    else:
+        links = rustc_cxx_link_args(*objects)
     subprocess.run(['rustc', '--edition=2021', '-Cpanic=abort', *links,
                     '--cfg', f'xp_log_level="{cfg}"', work / 'probe.rs', '-o', binary], check=True)
     return subprocess.check_output([binary]).replace(b'server=(nil)', b'server=0x0')

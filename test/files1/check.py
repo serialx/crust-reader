@@ -1,14 +1,17 @@
 """Replay the J5A pointer permutation and trace both real Rust card pools."""
 import itertools
-import os
 from pathlib import Path
 import random
 import shutil
 import subprocess
+import sys
 import tempfile
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
+sys.path.insert(0, str(ROOT / "test"))
+from rust_host import cxx_command, rustc_cxx_link_args
+
 SRC = ROOT / "rust/crates/xp-ffi/src"
 FILES = SRC / "app/files"
 
@@ -53,7 +56,7 @@ def native(work):
     code += part(book, "bool xp_book_less(", "bool xp_book_remove_dir(")
     code += "extern " + part(fp, "const XpFilesPhysical XP_FILES_PHYSICAL", "    [](OptionPopup*") + "};\n}\n"
     (work / "leaves.inc").write_text(code)
-    subprocess.run([os.getenv("CXX", "c++"), "-std=c++20", "-I", work, "-c", HERE / "trace.cpp",
+    subprocess.run([*cxx_command(), "-std=c++20", "-I", work, "-c", HERE / "trace.cpp",
                     "-o", work / "trace.o"], check=True)
 
 
@@ -103,9 +106,13 @@ use super::storage::{self, File, Storage, Scratch};
     probe = (HERE / "probe.rs").read_text()
     probe += '\nunsafe extern "C" { safe fn scenario(i:i32); safe fn heapCases() -> u32; }\n'
     (work / "probe.rs").write_text(probe)
-    lib = "-lc++" if os.uname().sysname == "Darwin" else "-lstdc++"
-    subprocess.run(["rustc", "--edition=2021", work / "probe.rs", "-C", f"link-arg={work / 'trace.o'}",
-                    "-C", f"link-arg={lib}", "-o", work / "probe"], cwd=ROOT / "rust", check=True)
+    obj = work / "trace.o"
+    if sys.platform == "darwin":
+        links = ["-C", f"link-arg={obj}", "-C", "link-arg=-lc++"]
+    else:
+        links = rustc_cxx_link_args(obj)
+    subprocess.run(["rustc", "--edition=2021", work / "probe.rs", *links,
+                    "-o", work / "probe"], cwd=ROOT / "rust", check=True)
 
 
 if __name__ == "__main__":

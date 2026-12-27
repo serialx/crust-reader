@@ -481,20 +481,36 @@ impl<S: Screen> Shell<S> {
         }
         self.request(false)
     }
+
+    #[inline(never)]
+    fn prepare_loading(&self) -> bool {
+        let _visit = self.visit();
+        self.model.with(|m| m.state.set_mode(LOADING));
+        self.texts()
+            .status
+            .assign(self.translate(STR_LOADING).to_bytes())
+            .is_ok()
+    }
+
     /// beginLoading: LOADING with STR_LOADING, immediate redraw. False when
     /// the status text could not be copied.
     pub(in crate::app) fn begin_loading(&self) -> bool {
-        let copied = {
-            let _visit = self.visit();
-            self.model.with(|m| m.state.set_mode(LOADING));
-            self.texts()
-                .status
-                .assign(self.translate(STR_LOADING).to_bytes())
-                .is_ok()
-        };
+        let copied = self.prepare_loading();
         self.request(true);
         copied
     }
+
+    /// The renderer reads the current target when it runs. Keep the browser
+    /// current until Loading has painted, without holding the visit lock.
+    pub(super) fn begin_details(&self) -> bool {
+        if !self.prepare_loading() {
+            self.request(true);
+            return false;
+        }
+        self.request_and_wait();
+        true
+    }
+
     /// Status line text (STATUS handle). Safe while the loop is blocked.
     /// False when the text could not be copied.
     pub(in crate::app) fn set_status(&self, text: &[u8]) -> bool {

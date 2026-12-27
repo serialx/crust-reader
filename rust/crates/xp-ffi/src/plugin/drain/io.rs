@@ -136,8 +136,8 @@ pub(super) fn finished(sub: &Subscriber, failed: bool, stalled: bool) {
     #[cfg(not(target_os = "none"))]
     xp_event_finished(sub, failed, stalled)
 }
-
-#[repr(transparent)]
+#[cfg_attr(target_os = "none", repr(transparent))]
+#[cfg_attr(not(target_os = "none"), repr(C, align(16)))]
 pub(in super::super) struct Exchange(Storage<{ EXCHANGE_WORDS + 28 }>);
 impl Drop for Exchange {
     fn drop(&mut self) {

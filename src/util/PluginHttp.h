@@ -47,4 +47,10 @@ int requestStreamAwake(freeink::SecureHttpClient* session, const std::string& ur
                        const std::string& body, const Headers& headers, const StreamStart& onStart,
                        const StreamData& onData, bool& complete, const std::function<bool()>& shouldAbort = nullptr);
 
+// Match the Rust Exchange slot. Host libc++ can require 16 bytes for the abort callback.
+#ifdef ARDUINO
+inline constexpr size_t kSlotAlign = 8;
+#else
+inline constexpr size_t kSlotAlign = 16;
+#endif
 }  // namespace pluginhttp

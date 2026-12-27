@@ -283,7 +283,7 @@ struct Request {
     if (exchange) exchange->~BufferedExchange();
   }
 };
-static_assert(sizeof(Request) <= (XP_PLUGIN_EXCHANGE_WORDS + 28) * sizeof(uintptr_t) && alignof(Request) <= 8);
+static_assert(sizeof(Request) <= (XP_PLUGIN_EXCHANGE_WORDS + 28) * sizeof(uintptr_t) && alignof(Request) <= kSlotAlign);
 }  // namespace
 extern "C" {
 void xp_event_request(void* storage, size_t count) {

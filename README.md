@@ -46,8 +46,25 @@ Crust lacks the release key for LCP-protected books. If you need LCP, use an off
 
 See the [list of differences](docs/crust-differences.md) for details, measurements and known gaps.
 
-## What changes in NEXT
+## What changes in 2.1.0-crust.9
 
+- **Transparent sleep on the X3.** A full-screen PNG can now show the
+  page underneath it on Home, in an EPUB book and in Settings, even with
+  fonts from the SD card.
+- **Sleep pictures on the X3 and X4.** Crust saves one
+  [copy of each PNG](docs/crust-differences.md#transparent-sleep-with-wi-fi-on)
+  in `/.crosspoint/sleep_<number>.ovl` on your SD card. Each copy takes
+  156,852 bytes on the X3 or 144,036 bytes on the X4. Going to sleep
+  takes longer the first time you use a picture. If memory is tight
+  while Crust saves the copy, you may see the default sleep screen once.
+- **When the reader cannot keep the page**, you now see the default
+  sleep screen. Previously the sleep picture could appear over a white
+  background. This also affects the Library with some SD-card fonts.
+- **Illustrations in dark mode.** On the X3 in landscape, illustrations
+  on an EPUB page keep their light and dark shades under the sleep picture.
+- **Home in dark mode.** Since 2.1.0-crust.1rc, book covers on the X3
+  and X4 could appear with black and white reversed. They now look
+  the same as in light mode, as in CrossPoint 2.1.0.
 - **Saved OPDS credentials.** If memory runs out while decoding a saved
   password, request header or LCP device identity, Crust shows “Memory error”.
   It keeps the original file and blocks saves to it until it can read it again.
@@ -56,8 +73,9 @@ See the [list of differences](docs/crust-differences.md) for details, measuremen
   Crust now reads the current in one operation.
 - **OPDS downloads.** Crust draws the title before sending the request.
   A quick reply no longer hides the [“Signing in…” message](docs/crust-differences.md#starting-an-opds-download).
-- **The X3/X4 release image is smaller.** It takes SIZE bytes against
-  5,446,960 bytes for CrossPoint 2.1.0.
+- **The X3/X4 release image is smaller.** On a Mac it takes SIZE bytes,
+  down from 5,744,624 bytes in 2.1.0-crust.8. CrossPoint 2.1.0 takes
+  5,446,960 bytes.
 - **Show page as QR** and plugin sign-in now use a larger QR code when the
   text would not fit. Codes that already worked look the same.
 - **When memory runs out** during the first check for EPUB protection,
@@ -136,10 +154,9 @@ five interleaved rounds. See the
   2.1.0-crust.5 the page stays behind the message when memory allows it.
 - **A large picture for the Transparent sleep screen could be left out**: up to
   2.1.0-crust.4, the default sleep screen showed instead. In 2.1.0-crust.5 a PNG
-  or BMP can fill the panel. Since NEXT, the X3 can show a full-screen PNG
-  over the Wi-Fi list. It can still leave out a PNG
-  [over a busy page with Wi-Fi on](docs/crust-differences.md#transparent-sleep-with-wi-fi-on)
-  or [over a gray XTC page](docs/crust-differences.md#known-gaps).
+  or BMP can fill the panel. Since 2.1.0-crust.9, the X3 can show a full-screen PNG
+  over the Wi-Fi list. The [default screen can still appear](docs/crust-differences.md#known-gaps)
+  over a gray XTC page.
 - **Indic text looked worse than in CrossPoint**: up to 2.1.0-crust.5, most Indic
   fonts did not join letters on the X3 and X4, Indic titles and file names showed
   as question marks, and the book language was not used. All three are repaired in

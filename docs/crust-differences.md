@@ -22,7 +22,7 @@ Sync, Plugin Hub and font downloads still use CrossPoint's services.
 ## Sync in debug builds
 
 When Crust loads older KOReader Sync settings, it can keep the previous
-default server. In NEXT the debug log says “pinning legacy server” in
+default server. In 2.1.0-crust.9 the debug log says “pinning legacy server” in
 place of the server address. The release image omits this message.
 
 ## Cancelling Forget Network
@@ -35,19 +35,25 @@ again on cancel. Both scan again when you confirm removal.
 
 CrossPoint 2.1.0 sometimes puts more text in a QR code than it can hold.
 A phone may then fail to read the code. Crust had the same problem.
-Since NEXT, **Show page as QR** and plugin sign-in use the next
+Since 2.1.0-crust.9, **Show page as QR** and plugin sign-in use the next
 larger code that fits the page text or sign-in link. The limit is still
 2,953 bytes. Codes that already worked look the same.
 
 ## Charging symbol on the X3
 
 When two parts of the reader checked the battery at the same time, the
-charging symbol could disappear from the Library. In NEXT, Crust reads
+charging symbol could disappear from the Library. In 2.1.0-crust.9, Crust reads
 the current from the battery gauge in one operation. The symbol still
 depends on a positive charging current. It can go away when the battery
 is full even if the cable is connected.
 
 ## Book covers on Home
+
+In dark mode on the X3 and X4, Home keeps its dark background but
+shows the covers as they appear in light mode. This works in all four
+themes in 2.1.0-crust.9, as in CrossPoint 2.1.0. From 2.1.0-crust.1rc
+through 2.1.0-crust.8, the covers could appear with black and white
+reversed.
 
 On a cold start with several missing thumbnails, you may see one fewer
 flash on Home. CrossPoint requests a redraw after each cover, so timing
@@ -147,7 +153,7 @@ If you switch from CrossPoint, a book with a usable key already on the card
 can still open. Crust can also try an existing device identity. Whether the
 service will accept it has not been verified.
 
-Since NEXT, if Crust runs out of memory at the first check for protection
+Since 2.1.0-crust.9, if Crust runs out of memory at the first check for protection
 in an EPUB, it stops and shows "Memory error". Press **OK** and try again
 later. This can also happen with an unprotected book. Earlier versions
 could treat the book as unprotected and try to open a saved chapter.
@@ -155,14 +161,14 @@ The book and its saved chapters stay unchanged.
 
 In builds with a release key, the LCP device enrolment request includes
 a public key. If memory ran out while encoding it, the reader could send
-`-FAIL-` in its place. Since NEXT, Crust sets aside enough space for the
+`-FAIL-` in its place. Since 2.1.0-crust.9, Crust sets aside enough space for the
 encoded key and no longer sends that error text. Crust releases still
 have no release key.
 
 ## Opening OPDS book details
 
 When you open an OPDS book with no separate publication link or cover to
-fetch, Crust Reader in NEXT waits for “Loading…” to appear before showing
+fetch, Crust Reader in 2.1.0-crust.9 waits for “Loading…” to appear before showing
 Details. CrossPoint 2.1.0 can skip that first refresh if Details opens
 before the display task runs. On X3 this adds one refresh on openings that
 would otherwise skip the message. When a publication or cover needs
@@ -170,7 +176,7 @@ fetching, the request can still run while the display draws the message.
 
 ## Starting an OPDS download
 
-In NEXT, Crust finishes drawing the download title before sending the
+In 2.1.0-crust.9, Crust finishes drawing the download title before sending the
 first request. In the sign-in test, the reader showed the title, then
 “Signing in…” and then the progress bar. CrossPoint 2.1.0 and earlier
 Crust builds can send the request while drawing. A quick reply can then
@@ -189,7 +195,7 @@ gets "401 Unauthorized". If memory runs out during that sign-in, the
 download ends with "Memory error", not as if the sign-in was refused. A real
 401 still ends as it does in CrossPoint.
 
-Since NEXT, "Memory error" also appears if Crust runs out of memory
+Since 2.1.0-crust.9, "Memory error" also appears if Crust runs out of memory
 while decoding a saved server password or request header in **OPDS Servers**
 or the server picker. The same applies to the saved LCP device identity
 when you unlock a book through OPDS. Earlier builds could save an empty
@@ -211,7 +217,7 @@ CrossPoint shows the same message.
 ## Small files inside an EPUB
 
 Crust used to reserve a full input buffer even for a short file when
-reading compressed data in chunks. In NEXT, it can use a buffer as
+reading compressed data in chunks. In 2.1.0-crust.9, it can use a buffer as
 small as the compressed file. This can let a book open when
 memory is short. If the smaller request also fails, the reader handles
 the error as before.
@@ -240,7 +246,7 @@ in the firmware:
   [`viewer/page.rs`](../rust/crates/xp-ffi/src/app/viewer/page.rs));
 - the shaper for Indic text ([`xp-shape`](../rust/crates/xp-shape/)).
 
-Since NEXT, Rust also records the button hints in the
+Since 2.1.0-crust.9, Rust also records the button hints in the
 [image viewer](../rust/crates/xp-ffi/src/app/viewer/hints.rs) and draws the
 [Set Sleep Cover?](../rust/crates/xp-ffi/src/app/viewer/device/diagnostic.rs)
 question on the X3 and X4.
@@ -266,7 +272,7 @@ keep a full framebuffer in external RAM.
 - **SD-card fonts.** Crust collects the characters it needs from the final
   visible text. A missing glyph can appear in the built-in font without
   changing your saved choice.
-- **Built-in Noto fonts.** Since NEXT, Crust can draw one character without
+- **Built-in Noto fonts.** Since 2.1.0-crust.9, Crust can draw one character without
   asking for memory for a whole group of characters. When memory is short,
   a page that failed to draw for that reason can now appear.
 
@@ -503,15 +509,16 @@ the slot), **5,742,016 bytes** for Crust 2.1.0-crust.4 (87.6%),
 are of builds on a Mac. A published file is built on Linux and can differ by a few
 hundred bytes: for 2.1.0-crust.7 it has 5,751,616 bytes.
 
-### X3 and X4 image size for NEXT
+### X3 and X4 image size for 2.1.0-crust.9
 
-The X3/X4 release image for NEXT is **SIZE bytes**, smaller than the
-5,446,960 bytes of CrossPoint 2.1.0.
+The X3/X4 release image for 2.1.0-crust.9 is **SIZE bytes** on a Mac,
+down from 5,744,624 bytes for 2.1.0-crust.8. The published CrossPoint
+2.1.0 image is 5,446,960 bytes.
 
 ### First layout and drawing
 
 These tests counted instructions in the X3 emulator during development of
-NEXT. Each compares Crust builds before and after a change. The percentages
+2.1.0-crust.9. Each compares Crust builds before and after a change. The percentages
 do not measure how long a page takes to appear on a reader.
 
 - **Hyphenation.** Crust packs the same rules for 11 languages into smaller
@@ -659,24 +666,30 @@ Opening a value popup was 36 ms slower and moving in it was 134 ms slower.
 
 ## Transparent sleep with Wi-Fi on
 
-Since NEXT, when you press Power from the Wi-Fi list on the X3 with
+Since 2.1.0-crust.9, the X3 can show a full-screen PNG over Home, an EPUB
+page or Settings in **Transparent** sleep mode. This also works with
+an SD-card font. In dark mode, illustrations on landscape EPUB pages
+keep their original shades under the picture.
+
+When you press Power from the Wi-Fi list on the X3 with
 **Transparent** sleep, you can see the list through a full-screen PNG.
 In the emulator the 528 × 792 picture matched CrossPoint 2.1.0 pixel
-for pixel. Before NEXT, the same test showed a black screen with the
+for pixel. Before 2.1.0-crust.9, the same test showed a black screen with the
 Crust Reader logo and “SLEEPING”.
 
 On the X3 and X4, **Transparent** converts each selected PNG into a
 [copy in panel order](file-formats.md#transparent-png-overlays-on-the-x3-and-x4).
 The copy takes 156,852 bytes on the X3 or 144,036 bytes on the X4.
 Crust saves it on the SD card at
-`/.crosspoint/sleep_<path hash>.ovl`. CrossPoint 2.1.0 ignores it.
+`/.crosspoint/sleep_<number>.ovl`. The number comes from the path to
+the picture. CrossPoint 2.1.0 ignores the copy.
 Crust leaves your PNG alone. It replaces the copy when the picture's
 length, time or PNG chunk fingerprint changes, or when the panel or
 display settings in the file header no longer match. Moving a picture
 creates a new copy at the next use. You can delete old copies yourself.
 
-The first sleep takes longer. With a 528 × 792 PNG on Home, the X3
-emulator took 4.8 seconds from Power to the last panel command on first
+The first sleep with each new picture takes longer. With a 528 × 792 PNG
+on Home, the X3 emulator took 4.8 seconds from Power to the last panel command on first
 use and 2.0 seconds on the next sleep. On the default X4 emulator panel,
 a 480 × 800 PNG over a book page took 4.4 seconds on first use and
 1.8 seconds on the next sleep.
@@ -693,14 +706,12 @@ while keeping the page itself, as on a test page with many distinct
 characters. This change does not apply to BMP overlays or
 **Cover + Transparent**.
 
-Since NEXT, the X3 keeps a black-and-white copy of the open EPUB page
+Since 2.1.0-crust.9, the X3 keeps a black-and-white copy of the open EPUB page
 for Transparent sleep. It needs 52,272 bytes for the pixels, regardless
-of how many different characters the page contains. If there is too
-little memory to make the copy, the default sleep screen appears.
+of how many different characters the page contains.
 
-In an earlier test build, when Crust could not keep the page, you could
-see the picture over a white background. Since NEXT, Crust shows the
-default sleep screen instead and records that the page was unavailable.
+If Crust cannot keep the page, it shows the default sleep screen.
+Previously it could put the sleep picture over a white background.
 
 This also affects a small BMP over the Library with an SD card font.
 CrossPoint 2.1.0 shows the Library behind the picture. In all eight X3
@@ -727,10 +738,6 @@ the default sleep screen.
   the next explicit save. Saving before a successful reload cleared the
   user name, password, server address and custom headers.
 
-- In an earlier test build, an illustration on a dark EPUB page could
-  appear with black and white reversed under a Transparent sleep picture
-  in landscape mode. Since NEXT, the X3 keeps the illustration as it
-  appeared on the page, as in CrossPoint 2.1.0.
 - The image viewer could not open PNG and JPEG files in 2.1.0-crust.1 and
   2.1.0-crust.2. It showed "Cannot open file" for PNG and JPEG files while
   BMP files opened. This is fixed in 2.1.0-crust.3.

@@ -115,6 +115,7 @@ def main():
     inputs = {repo / 'scripts/gen_i18n.py', *(repo / 'lib/I18n/translations').rglob('*')}
     # The observer enables app-test. Preserve paths outside rust/ for its host modules.
     inputs.update(repo / 'test' / path for path in (
+        'plugin_policy/edges/binding.rs', 'plugin_policy/edges/event.rs', 'plugin_policy/edges/ports.rs',
         'plugin_policy/scan/legacy.rs', 'plugin_policy/scan/store.rs',
         'notes/legacy/facade.rs', 'notes/legacy/transfer.rs', 'reader_protection/facade.rs',
         'sdfont_legacy/load.rs', 'settings_store/browser.rs', 'settings_store/recent.rs', 'settings_store/wifi.rs',

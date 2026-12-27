@@ -57,8 +57,12 @@ def shared_c3_inputs(env, local):
     if local not in (slots / f"slot-{n}" / "packages" for n in range(1, 5)):
         return None
     peer = slots / "slot-4" / "packages"
-    if local == peer or not peer.is_dir():
+    if not peer.is_dir():
         return None
+    # The peer needs the same two mapping options for a common cache key,
+    # even though its compiler and framework happen to share one root.
+    if local == peer:
+        return peer
     chip = "framework-arduinoespressif32-libs/esp32c3/"
     files = (chip + "sdkconfig.crosspoint", chip + "sdkconfig.orig",
              "toolchain-riscv32-esp/bin/riscv32-esp-elf-gcc", "toolchain-riscv32-esp/bin/riscv32-esp-elf-g++")
@@ -98,16 +102,21 @@ def write_launchers(directory, ccache, compilers, base, shared=None):
         command = f"exec '{ccache}' '{compiler}' \"$@\"\n"
         shell = "/bin/sh"
         if shared:
-            # PlatformIO still writes its own slot marker. Only read the
-            # common compiler inputs, never link against the other slot.
+            # Redirect only the verified framework inputs. Keep the map for
+            # GCC's implicit headers under its own package root and add a
+            # second map for the shared framework. Linking stays local.
             shell = "/bin/bash"
             local = compiler.parents[2]
             command = (
                 f"src='{local}'\ndst='{shared}'\n"
                 'case " $* " in\n'
                 '  *" -c "*"-ffile-prefix-map=$src=/packages"*|*"-ffile-prefix-map=$src=/packages"*" -c "*)\n'
-                '    set -- "${@//$src/$dst}" ;;\n'
-                'esac\n' + command
+                # Old entries can contain absolute toolchain paths on either slot.
+                '    export CCACHE_NAMESPACE="${CCACHE_NAMESPACE:+$CCACHE_NAMESPACE:}crust-package-maps-v2"\n'
+                '    from="$src/framework-arduinoespressif32"\n'
+                '    to="$dst/framework-arduinoespressif32"\n'
+                '    set -- "${@//$from/$to}" "-ffile-prefix-map=$dst=/packages" ;;\n'
+                "esac\n" + command
             )
         write_program(directory / compiler.name,
                       f"#!{shell}\n# compiler sha256 {digest}\n"

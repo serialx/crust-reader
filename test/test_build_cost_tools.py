@@ -266,6 +266,56 @@ class CompilerCache(Directory):
         program(compiler, '#!/bin/sh\necho "two $1"\n')
         self.assertNotEqual(write(), first)
 
+    def test_shared_inputs_keep_the_compilers_package_map_when_switching_slots(self):
+        ccache = program(self.root / "ccache", '#!/bin/sh\nexec "$@"\n')
+        launchers = self.root / "launchers"
+        shared = self.root / "slot-4/packages"
+        project_map = f"-ffile-prefix-map={self.root}=."
+        for slot in ("slot-2", "slot-3"):
+            local = self.root / slot / "packages"
+            binary = local / "toolchain-riscv32-esp/bin/g++"
+            binary.parent.mkdir(parents=True)
+            compiler = program(binary, '#!/bin/sh\nprintf "%s\\n" "$0" "$@"\n')
+            compiler_cache.write_launchers(launchers, ccache, [compiler], self.root, shared)
+            launcher = launchers / compiler.name
+            package_map = f"-ffile-prefix-map={local}=/packages"
+            include = f"-I{local}/framework-arduinoespressif32/cores/esp32"
+            args = [package_map, project_map, include, "source file.cpp"]
+            invoked, *flags = subprocess.check_output([launcher, "-c", *args], text=True).splitlines()
+            self.assertEqual(invoked, str(compiler))
+            self.assertCountEqual(
+                flags,
+                [
+                    "-c",
+                    package_map,
+                    project_map,
+                    f"-ffile-prefix-map={shared}=/packages",
+                    f"-I{shared}/framework-arduinoespressif32/cores/esp32",
+                    "source file.cpp",
+                ],
+            )
+            self.assertEqual(subprocess.check_output([launcher, *args], text=True).splitlines(), [invoked, *args])
+
+    @patch.object(sys, "platform", "darwin")
+    @patch.dict(os.environ, CRUST_CHECK_BUILD="1", CCACHE_NAMESPACE="caller")
+    def test_shared_slot_uses_the_same_maps_and_a_new_cache_namespace(self):
+        peer = self.root / "pio-slots/slot-4/packages"
+        binary = peer / "toolchain-riscv32-esp/bin/gcc"
+        binary.parent.mkdir(parents=True)
+        compiler = program(binary, "#!/bin/sh\n")
+        env = Mock(__getitem__=Mock(return_value="default"))
+        env.BoardConfig.return_value = {"build.mcu": "esp32c3"}
+        with patch.object(Path, "home", return_value=self.root):
+            shared = compiler_cache.shared_c3_inputs(env, peer)
+        self.assertEqual(shared, peer)
+        ccache = program(self.root / "ccache", '#!/bin/sh\nprintf "%s\\n" "$CCACHE_NAMESPACE" "$@"\n')
+        launchers = self.root / "launchers"
+        compiler_cache.write_launchers(launchers, ccache, [compiler], self.root, shared)
+        package_map = f"-ffile-prefix-map={peer}=/packages"
+        output = subprocess.check_output([launchers / "gcc", package_map, "-c"], text=True)
+        expected = ["caller:crust-package-maps-v2", str(compiler), package_map, "-c", package_map]
+        self.assertEqual(output.splitlines(), expected)
+
     def test_prefix_drops_only_the_option_that_ccache_adds(self):
         compiler_cache.write_launchers(self.root / "launchers", "ccache", [], self.root)
         output = subprocess.check_output(

@@ -26,6 +26,13 @@ def stage(work):
 
     code = replace_once(read('buffers'), 'let mut buf = Bank::with_capacity_in',
                         'crate::tag::<u8>(c"label", false); let mut buf = Bank::with_capacity_in')
+    # Match the reference compiler's std::string policy, including libc++ on Linux.
+    macros = subprocess.check_output([*cxx_command(), '-std=c++20', '-dM', '-E', '-x', 'c++', '-'],
+                                     input='#include <string>\n', text=True)
+    selector = 'cfg!(target_os = "macos")'
+    if code.count(selector) != 2:
+        raise AssertionError('expected both label policy selectors in buffers.rs')
+    code = code.replace(selector, 'true' if '#define _LIBCPP_VERSION ' in macros else 'false')
     (work / 'buffers.rs').write_text(code)
     code = read('catalogue')
     for statement, bank, kind, checked in [

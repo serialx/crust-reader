@@ -63,7 +63,22 @@ def original_requests(data, trace):
         if run.startswith((b'1 ', b'2 ')) and b'allocate 2 ' in run:
             request = f'allocate 2 {expected} '.encode()
             assert run.count(request) == 1, (expected, run[:250])
-            runs[i] = run.replace(request, b'allocate 2 1024 ')
+            run = run.replace(request, b'allocate 2 1024 ')
+        # TRANSP55 13267c3e5 reduced the decoder state by 4608 B. Check the
+        # exact new requests and OOM size before comparing the frozen trace.
+        events, separator, output = run.partition(b'\nresult ')
+        state = run.startswith(b'6 ')
+        changes = [
+            (b'claim ', b'3728 ' if state else b'36496 ', b'8336 ' if state else b'41104 '),
+            (b'allocate 4 ', b'3728 ', b'8336 '),
+            (b'ZIP:Inflate state OOM (', b'3728 bytes)', b'8336 bytes)'),
+        ]
+        for prefix, current, frozen in changes:
+            site = b'\n' + prefix
+            if site in events:
+                assert events.count(site) == events.count(site + current), (prefix, events[:250])
+                events = events.replace(site + current, site + frozen)
+        runs[i] = events + separator + output
     return b'run '.join(runs)
 
 

@@ -352,6 +352,8 @@ unsafe fn ensure<T>(p: &mut *mut T, capacity: &mut u32, needed: u32, io: &Servic
     *capacity = if p.is_null() { 0 } else { needed };
     !p.is_null()
 }
+// Keep repeated releases and interval walks out of the clear and prepare loops.
+#[inline(never)]
 unsafe fn free<T>(p: &mut *mut T, release: Free) {
     unsafe { release((*p).cast(), true) };
     *p = ptr::null_mut();
@@ -382,6 +384,7 @@ impl Resident {
                 <= u64::from(file_size)
     }
     #[optimize(speed)]
+    #[inline(never)]
     pub(super) unsafe fn index(&self, cp: u32) -> Option<u32> {
         let mut lo = 0usize;
         let mut hi = self.header.interval_count as usize;
@@ -426,6 +429,7 @@ impl Resident {
     /// # Safety
     /// The facade lends valid, exclusively owned cache slots and paired services.
     /// All referenced arrays must remain live for the complete operation.
+    #[inline(never)]
     pub unsafe fn free_mini(&mut self, release: Free) {
         unsafe { self.drop_mini(release) }
     }
@@ -433,7 +437,9 @@ impl Resident {
     unsafe fn drop_mini(&mut self, release: Free) {
         unsafe {
             free(&mut self.mini_intervals, release);
-            free(&mut self.mini_glyphs, release);
+            // Keep the release callback visible in the audited free_mini frame.
+            release(self.mini_glyphs.cast(), true);
+            self.mini_glyphs = ptr::null_mut();
             free(&mut self.mini_bitmap, release);
         }
         self.interval_count = 0;
@@ -738,6 +744,7 @@ struct Lowest<'a> {
     largest: usize,
 }
 impl Lowest<'_> {
+    #[inline(never)]
     fn add(&mut self, cp: u32, reserved: bool) {
         if !reserved
             && self.count == self.limit

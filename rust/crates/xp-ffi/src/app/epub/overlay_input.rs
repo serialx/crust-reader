@@ -21,6 +21,8 @@ impl EpubSession {
         unsafe { self.leaves.held_index(button as u32) }
     }
 
+    // Keep the cached input probe in the reader loop.
+    #[cfg_attr(not(feature = "app-test"), inline(always))]
     pub(super) fn mapped_button(&self, button: u32, query: ButtonQuery, threshold: u32) -> bool {
         let services = self.input_services();
         unsafe {

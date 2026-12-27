@@ -77,7 +77,8 @@ pub fn walk_pair<F: FontFace>(
         if cp == 0 {
             break;
         }
-        if pending.consume(cp) {
+        // Like dimensions_until, skip both position and mark checks below U+0300.
+        if cp >= 0x300 && pending.consume(cp) {
             continue;
         }
         if cp >= 0x300 && (combining(cp) || bidi::is_transparent_mark(cp)) {

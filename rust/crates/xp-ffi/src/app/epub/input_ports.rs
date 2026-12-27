@@ -30,8 +30,19 @@ impl EpubSession {
     }
 
     #[cfg(not(feature = "app-test"))]
-    #[optimize(speed)]
+    #[inline(always)]
     fn input_sources(&self) -> &'static Services {
+        // Every button probe uses the cached address. Share the one-time setup.
+        self.input_services
+            .get()
+            .copied()
+            .unwrap_or_else(|| self.load_input_sources())
+    }
+
+    #[cfg(not(feature = "app-test"))]
+    #[cold]
+    #[inline(never)]
+    fn load_input_sources(&self) -> &'static Services {
         self.input_services
             .get_or_init(|| unsafe { &*(self.leaves.input_sources)() })
     }

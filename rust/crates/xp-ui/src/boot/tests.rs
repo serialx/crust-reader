@@ -819,3 +819,90 @@ fn viewer_sibling_with_or_without_an_outgoing_image() {
         );
     }
 }
+
+#[test]
+fn xtc_off_size_bands_match_pixel_reference() {
+    use xp_core::glyph::{Clip, GlyphTarget};
+    // Page two of the public gray fixtures, then dimensions on either side
+    // of panel and packed-byte boundaries. Include nonzero tail bits.
+    for (w, h) in [
+        (480usize, 800usize),
+        (528, 792),
+        (527, 793),
+        (529, 791),
+        (7, 9),
+        (9, 7),
+    ] {
+        for depth in [1, 2] {
+            let len = if depth == 2 {
+                2 * w * h.div_ceil(8)
+            } else {
+                h * w.div_ceil(8)
+            };
+            let mut data: Vec<u8> = (0..len).map(|i| (i * 37 + 11) as u8).collect();
+            if w % 8 != 0 {
+                // Distinguish plane order even when a fixture repeats every 256 bytes.
+                for (i, byte) in data.iter_mut().enumerate() {
+                    *byte ^= (i >> 8) as u8;
+                }
+            }
+            for orientation in 0..4 {
+                let (width, height) = if orientation & 1 == 0 {
+                    (792, 528)
+                } else {
+                    (528, 792)
+                };
+                let stride = width / 8 + 3;
+                for pass in 0..3 {
+                    for inset in [0, 3] {
+                        let mut expected = std::vec![0x5a; height * stride];
+                        let mut got = expected.clone();
+                        let target = GlyphTarget {
+                            buffer: expected.as_mut_ptr(),
+                            buffer_len: expected.len() as u32,
+                            width: width as i32,
+                            height: height as i32,
+                            stride: stride as i32,
+                            origin_y: 0,
+                            rows: height as i32,
+                            orientation,
+                            plane: 0,
+                            absolute: 0,
+                            strip: 1,
+                            scanning: 0,
+                            clip: Clip {
+                                left: inset,
+                                top: inset,
+                                right: 528 - inset,
+                                bottom: 792 - inset,
+                            },
+                        };
+                        let size = [w as u16, h as u16];
+                        assert!(xtc_pixels(
+                            &target,
+                            &mut expected,
+                            &data,
+                            size,
+                            depth,
+                            pass,
+                            &mut |_, _, _| {}
+                        ));
+                        let mut first = 0;
+                        for band in got.chunks_mut(63 * stride) {
+                            let strip = GlyphTarget {
+                                buffer: band.as_mut_ptr(),
+                                buffer_len: band.len() as u32,
+                                origin_y: first,
+                                rows: (band.len() / stride) as i32,
+                                ..target
+                            };
+                            assert!(xtc_band(&strip, band, |i| data[i], size, depth, pass));
+                            first += strip.rows;
+                        }
+                        assert!(got == expected, "{size:?} depth {depth} orientation {orientation} pass {pass} inset {inset}");
+                    }
+                }
+            }
+        }
+    }
+}

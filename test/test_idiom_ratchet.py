@@ -166,6 +166,113 @@ class CommandTests(unittest.TestCase):
         self.report.write_text("")
         self.run_tool("update", "--clippy", self.report, status=1)
 
+    def test_operations_merge_changes_only_the_blocks(self):
+        self.source.write_text("""
+            unsafe fn send(p: *mut u8) {
+                unsafe { p.write(1); }
+                unsafe { p.add(1).write(2); }
+            }
+        """)
+        self.commit()
+        before = self.run_tool("operations", "HEAD").stdout
+        self.source.write_text("unsafe fn send(p: *mut u8) { unsafe { p.write(1); p.add(1).write(2); } }")
+        self.assertEqual(self.run_tool("operations", "HEAD").stdout, before)
+        after = self.run_tool("operations").stdout
+        self.assertEqual(after, self.run_tool("operations").stdout)
+        transcript = []
+        for report in map(json.loads, (before, after)):
+            file = report["files"]["rust/crates/x/src/lib.rs"]
+            self.assertEqual(report["totals"], report["crates"]["x"])
+            self.assertEqual(report["totals"], file["totals"])
+            totals = file["totals"]["product"]
+            transcript.append((totals["blocks"], totals["operations"],
+                               [(s["kind"], s["operations"], sum(s["direct"].values())) for s in file["sites"]]))
+        self.assertEqual(transcript, [
+            (2, 3, [("functions", 3, 0), ("blocks", 1, 1), ("blocks", 2, 2)]),
+            (1, 3, [("functions", 3, 0), ("blocks", 3, 3)]),
+        ])
+
+    def test_operations_cfg_split_and_external_module(self):
+        (self.source.parent / "observer.rs").write_text("unsafe fn probe(p: *mut u8) { *p = 0; }")
+        old_lock = self.lock.read_bytes()
+        transcript = []
+        for cfg in ("not(test)", "test"):
+            self.source.write_text(f"""
+                #[cfg(feature = "app-test")] mod observer;
+                #[cfg({cfg})] unsafe fn f(p: *const u8) -> u8 {{ p.add(2).read() }}
+                #[cfg(feature = "ui-oracle")] fn g(p: *const u8) {{
+                    unsafe {{ #[cfg(test)] p.read(); p.read(); }}
+                }}
+            """)
+            data = json.loads(self.run_tool("operations").stdout)
+            transcript.append([data["totals"][scope]["operations"] for scope in ("product", "host")])
+            file = data["files"]["rust/crates/x/src/observer.rs"]
+            self.assertEqual(file["sites"][0]["scope"], "host")
+        self.assertEqual(transcript, [[3, 2], [1, 4]])
+        self.assertEqual(old_lock, self.lock.read_bytes())
+        self.run_tool("check", status=1)
+        self.run_tool("operations", "missing-revision", status=1)
+
+    def test_operation_kinds_and_safe_lookalikes(self):
+        self.source.write_text(r'''
+            union U { value: usize }
+            static mut STATE: usize = 0;
+            type Callback = unsafe extern "C" fn();
+            extern "C" { fn native(); }
+            unsafe fn local<T: Copy, V>(p: *const T, n: usize) { *p; n * 2; }
+            fn safe() {}
+            unsafe extern "C" fn f(p: *mut usize, mut u: U, r: &usize, call: Callback) {
+                let ignored = r#"*p = STATE; p.add(1); unsafe { native() }"#;
+                // A safe reference and a type are not operations.
+                let q: *const usize = p; let n = *r; safe();
+                STATE = *p;
+                u.value = p.read();
+                p.add(1).write(u.value);
+                native(); call(); local::<usize, usize>(q, n);
+                let b: [u8; 4] = core::mem::transmute::<u32, _>(42);
+            }
+        ''')
+        sites = json.loads(self.run_tool("operations").stdout)["files"]["rust/crates/x/src/lib.rs"]["sites"]
+        self.assertEqual([(s["function"], s["direct"]) for s in sites], [
+            ("local", {"dereference": 1}),
+            ("f", {"static_mut": 1, "dereference": 1, "pointer_io": 2, "pointer_arithmetic": 1,
+                   "union_read": 1, "unsafe_call": 3, "transmute": 1}),
+        ])
+
+    def test_operation_declarations_fields_and_nested_functions(self):
+        (self.source.parent / "foreign.rs").write_text("pub unsafe fn run() {}")
+        self.source.write_text("""
+            mod foreign;
+            trait T { unsafe fn declaration(); }
+            union U { index: usize }
+            struct Context<'a> {
+                #[cfg(test)] log: unsafe fn(),
+                call: unsafe fn(),
+                source: &'a usize, payload: U,
+            }
+            unsafe fn outer<A, B>(ctx: &Context<'_>, out: *mut usize) {
+                fn safe() { unsafe { foreign::run(); } }
+                *out = *ctx.source;
+                (ctx.call)();
+                let x = ctx.payload.index;
+                #[cfg(test)] (ctx.log)();
+            }
+            #[cfg(test)] unsafe fn host<A, B>(p: *mut u8) { *p = 1; }
+        """)
+        report = json.loads(self.run_tool("operations").stdout)
+        file = report["files"]["rust/crates/x/src/lib.rs"]
+        self.assertTrue(file["production"])
+        self.assertEqual([(s["function"], s["scope"], s["operations"], s.get("host_operations", 0))
+                          for s in file["sites"]], [
+            ("declaration", "product", 0, 0),
+            ("outer", "product", 4, 1),
+            ("safe", "product", 1, 0),
+            ("host", "host", 1, 0),
+        ])
+        self.assertEqual(file["sites"][1]["direct"], {"dereference": 1, "union_read": 1, "unsafe_call": 2})
+        self.assertEqual([file["totals"][s]["operations"] for s in ("product", "host")], [4, 2])
+        self.assertEqual([file["totals"][s]["tokens"] for s in ("product", "host")], [4, 2])
+
     def test_compare_paired_clippy(self):
         base = self.root / "base.jsonl"
         base.write_bytes(self.report.read_bytes())

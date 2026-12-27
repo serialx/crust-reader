@@ -138,10 +138,14 @@ def positive_test(ts, pairs, start, end, positive=True):
     return False
 
 
-def item_end(ts, pairs, i):
+def item_end(ts, pairs, i, *, declarations=False):
     # Skip parameter lists, attributes and expressions nested in delimiters.
+    # Named functions can have commas in generics and where clauses.
+    function = False
     while i < len(ts):
-        if ts[i] in (";", ",", "}"):
+        if declarations and ts[i] == "fn" and i + 1 < len(ts) and ts[i + 1] != "(":
+            function = True
+        if ts[i] in (";", "}") or (ts[i] == "," and not function):
             return i
         if ts[i] == "{":
             return pairs[i]
@@ -496,7 +500,7 @@ def module_paths(path, directory, links, features, files):
                     break
 
 
-def scopes(manifests, inputs, files, links):
+def scopes(manifests, inputs, files, links, *, owners=None):
     package, features, always, config = archive(inputs)
     crates = cargo_inputs(manifests, package, features)
     required = cargo_inputs(manifests, package, always, required=True)
@@ -534,6 +538,8 @@ def scopes(manifests, inputs, files, links):
         gates, edges = links[path]
         enabled = crates[crate], required.get(crate, set())
         shipping &= all(condition(e, enabled) is not False for e in gates)
+        if shipping and owners is not None:
+            owners.setdefault(path, {})[crate] = enabled
         (production if shipping else fixtures).add(path)
         for target, parent, active in module_paths(path, directory, edges, enabled, files):
             pending.append((crate, target, parent, shipping and active))
@@ -609,6 +615,265 @@ def snapshot(revision=None, cache=None, measured=None):
             "production": {"files": {k: v for k, v in files.items() if k in firmware},
                            "crates": dependencies(manifests)},
             "fixtures": {"files": {k: v for k, v in files.items() if k not in firmware}}}
+
+
+# Descriptive only. These are sites written in the source, not a type check,
+# macro expansion, dynamic frequency or an input to the lock.
+POINTER_IO = set("""
+    read read_unaligned read_volatile write write_unaligned write_volatile
+    write_bytes copy copy_nonoverlapping copy_to copy_from copy_to_nonoverlapping
+    copy_from_nonoverlapping replace swap swap_nonoverlapping drop_in_place
+""".split())
+POINTER_MATH = set("""
+    add sub offset offset_from offset_from_unsigned byte_add byte_sub
+    byte_offset byte_offset_from byte_offset_from_unsigned
+""".split())
+UNSAFE_API = set("""
+    from_raw_parts from_raw_parts_mut from_raw from_ptr from_utf8_unchecked
+    from_utf8_unchecked_mut get_unchecked get_unchecked_mut unchecked_add
+    unchecked_sub unchecked_mul unchecked_div unchecked_rem unchecked_shl
+    unchecked_shr new_unchecked unwrap_unchecked unreachable_unchecked
+    assume_init assume_init_read assume_init_ref assume_init_mut assume_init_drop
+    zeroed set_len align_to align_to_mut
+""".split())
+
+
+def function_heads(ts, pairs):
+    """Named functions only. A foreign declaration can be unsafe implicitly."""
+    foreign_end = -1
+    for i, token in enumerate(ts):
+        if token == "extern":
+            j = i + 1
+            if j < len(ts) and ts[j].startswith('"'):
+                j += 1
+            if ts[j:j + 1] == ["{"]:
+                foreign_end = pairs[j]
+        if token != "fn" or i + 1 == len(ts):
+            continue
+        name = ts[i + 1]
+        if name == "$" and i + 2 < len(ts):
+            name += ts[i + 2]
+        elif not name.isidentifier() and not name.startswith("r#"):
+            continue
+        j = i - 1
+        if j >= 0 and ts[j].startswith('"'):
+            j -= 1
+        if j >= 0 and ts[j] == "extern":
+            j -= 1
+        unsafe = j >= 0 and ts[j] == "unsafe"
+        yield i, name, unsafe, i < foreign_end and ts[i - 1] != "safe"
+
+
+class OperationNames:
+    """Small spelling index. Avoid inferring safety from a method's name
+    alone when both safe and unsafe definitions exist in the crate."""
+    def __init__(self, modules):
+        self.modules = modules
+        self.safe = set()
+        self.unsafe = set()
+        self.callbacks = set()
+        self.aliases = set()
+        self.statics = set()
+        self.unions = {}
+        self.fields = {}
+
+    def collect(self, path, ts, pairs):
+        module = path.parent.name if path.stem == "mod" else path.stem
+        for _, name, unsafe, foreign in function_heads(ts, pairs):
+            (self.unsafe if unsafe or foreign else self.safe).add(name)
+            self.modules.setdefault((module, name), set()).add(unsafe or foreign)
+        for i, token in enumerate(ts):
+            if token == "type" and ts[i + 2:i + 4] == ["=", "unsafe"]:
+                self.aliases.add(ts[i + 1])
+            elif token == "static" and ts[i + 1:i + 2] == ["mut"]:
+                self.statics.add(ts[i + 2])
+            elif token == "union" and ts[i + 2:i + 3] == ["{"]:
+                self.unions[ts[i + 1]] = {ts[j - 1] for j in range(i + 3, pairs[i + 2]) if ts[j] == ":"}
+            elif token == ":" and i + 1 < len(ts):
+                self.fields.setdefault(ts[i - 1], set()).add(ts[i + 1])
+                if ts[i + 1] == "unsafe" and "fn" in ts[i + 2:i + 5]:
+                    self.callbacks.add(ts[i - 1])
+
+
+def call_follows(ts, i):
+    """Recognize f(), f::<T>() and (owner.callback)()."""
+    j = i + 1
+    if ts[j:j + 2] == ["::", "<"]:
+        depth = 1
+        j += 2
+        while j < len(ts) and depth:
+            depth += (ts[j] == "<") - (ts[j] == ">")
+            j += 1
+    return ts[j:j + 1] == ["("] or ts[j:j + 2] == [")", "("]
+
+
+def operation_at(ts, i, names, types, local, references):
+    token, prev, following = ts[i], ts[i - 1], ts[i + 1]
+    if token == "*":
+        # Exclude pointer types, globs and binary multiplication.
+        if following in ("mut", "const") or prev in (")", "]", "::"):
+            return
+        if prev.isidentifier() or prev[0].isdigit():
+            if prev not in ("return", "if", "while", "match", "mut", "else", "in", "break"):
+                return
+        if ts[i + 2:i + 3] == ["."]:
+            if ts[i + 3] in references and ts[i + 4:i + 5] != ["("]:
+                return
+        elif types.get(following) == "&":
+            return
+        return "dereference"
+    if not token.isidentifier():
+        return
+    if token in names.statics and prev != ".":
+        if ts[i - 2:i] not in (["static", "mut"], ["raw", "mut"], ["raw", "const"]):
+            return "static_mut"
+    if prev == "." and (following != "=" or ts[i + 2:i + 3] == ["="]):
+        receiver = ts[i - 2]
+        candidates = names.fields.get(receiver, ()) if ts[i - 3] == "." else (types.get(receiver),)
+        if any(token in names.unions.get(t, ()) for t in candidates):
+            return "union_read"
+    if prev == "fn" or not call_follows(ts, i):
+        return
+    if token in ("transmute", "transmute_copy"):
+        return "transmute"
+    if ts[i - 2:i] == ["MaybeUninit", "::"] and token == "zeroed":
+        return
+    if prev == "." or ts[i - 2:i] == ["ptr", "::"]:
+        if token in POINTER_MATH:
+            return "pointer_arithmetic"
+        if token in POINTER_IO and (prev == "::" or token not in ("replace", "swap", "copy")):
+            return "pointer_io"
+        if token in ("as_ref", "as_mut") and types.get(ts[i - 2]) == "*":
+            return "unsafe_call"
+    if prev == "::" and names.modules.get((ts[i - 2], token)) == {True}:
+        return "unsafe_call"
+    if types.get(token) in names.aliases or types.get(token) == "unsafe":
+        return "unsafe_call"
+    if prev == "." and token in names.callbacks and ts[i + 1:i + 3] == [")", "("]:
+        return "unsafe_call"
+    if (token in UNSAFE_API or token in local
+            or prev != "." and token in names.unsafe and token not in names.safe):
+        return "unsafe_call"
+
+
+def operation_sites(tokens, names, features):
+    """Charge each operation once to its innermost site. A site's operations
+    also include nested blocks. The totals always use the operation's cfg."""
+    ts, lines, pairs = tokens
+    bodies, declarations, calls, safe = {}, {}, set(), set()
+    for i, name, unsafe, foreign in function_heads(ts, pairs):
+        (calls if unsafe or foreign else safe).add(name)
+        end = item_end(ts, pairs, i, declarations=True)
+        if ts[end] == "}":
+            bodies[end] = (i, name, unsafe)
+        elif unsafe:
+            declarations[i] = name, end
+    calls -= safe
+    references = {ts[i - 1] for i in range(1, len(ts) - 1) if ts[i:i + 2] == [":", "&"]}
+
+    host_until = len(ts) if not features else -1
+    attr_end = -1
+    totals = {scope: Counter(tokens=0, functions=0, blocks=0, operations=0)
+              for scope in ("host", "product")}
+    sites, active = [], []
+    function, types = None, {}
+    for i, token in enumerate(ts):
+        if token == "#" and ts[i + 1:i + 2] == ["["]:
+            attr_end = pairs[i + 1]
+            if i > host_until and ts[i + 2:i + 4] == ["cfg", "("]:
+                if all(condition(ts[i + 4:attr_end - 1], f) is False for f in features):
+                    host_until = item_end(ts, pairs, attr_end + 1, declarations=True)
+        scope = "host" if i <= host_until else "product"
+        counts = totals[scope]
+        if token == "unsafe":
+            counts["tokens"] += 1
+        if i <= attr_end:
+            continue
+        if i in declarations:
+            name, end = declarations[i]
+            sites.append(dict(kind="functions", function=name, line=lines[i], end=lines[end],
+                              scope=scope, operations=0, direct={}, declaration=True))
+            counts["functions"] += 1
+        elif token == "{":
+            end = pairs[i]
+            if end in bodies:
+                start, name, unsafe = bodies[end]
+                # Nested functions cannot inherit the parent's unsafe context.
+                function = (end, name, active, types, function)
+                active = []
+                types = {ts[j - 1]: ts[j + 1] for j in range(start, i) if ts[j] == ":"}
+                if "self" in ts[start:i] and "self" not in types:
+                    types["self"] = "&"
+                if not unsafe:
+                    continue
+                kind = "functions"
+            elif i and ts[i - 1] == "unsafe":
+                start, name, kind = i - 1, function[1] if function else None, "blocks"
+            else:
+                continue
+            site = dict(kind=kind, function=name, line=lines[start], end=lines[end],
+                        scope=scope, operations=0, direct=Counter())
+            counts[kind] += 1
+            sites.append(site)
+            active.append((end, site))
+        elif token == "}":
+            if active and active[-1][0] == i:
+                active.pop()
+            if function and function[0] == i:
+                _, _, active, types, function = function
+        elif token == "let":
+            j = i + 2 if ts[i + 1] == "mut" else i + 1
+            if ts[j + 1] in (":", "="):
+                value = ts[j + 2]
+                types[ts[j]] = types.get(value, value) if ts[j + 1] == "=" else value
+        elif active:
+            kind = operation_at(ts, i, names, types, calls, references)
+            if kind:
+                counts[kind] += 1
+                counts["operations"] += 1
+                active[-1][1]["direct"][kind] += 1
+                for _, site in active:
+                    site["operations"] += 1
+                    if site["scope"] != scope:
+                        site["host_operations"] = site.get("host_operations", 0) + 1
+    return totals, sites
+
+
+def operation_report(revision=None):
+    tree = dict(sources(revision, {}))
+    manifests = {p: tomllib.loads(s) for p, s in tree.items() if p.endswith("/Cargo.toml")}
+    files = {p: lex(s) for p, s in tree.items() if p.endswith(".rs")}
+    links = {p: source_links(ts, pairs) for p, (ts, _, pairs) in files.items()}
+    owners = {}
+    product = scopes(manifests, tree, files, links, owners=owners)
+
+    def crate(path):
+        for folder in Path(path).parents:
+            manifest = manifests.get(str(folder / "Cargo.toml"), {})
+            if "package" in manifest:
+                return manifest["package"]["name"]
+        return "platformio" if path in product else "fixtures"
+
+    # Match qualified calls across crates by module stem, other calls by
+    # crate and file. A fixture cannot change lookup in a production file.
+    names, modules = {}, {True: {}, False: {}}
+    for path, (ts, _, pairs) in files.items():
+        for shipping in ((True, False) if path in product else (False,)):
+            key = crate(path), shipping
+            names.setdefault(key, OperationNames(modules[shipping])).collect(Path(path), ts, pairs)
+
+    totals, crates, rows = {}, {}, {}
+    for path, tokens in sorted(files.items()):
+        package = crate(path)
+        features = list(owners.get(path, {}).values())
+        if path in product and not features:  # PlatformIO source outside the Cargo walk.
+            features = [(set(), set())]
+        counts, sites = operation_sites(tokens, names[package, path in product], features)
+        for scope, values in counts.items():
+            for summary in (totals, crates.setdefault(package, {})):
+                summary.setdefault(scope, Counter()).update(values)
+        rows[path] = dict(crate=package, production=path in product, totals=counts, sites=sites)
+    return dict(totals=totals, crates=crates, files=rows)
 
 
 def clippy_counts(lines):
@@ -771,7 +1036,16 @@ def main():
             cmd.add_argument("--base-clippy", type=Path)
         else:
             cmd.add_argument("--lock", type=Path, default=LOCK)
+    operations = commands.add_parser(
+        "operations", help="Report syntactic unsafe operations without checking budgets",
+        description="JSON by crate, file and site. Operations include nested blocks. Direct counts and "
+                    "totals count each occurrence once. Host includes fixtures and cfg-excluded items. "
+                    "Names and simple types are heuristic. No macro expansion or analysis through wrappers.")
+    operations.add_argument("revision", nargs="?", help="Git revision (default: worktree)")
     args = parser.parse_args()
+    if args.action == "operations":
+        print(json.dumps(operation_report(args.revision), sort_keys=True, indent=2))
+        return 0
     if args.action == "compare":
         if bool(args.clippy) != bool(args.base_clippy):
             parser.error("compare needs both Clippy reports or neither")

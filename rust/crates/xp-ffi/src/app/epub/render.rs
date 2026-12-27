@@ -464,8 +464,8 @@ impl EpubSession {
         &self,
         access: &ResourceAccess<'_>,
         lost_partial: &mut bool,
-        mono: bool,
-    ) -> Option<renderer::bands::Captured<alloc::boxed::Box<renderer::FrozenPage>>> {
+        mono: Option<&mut renderer::bands::Mono>,
+    ) -> Option<alloc::boxed::Box<renderer::FrozenPage>> {
         // Borrow the copied receipt. A second copy would lie under the page scan.
         let receipt = self.page_resources(access).receipt();
         let receipt = receipt.as_ref()?;
@@ -580,8 +580,8 @@ impl EpubSession {
         page: &Page,
         receipt: &super::render_resources::PageReceipt,
         overlay: bool,
-        mono: bool,
-    ) -> Option<renderer::bands::Captured<alloc::boxed::Box<renderer::FrozenPage>>> {
+        mono: Option<&mut renderer::bands::Mono>,
+    ) -> Option<alloc::boxed::Box<renderer::FrozenPage>> {
         let view = page.borrow();
         if view.has_images() != receipt.images.is_some() {
             return None;
@@ -952,7 +952,7 @@ mod replay {
             let bytes = page.borrow().arena();
             let r = &self.receipt;
             let _scan = r.scan(self.leaves, self.resources, bytes)?;
-            FrozenPage::prepare(self.resources, bytes, r, &self.status, false, false)?.page()
+            FrozenPage::prepare(self.resources, bytes, r, &self.status, false, None)
         }
 
         /// The current screen may already use another orientation.
@@ -1106,8 +1106,7 @@ mod replay {
         impl Reader for EpubSession {
             type Saved = Operands;
             unsafe fn freeze_page_for_sleep(&self, lost_partial: &mut bool) -> Option<Held> {
-                unsafe { self.freeze_page(&self.borrowed_resources(), lost_partial, false) }?
-                    .page()
+                unsafe { self.freeze_page(&self.borrowed_resources(), lost_partial, None) }
                     .map(Held::from)
             }
             unsafe fn save_page_for_sleep(&self) -> Option<Operands> {

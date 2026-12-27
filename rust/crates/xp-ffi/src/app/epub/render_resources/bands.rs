@@ -837,16 +837,33 @@ impl<P: physical::Physical, C: Context> Renderer for BandTurn<'_, '_, P, C> {
 pub(in crate::app::epub) struct Mono([Option<Allocation>; 7]);
 
 impl Mono {
+    // Reserve before the status mask and glyph plan split the available regions.
     #[inline(never)]
-    fn raster(
-        mut bitmap: alloc::boxed::Box<Self>,
-        mut paint: impl FnMut(u16, u16) -> Option<Allocation>,
+    pub(in crate::app::epub) fn reserve(
+        resources: &'static abi::Resources,
     ) -> Option<alloc::boxed::Box<Self>> {
+        let mut bitmap = crate::css::boxed(Self([const { None }; 7]))?;
         for (i, slot) in bitmap.0.iter_mut().enumerate() {
-            let first = i * ROWS;
-            *slot = Some(paint(first as u16, ROWS.min(528 - first) as u16)?);
+            let count = ROWS.min(528 - i * ROWS);
+            *slot = Some(Allocation::allocate(
+                resources,
+                abi::MEMORY_DEFAULT,
+                count * 99,
+            )?);
         }
         Some(bitmap)
+    }
+
+    #[inline(never)]
+    pub(in crate::app::epub) fn raster(
+        &mut self,
+        mut paint: impl FnMut(*mut u8, u16, u16) -> bool,
+    ) -> bool {
+        self.0.iter_mut().enumerate().all(|(i, slot)| {
+            slot.as_mut().is_some_and(|block| {
+                paint(block.as_ptr(), (i * ROWS) as u16, (block.len() / 99) as u16)
+            })
+        })
     }
 
     pub(in crate::app::epub) fn band(&self, first: i32, count: i32) -> *const u8 {
@@ -859,20 +876,6 @@ impl Mono {
             return ptr::null();
         }
         block.as_ptr().wrapping_add(offset * 99)
-    }
-}
-
-pub(in crate::app::epub) enum Captured<T> {
-    Page(T),
-    Mono(alloc::boxed::Box<Mono>),
-}
-
-impl<T> Captured<T> {
-    pub(in crate::app::epub) fn page(self) -> Option<T> {
-        match self {
-            Self::Page(page) => Some(page),
-            Self::Mono(_) => None,
-        }
     }
 }
 
@@ -925,8 +928,8 @@ impl FrozenPage {
         receipt: &super::super::PageReceipt,
         sample: &crate::app::epub::render::BandStatus,
         overlay: bool,
-        mono: bool,
-    ) -> Option<Captured<alloc::boxed::Box<Self>>> {
+        mono: Option<&mut Mono>,
+    ) -> Option<alloc::boxed::Box<Self>> {
         if !FrozenBands::drawable(receipt) {
             return None;
         }
@@ -944,8 +947,8 @@ impl FrozenPage {
         receipt: &super::super::PageReceipt,
         sample: &crate::app::epub::render::BandStatus,
         images: &mut alloc::vec::Vec<ResidentImage>,
-        mono: bool,
-    ) -> Option<Captured<alloc::boxed::Box<Self>>> {
+        mono: Option<&mut Mono>,
+    ) -> Option<alloc::boxed::Box<Self>> {
         // Each result is built in its own slot. A moved copy would lie under the page scan.
         let mut status = Status::new(resources, receipt.status_top.try_into().ok()?, usize::MAX);
         let held = status.as_mut()?;
@@ -965,7 +968,7 @@ impl FrozenPage {
                 receipt.top.into(),
                 fonts,
                 images.len(),
-                mono,
+                mono.is_some(),
             )
         } else {
             None
@@ -975,21 +978,18 @@ impl FrozenPage {
         {
             return None;
         }
-        if !mono {
+        let Some(bitmap) = mono else {
             drop(lease);
-            return Self::seal(receipt, sample, &mut body, images, &mut status).map(Captured::Page);
+            return Self::seal(receipt, sample, &mut body, images, &mut status);
+        };
+        // Paint and discard the borrowed glyphs under the same lease. The
+        // caller drops the remaining page resources before publishing the bitmap.
+        let mut page = Self::seal(receipt, sample, &mut body, images, &mut status)?;
+        if !bitmap.raster(|buffer, first, rows| page.paint(buffer, first, rows)) {
+            return None;
         }
-        // The sealed plan still borrows the glyphs. Drop it before the lease on all exits.
-        let page = Self::seal(receipt, sample, &mut body, images, &mut status)?;
-        let bitmap = crate::app::stable_owner::allocate(|out: *mut Mono| {
-            out.write(Mono([const { None }; 7]));
-        })?;
-        Mono::raster(bitmap, |first, count| {
-            let block =
-                Allocation::allocate(resources, abi::MEMORY_DEFAULT, usize::from(count) * 99)?;
-            page.paint(block.as_ptr(), first, count).then_some(block)
-        })
-        .map(Captured::Mono)
+        page.pixels.body = None;
+        Some(page)
     }
 
     #[inline(never)]

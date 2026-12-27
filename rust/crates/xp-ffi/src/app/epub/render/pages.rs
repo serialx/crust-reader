@@ -4,10 +4,7 @@
 //! releases its page after that lock, so the list of open operations also needs
 //! the short critical section.
 use super::{
-    renderer::{
-        bands::{Captured, Mono},
-        FrozenPage,
-    },
+    renderer::{bands::Mono, FrozenPage},
     replay::{retain, xp_epub_release_page, SavedPage},
 };
 use crate::{
@@ -174,6 +171,11 @@ pub(in crate::app::epub) unsafe fn shown<'a>(reader: &EpubSession) -> Option<&'a
     registry.first.get().as_ref()?.page.get().as_ref()
 }
 
+enum Capture {
+    Page(PageRef),
+    Mono(Box<Mono>),
+}
+
 struct PageRef(NonNull<FrozenPage>);
 impl PageRef {
     #[inline(always)]
@@ -183,10 +185,10 @@ impl PageRef {
         out: Raw,
         shared: &mut bool,
         lost: &mut bool,
-    ) -> Option<Captured<Self>> {
+    ) -> Option<Capture> {
         if let Some(page) = borrow(Some(reader)) {
             *shared = true;
-            return Some(Captured::Page(Self(page)));
+            return Some(Capture::Page(Self(page)));
         }
         // With the render lock held and no shared page, discard prewarmed
         // SD glyphs before rebuilding the receipt. A presentation pin defers eviction.
@@ -198,12 +200,16 @@ impl PageRef {
             && crate::app::scene::shown_list::for_sleep(out)
             && BandGeometry::current().height == 528
             && reader.transparent_sleep();
-        Some(
-            match reader.freeze_page(&reader.borrowed_resources(), lost, mono)? {
-                Captured::Page(page) => Captured::Page(Self(NonNull::from(Box::leak(page)))),
-                Captured::Mono(bitmap) => Captured::Mono(bitmap),
-            },
-        )
+        let mut bitmap = if mono {
+            Some(Mono::reserve(reader.resources)?)
+        } else {
+            None
+        };
+        let page = reader.freeze_page(&reader.borrowed_resources(), lost, bitmap.as_deref_mut())?;
+        Some(match bitmap {
+            Some(blocks) => Capture::Mono(blocks),
+            None => Capture::Page(Self(NonNull::from(Box::leak(page)))),
+        })
     }
 
     // Sleep entry keeps the first page that any of its consumers prepares.
@@ -430,13 +436,13 @@ pub(super) unsafe extern "C" fn xp_epub_page_replay(
     let Some(page) = PageRef::acquire(reader, repeat, out, &mut shared, &mut lost) else {
         return lost && xp_native_reader_white(visit, context, out);
     };
-    if let Captured::Page(page) = &page {
+    if let Capture::Page(page) = &page {
         page.remember_sleep();
     }
     if !out.is_null() {
         return detach(reader, page, shared, out, repeat);
     }
-    let Some(page) = page.page() else {
+    let Capture::Page(page) = page else {
         return false;
     };
     let Some(visit) = visit else {
@@ -457,14 +463,14 @@ pub(super) unsafe extern "C" fn xp_epub_page_replay(
 #[inline(never)]
 unsafe fn detach(
     reader: &EpubSession,
-    page: Captured<PageRef>,
+    page: Capture,
     shared: bool,
     out: Raw,
     repeat: bool,
 ) -> bool {
     let page = match page {
-        Captured::Page(page) => page,
-        Captured::Mono(blocks) => {
+        Capture::Page(page) => page,
+        Capture::Mono(blocks) => {
             let Some(owner) = stable_owner::allocate(|out: *mut Repeated| {
                 out.write(Repeated::Mono {
                     blocks: Some(blocks),

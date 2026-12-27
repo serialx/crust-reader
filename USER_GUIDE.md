@@ -622,7 +622,7 @@ To use transparent sleep overlays, set the sleep screen mode to **Transparent** 
 
 Transparent overlay files are intentionally separate from normal sleep images. Regular BMP formats supported by CrossPoint are accepted; white pixels leave the existing screen unchanged. For per-pixel alpha transparency, use a PNG with an alpha channel or a 32-bit BGRA BMP with both visible and non-opaque pixels. Opaque white pixels in alpha images erase the content behind them.
 
-On the X3, **Transparent** saves a [156,852-byte copy of each PNG](docs/crust-differences.md#transparent-sleep-with-wi-fi-on) on first use, so the first sleep can take a few extra seconds.
+On first use, **Transparent** saves a [copy of each PNG](docs/crust-differences.md#transparent-sleep-with-wi-fi-on) on the SD card (156,852 bytes on X3 or 144,036 bytes on X4), so the first sleep can take a few extra seconds.
 
 > [!TIP]
 > For best results:

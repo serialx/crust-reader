@@ -16,7 +16,7 @@ ac0d809da83e33650cd659d09af4a3ddb40b7910be8ecda9925159b77204c437  rust/crates/xp
 3695f207d8e58405ffbe745173113793463cf8d9d7e57e5dc078e2fb58fdf26a  rust/crates/xp-ffi/src/app/network_modes.rs
 2ed94ed62ab45a035fd9e07a553aa288cfdd85bd0192a86f0e7207906ca079d0  rust/crates/xp-ffi/src/app/updates/replay.rs
 239fc0b51315e6c90874b2a163efee75670d3997dc423bbf6db8de02f9528b84  rust/crates/xp-ffi/src/app/sleep.rs
-6d4fd10d4d0126ddacfc0514d9fa5050741743269d9ff33dfaae86cf817cbd93  rust/crates/xp-ffi/src/app/sleep_device.rs
+5caa54fa96c49d675bb99a4fa0c4b4afc362912bea4d728eb5ffcbb6838b7458  rust/crates/xp-ffi/src/app/sleep_device.rs
 50aea777753520ca49e6e5f8f656753605d3c0c32317bae4a8b2f40853c8d0fe  rust/crates/xp-ffi/src/app/sleep_device/rows.rs
 2974616917ae3bb38e5ea1c9b1733cad5eaf49311aa653cfeddd6cf75c42540b  rust/crates/xp-ui/src/boot/sleep.rs
 a6da10382f6771879f1ce17b9d6da6f6eb878791fd36245642bf9297708a273a  rust/crates/xp-ui/src/boot/sleep_rows.rs

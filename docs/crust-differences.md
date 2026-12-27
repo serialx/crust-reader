@@ -665,9 +665,10 @@ In the emulator the 528 × 792 picture matched CrossPoint 2.1.0 pixel
 for pixel. Before NEXT, the same test showed a black screen with the
 Crust Reader logo and “SLEEPING”.
 
-On the X3, **Transparent** now converts each selected PNG into a
-[copy in panel order](file-formats.md#transparent-png-overlays-on-the-x3).
-The copy takes 156,852 bytes on the SD card at
+On the X3 and X4, **Transparent** converts each selected PNG into a
+[copy in panel order](file-formats.md#transparent-png-overlays-on-the-x3-and-x4).
+The copy takes 156,852 bytes on the X3 or 144,036 bytes on the X4.
+Crust saves it on the SD card at
 `/.crosspoint/sleep_<path hash>.ovl`. CrossPoint 2.1.0 ignores it.
 Crust leaves your PNG alone. It replaces the copy when the picture's
 length, time or PNG chunk fingerprint changes, or when the panel or
@@ -676,16 +677,20 @@ creates a new copy at the next use. You can delete old copies yourself.
 
 The first sleep takes longer. With a 528 × 792 PNG on Home, the X3
 emulator took 4.8 seconds from Power to the last panel command on first
-use and 2.0 seconds on the next sleep. If memory is tight, Crust can
-read the PNG in more passes. If it must release the page to finish the
-copy, you see the default sleep screen once. The copy is ready for the
-next sleep. A full or read-only card can prevent a new copy from being
-saved. In that case Crust shows the default screen and logs the reason.
+use and 2.0 seconds on the next sleep. On the default X4 emulator panel,
+a 480 × 800 PNG over a book page took 4.4 seconds on first use and
+1.8 seconds on the next sleep.
+
+If memory is tight, Crust can read the PNG in more passes. If it must
+release the page to finish the copy, you see the default sleep screen
+once. The copy is ready for the next sleep. A full or read-only card
+can prevent a new copy from being saved. In that case Crust shows the
+default screen and logs the reason.
 
 On the Korean test page with an SD card font, the picture and the page
 now match CrossPoint in the emulator. Crust can still run out of memory
 while keeping the page itself, as on a test page with many distinct
-characters. This change does not apply to the X4, BMP overlays or
+characters. This change does not apply to BMP overlays or
 **Cover + Transparent**.
 
 Since NEXT, the X3 keeps a black-and-white copy of the open EPUB page

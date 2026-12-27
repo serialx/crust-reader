@@ -47,6 +47,9 @@ with traps.open('w') as out:
     print("""
     struct Page { XpWebText bytes, etag; };
     extern const Page XP_WEB_PAGES[12] = {};
+    extern const uint8_t* const XP_HOME_ICONS[7] = {};
+    void xp_native_boot_logo(XpUiRect) { std::abort(); }
+    uint32_t xp_native_front_order() { std::abort(); }
     bool xp_prepare_join_network() { std::abort(); }
     uint8_t xp_transfer_layout(XpUiCalibreLayout*) { std::abort(); }
     """, file=out)

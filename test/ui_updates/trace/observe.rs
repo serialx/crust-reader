@@ -1,3 +1,5 @@
+// SAFETY(unsafe_code): The host observer borrows the six canvas labels and row banks
+// only inside synchronous trace calls while the test driver holds the resource guard.
 mod bank;
 mod buffers;
 mod catalogue;

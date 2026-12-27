@@ -1,6 +1,6 @@
-#![feature(allocator_api, alloc_error_hook)]
 // SAFETY(unsafe_code): Standalone host runner. The canvas, stream and command
 // loans end synchronously. No Rust view is kept over native growth or release.
+#![feature(allocator_api, alloc_error_hook)]
 #![allow(dead_code, unused_imports, unused_unsafe, private_interfaces)]
 use std::{
     alloc::{GlobalAlloc, Layout as Allocation},

@@ -123,8 +123,9 @@ class LaneSet(unittest.TestCase):
     def test_changed_families_and_age_are_refused(self):
         step = self.lanes['step']
         self.assertEqual(core_set.lane_problems(self.lanes, self.index, step + core_set.MAX_AGE), [])
-        name = next(iter(self.lanes['cases']))
-        family = name.split('/')[0] + '/'
+        # The highest-gain case can belong to an X3-only family.
+        family = next(f for f in self.lanes['recorded'] if core_set.on(self.index[f], ['x4']))
+        name = next(n for n in self.lanes['cases'] if n.startswith(family))
         fewer = dict(self.index, **{family: self.index[family] - {name}})
         rest = {n: g for n, g in self.lanes['cases'].items() if not n.startswith(family)}
         for text, lanes, index, at in [
@@ -304,7 +305,7 @@ class Unreached(unittest.TestCase):
                 (root / name).parent.mkdir(parents=True, exist_ok=True)
                 (root / name).write_text(text)
             git('add', '.')
-            git('commit', '-q', '-m', 'version')
+            git('commit', '--no-gpg-sign', '-q', '-m', 'version')
             commits.append(git('rev-parse', 'HEAD'))
         return commits
 

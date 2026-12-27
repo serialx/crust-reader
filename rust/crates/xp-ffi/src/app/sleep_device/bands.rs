@@ -557,13 +557,17 @@ impl art::Bands for Output<'_, '_> {
     fn blank(&mut self) {
         sleep::blank(self.device);
     }
+    fn has_background(&self) -> bool {
+        self.previous
+            .as_deref()
+            .is_some_and(|rows| !matches!(rows, Rows::Empty))
+    }
     fn prepare_background(&mut self) -> Paint {
-        if let Some(p) = self.previous.as_deref_mut() {
-            if !matches!(p, Rows::Empty) && !p.prepare() {
-                return Err(Refused);
-            }
-        }
-        Ok(())
+        self.previous
+            .as_deref_mut()
+            .is_some_and(Rows::prepare)
+            .then_some(())
+            .ok_or(Refused)
     }
     fn reset_background(&mut self) {
         if let Some(p) = self.previous.take() {
@@ -572,12 +576,7 @@ impl art::Bands for Output<'_, '_> {
     }
     #[inline(never)]
     fn copy_background(&mut self, frame: &mut art::Frame, invert: bool) -> Paint {
-        let Some(rows) = self.previous.as_deref_mut() else {
-            return Ok(());
-        };
-        if matches!(rows, Rows::Empty) {
-            return Ok(());
-        }
+        let rows = self.previous.as_deref_mut().ok_or(Refused)?;
         let (page, _) = target().ok_or(Refused)?;
         if !rows.prepare() {
             return Err(Refused);

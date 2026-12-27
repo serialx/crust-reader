@@ -397,6 +397,9 @@ impl Bands for Display {
     fn blank(&mut self) {
         self.events.push_str("blank ");
     }
+    fn has_background(&self) -> bool {
+        self.fail != "missing"
+    }
     fn prepare_background(&mut self) -> Paint {
         self.record("prepare")
     }

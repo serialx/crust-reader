@@ -24,8 +24,8 @@ sys.path.insert(0, str(HERE.parent / 'ui_screens'))
 import fixtures
 
 # C3 layout. The two states include their tables. The host has wider pointers.
-STATE = {'fast': 8328, 'small': 1076}
-HOST = {'fast': 8336, 'small': 1088} if sys.maxsize > 2**32 else STATE
+STATE = {'fast': 3720, 'small': 1076}
+HOST = {'fast': 3728, 'small': 1088} if sys.maxsize > 2**32 else STATE
 STEP = 'crate::STEPS.fetch_add(1, ::core::sync::atomic::Ordering::Relaxed);'
 
 

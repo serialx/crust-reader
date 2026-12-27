@@ -143,9 +143,9 @@ mod tests {
         assert_eq!(
             core::mem::size_of::<InflateState>(),
             if cfg!(target_pointer_width = "64") {
-                8336
+                3728
             } else {
-                8328
+                3720
             }
         );
         assert!(core::mem::size_of::<SmallInflateState>() <= 1088);

@@ -19,7 +19,7 @@ use xp_core::image::frame::Target;
 // Record successful frees as negative lengths without allocating from
 // inside the allocator. Refuse the requested number of windows, or a
 // workspace only. Mode 11 refuses the first window and the replacement block. Observation starts after the test buffers are ready.
-const WORKSPACE: usize = if usize::BITS == 64 { 11408 } else { 11400 };
+const WORKSPACE: usize = if usize::BITS == 64 { 6800 } else { 6792 };
 struct Watch;
 #[global_allocator]
 static G: Watch = Watch;

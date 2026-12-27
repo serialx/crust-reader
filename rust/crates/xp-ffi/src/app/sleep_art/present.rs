@@ -62,6 +62,7 @@ pub trait Transfer {
 
 pub trait Bands: Transfer {
     fn blank(&mut self);
+    fn has_background(&self) -> bool;
     fn prepare_background(&mut self) -> Paint;
     fn reset_background(&mut self);
     /// Copy the page into the frame, again while `Frame::page_again` asks for it,
@@ -128,6 +129,11 @@ pub fn composite<B: Bitmap, S: Scratch>(
     // Borrow each frame in its result slot to keep a second copy off the sleep stack.
     match background {
         Background::Page { invert } => {
+            // A missing receipt cannot supply the pixels below either kind of overlay.
+            if !out.has_background() {
+                scratch.because(Reason::Page);
+                return Err(Refused);
+            }
             if !matches!(art, Overlay::Png(png) if png.dense(screen)) {
                 let Ok(ref mut frame) = Frame::overlay(screen) else {
                     return Err(Refused);

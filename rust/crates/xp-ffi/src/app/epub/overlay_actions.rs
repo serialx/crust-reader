@@ -114,6 +114,8 @@ impl EpubSession {
         }
     }
 
+    // Keep the cached input probe in the reader loop.
+    #[cfg_attr(not(feature = "app-test"), inline(always))]
     pub(super) fn mapped_query(&self, query: Query) -> u32 {
         let services = self.input_services();
         unsafe { services.read.expect("mapped input query")(services.context, query as u8) }

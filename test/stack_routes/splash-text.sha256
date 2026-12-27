@@ -12,4 +12,4 @@ bd6931e37bb623e72499fa97a7ca9835f33de02ffd19526548f8f34ffc9e553b  rust/crates/xp
 b97bbd3e12969fbfdd2ea42ef64b320453c6257872e18c25036ba302d764cba0  rust/crates/xp-ffi/src/textm.rs
 0de5c8e20c573fc28ad93cf980ba374f5d7cf93c52876cda95067837573b07a6  rust/crates/xp-ffi/src/font_registry.rs
 e5613a44ac96633f4754fd463d0d69f6da3a30be625d6bb050696f5601b6be15  rust/crates/xp-core/src/textm/native.rs
-cc41a4e9b65af5b0c6e36929dd97feea03513c652960fe9430ac74e2d974a5b3  rust/crates/xp-core/src/textm/draw.rs
+6a1886fad25ff6226ac2c3e2394d5f5ee36f9c17f1d682386af9c84c3e91ef59  rust/crates/xp-core/src/textm/draw.rs

@@ -1,0 +1,132 @@
+// SAFETY(unsafe_code): The fixture calls the same synchronous native bindings as the board.
+#![no_std]
+#![allow(dead_code)]
+use core::ffi::{c_char, c_void, CStr};
+#[repr(C)]
+struct Buffer {
+    data: *mut u8,
+    len: usize,
+}
+#[repr(C)]
+pub struct Span {
+    data: *const u8,
+    len: usize,
+}
+impl Span {
+    fn new(bytes: &[u8]) -> Self {
+        Self {
+            data: bytes.as_ptr(),
+            len: bytes.len(),
+        }
+    }
+}
+#[repr(C)]
+pub struct Subscriber {
+    name: [u8; 24],
+    dir: [u8; 64],
+    mask: u8,
+    connect: u8,
+    hash: [u32; 5],
+}
+impl Subscriber {
+    fn name(&self) -> &CStr {
+        CStr::from_bytes_until_nul(&self.name).unwrap_or(c"")
+    }
+}
+const MAX_OUTBOX_BYTES: usize = 4096;
+#[path = "document.rs"]
+mod document;
+#[path = "outbox.rs"]
+mod outbox;
+unsafe extern "C" {
+    fn encode(ctx: *mut c_void, line: &mut outbox::Line);
+    fn take_metadata(text: *mut c_void);
+    fn popup(transfer: *mut c_void, reject: bool);
+    fn xp_web_forget_family(name: *const c_char) -> bool;
+    safe fn saved();
+}
+mod font_sd {
+    unsafe extern "C" {
+        pub safe fn heap_caps_get_largest_free_block(cap: u32) -> usize;
+    }
+}
+mod hal {
+    pub mod sd {
+        use super::super::*;
+        unsafe extern "C" {
+            fn has(path: *const c_char) -> bool;
+            fn clear(path: *const c_char) -> bool;
+        }
+        pub fn exists(path: &CStr) -> bool {
+            // SAFETY: the fixture reads only during this call.
+            unsafe { has(path.as_ptr()) }
+        }
+        pub fn clear_directory(path: &CStr) -> bool {
+            // SAFETY: the fixture reads only during this call.
+            unsafe { clear(path.as_ptr()) }
+        }
+    }
+}
+mod settings {
+    pub mod save {
+        pub fn save() {
+            super::super::saved()
+        }
+    }
+}
+mod net_log {
+    use super::*;
+    unsafe extern "C" {
+        fn trace(level: *const u8, tag: *const c_char, fmt: *const u8, ...);
+    }
+    const ERR: bool = true;
+    const DBG: bool = true;
+    include!("log.rs");
+}
+include!("family.rs");
+#[no_mangle]
+unsafe extern "C" fn remove_roots(family: *const c_char) -> bool {
+    remove_family(CStr::from_ptr(family))
+}
+#[no_mangle]
+unsafe extern "C" fn transfer(path: *const c_char, title: Span, reject: bool) {
+    document::with_readme(
+        CStr::from_ptr(path),
+        core::slice::from_raw_parts(title.data, title.len),
+        16384,
+        |v| popup(v, reject),
+    );
+}
+#[no_mangle]
+unsafe extern "C" fn metadata(path: *const c_char) -> bool {
+    let mut slot = document::Slot::new();
+    let Some(mut doc) = slot.metadata(CStr::from_ptr(path)) else {
+        return false;
+    };
+    take_metadata(doc.text());
+    true
+}
+#[no_mangle]
+unsafe extern "C" fn line(ctx: *mut c_void) {
+    outbox::with_line(|s| encode(ctx, s))
+}
+#[no_mangle]
+unsafe extern "C" fn nonce(line: &outbox::Line) -> u32 {
+    line.nonce()
+}
+#[no_mangle]
+extern "C" fn clock_sample(_: *mut c_void) -> i64 {
+    outbox::clock()
+}
+#[no_mangle]
+unsafe extern "C" fn concat(line: &mut outbox::Line, bytes: Span) -> bool {
+    line.concat(core::slice::from_raw_parts(bytes.data, bytes.len))
+}
+#[no_mangle]
+unsafe extern "C" fn append(line: &outbox::Line, sub: &Subscriber, n: usize) {
+    line.append(sub, n)
+}
+#[no_mangle]
+unsafe extern "C" fn oversize(line: &outbox::Line, n: usize) {
+    line.oversize(n)
+}

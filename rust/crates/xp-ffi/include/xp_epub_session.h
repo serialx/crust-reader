@@ -593,8 +593,10 @@ typedef struct XpEpubLeaves {
 #ifdef XP_APP_TEST
   uint8_t (*has_exit_subscriber)(void);
 #endif
+#ifndef ARDUINO
   // Borrowed until the synchronous query returns; subscription refresh stays on the app task.
   const XpPluginSubscriber* (*subscribers)(void);
+#endif
 // Fixture-only field/signature (HOST-RETIRE); absent from firmware.
 #ifdef XP_APP_TEST
   uint8_t (*document_id)(XpAppText path, XpAppTextSink sink, void* context);
@@ -605,7 +607,7 @@ typedef struct XpEpubLeaves {
   // percent is 0-100; on read failure use last known percent for this book session, initially 0.
   void (*emit_exit)(XpAppText path, int32_t percent);
   void (*emit_session)(XpAppText path, XpAppText document, const XpEpubSessionEvent* event);
-#else
+#elif !defined(ARDUINO)
   // Non-null ops constructs pinned caller storage; null ops destroys it after synchronous use.
   // Native codec/file callbacks cannot call Rust or retain borrowed data after destruction.
   XpPluginSequence* (*event_codec)(XpPluginEventStorage* storage, XpPluginEmitOps* ops);
@@ -786,6 +788,11 @@ XP_EPUB_ASSERT(offsetof(XpEpubRadio, note) == 4, "XpEpubRadio.note");
 XP_EPUB_ASSERT(sizeof(XpEpubPeer) == 82, "XpEpubPeer size");
 XP_EPUB_ASSERT(offsetof(XpEpubPeer, name) == 0, "XpEpubPeer.name");
 XP_EPUB_ASSERT(offsetof(XpEpubPeer, addr) == 64, "XpEpubPeer.addr");
+#ifdef ARDUINO
+#define XP_EPUB_RETIRED_EVENTS 3
+#else
+#define XP_EPUB_RETIRED_EVENTS 0
+#endif
 #ifdef XP_SD_FONT_CATALOG  // Offsets below use original native-table indices.
 #ifdef XP_APP_TEST
 #define XP_EPUB_LEAF_INDEX(index)                                                                                    \
@@ -793,16 +800,17 @@ XP_EPUB_ASSERT(offsetof(XpEpubPeer, addr) == 64, "XpEpubPeer.addr");
    ((index) > 116 ? 2 : 0) - ((index) > 119 ? 1 : 0) - ((index) >= 26 ? 1 : 0))
 #define XP_EPUB_LEAF_COUNT 151
 #else
-#define XP_EPUB_LEAF_INDEX(index)                                                                          \
-  ((index) - ((index) >= 60 ? 6 : 0) - ((index) > 66) - ((index) > 67) - ((index) >= 86 ? 3 : 0) -         \
-   ((index) >= 93 ? 1 : 0) - ((index) >= 9 ? 3 : 0) - ((index) >= 23 ? 2 : 0) - ((index) >= 120 ? 1 : 0) - \
-   ((index) >= 26 ? 1 : 0) - ((index) >= 133 ? 1 : 0) - ((index) > 98 ? 1 : 0) - ((index) > 108 ? 1 : 0) - \
-   ((index) > 109 ? 1 : 0) - ((index) > 110 ? 1 : 0) - ((index) > 111 ? 1 : 0) - ((index) > 120 ? 1 : 0) - \
-   ((index) > 116 ? 2 : 0) - ((index) > 96 ? 1 : 0) - ((index) > 35 ? 1 : 0) - ((index) > 24 ? 1 : 0) -    \
-   ((index) > 18 ? 1 : 0) - ((index) > 131 ? 1 : 0) - ((index) > 159 ? 1 : 0) - ((index) > 106 ? 1 : 0) -  \
-   ((index) > 128 ? 1 : 0) - ((index) > 75 ? 1 : 0) - ((index) > 129 ? 1 : 0) - ((index) > 154 ? 1 : 0) -  \
-   ((index) > 13 ? 4 : 0) - ((index) > 163) - ((index) > 34 ? 9 : 0) - ((index) > 93) - ((index) > 82 ? 6 : 0))
-#define XP_EPUB_LEAF_COUNT 97
+#define XP_EPUB_LEAF_INDEX(index)                                                                                \
+  ((index) - ((index) >= 60 ? 6 : 0) - ((index) > 66) - ((index) > 67) - ((index) >= 86 ? 3 : 0) -               \
+   ((index) >= 93 ? 1 : 0) - ((index) >= 9 ? 3 : 0) - ((index) >= 23 ? 2 : 0) - ((index) >= 120 ? 1 : 0) -       \
+   ((index) >= 26 ? 1 : 0) - ((index) >= 133 ? 1 : 0) - ((index) > 98 ? 1 : 0) - ((index) > 108 ? 1 : 0) -       \
+   ((index) > 109 ? 1 : 0) - ((index) > 110 ? 1 : 0) - ((index) > 111 ? 1 : 0) - ((index) > 120 ? 1 : 0) -       \
+   ((index) > 116 ? 2 : 0) - ((index) > 96 ? 1 : 0) - ((index) > 35 ? 1 : 0) - ((index) > 24 ? 1 : 0) -          \
+   ((index) > 18 ? 1 : 0) - ((index) > 131 ? 1 : 0) - ((index) > 159 ? 1 : 0) - ((index) > 106 ? 1 : 0) -        \
+   ((index) > 128 ? 1 : 0) - ((index) > 75 ? 1 : 0) - ((index) > 129 ? 1 : 0) - ((index) > 154 ? 1 : 0) -        \
+   ((index) > 13 ? 4 : 0) - ((index) > 163) - ((index) > 34 ? 9 : 0) - ((index) > 93) - ((index) > 82 ? 6 : 0) - \
+   ((index) > 95 ? XP_EPUB_RETIRED_EVENTS : 0))
+#define XP_EPUB_LEAF_COUNT (97 - XP_EPUB_RETIRED_EVENTS)
 #endif
 #else
 #ifdef XP_APP_TEST
@@ -819,8 +827,8 @@ XP_EPUB_ASSERT(offsetof(XpEpubPeer, addr) == 64, "XpEpubPeer.addr");
    ((index) > 24 ? 1 : 0) - ((index) > 18 ? 1 : 0) - ((index) > 131 ? 1 : 0) - ((index) > 159 ? 1 : 0) -          \
    ((index) > 106 ? 1 : 0) - ((index) > 128 ? 1 : 0) - ((index) > 75 ? 1 : 0) - ((index) > 129 ? 1 : 0) -         \
    ((index) > 154 ? 1 : 0) - ((index) > 13 ? 4 : 0) - ((index) > 163) - ((index) > 34 ? 9 : 0) - ((index) > 93) - \
-   ((index) > 82 ? 6 : 0))
-#define XP_EPUB_LEAF_COUNT 100
+   ((index) > 82 ? 6 : 0) - ((index) > 95 ? XP_EPUB_RETIRED_EVENTS : 0))
+#define XP_EPUB_LEAF_COUNT (100 - XP_EPUB_RETIRED_EVENTS)
 #endif
 #endif
 XP_EPUB_ASSERT(sizeof(XpEpubLeaves) == XP_EPUB_LEAF_COUNT * sizeof(void (*)(void)), "XpEpubLeaves size");
@@ -985,7 +993,7 @@ XP_EPUB_LEAF_OFFSET(has_sync_credentials, 90);
 #ifdef XP_APP_TEST
 XP_EPUB_LEAF_OFFSET(has_exit_subscriber, 91);
 XP_EPUB_LEAF_OFFSET(subscribers, 92);
-#else
+#elif !defined(ARDUINO)
 XP_EPUB_LEAF_OFFSET(subscribers, 91);
 #endif
 #ifdef XP_APP_TEST
@@ -995,7 +1003,7 @@ XP_EPUB_LEAF_OFFSET(document_id, 93);
 XP_EPUB_LEAF_OFFSET(emit_open, 94);
 XP_EPUB_LEAF_OFFSET(emit_exit, 95);
 XP_EPUB_LEAF_OFFSET(emit_session, 96);
-#else
+#elif !defined(ARDUINO)
 XP_EPUB_LEAF_OFFSET(event_codec, 94);
 XP_EPUB_LEAF_OFFSET(event_append, 95);
 #endif
@@ -1091,6 +1099,7 @@ XP_EPUB_LEAF_OFFSET(storage_write_file_atomic, 162);
 #undef XP_EPUB_LEAF_OFFSET
 #undef XP_EPUB_LEAF_INDEX
 #undef XP_EPUB_LEAF_COUNT
+#undef XP_EPUB_RETIRED_EVENTS
 XP_EPUB_ASSERT(sizeof(XpEpubBookBorrow) == 6 * sizeof(void (*)(void)), "XpEpubBookBorrow size");
 XP_EPUB_ASSERT(offsetof(XpEpubBookBorrow, spine) == 0, "XpEpubBookBorrow.spine");
 XP_EPUB_ASSERT(offsetof(XpEpubBookBorrow, item_size) == 5 * sizeof(void (*)(void)), "XpEpubBookBorrow.item_size");
@@ -1145,6 +1154,8 @@ _Static_assert(_Generic(((XpEpubLeaves*)0)->radio_status, void (*)(XpEpubRadio*,
 #if !defined(__cplusplus) && !defined(XP_APP_TEST)
 _Static_assert(_Generic(((XpEpubLeaves*)0)->radio_peer, void (*)(XpEpubPeer*): 1, default: 0),
                "XpEpubLeaves.radio_peer signature");
+#ifndef ARDUINO
 _Static_assert(_Generic(((XpEpubLeaves*)0)->subscribers, const XpPluginSubscriber* (*)(void): 1, default: 0),
                "XpEpubLeaves.subscribers signature");
+#endif
 #endif

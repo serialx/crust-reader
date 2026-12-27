@@ -72,7 +72,7 @@ impl EpubSession {
         if self.leaves.sync_credentials() {
             return true;
         }
-        unsafe { crate::plugin::has_event_subscriber((self.leaves.subscribers)().cast()) }
+        unsafe { crate::plugin::has_event_subscriber(self.leaves.subscription_table()) }
     }
 
     pub(in crate::app::epub) fn reader_menu_items(

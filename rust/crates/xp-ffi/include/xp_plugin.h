@@ -93,6 +93,7 @@ void xp_plugin_refresh(bool enabled);
 bool xp_plugin_any(const XpPluginSubscriber table[XP_PLUGIN_MAX_EVENT_PLUGINS], uint32_t event);
 uint8_t xp_plugin_mask(const XpPluginSubscriber table[XP_PLUGIN_MAX_EVENT_PLUGINS], XpPluginSpan name);
 bool xp_event_wants_connect(void);
+#ifndef ARDUINO
 // Each entry point selects its operation family below. Unless documented,
 // argument is zero and result is ignored. Boolean results are zero/nonzero.
 // File sizes, counts and offsets use all 64 bits; HTTP results carry signed
@@ -118,6 +119,7 @@ typedef enum {
   XP_PLUGIN_FILE_SHORT
 } XpPluginAppendOp;
 void xp_plugin_append(const XpPluginOps*, size_t line_size);
+#endif
 // file, buffer and output point to separate native strings. Scratch and
 // successful reads use buffer until release. append copies each token fragment.
 typedef struct {
@@ -147,7 +149,9 @@ typedef struct {
   uint8_t* data;
   size_t len;
 } XpPluginBuffer;
+#ifndef ARDUINO
 bool xp_native_plugin_metadata(XpPluginMetadataStorage*, const char* path, XpPluginBuffer*);
+#endif
 typedef struct {
   void* ctx;
   void (*text)(void*, uint32_t field, XpPluginSpan);
@@ -211,9 +215,11 @@ typedef union {
   uint64_t alignment;
   unsigned char bytes[12 * sizeof(void*)];
 } XpPluginAppendStorage;
+#ifndef ARDUINO
 // A null sequence uses the shared device counter. A supplied sequence belongs to the caller.
 void xp_plugin_emit(const XpPluginSubscriber table[XP_PLUGIN_MAX_EVENT_PLUGINS], XpPluginSequence*, uint32_t event,
                     const XpPluginVar*, size_t count, const XpPluginEmitOps*);
+#endif
 // Only native SDK operations borrow this scratch. The response outlives close
 // and any borrowed token view expires when the exchange is destroyed.
 typedef struct {

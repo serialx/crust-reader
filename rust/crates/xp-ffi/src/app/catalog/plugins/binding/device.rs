@@ -5,13 +5,15 @@
 use super::*;
 use crate::app::catalog::plugin_physical::PHYSICAL;
 use crate::app::catalog::shell::{Download, Shell, Transfer};
-use crate::app::epub::events::{self, Ports};
+use crate::app::epub::events;
 use crate::plugin::{drain::catalog::device as transport, Event, Var};
 use core::{
     cell::Cell,
     ffi::{c_char, c_void, CStr},
     ptr,
 };
+#[cfg(not(target_os = "none"))]
+use events::Ports;
 use xp_core::opds::browse;
 
 unsafe extern "C" {
@@ -391,14 +393,16 @@ impl<S: crate::app::catalog::shell::Screen> Hal for Device<S> {
             var(c"title", &title),
             var(c"plugin", &plugin),
         ];
-        unsafe {
-            let ports = Ports {
-                subscribers: PHYSICAL.subscribers,
-                codec: PHYSICAL.event_codec,
-                append: PHYSICAL.event_append,
-            };
-            events::emit(&ports, Event::BookDownloaded, &vars)
-        }
+        #[cfg(not(target_os = "none"))]
+        let ports = Ports {
+            subscribers: PHYSICAL.events.subscribers,
+            codec: PHYSICAL.events.codec,
+            append: PHYSICAL.events.append,
+        };
+        #[cfg(target_os = "none")]
+        let ports = crate::plugin::subscribers();
+        // SAFETY: the loop task holds the table and terminated values through this write.
+        unsafe { events::emit(&ports, Event::BookDownloaded, &vars) }
     }
     /// md5Hex.
     fn digest(&self, bytes: &[u8]) -> [u8; 32] {
@@ -410,7 +414,14 @@ impl<S: crate::app::catalog::shell::Screen> Hal for Device<S> {
     }
     fn table(&mut self) -> *mut Table {
         // The table itself is mutable; pluginevents only lends a const view.
-        unsafe { (PHYSICAL.subscribers)().cast_mut().cast() }
+        #[cfg(not(target_os = "none"))]
+        unsafe {
+            (PHYSICAL.events.subscribers)().cast_mut().cast()
+        }
+        #[cfg(target_os = "none")]
+        {
+            crate::plugin::subscribers().cast_mut().cast()
+        }
     }
     fn reset_memory(&mut self) {
         self.memory.set(false)
@@ -420,7 +431,7 @@ impl<S: crate::app::catalog::shell::Screen> Hal for Device<S> {
 /// firmwareidentity, as the catalog templates expand it.
 pub(in crate::app) fn identity() -> Identity<'static> {
     let text = |s: *const c_char| unsafe { CStr::from_ptr(s).to_bytes() };
-    let physical = unsafe { &PHYSICAL };
+    let physical = &PHYSICAL;
     Identity {
         family: text(physical.family),
         version: text(physical.version),

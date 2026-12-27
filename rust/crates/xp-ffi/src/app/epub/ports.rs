@@ -4,12 +4,17 @@ use super::app_abi::FontOwner;
 
 impl XpEpubLeaves {
     #[cfg(not(feature = "app-test"))]
+    #[cfg(not(target_os = "none"))]
     pub(super) fn event_ports(&self) -> super::events::Ports {
         super::events::Ports {
             subscribers: self.subscribers,
             codec: self.event_codec,
             append: self.event_append,
         }
+    }
+    #[cfg(target_os = "none")]
+    pub(super) fn event_ports(&self) -> super::events::Ports {
+        crate::plugin::subscribers()
     }
     pub(super) unsafe fn emit_open(&self, path: super::app_abi::Text) {
         #[cfg(feature = "app-test")]
@@ -127,6 +132,16 @@ impl XpEpubLeaves {
         }
     }
 
+    pub(super) unsafe fn subscription_table(&self) -> *const [crate::plugin::Subscriber; 8] {
+        #[cfg(target_os = "none")]
+        {
+            self.event_ports()
+        }
+        #[cfg(not(target_os = "none"))]
+        {
+            (self.subscribers)().cast()
+        }
+    }
     pub(super) unsafe fn has_exit_subscriber(&self) -> u8 {
         #[cfg(feature = "app-test")]
         {
@@ -135,7 +150,7 @@ impl XpEpubLeaves {
         #[cfg(not(feature = "app-test"))]
         {
             u8::from(crate::plugin::xp_plugin_any(
-                (self.subscribers)().cast(),
+                self.subscription_table(),
                 crate::plugin::Event::ReaderExit as u32,
             ))
         }
@@ -143,7 +158,7 @@ impl XpEpubLeaves {
 
     pub(super) unsafe fn has_session_subscriber(&self) -> u8 {
         u8::from(crate::plugin::xp_plugin_any(
-            (self.subscribers)().cast(),
+            self.subscription_table(),
             crate::plugin::Event::ReaderSession as u32,
         ))
     }

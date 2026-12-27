@@ -52,13 +52,16 @@ typedef struct {
   void (*md5)(const uint8_t* bytes, size_t length, char out[33]);
   // pluginevents::eventCodec and pluginevents::eventAppend, as the reader
   // event ports lend them.
+#ifndef ARDUINO
   XpPluginSequence* (*event_codec)(XpPluginEventStorage* storage, XpPluginEmitOps* ops);
   void (*event_append)(XpPluginAppendStorage* storage, void* event, const XpPluginSubscriber* sub, XpPluginOps* ops);
   // The plugin event subscription table that pluginevents reads.
   const XpPluginSubscriber* (*subscribers)(void);
+#endif
   // A SecureHttpClient session; setReuse(true) when reuse is set. Null on OOM.
   void* (*session)(bool reuse);
   void (*close_session)(void* session);
+#ifndef ARDUINO
   // HalStorage::readFileToString("PCAT", path) split at its Rust call: build
   // the const XpHalReadServices* for xp_hal_read_string in storage, with a
   // copy of the title. The path is borrowed until readme_done.
@@ -68,6 +71,7 @@ typedef struct {
   // XpDefinitionNativeTransfer that moves the text.
   void* (*readme_done)(XpPluginReadmeStorage* storage, uint32_t result);
   void (*release_readme)(XpPluginReadmeStorage* storage);
+#endif
   // firmwareidentity::FAMILY, CROSSPOINT_VERSION, PLUGIN_CAPABILITIES and
   // PLUGIN_API_VERSION, as the catalog templates expand them.
   const char* family;

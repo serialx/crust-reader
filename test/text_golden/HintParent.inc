@@ -1,4 +1,4 @@
-// Frozen at befe274d4. The fixture supplies the hardware mapping, translations and theme.
+// Frozen at c0ca07edc. The fixture supplies the hardware mapping, translations and theme.
 namespace parent {
 struct MappedInputManager {
   const uint8_t* order;

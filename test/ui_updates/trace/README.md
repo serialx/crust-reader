@@ -15,7 +15,7 @@ stream. The allocation counter is global to the process.
   The current-source check, bank validation, progress calculation and
   decision to publish are production code. Pixel and panel comparisons
   belong to the emulator. The separate canvas loan test covers contention.
-- `j5h.golden` freezes J5H 8c2ae0b7e. The columns give the case, SHA-256
+- `j5h.golden` freezes J5H e59db9b66. The columns give the case, SHA-256
   of the ordered normal events, and SHA-256 over the ordered hex digests
   of all checked refusals. Compare the raw events before changing a test.
   The runner does not update this file.

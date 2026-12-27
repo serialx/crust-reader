@@ -1,4 +1,4 @@
-// 932e8e317 src/network/HttpTransfer.cpp
+// 4aa01bee4 src/network/HttpTransfer.cpp
 void diagnostic(XpHttpDiagnostic event, XpHttpBytes url, XpHttpBytes destination, size_t a, size_t b) {
   const auto* source = reinterpret_cast<const char*>(url.data);
   const auto* path = reinterpret_cast<const char*>(destination.data);

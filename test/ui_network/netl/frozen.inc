@@ -1,4 +1,4 @@
-// 6f4323ae4 CatalogPhysical.cpp and WifiSelectionPhysical.cpp, with table entries named.
+// 6b9f9ae11 CatalogPhysical.cpp and WifiSelectionPhysical.cpp, with table entries named.
 [[gnu::noinline]] uint8_t fillLayout(XpUiCatalogLayout* out, uint8_t kind, uint8_t notice) {
   auto target = makeUiTarget(renderer);
   auto& layout = *out;

@@ -43,7 +43,7 @@ class Index(unittest.TestCase):
     def test_firmware_index(self):
         with tempfile.TemporaryDirectory() as directory:
             out = Path(directory)
-            parent = generate(HERE / "gen_i18n_ab47132e7.py.txt", out / "parent")
+            parent = generate(HERE / "gen_i18n_ea0c38ec4.py.txt", out / "parent")
             current = generate(ROOT / "scripts/gen_i18n.py", out / "product")
             self.assertEqual(parent.split("static STRINGS_", 1)[0],
                              current.split("static STRINGS_", 1)[0])

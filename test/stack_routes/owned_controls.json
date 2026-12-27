@@ -2,8 +2,8 @@
   {
     "unit": "SYNC1",
     "revisions": [
-      "ab47132e7",
-      "7cd6dcf13"
+      "ea0c38ec4",
+      "92db8ab99"
     ],
     "files": [
       "lib/KOReaderSync/KOReaderSyncClient.cpp",
@@ -224,8 +224,8 @@
   {
     "unit": "FILES1",
     "revisions": [
-      "befe274d4",
-      "1d0f036d2"
+      "c0ca07edc",
+      "6a9712274"
     ],
     "files": [
       "rust/crates/xp-ffi/include/xp_files_physical.h",
@@ -316,8 +316,8 @@
   {
     "unit": "PERF2",
     "revisions": [
-      "ab47132e7",
-      "41001c328"
+      "ea0c38ec4",
+      "cfe05b505"
     ],
     "files": [
       "rust/crates/xp-core/src/section/mod.rs",

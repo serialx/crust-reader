@@ -6,7 +6,7 @@ import tempfile
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
-PARENT = '8c2ae0b7e06b8a1c0bc2406ade9ff0c350ad024e'
+PARENT = 'e59db9b66aef97cc1620d2bde6ee2a260532f81c'
 CASES = 'PMOESBWCLGXK'
 MUTANTS = [
     ('1 => {', '1 | 2 => {', 'E'),

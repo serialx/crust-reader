@@ -504,7 +504,7 @@ or size of a future release.
 ### Step 53 in the X3 emulator
 
 On 27 December 2026 we compared the step 53 release build
-(`d9cc5f752`) with the published CrossPoint 2.1.0 image. The Crust X3/X4
+(`55c3dc93a`) with the published CrossPoint 2.1.0 image. The Crust X3/X4
 image was **5,137,264 bytes**, **309,696 bytes smaller** than CrossPoint's
 5,446,960 bytes. Step 53 has not been released.
 

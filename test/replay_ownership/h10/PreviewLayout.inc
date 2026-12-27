@@ -1,4 +1,4 @@
-// Frozen X3 preview placement from f797cbef2. The sensor sample still comes from production.
+// Frozen X3 preview placement from b204a0d26. The sensor sample still comes from production.
 extern "C" void xp_native_preview_layout(StatusPreviewSample* sample) {
   constexpr int captionPadding = 40;
   const int hints = UITheme::getInstance().getMetrics().buttonHintsHeight;

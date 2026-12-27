@@ -1,6 +1,6 @@
 # Plugin scan order
 
-The baseline is e292d1241, frozen in 448067e72. The [driver](Driver.cpp) lends the native code three
+The baseline is 5ffa3b498, frozen in 496587643. The [driver](Driver.cpp) lends the native code three
 ordered roots, records handle releases and changes a quarantine marker between
 the web filter and the entry read. It supplies only synthetic directory and
 manifest data. It records subscribers, event sampling and append order without

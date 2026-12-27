@@ -1,4 +1,4 @@
-"""Ordered ZIP service calls, errors, releases and partial output, frozen on c0b07e71c."""
+"""Ordered ZIP service calls, errors, releases and partial output, frozen on 90adefcfc."""
 import hashlib
 import io
 import struct
@@ -64,7 +64,7 @@ def original_requests(data, trace):
             request = f'allocate 2 {expected} '.encode()
             assert run.count(request) == 1, (expected, run[:250])
             run = run.replace(request, b'allocate 2 1024 ')
-        # TRANSP55 13267c3e5 reduced the decoder state by 4608 B. Check the
+        # TRANSP55 122be8bb6 reduced the decoder state by 4608 B. Check the
         # exact new requests and OOM size before comparing the frozen trace.
         events, separator, output = run.partition(b'\nresult ')
         state = run.startswith(b'6 ')

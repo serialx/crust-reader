@@ -6,7 +6,7 @@ scripted; the release JSON parser and board scanner remain real. The tests compa
 ordered leaf calls, byte hashes, result codes, progress, and formatted diagnostics.
 
 The additional `releases.txt.gz` records the 325 generated manifest traces
-from `7f1cb9ca5` with its native selector. To reproduce it, feed the payload
+from `f15b5a5d4` with its native selector. To reproduce it, feed the payload
 in `run.py` to that revision’s oracle with the `manifests` argument and
 compress stdout with `gzip.compress(trace, mtime=0)`. These host traces use
 64-bit unsigned sizes. The selector uses the target's native unsigned width.

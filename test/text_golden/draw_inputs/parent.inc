@@ -1,4 +1,4 @@
-// J5G 9535fc97a, extracted by draw_inputs/check.py with C linkage removed.
+// J5G fa702b6d5, extracted by draw_inputs/check.py with C linkage removed.
 void sampleUtilityFacts(const GfxRenderer& renderer, const MappedInputManager& input, XpUiUtilityFacts& facts) {
   const auto& m = UITheme::getInstance().getMetrics();
   const auto scale = uiScaleSpec();

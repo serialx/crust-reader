@@ -16,7 +16,7 @@ allocation. Four additional cases compare the editor after a failed load.
 On the parent, the next explicit save can write before a successful reload.
 
 The lifetime test starts a fresh child for each side. The frozen store,
-header and load adapter are copies from `fa730bb67`. The fragments in
+header and load adapter are copies from `1005a9d34`. The fragments in
 `frozen/Calls.inc` come from the same revision of main, RustEpubResources,
 ReaderSync and KOReaderSyncClient. The live build extracts the remaining SDK calls and observes the new Rust
 option readers through test-only exports.

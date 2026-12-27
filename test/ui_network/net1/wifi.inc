@@ -1,4 +1,4 @@
-// d490e7a90, src/activities/network/WifiSelectionPhysical.cpp
+// 06a0849a4, src/activities/network/WifiSelectionPhysical.cpp
 void WifiPhysical::screenFacts(void*, XpUiWifiLayout* out) {
   const auto& m = UITheme::getInstance().getMetrics();
   const auto fonts = uiScaleSpec();

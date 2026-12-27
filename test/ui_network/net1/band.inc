@@ -1,4 +1,4 @@
-// d490e7a90, src/components/themes/BaseTheme.cpp
+// 06a0849a4, src/components/themes/BaseTheme.cpp
 freeink::ui::Rect BaseTheme::headerBand(const GfxRenderer& renderer, const freeink::ui::Rect rect,
                                         freeink::ui::HeaderProps& props) {
   int top, right, bottom, left;

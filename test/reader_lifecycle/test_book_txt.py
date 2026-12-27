@@ -198,7 +198,7 @@ def freeze_build(directory):
     (directory / 'build.trace').write_bytes(data)
     digest = hashlib.sha256(data).hexdigest()
     print(f'{len(traces)} TXT traces, {writes} write and {allocations} Rust and {buffers} native allocation refusals, {digest}')
-    # J5M, e8104396e. The transcript includes every write, even a refused one.
+    # J5M, 819a93eca. The transcript includes every write, even a refused one.
     expected = 'c536d17aeef6cc72d5408a1f09f9280f2ec3ed412cb4a51de8158570e5b8aad4'
     assert digest == expected, 'TXT cache order, flags, write bytes or card changed'
 

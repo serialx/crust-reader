@@ -11,7 +11,7 @@ ctest --test-dir build/sview -L '^default$' -R '^sview_' -j3 -V --no-tests=error
 
 ## Two implementations and a negative control
 
-`frozen/` contains verbatim source slices from `c477d0915` and SDK
+`frozen/` contains verbatim source slices from `e9816b31f` and SDK
 `91af3399f`. The live executable takes the current viewer table and Rust caller from
 `prepare.py:slices`. Its [adapter](live.py) builds the current Rust publication
 module, BMP header writer, allocation and file wrappers. [Live.rs](Live.rs)

@@ -4,7 +4,7 @@ extern crate std;
 use super::*;
 use std::{path::Path, process::Command};
 
-// Frozen ab47132e7 read. The format and validation are shared intentionally.
+// Frozen ea0c38ec4 read. The format and validation are shared intentionally.
 fn reference(kind: Kind, input: &[u8], detail: &mut Diagnostic) -> Result<(Record, usize), Error> {
     let size = kind.size();
     if input.len() < size {

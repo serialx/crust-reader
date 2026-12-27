@@ -1,4 +1,4 @@
-// The framebuffer entry points from 7f1cb9ca5. JPEGDEC is shared with
+// The framebuffer entry points from f15b5a5d4. JPEGDEC is shared with
 // the current selector. The separate PNG sleep overlay is not used here.
 #include "ImagePipeline.h"
 #include "JpegToFramebufferConverter.h"

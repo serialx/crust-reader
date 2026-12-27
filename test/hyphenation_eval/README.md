@@ -52,7 +52,7 @@ the same text predicates and checks ordered byte offsets and insertion flags
 with and without fallback. Two more builds plant wrong scores in a temporary
 copy of the production reader. Each must produce a mismatch.
 
-`frozen/` contains the reader and licensed Hypher tries from 4f91fe59b
+`frozen/` contains the reader and licensed Hypher tries from 885572c32
 (see licenses/hyphenation.txt). Keep them fixed when changing the encoding.
 The SIZE-O inputs are the public hyphenation fixtures here, seeded pattern
 walks, and a sample of the local system dictionary (/usr/share/dict/words on

@@ -11,7 +11,7 @@ ctest --test-dir build/endt -L '^default$' -R '^endt_' -j4 -V --no-tests=error
 [prepare.py](prepare.py) builds three separate programs for each of the ordinary
 and vector configurations. The reference reads only the 26 checked
 [source slices](frozen) from J5a at
-`befe274d4d72d4512c74efc2e8d1f2247e37535d`. [SHA256SUMS](SHA256SUMS)
+`c0ca07edcac1aa404933eeae96b4bdd32d221a4a`. [SHA256SUMS](SHA256SUMS)
 pins these slices. Live reads the worktree. Planted changes just the reference
 in the build directory and enables one numbered mutation per run.
 All three share the host probes and C ABI declarations. No product archive is

@@ -1,4 +1,4 @@
-// 932e8e317 src/util/PluginEventIo.cpp
+// 4aa01bee4 src/util/PluginEventIo.cpp
 void xp_event_denied(const char* path, bool manifest) {
   if (manifest) {
     LOG_ERR("PHTP", "Manifest file not allowed: %s", path);

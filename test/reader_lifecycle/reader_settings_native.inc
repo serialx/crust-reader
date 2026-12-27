@@ -1,4 +1,4 @@
-// Frozen shipping sampler from 932e8e317. Use a private table to preserve its signatures.
+// Frozen shipping sampler from 4aa01bee4. Use a private table to preserve its signatures.
 struct NativeSettings {
   void (*settings_snapshot)(uint8_t resolve_font, XpEpubSettings* out);
   void (*settings_render_spec)(uint16_t width, uint16_t height, XpEpubRenderSpec* out);

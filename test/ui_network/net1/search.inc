@@ -1,4 +1,4 @@
-// d490e7a90, src/activities/CatalogPhysical.cpp
+// 06a0849a4, src/activities/CatalogPhysical.cpp
 // CatalogUiActivity::searchButtonRect. BaseTheme::applyHeaderStatus sets the
 // trailing size and action offset; only the title capital's optical drop
 // needs the font, and Rust measures it.

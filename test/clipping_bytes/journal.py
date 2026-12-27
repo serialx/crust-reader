@@ -57,7 +57,7 @@ def check(binary, cases, run, compare, rust):
         expected = json.load(stream)
     if not rust:
         # C++ uses host new. The reservation transcript belongs to the shipping
-        # Rust owner at d490e7a90. Card bytes and order come from both owners.
+        # Rust owner at 06a0849a4. Card bytes and order come from both owners.
         expected = {name: expected[name] for name in actual}
         for row in expected.values():
             for op in row['ops']:

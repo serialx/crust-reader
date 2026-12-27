@@ -31,7 +31,7 @@ them in the host build directory. The production Rust store consumes the same
 Each byte-runner compiler command passes the historical-header include guard.
 
 `journal.json.gz` adds per-action calls and Rust reservation sizes from
-`d490e7a90`. Both oracles compare cursor offsets, returned IDs, file bytes and
+`06a0849a4`. Both oracles compare cursor offsets, returned IDs, file bytes and
 the full operation order, including a live ID before a repeated deletion,
 a torn tail and a failed reopen. The Rust run also refuses each reservation
 during the deletion operations. The host trace includes aligned blocks and

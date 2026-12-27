@@ -1,4 +1,4 @@
-// 932e8e317 src/activities/network/WifiSelectionPhysical.cpp
+// 4aa01bee4 src/activities/network/WifiSelectionPhysical.cpp
 void connected() {
 #if defined(ENABLE_SERIAL_LOG) && LOG_LEVEL >= 2
               uint8_t connectedBssid[6] = {};

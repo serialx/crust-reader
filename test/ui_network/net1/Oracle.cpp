@@ -86,7 +86,7 @@ struct {
 #include "clock.inc"
 };
 
-// d490e7a90 settings/actions.rs and wifi_owner/effects.rs. An attempt,
+// 06a0849a4 settings/actions.rs and wifi_owner/effects.rs. An attempt,
 // the byte at each save and trusted-time start have distinct markers.
 void clocks() {
   for (int bits = 0; bits < 16; ++bits) {

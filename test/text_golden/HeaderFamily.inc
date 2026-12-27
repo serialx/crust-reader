@@ -1,4 +1,4 @@
-// HDR1 parent 886f5c9b0. The two fragments contain the Library active/sleep and
+// HDR1 parent 27aee9f4f. The two fragments contain the Library active/sleep and
 // definition painters. Non-recording bitmap draws end at the same SDK target.
 #include <Memory.h>
 #include <xp_ui_reader_chrome.h>

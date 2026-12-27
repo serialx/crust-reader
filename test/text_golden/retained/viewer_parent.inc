@@ -1,4 +1,4 @@
-// Frozen viewer scope from befe274d4 for the legacy retained comparison.
+// Frozen viewer scope from c0ca07edc for the legacy retained comparison.
 namespace {
 void drawImageHints(GfxRenderer& renderer, uint8_t flags) {
   const auto labels = mappedInputManager.mapLabels(tr(STR_BACK), flags & 1 ? tr(STR_SET_SLEEP_COVER) : "",

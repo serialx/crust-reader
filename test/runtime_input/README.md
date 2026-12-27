@@ -18,7 +18,7 @@ behavior, or other boards' haptic continuations.
 Run both through CTest, or run `python3 test/runtime_input/native.py` and
 `cargo test --offline --manifest-path test/runtime_input/Cargo.toml`.
 
-`runtime_input_mapping` compares J5D (932e8e317) with the working tree.
+`runtime_input_mapping` compares J5D (4aa01bee4) with the working tree.
 The parent directory contains its manager, navigator, snapshot template,
 reader helpers and the mappedSnapshot body from main.cpp. Each side starts
 fresh. The digest includes ordered GPIO probes and named frame fields,

@@ -1,4 +1,4 @@
-// SAFETY(unsafe_code): J5I 8983f077d reference parser. The driver keeps the frozen canvas banks and file live for both passes.
+// SAFETY(unsafe_code): J5I 51ac1e18b reference parser. The driver keeps the frozen canvas banks and file live for both passes.
 //! A one-sector read window feeds the shared offset-based JSON reader.
 //! Two passes size and fill the final arena. No JSON views escape the open file.
 use super::*;

@@ -336,7 +336,7 @@ python3 test/store_oracle/ordered.py
 [ordered.py](ordered.py) checks both the original file records with the six
 STORE1 exceptions and the complete event stream in one execution. It requires
 the captured ABI. [ordered.xz](ordered.xz) was captured **before** any row
-changed, from the tracked product files at `0c577835c`. Never update it from
+changed, from the tracked product files at `e6acc4a00`. Never update it from
 a proposed replacement. The decompressed prefix is the same command SHA-256
 line as golden.xz. The rest is the candidate's `--trace FILE` output for that
 command file. Each command has a little-endian u32 count then that many
@@ -367,7 +367,7 @@ the lock nesting, a swapped pair, a skipped reserve and broken framing.
 ## STORE4 startup and Home
 
 After building the live driver, run `python3 test/store_oracle/test_joint.py -v`.
-The six extra scenarios use a separate J5D pin (`49353873c`). Each record in
+The six extra scenarios use a separate J5D pin (`295a04002`). Each record in
 `joint.xz` contains the normal ordered event block, then the 32-byte SHA-256
 of the complete result including logs and all files. No payloads are printed.
 The original pins and STORE1 exceptions stay unchanged.
@@ -384,7 +384,7 @@ The negative controls exchange two load bodies and drop a vector reservation.
 
 Build the live driver above, then run `python3 -B test/store_oracle/test_rows.py -v`.
 The [row scenarios](rows.py) and [reader probes](readers.rs) have a separate
-[pin](rows.xz) from `980cb8c43`. Its format is the same as joint.xz. Capture
+[pin](rows.xz) from `208cf81ec`. Its format is the same as joint.xz. Capture
 each block with `leaf_records.pack(data, result)` in `rows.capture()` order on that
 parent only. The comparator keeps synthetic bytes in its private pipe. The
 driver refuses these scenarios without the trace and pipe. The pin contains
@@ -414,7 +414,7 @@ numeric events and result digests. It carries no field contents.
 ## Loader and credential codec boundaries
 
 Run `python3 -B test/store_oracle/test_leaves.py -v` after building the live
-side. This pin uses the firmware at `db3f1a4e2`.
+side. This pin uses the firmware at `3f8ee9320`.
 [The instrumentation](leaves.py) runs in a disposable source tree. Extra
 events are enabled only for `--leaves` with a private result pipe. The
 [45 cases](test_leaves.py) use [the same block format](leaf_records.py) as joint.xz.
@@ -437,7 +437,7 @@ Keep [leaves.xz](leaves.xz) separate from the big command corpus.
 ### KOReader credential calls
 
 On the same live binary run `python3 -B test/store_oracle/test_credential_calls.py`.
-The [pin](credential_calls.xz) comes from `50acb5577`. On that revision, write
+The [pin](credential_calls.xz) comes from `a685288a8`. On that revision, write
 `pack(data, result)` to an XZ stream for each `(_, _, data, result)` from
 `test_credential_calls.capture()` in order. It includes 3,607 operations with
 1,940 individual refusals. Only events and result digests leave the private
@@ -448,7 +448,7 @@ failed query, failed decode and a refused migration encode.
 ## Reading state
 
 The [state scenarios](test_state.py) use [state.xz](state.xz), captured on
-the J5H joint store firmware at `973b47470` before moving the state record.
+the J5H joint store firmware at `186d5e6e4` before moving the state record.
 Run `python3 -B test/store_oracle/test_state.py -v` after building the candidate.
 To reproduce the pin on that firmware with the test hooks present, write
 `leaf_records.pack(data, result)` for each `(_, _, _, data, result)` from

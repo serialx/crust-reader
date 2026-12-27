@@ -1,7 +1,7 @@
 # Native owner transcripts
 
 Unless a row names a later revision, the reference files under `frozen` are
-from J5D (49353873c). They are independent of the live source. Keep them
+from J5D (295a04002). They are independent of the live source. Keep them
 fixed when replacing a native path.
 The runner builds separate programs, feeds them the same cases, and compares
 the complete output, including binary data in hex. No reference is taken from
@@ -17,7 +17,7 @@ Run from the repository root with a C++20 compiler with AddressSanitizer.
 
 An optional --archive selects an existing notes-test,sd-font-catalog host
 archive. The default builds one separately. The reference builds its own D2 Rust
-owners from frozen/dict (DICT1R 404bacb25) under private entry names. Both
+owners from frozen/dict (DICT1R cd67ad215) under private entry names. Both
 programs share the search and compression algorithms and vocabulary writer.
 The transcript covers stale source lengths, repeated opens and replacement
 or append on the same plain and compressed output. Keep the host archive's
@@ -43,7 +43,7 @@ dictionary_ui for independent Rust policy, navigation and painter checks.
   live bytes and release order. Check moved ownership, release,
   and first divergence on changed order, sample, title, clear or append.
 
-The D3 extracts in `frozen/dict/page-*.inc` are from the J5H merge fd8795425.
+The D3 extracts in `frozen/dict/page-*.inc` are from the J5H merge 5226332b6.
 The page-storage cases link the three production storage leaves and the
 Rust append and validation code from each side. They feed one encoded rule
 per page to the shared decoder. The host records reserve sizes, allocation
@@ -62,7 +62,7 @@ test failure. A planted difference must compile, run and produce a mismatch.
 ### Registry and Settings
 
 The extra R cases link a second copy of the Settings list, selection check and
-registry into each probe. The frozen extracts are from READERS (f087d21b9).
+registry into each probe. The frozen extracts are from READERS (f99674215).
 The host allocator and the two card roots are shared with the original R
 cases. Compare emitted names and stems, owned rows and capacity, the 128
 stored bytes, displayed index and availability after deletion and rename.
@@ -94,8 +94,8 @@ The direct command uses the same app-test and sd-font-catalog archive.
     python3 test/native_freeze/freeze.py reader --build "$host/native-freeze" \
       --archive "$host/xp-ffi-host-target/$(rustc -vV | awk '/^host:/{print $2}')/release/libxp_ffi.a"
 
-The frozen sources come from J5D at 49353873c, unchanged in the dictionary
-parent abd647e80. Only the selected declarations are copied. The fixture
+The frozen sources come from J5D at 295a04002, unchanged in the dictionary
+parent d85ab1fac. Only the selected declarations are copied. The fixture
 opens private state, omits target pointer-size assertions and limits the
 text settings switch to constructing and releasing storage. Both programs
 mark logical clears and transfers in temporary copies. Each host allocation
@@ -134,7 +134,7 @@ The reference stays fixed when the candidate moves to Rust.
   The faults shift a hit, scroll an older viewport, confirm before closing,
   publish twice, reverse the two releases, omit a dismissal and add an input.
 * **U** pairs the J5D native catalogue and its J5I parser
-  (`catalogue/reference.rs`, from `8983f077d`) with the current Rust
+  (`catalogue/reference.rs`, from `51ac1e18b`) with the current Rust
   manifest parser, catalogue banks and view. Both use the same generated
   manifests and fake file. The live side extracts the shipping native file
   operations. The comparison covers reads, close and removal, packed strings,

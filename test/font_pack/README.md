@@ -1,4 +1,4 @@
-# Built-in font freeze (J5B, ab47132e7)
+# Built-in font freeze (J5B, ea0c38ec4)
 
 From the checkout root, run the complete proof on a 64-bit host with the
 project Rust toolchain, a C++20 compiler, Python 3 and the ESP RISC-V tools.

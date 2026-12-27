@@ -9,7 +9,7 @@ and the corpus. Skipping txt still plants the fault when --plant is set.
 Use --check-corpus with J5M as parent to check the shortest refusal examples.
 The public fixture recipes and driver come from this checkout for both sides.
 
-Example: python3 test/parser_diff/run.py e8104396e HEAD --replay --check-corpus
+Example: python3 test/parser_diff/run.py 819a93eca HEAD --replay --check-corpus
 """
 import argparse
 import gzip

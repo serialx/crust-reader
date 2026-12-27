@@ -9,7 +9,7 @@
 #include "../xtc_diff/reference/XtcParser.h"
 
 namespace {
-// Frozen from XtcPhysical.cpp at 7f1cb9ca5, with a string_view for the cache.
+// Frozen from XtcPhysical.cpp at f15b5a5d4, with a string_view for the cache.
 bool progress(std::string_view cache, uint32_t* page) {
   HalFile file;
   const auto path = std::string(cache) + "/progress.bin";

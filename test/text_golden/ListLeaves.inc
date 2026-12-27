@@ -1,4 +1,4 @@
-// Frozen f797cbef2 header recorder for HomeListBands.
+// Frozen b204a0d26 header recorder for HomeListBands.
 namespace {
 struct ListScope {
   GfxRenderer::RecordScope record;

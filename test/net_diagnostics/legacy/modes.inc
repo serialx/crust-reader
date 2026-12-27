@@ -1,4 +1,4 @@
-// 932e8e317 src/activities/network/NetworkModeAssets.cpp
+// 4aa01bee4 src/activities/network/NetworkModeAssets.cpp
 extern "C" void xp_mode_scroll(int32_t delta, uint16_t count) {
   LOG_DBG("LIST", "%s swipe delta=%d count=%d", "NetworkModeSelection", static_cast<int>(delta), count);
 }

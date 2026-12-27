@@ -1,4 +1,4 @@
-// Frozen at 04e687b6b. Only the exercises in Driver.cpp use these bindings.
+// Frozen at 0018c7d62. Only the exercises in Driver.cpp use these bindings.
 #include "event.inc"
 std::string text(const XpPluginSpan span) { return {reinterpret_cast<const char*>(span.data), span.len}; }
 

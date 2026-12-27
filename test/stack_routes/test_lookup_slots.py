@@ -4,7 +4,7 @@ import unittest
 from dictionary_rebind import rebind_lookup
 from linked import ConfigError, declared_leaf
 
-# Production field order from 932e8e317 data/leaf-offsets.h, including the QR null.
+# Production field order from 4aa01bee4 data/leaf-offsets.h, including the QR null.
 J5D = """
 render_margins render_geometry render_restore_bw render_discard_bw render_orientation loan_count
 protection_index file_seek file_size path_remove_tree storage_read_release paint_pixel status_facts
@@ -68,7 +68,7 @@ class LookupSlots(unittest.TestCase):
         packed = [f for f in J5D if not f.startswith("end_")]
         self.check_layout(packed, [87, 88, 89, 98], [128, 136], 256)
         self.check_layout(packed[1:], [86, 87, 88, 97], [124, 132], 252)
-        # READERS (f087d21b9) retires nine settings words and document_io.
+        # READERS (f99674215) retires nine settings words and document_io.
         readers = [f for f in J5D if not f.startswith("settings_") and f != "document_io"]
         self.check_layout(readers, [83, 84, 85, 94], [92, 100], 240)
         self.check_layout([f for f in readers if not f.startswith("end_")],

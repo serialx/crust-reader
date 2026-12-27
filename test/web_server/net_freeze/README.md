@@ -12,7 +12,7 @@ python3 test/web_server/net_freeze/run.py --archive "$host"/xp-ffi-host-target/*
 ```
 
 Each line records one uninterrupted case. `native.golden` holds the C and N
-observations from NETD `e292d1241`. The I expectations expand from the
+observations from NETD `5ffa3b498`. The I expectations expand from the
 complete input matrix in `expected_input()`. Keep these expectations when
 connecting a replacement owner. Change the live adapter and the fault
 injection sites together.

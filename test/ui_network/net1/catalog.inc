@@ -1,4 +1,4 @@
-// d490e7a90, src/activities/CatalogPhysical.cpp:69–114
+// 06a0849a4, src/activities/CatalogPhysical.cpp:69–114
 [[gnu::noinline]] uint8_t fillLayout(XpUiCatalogLayout* out, uint8_t kind, uint8_t notice) {
   auto target = makeUiTarget(renderer);
   auto& layout = *out;

@@ -1,4 +1,4 @@
-"""Freeze the ordered pixel and hit records of the 886f5c9b0 header family."""
+"""Freeze the ordered pixel and hit records of the 27aee9f4f header family."""
 from collections import Counter
 import hashlib
 import subprocess

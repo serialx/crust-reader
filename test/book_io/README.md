@@ -63,6 +63,6 @@ directory hash with the same placeholder used by the filesystem trace.
 The hooks cover nothrow C++ and the Rust heap and asset adapters. Ordinary
 STL allocations and device memory are outside this check.
 
-The baseline is the current implementation at `6f9f24820`. To deliberately
+The baseline is the current implementation at `c6baa93ab`. To deliberately
 replace it after reviewing a behavior change, run
 `python3 test/book_io/allocation_oracle.py build/test/reader-archives/app/libxp_ffi_app.a --capture`.

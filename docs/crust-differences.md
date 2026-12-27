@@ -673,6 +673,11 @@ to compress the page if it cannot get the decoder window. A busy page,
 Home with covers or a page with many different characters from an SD
 card font, such as Korean, can still bring up the default sleep screen.
 
+Since NEXT, the X3 keeps a black-and-white copy of the open EPUB page
+for Transparent sleep. It needs 52,272 bytes for the pixels, regardless
+of how many different characters the page contains. If there is too
+little memory to make the copy, the default sleep screen appears.
+
 In an earlier test build, when Crust could not keep the page, you could
 see the picture over a white background. Since NEXT, Crust shows the
 default sleep screen instead and records that the page was unavailable.
@@ -702,6 +707,10 @@ the default sleep screen.
   the next explicit save. Saving before a successful reload cleared the
   user name, password, server address and custom headers.
 
+- In an earlier test build, an illustration on a dark EPUB page could
+  appear with black and white reversed under a Transparent sleep picture
+  in landscape mode. Since NEXT, the X3 keeps the illustration as it
+  appeared on the page, as in CrossPoint 2.1.0.
 - The image viewer could not open PNG and JPEG files in 2.1.0-crust.1 and
   2.1.0-crust.2. It showed "Cannot open file" for PNG and JPEG files while
   BMP files opened. This is fixed in 2.1.0-crust.3.

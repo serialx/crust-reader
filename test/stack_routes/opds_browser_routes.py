@@ -33,7 +33,7 @@ SKIP = ("abort", "esp_system_abort", "__assert_func", "__cxa_throw", "__cxa_reth
         "alloc::raw_vec::handle_error", "alloc::raw_vec::capacity_overflow")
 
 
-def add_opds_browser_routes(routes, one, bind, proof, functions, image):
+def add_opds_browser_routes(routes, one, bind, proof, functions, image, release=None):
     def frame(name):
         return functions.get(name, {}).get("frame") or 0
 
@@ -42,20 +42,22 @@ def add_opds_browser_routes(routes, one, bind, proof, functions, image):
 
     memo = {}
 
-    def deepest(name, active=()):
+    def deepest(name, active=(), paths=None):
         """Deepest chain of direct linked calls from name (inclusive)."""
-        if name in memo:
-            return memo[name]
+        if paths is None:
+            paths = memo
+        if name in paths:
+            return paths[name]
         best = []
         for edge in functions.get(name, {}).get("calls", []):
             callee = edge["name"]
             if callee == "indirect" or callee.startswith(SKIP) or callee in active or callee not in functions:
                 continue
-            chain = deepest(callee, active + (name,))
+            chain = deepest(callee, active + (name,), paths)
             if weight(chain) > weight(best):
                 best = chain
-        memo[name] = [name, *best]
-        return memo[name]
+        paths[name] = [name, *best]
+        return paths[name]
 
     def tails(select):
         """Recorded engine tails from ENGINE on, for routes whose caller matches."""
@@ -109,7 +111,17 @@ def add_opds_browser_routes(routes, one, bind, proof, functions, image):
     progress = SHELL_TRANSFER + "progress::<xp_ffi::app::catalog::opds::Opds>"
     bind(ENGINE_CHUNK, progress, "rust/crates/xp-ffi/src/app/catalog/shell/transfer.rs:99 progress: Some(progress::<S>)")
     pump = tail[:tail.index(ENGINE_CHUNK) + 1]
-    add(PREFIX + "download-progress", download + pump + deepest(progress), "loop",
+    paths = None
+    if release:
+        from release_proof import apply_paths, download_progress
+        blocks, symbols = release
+        site = download_progress(OWNER, progress, image, blocks, functions, symbols)
+        # Only this synchronous pump runs with the download still live.
+        # Keep its memo separate from normal input and search.
+        apply = OWNER + "apply"
+        paths = apply_paths(site["actions"], OWNER, deepest, weight)
+        proof["release download progress"] = dict(site, suffix=[progress, OWNER + "route", *paths[apply]])
+    add(PREFIX + "download-progress", download + pump + deepest(progress, paths=paths), "loop",
         "shell progress pump during a book download")
 
     # 3. Search keyboard: Session::returned -> Screen::search. The search

@@ -9,7 +9,8 @@ from pathlib import Path
 
 from graph_inventory import graph, png_read_thunk
 
-work, physical, out = map(Path, sys.argv[1:])
+gh_release = sys.argv[4:] == ["--gh-release"]
+work, physical, out = map(Path, sys.argv[1:4] if gh_release else sys.argv[1:])
 f, g, indirect, body = graph(work)
 phys = json.loads(physical.read_text())
 rows = {}
@@ -241,7 +242,13 @@ for label, r in [
     ("exists", "HalStorage::exists(char const*)"),
     ("read", "HalStorage::readFile(char const*)"),
 ]:
-    report("boot/shuffle state " + label, connect(boot, r, [*read_document, "xp_store_exists", "xp_store_read"]))
+    if gh_release and label == "exists":
+        # The two zero-frame shims tail to the 96 B storage entry.
+        via = ["xp_store_exists", "xp_native_sd_path_exists", r]
+        assert [f[n]["frame"] for n in via] == [0, 0, 96]
+        report("boot/shuffle state " + label, connect(boot, via[0], read_document) + via[1:])
+    else:
+        report("boot/shuffle state " + label, connect(boot, r, [*read_document, "xp_store_exists", "xp_store_read"]))
 report("boot/decode state fields", load)
 rootnum = match("<xp_ffi::settings::JsonOps>::root_num")
 rootput = match("<xp_ffi::settings::JsonOps>::root_put")
@@ -291,7 +298,8 @@ for op in ["HalStorage::mkdir(char const*, bool)", "HalStorage::writeFile(char c
     report("pre-dispatch/state save " + op, store + [op])
 if rust_sleep:
     from rust_sleep import measure
-    measure(work, f, g, body, indirect, phys, entry, binding, site_filter, ptr, report, rows, ev, out)
+    measure(work, f, g, body, indirect, phys, entry, binding, site_filter, ptr, report, rows, ev, out,
+            gh_release=gh_release)
     sys.exit(0)
 
 

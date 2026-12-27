@@ -49,6 +49,9 @@ VISITOR = VALUE + "unique_members::<" + MASK + "::{closure#0}>"
 KEPT = "xp_reader_list_kept_rows"
 PLANE = "<xp_display::ultrachip::x3::Uc8279X3>::plane::<&xp_ffi::display::DisplayBus>"
 PAINT = "<xp_ffi::display_source::DisplaySource as xp_display::frame::Source>::paint"
+IMAGE_DROP = "core::ptr::drop_glue::<xp_ffi::app::viewer::device::rows::Image>"
+OWNED_DROP = "core::ptr::drop_glue::<xp_ffi::app::viewer::device::pages::Owned>"
+BOX_DROP = "core::ptr::drop_glue::<alloc::boxed::Box<xp_ffi::app::viewer_page::Page>>"
 
 
 def read(path):
@@ -197,8 +200,31 @@ class Pair:
             via = [(n, m) for n in edges[caller] for m in edges[n] if target in edges[m]]
         return via[0] if len(via) == 1 else ()
 
+    def viewer_drop(self):
+        """Image drops its pixels after the strip (viewer/device/rows.rs:107–111).
+
+        pages.rs:13 wraps Box<Page>. At step 54 the default tail at
+        42275714 names Box, the release tail at 421e6914 names Owned.
+        Both release bodies must be zero-frame jumps to the same outline
+        (4221b22c). The walk prices the shared body separately.
+        """
+        a, b = self.a, self.b
+        if (BOX_DROP not in a.edges.get(IMAGE_DROP, ()) or BOX_DROP in b.edges.get(IMAGE_DROP, ())
+                or OWNED_DROP not in b.edges.get(IMAGE_DROP, ())):
+            return False
+        jumps = []
+        for name in (OWNED_DROP, BOX_DROP):
+            body = b.image.blocks.get(name, "")
+            jump = re.fullmatch(r"[^\n]*\n\w+:\s+\w+\s+j\s+(\w+) <(OUTLINED_FUNCTION_\d+)>\s*", body)
+            if not jump or b.frame.get(name) != 0 or b.edges.get(name) != {jump[2]}:
+                return False
+            jumps.append(jump.groups())
+        return jumps[0] == jumps[1]
+
     @cache
     def name(self, n, caller, target):
+        if n == BOX_DROP and caller == IMAGE_DROP and self.viewer_drop():
+            return OWNED_DROP
         if n.startswith(OUTLINE):
             if self.a.image.digest == self.b.image.digest and n in self.b.frame:
                 return n
@@ -584,6 +610,11 @@ def auxiliary(pair, selected, directory):
 def inventory(pair, directory):
     summary = pair.a.load("summary")
     require(not summary["failures"], "Default gate did not pass")
+    return inventory_rows(pair, directory, summary)
+
+
+def inventory_rows(pair, directory, summary):
+    """Enumerate all measured rows, including those with ratchet findings."""
     selected = pair.a.load(str(WORK / "selected-production-chains"))["routes"]
     require(len(selected) == summary["routes"], "Incomplete selected routes")
     rows = []

@@ -53,7 +53,7 @@ def check(folder, tool_prefix):
         image.outgoing.cache_clear()
         try:
             with patch.object(stack, "Image", return_value=image):
-                stack.audit(folder, None, report["mode"])
+                stack.audit(folder, None, report["mode"], gh_release=report.get("gh_release", False))
         except AssertionError as error:
             assert caller in str(error), (name, error)
         else:

@@ -97,13 +97,20 @@ def qualify(im, work, routes, names, linked, record):
     im.indirect(adapter, source, r"\w+", im.lines(poll, rf"lw\s+\w+,{slot['index'] * 4}\(\w+\)"))
     confirm = "OptionPopup::confirmSelection()"
     buttons = im.one("OptionPopup::handleButtons(")
-    handle = im.one("OptionPopup::handleInput(")
+    if im.gh_release:
+        # Slot 44 contains the body of handleInput, including the direct
+        # touch call to confirm and the separate handleButtons path.
+        assert slot["index"] == 44 and im.frame[source] == 96
+        handle = source
+    else:
+        handle = im.one("OptionPopup::handleInput(")
     invoke = popup[popup.index(confirm) + 1]
     choice = EDITOR + ">::show::choose"
     im.indirect(invoke, choice, r"\w+", im.initializer(activate, choice))
-    chosen = activation + [adapter] + linked(source, handle, buttons, confirm) + [invoke]
+    via = [] if im.gh_release else [handle]
+    chosen = activation + [adapter] + linked(source, *via, buttons, confirm) + [invoke]
     chosen += linked(choice, EDITOR + ">::choose", commit)
-    assert im.edge(handle, confirm) and popup[popup.index(source) + 1] == handle
+    assert im.edge(handle, confirm) and popup[popup.index(source) + 1] == (buttons if im.gh_release else handle)
     rebuild = im.one("<xp_ffi::app::settings::section::edits::Store as xp_ui::settings::section::Edits>::rebuild")
     reserve = im.one("<alloc::raw_vec::RawVecInner>::try_reserve_exact")
     for name, path in (("immediate", immediate), ("popup", chosen)):

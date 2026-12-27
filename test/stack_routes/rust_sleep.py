@@ -16,7 +16,7 @@ READER = "<xp_core::image::bmp::Reader>::"
 BMP = ("xp_core::image::bmp::", "<xp_core::image::bmp::", "xp_ffi::bitmap::", "<xp_ffi::bitmap::", "xp_native_bitmap_")
 
 
-def measure(work, f, g, body, indirect, phys, entry, binding, filters, ptr, report, rows, edges, out):
+def measure(work, f, g, body, indirect, phys, entry, binding, filters, ptr, report, rows, edges, out, *, gh_release=False):
     def one(part):
         if part in f:
             return part
@@ -27,6 +27,12 @@ def measure(work, f, g, body, indirect, phys, entry, binding, filters, ptr, repo
     leaves = json.loads((work / "linked-epub-leaves.json").read_text())
     assert leaves["elf_sha256"] == phys["elf_sha256"]
     fields = {row["field"]: row for row in leaves["leaves"]}
+    if gh_release:
+        # SleepDisplay.cpp:63 is a debug-only log. Losing both its fatal
+        # and returning continuations requires an actual empty callee.
+        stub = "xp_native_sleep_log"
+        assert stub in g[entry[-1]] and f[stub]["frame"] == 0
+        assert re.fullmatch(r"[^\n]*\n\w+:\s+\w+\s+ret\s*", body[stub])
     # The compiler inlines some trait methods into a closure. Identify each
     # indirect file operation by its ABI offset in that caller, then resolve
     # the target from the linked XpEpubLeaves table, never by lambda number.
@@ -106,6 +112,11 @@ def measure(work, f, g, body, indirect, phys, entry, binding, filters, ptr, repo
         block = png_read_thunk(body[name], read)
     else:
         install = body[one("PngToFramebufferConverter::lendOverlay(")]
+        if gh_release:
+            # LTO disambiguates the two private read callbacks. Require the
+            # installed clone, its 32 B frame and all three HAL calls below.
+            name, = [n for n in f if n.startswith(name + " [clone .lto_priv.") and f"<{n}>" in install]
+            assert f[name]["frame"] == 32
         address, = re.findall(
             r"\baddi\s+(?P<reg>\w+),[^\n]+ # ([0-9a-f]{8}) <" + re.escape(name)
             + r">\n[^\n]+\bsw\s+(?P=reg),4\(\w+\)", install)

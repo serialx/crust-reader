@@ -138,7 +138,7 @@ def slot_call(code, offset):
     return re.search(rf"lw\s+(\w+),{offset}\(\w+\)\n(?:[^\n]*\slw\s+(?!\1,)\w+,[^\n]*\n)?[^\n]*jalr\s+\1\b", code)
 
 
-def qualify(spec, functions, blocks, att, work, proof):
+def qualify(spec, functions, blocks, att, work, proof, release_edge=None):
     delivery = result_path(functions)
     proof["result dispatch"] = delivery
 
@@ -216,8 +216,12 @@ def qualify(spec, functions, blocks, att, work, proof):
         assert site, popup
         bind(section, popup["function"], "rust/crates/xp-ffi/src/app/settings/section.rs: popup_open")
         att["edges"] = [edge for edge in att["edges"] if edge["caller"] != section_factory]
-        make = one("std::unique_ptr<OptionPopup,", "makeUniqueNoThrow<OptionPopup>()")
-        assert "<" + make + ">" in blocks[popup["function"]]
+        if release_edge:
+            from release_proof import popup_allocation
+            proof["popup allocation"] = popup_allocation(popup, functions, blocks)
+        else:
+            make = one("std::unique_ptr<OptionPopup,", "makeUniqueNoThrow<OptionPopup>()")
+            assert "<" + make + ">" in blocks[popup["function"]]
         assert "<heap_caps_malloc>" in blocks[section]
         # Check the Session drop slot exported by create and the popup_close
         # call through the same typed resource table as popup_open.
@@ -258,9 +262,16 @@ def qualify(spec, functions, blocks, att, work, proof):
             else:
                 assert label.startswith("s1-section-constructor")
                 end = path.index("operator new(unsigned int)") + 1 if "allocation" in label else len(path)
-                path[i:end] = [section, popup["function"], make]
-                if "allocation" in label:
-                    path.insert(i + 3, "operator new(unsigned int, std::nothrow_t const&)")
+                if release_edge:
+                    if "allocation" in label:
+                        assert path[end] == "malloc"
+                        path[i:end] = [section, popup["function"]]
+                    else:
+                        path[i:end] = [section, popup["function"], "OptionPopup::OptionPopup()"]
+                else:
+                    path[i:end] = [section, popup["function"], make]
+                    if "allocation" in label:
+                        path.insert(i + 3, "operator new(unsigned int, std::nothrow_t const&)")
             rebound[label] = path[i:]
         assert len(rebound) == 8
         proof["section allocations"] = dict(slot=popup, call=site[0], routes=rebound)
@@ -369,8 +380,12 @@ def qualify(spec, functions, blocks, att, work, proof):
                     # malloc through the SDK string's growth, never the old guard.
                     assert chain[i+2:i+5] == ["PersistableStore<KOReaderCredentialStore>::getInstance()",
                                              "pthread_mutex_init", "malloc"]
-                    mutate, = {c["name"] for c in functions[chain[i+1]]["calls"] if ">::_M_mutate(" in c["name"]}
-                    chain[i+2:i+4] = [mutate, "operator new(unsigned int)"]
+                    if release_edge:
+                        from release_proof import assign
+                        proof["string assignment"] = assign(chain, i+1, release_edge)
+                    else:
+                        mutate, = {c["name"] for c in functions[chain[i+1]]["calls"] if ">::_M_mutate(" in c["name"]}
+                        chain[i+2:i+4] = [mutate, "operator new(unsigned int)"]
             elif "__ssprint_r" in label:
                 assert chain[i+1].startswith("KOReaderCredentialStore::setCustomHeader(")
                 chain[i+1:i+2] = ["xp_ffi::settings::sync::editor::save", one("xp_ko_save_end")]
@@ -869,7 +884,8 @@ def qualify(spec, functions, blocks, att, work, proof):
             rebind_text(chain, label, spec["routes"], one, bind)
         if any("LibraryListActivity" in n for n in chain):
             continue
-        if any("FileBrowserActivity" in n for n in chain) and rebind_files(chain, label, one, bind, proof, delivery):
+        release_log = (log_slot, blocks, release_edge) if release_edge else None
+        if any("FileBrowserActivity" in n for n in chain) and rebind_files(chain, label, one, bind, proof, delivery, release_log):
             continue
         if updates_rebind.screen(chain, label, spec["routes"], one, bind, blocks, functions):
             continue
@@ -892,7 +908,12 @@ def qualify(spec, functions, blocks, att, work, proof):
         address = int(entry.split()[0], 16) + slots[field] * 4
         assert _elf_words(image, address, 1) == [int(functions[callee]["address"], 16)]
         old, = anchor["targets"]
-        assert re.sub(r"#\d+}", "}", old) == re.sub(r"#\d+}", "}", callee)
+        if release_edge:
+            from release_proof import library_slot
+            proof.setdefault("release library", {})[field] = library_slot(
+                field, slots[field], caller, old, callee, blocks, release_edge)
+        else:
+            assert re.sub(r"#\d+}", "}", old) == re.sub(r"#\d+}", "}", callee)
         bind(caller, callee, source, logical_target=old)
 
     rebind_library(spec["routes"], one, library_binding, proof, library_open, blocks)
@@ -905,8 +926,9 @@ def qualify(spec, functions, blocks, att, work, proof):
         proof.setdefault("OPDS storage slots", {})[target] = hex(slot)
 
     opds_input = rebind_opds(spec["routes"], one, bind, proof, opds_slot)
-    rebind_opds_browser(spec["routes"], one, bind, proof, opds_slot, functions, blocks, image)
-    add_opds_browser_routes(spec["routes"], one, bind, proof, functions, image)
+    rebind_opds_browser(spec["routes"], one, bind, proof, opds_slot, functions, blocks, image, release_edge)
+    add_opds_browser_routes(spec["routes"], one, bind, proof, functions, image,
+                            (blocks, symbols) if release_edge else None)
     rebind_plugin_catalog(spec["routes"], one, bind, proof, functions, work)
 
     updates_rebind.http(spec["routes"], bind, proof)
@@ -917,7 +939,11 @@ def qualify(spec, functions, blocks, att, work, proof):
     popup, = [leaf for leaf in json.loads((work / "linked-epub-leaves.json").read_text())["leaves"]
               if leaf["field"] == "popup_input"]
     adapter = "<xp_ffi::app::epub::abi::XpEpubLeaves>::popup_input"
-    handle = one("OptionPopup::handleInput(")
+    if release_edge:
+        from release_proof import popup_input
+        buttons, proof["release popup input"] = popup_input(popup, release_edge)
+    else:
+        handle = one("OptionPopup::handleInput(")
     for label, row in spec["routes"].items():
         chain = row["segments"]
         if popup["function"] not in chain:
@@ -928,7 +954,17 @@ def qualify(spec, functions, blocks, att, work, proof):
         assert re.search(rf"lw\s+\w+,{4 * popup['index']}\(\w+\)", blocks[caller]), caller
         bind(adapter, popup["function"], "rust/crates/xp-ffi/src/app/epub/input_ports.rs: XpEpubLeaves::popup_input",
              via=caller)
-        chain[i:i + 2] = [adapter, popup["function"], handle]
+        if release_edge:
+            # The touch branch reaches settings directly. The confirmation
+            # callback also runs under handleButtons, the larger prefix.
+            suffix = chain[i+2:i+3]
+            if suffix == ["PersistableStore<CrossPointSettings>::getInstance()"]:
+                chain[i:i+2] = [adapter, popup["function"]]
+            else:
+                assert suffix in ([], ["OptionPopup::confirmSelection()"]), suffix
+                chain[i:i+2] = [adapter, popup["function"], buttons]
+        else:
+            chain[i:i + 2] = [adapter, popup["function"], handle]
         proof.setdefault("popup input", {})[caller] = popup
 
     import network_diagnostic

@@ -2,7 +2,7 @@
 import re
 
 
-def clipping_page(spec, frames, blocks, edges, instruction):
+def clipping_page(spec, frames, blocks, edges, instruction, release_edge=None):
     page = 'xp_ffi::app::clippings_wire::page'
     if page not in frames:
         return {}
@@ -39,7 +39,12 @@ def clipping_page(spec, frames, blocks, edges, instruction):
             if tail[0].endswith("::log") and error in frames:
                 receipt[label].append(instruction(path[-1], error))
                 path.append(error)
-            receipt[label].append(instruction(path[-1], tail[0]))
+            if release_edge and tail[0].endswith("::log") and tail[0] not in frames:
+                from release_proof import clipping_error
+                receipt[label].append(clipping_error(path[-1], chain[i+1:i+3], blocks, release_edge))
+                del chain[i+1]
+            else:
+                receipt[label].append(instruction(path[-1], tail[0]))
         chain[i - 1:i + 1] = path[1:]
     assert receipt
     return receipt

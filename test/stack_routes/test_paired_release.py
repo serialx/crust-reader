@@ -6,7 +6,8 @@ from types import SimpleNamespace
 import unittest
 
 from paired_release import (
-    Change, HEADER, MASK, Model, Pair, Row, VALUE, VISITOR, WRAPPER, maximum, price, visitor,
+    BOX_DROP, IMAGE_DROP, OWNED_DROP, Change, HEADER, MASK, Model, Pair, Row, VALUE, VISITOR, WRAPPER,
+    maximum, price, visitor,
 )
 
 
@@ -62,6 +63,24 @@ class PairedRelease(unittest.TestCase):
         self.release.edges.update(paint={"resize"}, resize={"delete"}, delete={"open"})
         self.release.frame.update(resize=16, delete=32)
         self.assertEqual(self.row().diff, Change(48, ("resize +16", "delete +32")))
+
+    def test_viewer_drop_needs_identical_single_jump_thunks(self):
+        outline = "OUTLINED_FUNCTION_494"
+        frames = {IMAGE_DROP: 16, BOX_DROP: 0, OWNED_DROP: 0, outline: 16}
+        default = parsed(frames, {IMAGE_DROP: [BOX_DROP], BOX_DROP: [outline]})
+        release = parsed(frames, {IMAGE_DROP: [OWNED_DROP], BOX_DROP: [outline], OWNED_DROP: [outline]})
+        release.image.digest = "release"
+        release.frame[outline] = 32
+        jump = "100 <drop>:\n100: 1111 j 200 <OUTLINED_FUNCTION_494>"
+        release.image.blocks = {BOX_DROP: jump, OWNED_DROP: jump}
+        path = [IMAGE_DROP, BOX_DROP, outline]
+        self.assertEqual(Pair(default, release).walk("loop", path), Change(16, (outline + " +16",)))
+        for changed in [jump.replace("200", "204"), jump.replace(" j ", " jal "), jump + "\n104: 8082 ret"]:
+            release.image.blocks[OWNED_DROP] = changed
+            self.assertEqual(Pair(default, release).walk("loop", path).gaps, (IMAGE_DROP + " -> " + BOX_DROP,))
+        release.image.blocks[OWNED_DROP] = jump
+        release.frame[OWNED_DROP] = 16
+        self.assertTrue(Pair(default, release).walk("loop", path).gaps)
 
     def test_tail_with_no_release_restore_proof_keeps_caller(self):
         self.pair.restored.add(("paint", "open"))

@@ -538,6 +538,7 @@ __attribute__((weak)) void xp_native_page_image_log(void*, const XpPageImage*, c
 #include <xp_sync_exchange.h>
 #include <xp_theme_tokens.h>
 extern "C" {
+__attribute__((weak)) XpNetworkScreen xp_native_network_screen(XpUiListStyle*, XpUiRect*, bool) { std::abort(); }
 __attribute__((weak)) int32_t xp_dict_file_read(void*, uint8_t*, size_t) { std::abort(); }
 __attribute__((weak)) size_t xp_dict_file_write(void*, const uint8_t*, size_t) { std::abort(); }
 __attribute__((weak)) bool xp_dict_file_seek(void*, size_t) { std::abort(); }

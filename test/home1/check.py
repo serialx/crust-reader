@@ -49,10 +49,10 @@ def archive(work, old, deps, faults):
         shutil.copytree(FFI / "src" / name, source / name)
         shutil.copy(FFI / "src" / (name + ".rs"), source)
     for file in (source / "settings").glob("*.rs"):
-        prefix = "../../../../../test/settings_store/"
+        prefix = "../../../../../test/"
         text = file.read_text()
         if prefix in text:
-            file.write_text(text.replace(prefix, str(ROOT / "test/settings_store") + "/"))
+            file.write_text(text.replace(prefix, str(ROOT / "test") + "/"))
     if old:
         for name in ("library", "library/builder", "settings/recent"):
             shutil.copy(OLD / (Path(name).name + ".rs.txt"), source / (name + ".rs"))

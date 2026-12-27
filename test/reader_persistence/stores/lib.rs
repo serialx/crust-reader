@@ -24,12 +24,14 @@ mod dictionary {
     }
 }
 mod plugin {
-    pub enum Locations {}
     pub struct Roots;
     #[allow(non_upper_case_globals)]
     pub static xp_plugin_roots: Roots = Roots;
-    pub unsafe fn xp_plugin_scan(_: *const Locations, _: bool) -> bool {
-        panic!("unexpected plugin scan")
+    pub mod scan_oracle {
+        pub enum Locations {}
+        pub unsafe fn xp_plugin_scan(_: *const Locations, _: bool) -> bool {
+            panic!("unexpected plugin scan")
+        }
     }
 }
 mod sleep_files;

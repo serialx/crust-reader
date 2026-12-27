@@ -41,13 +41,48 @@ larger code that fits the page text or sign-in link. The limit is still
 
 ## Charging symbol on the X3
 
-When two parts of the reader checked the battery at the same time, the
-charging symbol could disappear from the Library. In 2.1.0-crust.9, Crust reads
-the current from the battery gauge in one operation. The symbol still
-depends on a positive charging current. It can go away when the battery
-is full even if the cable is connected.
-On X3 readers with the second panel type (UC8279), 2.1.0-crust.9 also fixes
-a brief jump to 100% while the battery is discharging.
+On an X3, the battery level can briefly jump to 100% while the reader
+is discharging. The charging symbol can also disappear while the battery
+is still charging. Both problems are fixed in 2.1.0-crust.9. The symbol
+still depends on a positive charging current. It can go away when the
+battery is full even if the cable stays connected.
+
+This is an upstream bug. The source of CrossPoint 2.1.0 shows that both
+problems can occur on either X3 panel type. We did not reproduce them on
+a device running CrossPoint. Commit `67cd59b8e` pins FreeInk SDK `f588436`.
+Both panels use the same gauge (`BoardConfig.h:1108,1140`), and neither
+has a lock around the two byte reads (`I2cBusLock.h:16,46–54`).
+
+- The drawing task, `ActivityManagerRender`, draws the header and reads
+  the percentage and charging state (`src/activities/ActivityManager.cpp:65,92`,
+  `src/components/themes/BaseTheme.cpp:339–341`,
+  `lib/hal/HalPowerManager.cpp:208–222`).
+- At the same time, Arduino's `loopTask` can read the current to check
+  for USB power (`cores/esp32/main.cpp:52,82`, CrossPoint `src/main.cpp:1010`,
+  `src/MappedInputManager.cpp:19`, `lib/hal/HalGPIO.cpp:179,350–366`).
+
+The SDK reads each gauge register through Arduino's shared Wire buffer
+(`libs/hardware/BatteryMonitor/src/BatteryMonitor.cpp:72–78`).
+CrossPoint's `platformio.ini:10` selects pioarduino 55.03.311 with
+Arduino-ESP32 3.3.11. Its `libraries/Wire/src/Wire.cpp:528–547` releases
+the lock before the SDK calls `read()` twice (`Wire.cpp:580–589`).
+
+A second read can replace the buffer between the first reader's two
+bytes, so 80% and a current of −80 mA can give `0xff50`, displayed as
+100% (`BatteryMonitor.cpp:550–551`). If the second reader empties the
+buffer, the missing high byte reads as `0xff`, making a positive current
+look negative and hiding the symbol (`Wire.cpp:580–589`,
+`BatteryMonitor.cpp:620–622,1008–1012`).
+
+Crust has kept the percentage bytes together on the first panel (UC8253)
+since 8 December 2026 (SDK `9be8129`). From 2.1.0-crust.1rc through
+2.1.0-crust.8, the charging symbol could still disappear on both panels
+and the percentage could jump on the second panel (UC8279). In
+2.1.0-crust.9, SDK `40e1c30a4` protects the current on the first panel
+and `76781270f` protects both readings on the second. The host test in
+`test/hal_policy/gauge` overlaps the two checks on both panels.
+Other boards that read their gauges through the same shared buffer are
+unchanged.
 
 ## Book covers on Home
 

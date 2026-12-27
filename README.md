@@ -72,7 +72,8 @@ See the [list of differences](docs/crust-differences.md) for details, measuremen
   Library when two parts of the reader checked the battery at once.
   Crust now reads the current in one operation.
   On X3 readers with the second panel type (UC8279), we also fixed a brief
-  jump to 100% while the battery was discharging.
+  jump to 100% while the battery was discharging. CrossPoint 2.1.0 has
+  the same fault.
 - **OPDS downloads.** Crust draws the title before sending the request.
   A quick reply no longer hides the [“Signing in…” message](docs/crust-differences.md#starting-an-opds-download).
 - **The X3/X4 release image is smaller.** On a Mac it takes 5,147,424 bytes,

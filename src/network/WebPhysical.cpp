@@ -39,6 +39,13 @@
 #include "util/PluginHttp.h"
 #include "util/TaskWatchdog.h"
 
+#ifdef ARDUINO
+namespace pluginhttp {
+bool relay(const std::string& url, const std::string& method, const std::string& body, const Headers& headers,
+           uint8_t minor, XpRelaySink* sink, XpRelayPush push, const std::function<bool()>& shouldAbort);
+}
+#endif
+
 namespace {
 XpWebText span(const std::string& value) { return {reinterpret_cast<const uint8_t*>(value.data()), value.size()}; }
 XpWebText span(const String& value) { return {reinterpret_cast<const uint8_t*>(value.c_str()), value.length()}; }
@@ -188,22 +195,25 @@ XpWebHeader xp_web_relay_header(const void* headers, size_t index) {
 bool xp_web_relay_stream(void* ctx, uint8_t minor, XpRelaySink* sink, XpRelayPush push) {
   const auto& b = tls(ctx);
 
-  bool complete = false;
   LOG_DBG("WEB", "Relay TLS start: heap %u, max block %u", (unsigned)ESP.getFreeHeap(),
           (unsigned)ESP.getMaxAllocHeap());
+  const auto poll = [] {
+    resetTaskWatchdogIfSubscribed();
+    return false;
+  };
+#ifdef ARDUINO
+  return pluginhttp::relay(b.url, b.method, b.body, b.headers, minor, sink, push, poll);
+#else
+  bool complete = false;
   pluginhttp::requestStreamAwake(
       nullptr, b.url, b.method, b.body, b.headers,
       [&](int code, const pluginhttp::Headers& headers, long length) {
         const XpRelayHead head{code, static_cast<int32_t>(length), &headers, headers.size(), minor};
         return push(sink, &head, {nullptr, 0});
       },
-      [&](const uint8_t* data, size_t len) { return push(sink, nullptr, {data, len}); }, complete,
-      [] {
-        resetTaskWatchdogIfSubscribed();
-        return false;
-      });
-
+      [&](const uint8_t* data, size_t len) { return push(sink, nullptr, {data, len}); }, complete, poll);
   return complete;
+#endif
 }
 void xp_web_crypto_init(void* ctx) { cryptBuffers(ctx).crypto.emplace(); }
 uint8_t* xp_web_bytes_new(size_t n) { return makeUniqueNoThrow<uint8_t[]>(n).release(); }

@@ -65,8 +65,10 @@ typedef struct {
 typedef bool (*XpPluginReceive)(size_t size, size_t len, size_t max, size_t* reserved);
 typedef bool (*XpPluginSend)(void*, XpPluginReceive, XpPluginResponse*);
 typedef void (*XpPluginClose)(void*, const XpPluginResponse* failure);
+#ifndef ARDUINO
 int32_t xp_plugin_exchange(const XpHttpLeaves*, void*, XpPluginSend, XpPluginClose, XpPluginSpan token_path,
                            XpJsonView* token);
+#endif
 typedef struct {
   char name[XP_PLUGIN_SUB_NAME_BYTES];
   char dir[XP_PLUGIN_SUB_DIR_BYTES];

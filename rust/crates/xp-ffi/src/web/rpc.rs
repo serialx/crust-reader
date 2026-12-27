@@ -17,16 +17,13 @@ pub(super) struct Header {
     pub(super) name: Span,
     pub(super) value: Span,
 }
-#[repr(C)]
-pub struct Relay {
-    pub(super) request: *const Rpc,
-    pub(super) prepare: unsafe extern "C" fn(*mut c_void, Span, Span, Span),
-    pub(super) suspend: unsafe extern "C" fn(*mut c_void, bool),
-    pub(super) request_tls: unsafe extern "C" fn(*mut c_void, *mut RelaySink, Push) -> bool,
-    pub(super) header: unsafe extern "C" fn(*const c_void, usize) -> Header,
-    pub(super) request_header: unsafe extern "C" fn(*mut c_void, Header),
-    pub(super) write: unsafe extern "C" fn(*mut c_void, Span) -> bool,
-}
+#[cfg(not(target_os = "none"))]
+#[path = "../../../../../test/web_server/net_freeze/exchange/relay.rs"]
+mod host;
+#[cfg(not(target_os = "none"))]
+pub(super) use host::Relay;
+#[cfg(target_os = "none")]
+pub(super) struct Relay;
 
 #[repr(C)]
 pub(super) struct RelayHead {
@@ -97,14 +94,8 @@ impl RpcRequest<'_> {
 }
 /// # Safety
 /// The descriptor and its context remain valid for the call. Callbacks cannot reenter.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn xp_web_relay(ctx: *mut c_void, services: *const Relay) {
-    let Some(s) = (unsafe { services.as_ref() }) else {
-        return;
-    };
-    let Some(rpc) = (unsafe { s.request.as_ref() }) else {
-        return;
-    };
+#[inline(never)]
+pub(super) unsafe fn relay(ctx: *mut c_void, rpc: &Rpc, s: &Relay) {
     let Some(files) = (unsafe { rpc.files.as_ref() }) else {
         return;
     };
@@ -130,7 +121,7 @@ pub unsafe extern "C" fn xp_web_relay(ctx: *mut c_void, services: *const Relay) 
             r.send(400, c"{\"error\":\"missing plugin/url\"}");
             return;
         }
-        if !r.headers(root, s.request_header) {
+        if !r.headers(root, s.request_header()) {
             r.send(503, c"{\"error\":\"out of memory\"}");
             return;
         }
@@ -140,7 +131,7 @@ pub unsafe extern "C" fn xp_web_relay(ctx: *mut c_void, services: *const Relay) 
             b"GET"
         };
         unsafe {
-            (s.prepare)(
+            s.prepare(
                 ctx,
                 Span::new(c_bytes(&url)),
                 Span::new(method),
@@ -150,14 +141,14 @@ pub unsafe extern "C" fn xp_web_relay(ctx: *mut c_void, services: *const Relay) 
     }
     unsafe {
         (rpc.release)(ctx, true);
-        (s.suspend)(ctx, true);
+        s.suspend(ctx, true);
     }
     let mut sink = RelaySink {
         ctx,
         relay: s,
         phase: Phase::Waiting,
     };
-    let complete = unsafe { (s.request_tls)(ctx, &mut sink, relay_push) };
+    let complete = unsafe { s.stream(ctx, &mut sink) };
     match sink.phase {
         Phase::Waiting | Phase::Rejected => r.send(
             502,
@@ -169,13 +160,13 @@ pub unsafe extern "C" fn xp_web_relay(ctx: *mut c_void, services: *const Relay) 
         _ => {}
     }
     unsafe {
-        (s.suspend)(ctx, false);
+        s.suspend(ctx, false);
     }
 }
 
 impl wire::Output for RelaySink {
     fn write(&mut self, bytes: &[u8]) -> wire::Result<()> {
-        if unsafe { ((*self.relay).write)(self.ctx, Span::new(bytes)) } {
+        if unsafe { (*self.relay).write(self.ctx, Span::new(bytes)) } {
             Ok(())
         } else {
             self.phase = Phase::Failed;
@@ -203,7 +194,7 @@ impl RelaySink {
         }
         let mut headers = super::Text::new(b"[")?;
         for index in 0..head.count {
-            let h = unsafe { ((*self.relay).header)(head.headers, index) };
+            let h = unsafe { (*self.relay).header(head.headers, index) };
             headers.append(if index == 0 { b"[" } else { b",[" })?;
             headers.quoted(unsafe { h.name.bytes() })?;
             headers.append(b",")?;
@@ -247,7 +238,11 @@ impl RelaySink {
 // SAFETY: request_tls lends the stack sink exclusively for this call.
 // The header list and body spans expire before control returns to TLS.
 #[inline(never)]
-unsafe extern "C" fn relay_push(sink: *mut RelaySink, head: *const RelayHead, data: Span) -> bool {
+pub(super) unsafe extern "C" fn relay_push(
+    sink: *mut RelaySink,
+    head: *const RelayHead,
+    data: Span,
+) -> bool {
     let sink = unsafe { &mut *sink };
     match (&mut sink.phase, unsafe { head.as_ref() }) {
         (Phase::Waiting, Some(head)) if data.len == 0 => {

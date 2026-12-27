@@ -19,7 +19,8 @@ def physical():
     web = (ROOT / 'src/network/WebPhysical.cpp').read_text()
     return '\n'.join([
         part(plugin, 'namespace {', 'bool prepareRequest('),
-        part(plugin, 'int requestStreamAwake(', '// Only the SDK'),
+        '#define ARDUINO 1',
+        part(plugin, 'namespace {\n// The SDK borrows', '// Only the SDK'),
         part(plugin, 'bool xp_event_prepare(', 'void xp_plugin_catalog_prepare('),
         '}  // namespace pluginhttp',
         'namespace web {',

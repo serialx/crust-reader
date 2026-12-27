@@ -60,6 +60,7 @@ const RPC: rpc::Rpc = rpc::Rpc {
     send: send_json,
     release,
 };
+#[inline(never)]
 unsafe extern "C" fn suspend(p: *mut c_void, begin: bool) {
     let c = context(p);
     let Channel::Http { client, .. } = &mut c.channel else {
@@ -91,6 +92,7 @@ unsafe extern "C" fn tls_header(p: *mut c_void, h: Header) {
 unsafe extern "C" fn relay_prepare(p: *mut c_void, url: Span, method: Span, body: Span) {
     xp_web_relay_prepare(context(p).physical, url, method, body)
 }
+#[inline(never)]
 unsafe extern "C" fn relay_stream(
     p: *mut c_void,
     sink: *mut rpc::RelaySink,
@@ -103,6 +105,7 @@ unsafe extern "C" fn relay_stream(
     exit(token, api.radio, api.diagnostics);
     done
 }
+#[inline(never)]
 unsafe extern "C" fn write(p: *mut c_void, data: Span) -> bool {
     let c = context(p);
     if c.failed {
@@ -115,6 +118,38 @@ unsafe extern "C" fn write(p: *mut c_void, data: Span) -> bool {
         .is_err();
     !c.failed
 }
+// The host oracle also accepts a caller-supplied table. The device has
+// exactly one synchronous writer, so it needs no runtime dispatch.
+#[cfg(target_os = "none")]
+impl rpc::Relay {
+    pub(in crate::web) fn request_header(&self) -> unsafe extern "C" fn(*mut c_void, Header) {
+        tls_header
+    }
+    pub(in crate::web) unsafe fn prepare(
+        &self,
+        p: *mut c_void,
+        url: Span,
+        method: Span,
+        body: Span,
+    ) {
+        relay_prepare(p, url, method, body)
+    }
+    pub(in crate::web) unsafe fn suspend(&self, p: *mut c_void, begin: bool) {
+        suspend(p, begin)
+    }
+    pub(in crate::web) unsafe fn stream(&self, p: *mut c_void, sink: *mut rpc::RelaySink) -> bool {
+        relay_stream(p, sink, rpc::relay_push)
+    }
+    pub(in crate::web) unsafe fn header(&self, h: *const c_void, index: usize) -> Header {
+        xp_web_relay_header(h, index)
+    }
+    pub(in crate::web) unsafe fn write(&self, p: *mut c_void, bytes: Span) -> bool {
+        write(p, bytes)
+    }
+}
+#[cfg(target_os = "none")]
+const RELAY: rpc::Relay = rpc::Relay;
+#[cfg(not(target_os = "none"))]
 const RELAY: rpc::Relay = rpc::Relay {
     request: &RPC,
     prepare: relay_prepare,
@@ -173,7 +208,7 @@ impl Context<'_> {
         if self.physical.is_null() {
             return Err(());
         }
-        rpc::xp_web_relay(self.ptr(), &RELAY);
+        rpc::relay(self.ptr(), &RPC, &RELAY);
         xp_web_tls_delete(self.physical);
         self.physical = ptr::null_mut();
         Ok(())

@@ -197,7 +197,7 @@ def qualify(work, routes, functions, blocks, edge):
     request = transport("request")
     client = "<" + http + " as " + SERVER + "Client>::"
     channel = "<" + SERVER + "Channel" + output
-    relay = "xp_web_relay"
+    relay = "xp_ffi::web::rpc::relay"
     file_io = SERVER + "io"
     proof = {"routes": {}, "tables": {}}
     bindings = {}
@@ -282,13 +282,6 @@ def qualify(work, routes, functions, blocks, edge):
             draw + [TRANSFER + "paint::bands::show", *list_frame.RECORDING],
             6656,
         )
-    proof["tables"]["relay"] = table(
-        image,
-        blocks,
-        functions,
-        DISPATCH,
-        {2: sdk + "suspend", 3: sdk + "relay_stream", 6: sdk + "write"},
-    )
     proof["tables"]["http"] = table(
         image,
         blocks,
@@ -315,35 +308,24 @@ def qualify(work, routes, functions, blocks, edge):
     file = "<xp_ffi::web::Request>::file"
     for caller in (file, transfer + "remove_upload"):
         indirect(caller, file_io, "files", 5)
-    indirect(relay, sdk + "relay_stream", "relay", 3)
-    indirect(relay, sdk + "suspend", "relay", 2)
     for idx, method in [(6, "suspend"), (7, "resume")]:
         indirect(sdk + "suspend", client + method, "http", idx)
     push = "xp_ffi::web::rpc::relay_push"
     writer = one("<xp_ffi::web::rpc::RelaySink as ", ">::write")
     block = one(WIRE + "response::block::<xp_ffi::web::rpc::RelaySink>")
-    indirect(writer, sdk + "write", "relay", 6)
     tls = "xp_web_relay_stream"
-    (stream,) = [
-        n
-        for n in functions
-        if n.startswith("pluginhttp::requestStreamAwake(")
-        and n.endswith("bool ()> const&)")
-    ]
-    begin = one("pluginhttp::requestStreamAwake(", "operator()() const")
+    stream = one("pluginhttp::relay(")
+    begin = one("pluginhttp::(anonymous namespace)::Stream::start()")
     secure = "freeink::SecureHttpClient::"
     invoke = "std::_Function_handler<bool (unsigned char const*, unsigned int), "
-    chunk = one(invoke + "pluginhttp::requestStreamAwake", "_M_invoke")
-    head = one("std::_Function_handler<bool (int,", "xp_web_relay_stream", "_M_invoke")
-    data = one(invoke + "xp_web_relay_stream", "_M_invoke")
+    chunk = one(invoke + "std::reference_wrapper<pluginhttp::(anonymous namespace)::Stream>", "_M_invoke")
     emit = one(secure + "emitBody(")
     send = one(secure + "sendRequest(", "std::function")
     for a, b, source in [
         (emit, chunk, stream),
-        (begin, head, tls),
-        (chunk, data, tls),
-        (head, push, relay),
-        (data, push, relay),
+        # The SDK adapter lends one push for both the head and body.
+        (begin, push, sdk + "relay_stream"),
+        (chunk, push, sdk + "relay_stream"),
         (
             "tcpip_send_msg_wait_sem",
             "lwip_netconn_do_write",
@@ -492,8 +474,8 @@ def qualify(work, routes, functions, blocks, edge):
         ):
             readers = [one(secure + n + "(") for n in read]
             for part, callback in (
-                ("head", [begin, head, push]),
-                ("body", [data, push, block]),
+                ("head", [begin, push]),
+                ("body", [push, block]),
             ):
                 for method in ("flush", "write"):
                     output_path = [

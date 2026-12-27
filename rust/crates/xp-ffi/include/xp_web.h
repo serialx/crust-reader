@@ -452,6 +452,7 @@ typedef struct {
 } XpRelayHead;
 typedef struct XpRelaySink XpRelaySink;
 typedef bool (*XpRelayPush)(XpRelaySink*, const XpRelayHead*, XpWebText);
+#ifndef ARDUINO
 typedef struct XpWebRelay {
   const XpWebRpc* request;
   void (*prepare)(void*, XpWebText url, XpWebText method, XpWebText body);
@@ -462,6 +463,7 @@ typedef struct XpWebRelay {
   bool (*write)(void*, XpWebText bytes);
 } XpWebRelay;
 void xp_web_relay(void*, const XpWebRelay*);
+#endif
 typedef enum { XP_WEB_FETCH_PROGRESS, XP_WEB_FETCH_FAILED, XP_WEB_FETCH_DONE } XpWebFetchDiagnostic;
 typedef struct {
   int32_t status;

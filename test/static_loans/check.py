@@ -625,7 +625,7 @@ PROOF_HASHES = {
     "font": "2e57bd3bd32c8e74",
     "physical": "878ad4ce13925261",
     "shared": "f07eb417fed19883",
-    "markers": "cb760e3741eec460",
+    "markers": "52a39e3cd1378f91",
 }
 
 

@@ -169,6 +169,9 @@ pub mod leaves {
     };
     use core::{ffi::c_void, ptr};
     use xp_ui::scene::{Command, Rect};
+    pub unsafe fn xp_native_list_map_labels(labels: *mut *const u8) {
+        ptr::swap(labels, labels.add(1));
+    }
     pub struct Header {
         pub title: *const u8,
         pub trailing: *const u8,

@@ -178,16 +178,10 @@ mod app {
         unsafe fn xp_update_unlock(_: Raw) {
             WORLD.depth -= 1;
         }
-        unsafe fn xp_update_unlend(_: Raw) {
-            assert_eq!(WORLD.depth, 1);
-            WORLD.lent = 0;
-        }
-        unsafe fn xp_update_label(_: Raw, handle: u32) -> *const c_char {
-            match handle {
-                1 => c"row".as_ptr(),
-                _ => core::ptr::null(),
-            }
-        }
+        type Content = crate::Canvas;
+        use core::ptr;
+        const PROGRESS: u32 = 0x8000_0003;
+        include!("bar.rs");
         const OTA: u8 = 0;
         const SD: u8 = 1;
         const FONTS: u8 = 2;
@@ -213,12 +207,56 @@ mod app {
     }
 }
 
+// Model the view loan held between replay and the reset of status.
+struct Loan;
+impl Drop for Loan {
+    fn drop(&mut self) {
+        unsafe {
+            assert_eq!(WORLD.depth, 1);
+            assert_eq!(WORLD.lent, 1);
+            WORLD.lent = 0;
+        }
+    }
+}
+struct Painting {
+    kind: u8,
+}
+struct View {
+    selected: i32,
+    painting: Painting,
+    status: Option<Loan>,
+    footer: &'static CStr,
+}
+impl View {
+    fn lend(&mut self, _: &()) {
+        unsafe {
+            assert_eq!(WORLD.depth, 1);
+            assert_eq!(WORLD.lent, 0);
+            WORLD.lent = 1;
+        }
+        self.status = Some(Loan);
+    }
+    fn text(&self, handle: u32) -> *const core::ffi::c_char {
+        match handle {
+            1 => c"row".as_ptr(),
+            _ => core::ptr::null(),
+        }
+    }
+    fn chrome(&self, _: &(), kind: u8, selected: i32) -> [*const core::ffi::c_char; 6] {
+        assert_eq!(selected, 3);
+        let first = if kind == 4 { self.footer } else { c"?" };
+        // The fake button map exchanges the first two labels.
+        [c"Fonts", c"Latin", c"b", first, c"", c"d"].map(CStr::as_ptr)
+    }
+}
+
 /// UpdateCanvas: the commands and the words behind the input bank.
 struct Canvas {
     commands: [scene::Command; 5],
     capacity: u16,
     words: [usize; 32],
-    footer: &'static CStr,
+    catalogue: (),
+    view: View,
 }
 #[no_mangle]
 unsafe extern "C" fn xp_update_loan(
@@ -231,7 +269,6 @@ unsafe extern "C" fn xp_update_loan(
         if WORLD.current != record.cast_const().cast() {
             return core::ptr::null_mut();
         }
-        WORLD.lent = 1;
     }
     bank.write(ffi::Buffer {
         commands: (&raw mut (*canvas).commands).cast(),
@@ -242,30 +279,15 @@ unsafe extern "C" fn xp_update_loan(
     record
 }
 #[no_mangle]
-unsafe extern "C" fn xp_update_chrome(
-    canvas: *mut Canvas,
-    kind: i32,
-    out: *mut [*const core::ffi::c_char; 6],
-) {
-    let first = if kind == 4 { (*canvas).footer } else { c"?" };
-    out.write([
-        c"Fonts".as_ptr(),
-        c"Latin".as_ptr(),
-        first.as_ptr(),
-        c"b".as_ptr(),
-        c"".as_ptr(),
-        c"d".as_ptr(),
-    ]);
-}
-#[no_mangle]
 unsafe extern "C" fn xp_update_progress(
-    _: *mut Canvas,
-    scene: &ffi::SceneView,
+    kind: u8,
+    bar: *const scene::Rect,
     line_height: i32,
 ) -> app::updates::progress::Metrics {
     assert_eq!(line_height, 20);
     note("bar".into());
-    let bar = (*scene.commands.add(2)).rect;
+    assert_eq!(kind, 2);
+    let bar = *bar;
     app::updates::progress::Metrics {
         bar,
         found: true,
@@ -291,7 +313,13 @@ fn main() {
         commands: [scene::Command::default(); 5],
         capacity: 5,
         words: [0; 32],
-        footer: c"Back",
+        catalogue: (),
+        view: View {
+            painting: Painting { kind: 2 },
+            selected: 3,
+            status: None,
+            footer: c"Back",
+        },
     };
     for (command, resource) in
         canvas
@@ -347,7 +375,7 @@ fn main() {
         taken();
 
         // A replay has the labels of the shown footer, not those of a later state.
-        (*raw.cast::<Canvas>()).footer = c"Later";
+        (*raw.cast::<Canvas>()).view.footer = c"Later";
         let source = &*words.cast::<app::presentation_source::Source>();
         assert_eq!(source.owner, raw);
         let mut rows = [0u8; 2];
@@ -379,7 +407,10 @@ fn main() {
         assert!(!(source.replay)(raw, None, null, out, true));
         assert!(!(source.replay)(raw, Some(visit), null, null, false));
         taken();
-        (*world).current = raw;
+        (*raw.cast::<Canvas>()).commands[3].resource = 1;
+        // The record may be at offset zero in Canvas. Use a distinct live object.
+        assert_ne!(words, out.cast_const());
+        (*world).current = out;
         assert!(!(source.replay)(raw, Some(visit), null, null, false));
         assert_eq!(taken(), "");
         assert!((*world).depth == 0 && (*world).lent == 0);

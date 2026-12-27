@@ -665,10 +665,29 @@ In the emulator the 528 × 792 picture matched CrossPoint 2.1.0 pixel
 for pixel. Before NEXT, the same test showed a black screen with the
 Crust Reader logo and “SLEEPING”.
 
-If the PNG decoder runs out of memory, Crust tries to make room by
-compressing the copy of the page. A busy page or a detailed picture
-over it may still take too much space. In that case Crust shows the
-default sleep screen even when CrossPoint 2.1.0 can show the picture.
+With the same picture, Crust can run out of memory even with Wi-Fi off.
+For this PNG, Crust normally needs 104,544 bytes for the page and 44,842
+bytes to decode the picture. CrossPoint 2.1.0 already has the page in
+memory and uses 60,512 bytes for the decoder and its output. Crust tries
+to compress the page if it cannot get the decoder window. A busy page,
+Home with covers or a page with many different characters from an SD
+card font, such as Korean, can still bring up the default sleep screen.
+
+In an earlier test build, when Crust could not keep the page, you could
+see the picture over a white background. Since NEXT, Crust shows the
+default sleep screen instead and records that the page was unavailable.
+
+This also affects a small BMP over the Library with an SD card font.
+CrossPoint 2.1.0 shows the Library behind the picture. In all eight X3
+tests below, Crust used to show white around the picture and now shows
+the default sleep screen.
+
+| Theme | Light mode | Dark mode |
+|---|---|---|
+| Classic | `x3-o0-d0-draw-sd-library-sleep-t0` | `x3-o0-d1-draw-sd-library-sleep-t0` |
+| Lyra | `x3-o0-d0-draw-sd-library-sleep` | `x3-o0-d1-draw-sd-library-sleep` |
+| Three Covers | `x3-o0-d0-draw-sd-library-sleep-t2` | `x3-o0-d1-draw-sd-library-sleep-t2` |
+| RoundedRaff | `x3-o0-d0-draw-sd-library-sleep-t3` | `x3-o0-d1-draw-sd-library-sleep-t3` |
 
 ## Known gaps
 

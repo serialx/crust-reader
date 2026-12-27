@@ -138,24 +138,62 @@ fn main() {
     let bytes = fs::read(&args[1]).unwrap();
     let background = fs::read(&args[2]).unwrap();
     let fail = args[3].parse().unwrap();
+    // Optional physical-plane oracle. Input is packed in panel order.
+    let physical = args.len() > 4;
+    let (width, height, orientation, crop) = if physical {
+        (
+            args[4].parse::<usize>().unwrap(),
+            args[5].parse::<usize>().unwrap(),
+            args[6].parse::<u8>().unwrap(),
+            args[7] == "crop",
+        )
+    } else {
+        (792, 528, 0, false)
+    };
+    let stride = width / 8;
+    let (w, h) = if orientation & 1 == 0 {
+        (height, width)
+    } else {
+        (width, height)
+    };
+    let (source_w, source_h) = if physical {
+        (
+            i32::from_be_bytes(bytes[16..20].try_into().unwrap()),
+            i32::from_be_bytes(bytes[20..24].try_into().unwrap()),
+        )
+    } else {
+        (528, 792)
+    };
     let mut io = PngIo {
         bytes,
         events: Vec::with_capacity(4096),
     };
     let screen = Screen {
-        width: 528,
-        height: 792,
-        crop: false,
+        width: w as i32,
+        height: h as i32,
+        crop,
         filter: Filter::None,
     };
     let mut heap = Heap::default();
-    let png = Png::new(screen, 528, 792).unwrap();
-    let mut result = vec![0u8; 528 * 792];
-    let mut band = vec![255u8; 99 * 80];
-    N.store(1, Relaxed);
+    let png = Png::new(screen, source_w, source_h).unwrap();
+    let mut result = vec![0u8; width * height];
+    let mut band = vec![255u8; stride * 80];
+    if !physical {
+        N.store(1, Relaxed);
+    }
     let mut page = Frame::page(screen, &mut heap).unwrap();
-    for first in (0..528).step_by(80) {
-        let n = 80.min(528 - first);
+    for first in (0..height).step_by(80) {
+        let n = 80.min(height - first);
+        if physical {
+            page.background(
+                orientation,
+                first as i32,
+                stride,
+                &background[first * stride..(first + n) * stride],
+                false,
+            );
+            continue;
+        }
         band.fill(0);
         for y in first..first + n {
             for x in 0..792 {
@@ -169,22 +207,32 @@ fn main() {
     STOP.store(fail, Relaxed);
     let ok = unsafe { png.decode(&io.services(), &mut page, &mut heap) }.is_ok();
     if ok {
-        for mode in 1..=2 {
-            for first in (0..528).step_by(80).rev() {
-                let n = 80.min(528 - first);
+        let modes = if physical {
+            &[(0, false), (1, true), (2, true), (1, false), (2, false)][..]
+        } else {
+            &[(1, true), (2, true)][..]
+        };
+        for (index, &(mode, absolute)) in modes.iter().enumerate() {
+            for first in (0..height).step_by(80).rev() {
+                let n = 80.min(height - first);
                 let target = Target {
                     data: band.as_mut_ptr(),
-                    len: n * 99,
-                    stride: 99,
+                    len: n * stride,
+                    stride: stride as i32,
                     origin: first as i32,
                     rows: n as i32,
-                    width: 792,
-                    height: 528,
+                    width: width as i32,
+                    height: height as i32,
                     mode,
-                    orientation: 0,
-                    absolute: 1,
+                    orientation,
+                    absolute: absolute.into(),
                 };
-                unsafe { page.paint(target, None, false, true) }.unwrap();
+                unsafe { page.paint(target, None, false, absolute) }.unwrap();
+                if physical {
+                    let start = (height * index + first) * stride;
+                    result[start..start + n * stride].copy_from_slice(&band[..n * stride]);
+                    continue;
+                }
                 for y in first..first + n {
                     for x in 0..792 {
                         result[x * 528 + 527 - y] |=
@@ -193,6 +241,11 @@ fn main() {
                 }
             }
         }
+    }
+    if physical {
+        assert!(ok, "dense decode failed");
+        fs::write("dense.raw", &result[..5 * height * stride]).unwrap();
+        return;
     }
     drop(page);
     let len = N.swap(0, Relaxed);

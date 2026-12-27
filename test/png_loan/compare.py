@@ -36,7 +36,7 @@ def replace(path, old, new):
     path.write_text(text.replace(old, new))
 
 
-def build(tmp):
+def host_rustc():
     env = dict(os.environ, RUSTC_BOOTSTRAP='1')
     cargo = subprocess.check_output(
         ['cargo', 'build', '--locked', '--offline', '-p', 'xp-ui', '--message-format=json'],
@@ -45,6 +45,11 @@ def build(tmp):
             for entry in map(json.loads, cargo.splitlines()) if entry['reason'] == 'compiler-artifact'
             for f in entry['filenames'] if f.endswith('.rlib')}
     rustc = ['rustc', '--edition=2021', '-O', '-L', f'dependency={libs["adler2"].parent}']
+    return rustc, libs, env
+
+
+def build(tmp):
+    rustc, libs, env = host_rustc()
     subprocess.run(rustc + ['--cfg', 'feature="display-uc8253"', '--extern', f'xp_ui={libs["xp_ui"]}',
                             '--extern', f'xp_core={libs["xp_core"]}', HERE / 'retry.rs', '-o', tmp / 'retry'],
                    cwd=RUST, env=env, check=True)

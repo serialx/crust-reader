@@ -1,5 +1,5 @@
 #![forbid(unsafe_code)]
-//! A portrait X3 page lends four full blocks to the PNG window.
+//! A portrait X3 page lends five full blocks to the PNG decoder.
 //! All data here belongs to a single failed page attempt. On refusal the
 //! caller drops the page without ever publishing it to the panel.
 use super::Vec;
@@ -7,7 +7,7 @@ use super::Vec;
 pub type Blocks = [Vec<u8>; 13];
 const BLOCK: usize = 62 * 132;
 const SLOT: usize = BLOCK / 2;
-const ACTIVE: usize = 7;
+const ACTIVE: usize = 6;
 const WINDOW: usize = 8;
 
 // Each pair of blocks shares one block. Unused pairs have zero length.
@@ -55,13 +55,13 @@ fn expand(b: &mut Blocks, index: usize, into: usize, offset: usize) -> Option<()
     (pos == offset).then_some(())
 }
 
-// Blocks 0..6 hold the twelve slots. Block 7 is the working copy.
-// Release the four contiguous blocks immediately before the short tail.
+// Blocks 0 through 5 hold the twelve slots. Block 6 is the working copy.
+// Release the five contiguous blocks immediately before the short tail.
 pub fn begin(b: &mut Blocks) -> Option<()> {
     for i in 0..12 {
         pack(b, i, i)?;
     }
-    for block in &mut b[WINDOW..12] {
+    for block in &mut b[ACTIVE + 1..12] {
         *block = Vec::new();
     }
     Some(())
@@ -81,8 +81,16 @@ pub fn select(b: &mut Blocks, current: &mut usize, index: usize) -> Option<usize
     Some(if index < 12 { ACTIVE } else { 12 })
 }
 
-pub fn finish(b: &mut Blocks, current: &mut usize, mut window: Vec<u8>) -> Option<()> {
+pub fn finish(
+    b: &mut Blocks,
+    current: &mut usize,
+    mut window: Vec<u8>,
+    scratch: &mut impl super::Scratch,
+) -> Option<()> {
     select(b, current, 12)?;
+    // The decoder has dropped its workspace, rows and output. The window
+    // covers four blocks. Restore the fifth before publishing the page.
+    b[ACTIVE + 1] = super::super::zeroed(scratch, BLOCK).ok()?;
     window.truncate(4 * BLOCK);
     b[WINDOW] = window;
     for i in (0..12).rev() {

@@ -222,9 +222,9 @@ def check_retry(tmp, overlay, background, expected):
     last = [-8184] * 12 + [-6336, -descriptors]
     decoder = [window, workspace, 4226, 1056, -workspace, -4226]
     normal = first + decoder + [-window, -1056] + last
-    start = first + [window] + [-8184] * 4
-    retry = start + decoder + [-1056] + [-8184] * 8 + [-window, -6336, -descriptors]
-    refused = start + decoder + [-window, -1056] + last[4:]
+    start = first + [window] + [-8184] * 5
+    retry = start + decoder + [-1056, 8184] + [-8184] * 8 + [-window, -6336, -descriptors]
+    refused = start + decoder + [-window, -1056] + last[5:]
     diag = 2**32 - 2
 
     errors = []
@@ -238,7 +238,7 @@ def check_retry(tmp, overlay, background, expected):
         if (result, reason) != verdict or ast.literal_eval(trace) != allocations:
             raise AssertionError(f'{name}: {summary}')
         events = ast.literal_eval((tmp / 'events').read_text())
-        if fail in (1, 2):
+        if fail in (1, 2, 11):
             # The first attempt reports the format and PNG summary, then DecoderAlloc.
             diagnostics = [event for tag, event in events if tag == diag]
             if diagnostics != [32, 267, 21]:
@@ -261,9 +261,13 @@ def check_retry(tmp, overlay, background, expected):
 
     if again != retry_events(original) or pixels != expected or output != expected:
         errors.append('retry changed pixels or decoder order')
+    finish = start + decoder + [-1056, 8184, -window] + last[5:]
+    events, blank = run_case('finish', overlay, background, 11, memory, finish)
+    if events != again or blank != bytes([16]) * len(expected):
+        errors.append('finish refusal changed the transcript or published a partial page')
     for name, fail, alloc, log in [
             ('workspace', 10, first + [window, workspace, -window] + last, denied),
-            ('second-window', 2, start + [window] + last[4:], retry_events(denied))]:
+            ('second-window', 2, start + [window] + last[5:], retry_events(denied))]:
         if run_case(name, overlay, background, fail, memory, alloc)[0] != log:
             errors.append(name)
 
@@ -282,7 +286,7 @@ def check_retry(tmp, overlay, background, expected):
     noise = b''.join(b'\0' + b''.join(rng.randbytes(3) + b'\xff' for _ in range(528))
                      for _ in range(792))
     run_case('busy-picture', idat(zlib.compress(noise)), background, 1, memory,
-             start + decoder + [-1056, -window] + last[4:])
+             start + decoder + [-1056, -window] + last[5:])
     short = idat(overlay[41:81021])
     failed, _ = run_case('short', short, background, 0, data_error, normal)
     if run_case('short-after-refusal', short, background, 1, memory, refused)[0] != retry_events(failed):

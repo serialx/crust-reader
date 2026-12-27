@@ -722,7 +722,8 @@ impl Png {
                         .as_mut_slice()
                         .try_into()
                         .map_err(|_| Refused)?;
-                    compact::finish(blocks, &mut loan.active, window).ok_or(Refused)?;
+                    compact::finish(blocks, &mut loan.active, window, loan.scratch)
+                        .ok_or(Refused)?;
                     loan.frame.blocks.truncate(10);
                     return Ok(());
                 }

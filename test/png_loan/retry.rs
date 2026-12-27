@@ -18,7 +18,7 @@ use std::{
 use xp_core::image::frame::Target;
 // Record successful frees as negative lengths without allocating from
 // inside the allocator. Refuse the requested number of windows, or a
-// workspace only. Observation starts after the test buffers are ready.
+// workspace only. Mode 11 refuses the first window and the replacement block. Observation starts after the test buffers are ready.
 const WORKSPACE: usize = if usize::BITS == 64 { 11408 } else { 11400 };
 struct Watch;
 #[global_allocator]
@@ -36,6 +36,14 @@ fn record(n: usize) -> bool {
     }
     N.store(k + 1, Relaxed);
     LOG[k].store(n, Relaxed);
+    if STOP.load(Relaxed) == 11 {
+        if n == 32768 {
+            STOP.store(12, Relaxed);
+            return true;
+        }
+    } else if STOP.load(Relaxed) == 12 && n == 8184 {
+        return true;
+    }
     n == 32768
         && STOP.load(Relaxed) < 10
         && STOP.load(Relaxed) > 0

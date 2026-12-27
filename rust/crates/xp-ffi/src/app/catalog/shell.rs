@@ -375,6 +375,8 @@ impl<S: Screen> Shell<S> {
         RenderVisit(p, core::marker::PhantomData)
     }
 
+    // Only take a fresh loan at a loop dispatch boundary. Synchronous Wi-Fi
+    // and download callbacks must reborrow the screen held by their caller.
     #[allow(clippy::mut_from_ref)]
     fn screen(&self) -> &mut S {
         unsafe { &mut *self.screen.get() }
@@ -462,9 +464,8 @@ impl<S: Screen> Shell<S> {
         self.model
             .with(|m| network::next(Some(&mut m.state), event))
     }
-    /// checkAndConnectWifi(retry); calls Screen::browse or Screen::retry or
-    /// pushes the Wi-Fi picker.
-    pub(in crate::app) fn check_wifi(&self, retry: bool) {
+    /// True if the caller can browse or retry now. Otherwise push the Wi-Fi picker.
+    pub(in crate::app) fn check_wifi(&self, retry: bool) -> bool {
         let wifi = |q| unsafe { (PHYSICAL.wifi)(q) } != 0;
         let mut command = network::next(
             None,
@@ -481,11 +482,11 @@ impl<S: Screen> Shell<S> {
                 },
             );
         }
-        match command {
-            Command::PickWifi => self.launch_wifi(),
-            Command::Retry => self.screen().retry(self),
-            _ => self.screen().browse(self),
+        if command == Command::PickWifi {
+            self.launch_wifi();
+            return false;
         }
+        true
     }
     fn launch_wifi(&self) {
         let wifi = super::super::wifi::catalog_child();
@@ -584,9 +585,9 @@ impl<S: Screen> Shell<S> {
     pub(in crate::app) fn cancel_requested(&self) -> bool {
         unsafe { ptr::read_volatile(self.cancel.get()) }
     }
-    /// finishDownload(result, detail): Home, Screen::download_finished or
-    /// fail with STR_DOWNLOAD_FAILED / STR_FETCH_FEED_FAILED.
-    pub(in crate::app) fn finish_download(&self, result: Download, detail: &[u8]) {
+    /// Return the cancellation flag for the current screen. Home and errors
+    /// are handled here and do not call the screen back.
+    pub(in crate::app) fn finish_download(&self, result: Download, detail: &[u8]) -> Option<bool> {
         let command = network::next(
             None,
             Event::Finish {
@@ -596,9 +597,9 @@ impl<S: Screen> Shell<S> {
         );
         match command {
             Command::Home => self.go_home(),
-            Command::Complete | Command::Cancelled => self
-                .screen()
-                .download_finished(self, command == Command::Cancelled),
+            Command::Complete | Command::Cancelled => {
+                return Some(command == Command::Cancelled);
+            }
             _ => {
                 let mut line = [0u8; 40];
                 let n = format_failed(&mut line, result as u32);
@@ -613,6 +614,7 @@ impl<S: Screen> Shell<S> {
                 )
             }
         }
+        None
     }
     /// Push a screen-owned child; its result arrives in Screen::returned.
     pub(in crate::app) fn push(&self, child: Owner) -> bool {
@@ -875,7 +877,11 @@ impl<S: Screen> Shell<S> {
             driver::Action::Back => self.screen().back(self, held_ms),
             driver::Action::Activate => self.screen().activate(self, e.value),
             driver::Action::Search => self.launch_search(),
-            driver::Action::Retry => self.check_wifi(true),
+            driver::Action::Retry => {
+                if self.check_wifi(true) {
+                    self.screen().retry(self)
+                }
+            }
             driver::Action::CancelTransfer => unsafe {
                 ptr::write_volatile(self.cancel.get(), true)
             },

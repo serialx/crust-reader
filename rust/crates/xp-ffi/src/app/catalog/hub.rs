@@ -86,7 +86,9 @@ impl Screen for Hub {
         }
         shell.set_mode(CHECK_WIFI);
         shell.request(false);
-        shell.check_wifi(false);
+        if shell.check_wifi(false) {
+            self.browse(shell);
+        }
     }
     fn activate(&mut self, _: &Shell<Self>, _: i32) {}
     fn back(&mut self, shell: &Shell<Self>, _: u32) {
@@ -104,7 +106,9 @@ impl Screen for Hub {
         }
         shell.request_and_wait();
         let result = install(shell);
-        shell.finish_download(result, b"");
+        if let Some(cancelled) = shell.finish_download(result, b"") {
+            self.download_finished(shell, cancelled);
+        }
     }
     fn download_finished(&mut self, shell: &Shell<Self>, cancelled: bool) {
         if cancelled {

@@ -115,3 +115,19 @@ unsafe extern "C" fn draw_actions(
 ) {
     xp_native_header_actions(back, search, refresh, library, record);
 }
+
+#[no_mangle]
+unsafe extern "C" fn draw_home_art(r: Rect, black: bool) {
+    let mut page = MaybeUninit::uninit();
+    crate::page_render::direct::xp_native_render_target(page.as_mut_ptr());
+    let g = &page.assume_init_ref().glyphs;
+    artwork(g, r, Art::Mask);
+    artwork(g, r, Art::Ribbon(black));
+    let icon = Rect {
+        x: r.x + 3,
+        y: r.y + 2,
+        w: 32,
+        h: 32,
+    };
+    artwork(g, icon, Art::Icon(6));
+}

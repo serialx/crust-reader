@@ -142,11 +142,14 @@ struct HomeBookStorage {
 // The application and the presentation source share main.cpp's renderer.
 extern GfxRenderer renderer;
 
-extern "C" void xp_home_mask(XpUiRect r, uint8_t radius, uint8_t color) {
-  static_assert(Color::LightGray == 5);
-  renderer.maskRoundedRectOutsideCorners(r.x, r.y, r.w, r.h, radius, static_cast<Color>(color));
+// Home masks are immutable and row padded. The renderer still owns the physical boot blit.
+extern "C" const uint8_t* const XP_HOME_ICONS[] = {BookIcon,     FolderIcon,    LibraryIcon, BlocksIcon,
+                                                   TransferIcon, Settings2Icon, CoverIcon};
+#if !FREEINK_BAND_ONLY || (defined(XP_FBF_COMPARE) && XP_FBF_COMPARE)
+extern "C" void xp_native_boot_logo(XpUiRect bounds) {
+  renderer.drawImage(Logo120, bounds.x, bounds.y, bounds.w, bounds.h);
 }
-extern "C" void xp_home_ribbon(const int* xs, const int* ys, bool ink) { renderer.fillPolygon(xs, ys, 5, ink); }
+#endif
 extern "C" void* xp_home_parser(void** owner, const void** leaves) {
   return HomeBookStorage::xtcStorage(owner, leaves);
 }
@@ -291,15 +294,6 @@ const XpAppResources& rustAppResources(GfxRenderer& renderer, MappedInputManager
             out->progress_clamp = m.popupProgressClampPercent;
             out->progress_fill_black = m.popupProgressFillInverted;
             out->progress_outline_black = m.popupProgressOutlineInverted;
-          },
-      .icon_draw =
-          [](uint8_t icon, XpUiRect bounds) {
-            static constexpr const uint8_t* icons[] = {BookIcon,     FolderIcon,    LibraryIcon, BlocksIcon,
-                                                       TransferIcon, Settings2Icon, CoverIcon};
-#if !FREEINK_BAND_ONLY || (defined(XP_FBF_COMPARE) && XP_FBF_COMPARE)
-            if (icon == 7) target->drawImage(Logo120, bounds.x, bounds.y, bounds.w, bounds.h);
-#endif
-            if (icon < sizeof(icons) / sizeof(icons[0])) target->drawIcon(icons[icon], bounds.x, bounds.y, bounds.w);
           },
       .region_size = [](XpUiRect bounds) -> size_t {
         return target->getRegionByteSize(bounds.x, bounds.y, bounds.w, bounds.h);

@@ -137,13 +137,43 @@ extern "C" {
         -> bool;
     fn xp_native_header_clock(out: &mut xp_ui::header::passive::Measured);
     fn xp_native_header_clip(clip: Rect);
-    pub(in crate::app) fn xp_native_header_actions(
-        back: Rect,
-        search: Rect,
-        refresh: Rect,
-        library: bool,
-        record: bool,
-    );
+    fn xp_native_header_hit(back: Rect);
+    static XP_HEADER_ICONS: [*const u8; 3];
+}
+
+// The definition already published Back at preparation. Only a live Library
+// records a single image per button. Other plans retain the per-pixel charge.
+#[inline(never)]
+pub(in crate::app) unsafe fn xp_native_header_actions(
+    back: Rect,
+    search: Rect,
+    refresh: Rect,
+    library: bool,
+    record: bool,
+) {
+    use crate::app::icons::{mask, Mode};
+    if !library {
+        xp_native_header_hit(back);
+    }
+    if back.w == 0 && search.w == 0 && refresh.w == 0 {
+        return;
+    }
+    let mut page = MaybeUninit::uninit();
+    crate::page_render::direct::xp_native_render_target(page.as_mut_ptr());
+    let page = page.assume_init_mut();
+    let plan = (text_paint::XP_APP_TEXT_FACTS.plan)(page.native);
+    for (button, bits) in [back, search, refresh].into_iter().zip(XP_HEADER_ICONS) {
+        if button.w != 0 {
+            let area = Rect {
+                x: button.x + (button.w - 32) / 2,
+                y: button.y + (button.h - 32) / 2,
+                w: 32,
+                h: 32,
+            };
+            let mode = if record { Mode::Toolbar } else { Mode::List };
+            mask(&mut page.glyphs, bits, 32, area, true, mode, plan);
+        }
+    }
 }
 
 // Definition geometry passes no clock. It keeps the current clip and samples the clock policy only.

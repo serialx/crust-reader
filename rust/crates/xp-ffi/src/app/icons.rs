@@ -153,7 +153,7 @@ unsafe fn compose(
 }
 
 #[derive(PartialEq)]
-enum Mode {
+pub(super) enum Mode {
     List,
     Contain,
     Toolbar,
@@ -201,7 +201,7 @@ pub(super) unsafe fn panel(
     );
 }
 
-unsafe fn mask(
+pub(super) unsafe fn mask(
     g: &mut GlyphTarget,
     bits: *const u8,
     size: u16,

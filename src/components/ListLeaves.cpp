@@ -110,33 +110,9 @@ extern "C" void xp_native_header_hit(XpUiRect back) {
   }
 }
 
-// The existing renderer owns the icon assets and the physical Back target.
-extern "C" void xp_native_header_actions(XpUiRect back, XpUiRect search, XpUiRect refresh, bool library,
-                                         [[maybe_unused]] bool record) {
-  namespace fui = freeink::ui;
-  const auto draw = [&](XpUiRect button, const fui::BitmapRef& icon) {
-    const auto area = fui::centeredRect({button.x, button.y, button.w, button.h}, {32, 32});
-#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
-    if (record) {
-      const XpPlanImage image{icon.data,
-                              {area.x, area.y, area.width, area.height},
-                              icon.width,
-                              icon.height,
-                              static_cast<uint8_t>(fui::BitmapMode::Center),
-                              0,
-                              uint8_t(icon.format == fui::BitmapFormat::Mask1)};
-      if (renderer.recordUiImage(image)) return;
-    }
-#endif
-    fui::forEachBitmapPixel(
-        area, icon, fui::BitmapMode::Center, [](int16_t x, int16_t y) { renderer.drawPixel(x, y, true); },
-        fui::Rotation::None);
-  };
-  if (!library) xp_native_header_hit(back);
-  if (back.w) draw(back, fui::bitmapFromIcon(icon_header_back_32));
-  if (search.w) draw(search, fui::bitmapFromIcon(icon_search_32));
-  if (refresh.w) draw(refresh, fui::bitmapFromIcon(icon_refresh_cw_32));
-}
+// Static Mask1 pixels in Back, Search, Refresh order. The Rust painter borrows them in place.
+extern "C" const uint8_t* const XP_HEADER_ICONS[] = {icon_header_back_32_bits, icon_search_32_bits,
+                                                     icon_refresh_cw_32_bits};
 
 // The render lock pins both values for this recording.
 extern "C" uint8_t xp_native_list_style(int16_t* width) {

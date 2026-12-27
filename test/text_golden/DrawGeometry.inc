@@ -19,6 +19,9 @@ struct ImageDecoderFactory {
 #include "draw_cover.inc"
 
 namespace draw {
+extern "C" const uint8_t* const XP_HOME_ICONS[7] = {nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, CoverIcon};
+extern "C" void draw_home_art(XpUiRect, bool);
+
 static void homeArt(XpUiRect box, bool black) {
   renderer.maskRoundedRectOutsideCorners(box.x, box.y, box.w, box.h, 18, Color::LightGray);
   const int x[]{box.x, box.x + box.w, box.x + box.w, box.x + box.w / 2, box.x};
@@ -37,6 +40,10 @@ static void homePixels() {
         renderer.setClipRect(3, 4, 53, 39);
         panel.pixels.fill(bg);
         homeArt(r, bg == 0x69);
+        const auto parent = panel.pixels;
+        panel.pixels.fill(bg);
+        draw_home_art(r, bg == 0x69);
+        assert(parent == panel.pixels);
         for (auto byte : panel.pixels) hash = (hash ^ byte) * 1099511628211ULL;
       }
     }

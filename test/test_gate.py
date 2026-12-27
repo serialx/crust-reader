@@ -491,6 +491,92 @@ class GateTests(unittest.TestCase):
             self.assertNotEqual(envs[-2][key], envs[1][key])
             self.assertEqual(envs[1][key], envs[2][key])
 
+    def heap_stage(self, case, planned, before, after):
+        """Run the real heap stage over ordered recordings, without a build or emulator."""
+        self.out.mkdir(exist_ok=True)
+        args = SimpleNamespace(out=self.out, source=None, jobs=1, groups=None, machines=None,
+                               parent="HEAD", stages=["heap"])
+        runner = gate.Gate(args)
+        runner.base = self.root
+        runner.compare = lambda: None
+        runner.candidate = lambda: self.root / "after"
+        for side, marks in [("before", before), ("after", after)]:
+            root = self.root / side
+            runs = []
+            # A good periodic sample elsewhere must not excuse missing heap events.
+            for name, plan, events in [("x3-o0-d0-home", [], []), (case, planned, marks)]:
+                directory = root / name / "run"
+                directory.mkdir(parents=True, exist_ok=True)
+                runs.append(dict(name=name, group=name, artifact_dir=name, no_heap_marks=plan is None,
+                                 contract=dict(steps=["heap:" + mark for mark in plan or []]),
+                                 screens=[dict(id="page", activity_expected="Page")]))
+                console = [dict(t=0, line="Entering activity: Page")]
+                if name != case:
+                    console.append(dict(t=2, line="[MEM] Free: 20 bytes, Total: 100 bytes, "
+                                                 "Min Free: 8 bytes, MaxAlloc: 7 bytes"))
+                rows = [dict(t=1, step="mark", name="before-page"), dict(t=3, step="mark", name="after-page")]
+                rows.extend(dict(t=4 + i, step="heap", name=mark, free=free, min_free=8, largest=7)
+                            for i, (mark, free) in enumerate(events))
+                for filename, data in [("console", console), ("run", rows)]:
+                    (directory / f"{filename}.jsonl").write_text("\n".join(map(json.dumps, data)))
+            (root / "manifest.json").write_text(json.dumps(dict(runs=runs)))
+        code = runner.run(["heap"])
+        return code, runner.stage
+
+    def test_heap_requires_every_occurrence(self):
+        page = ("turn", 900)
+        for case, planned, before, after, missing in [
+            ("x3-o0-d0-reader", ["turn", "turn"], [page, page], [page], "turn #2"),
+            ("x3-o0-d0-reader", ["turn"], [page], [page, page], "turn #2"),
+            ("x3-o0-d0-wifi", ["joined"], [("joined", 900)], [], "joined #1"),
+            ("x3-o0-d0-wifi", ["joined"], [], [], "joined #1"),
+            ("x3-o0-d0-reader", ["turn"], [page, page], [page, page], "turn #2"),
+            ("x3-o0-d0-reader", ["turn", "back"], [page, ("back", 50)], [("back", 50), page], "back #1"),
+            ("x3-o0-d0-reader", ["turn"], [page], [("turn", None)], "turn #1"),
+            ("x3-o0-d0-reader", [], [], [], "page #1"),
+            ("x3-o0-d0-reader", None, [page], [], "turn #1"),
+        ]:
+            with self.subTest(case=case, planned=planned, before=before, after=after):
+                code, stage = self.heap_stage(case, planned, before, after)
+                self.assertEqual(code, 1, stage)
+                self.assertIn(case, stage["reason"])
+                self.assertIn(missing, stage["reason"])
+
+    def test_network_repeats_report_both_deltas(self):
+        case = "x3-o0-d0-wifi"
+        code, stage = self.heap_stage(case, ["joined", "joined"], [("joined", 900), ("joined", 950)],
+                                     [("joined", 100), ("joined", 250)])
+        self.assertEqual(code, 0, stage)
+        self.assertEqual(stage["paired"], 3)
+        pairs = evidence.read(self.out / "heap-pairs.json")
+        self.assertEqual(pairs[case + "/joined"]["delta"]["internal"]["free"], -800)
+        self.assertEqual(pairs[case + "/joined #2"]["delta"]["internal"]["free"], -700)
+
+    def test_no_heap_marks_requires_explicit_entry(self):
+        case = "x3-o0-d0-boot"
+        code, stage = self.heap_stage(case, None, [], [])
+        self.assertEqual(code, 0, stage)
+        self.assertEqual(stage["no_heap_marks"], [case])
+        self.assertEqual(stage["paired"], 1)
+
+    def test_heap_rejects_lost_or_duplicate_case_and_changed_plan(self):
+        case = "x3-o0-d0-wifi"
+        joined = [("joined", 900)]
+        code, stage = self.heap_stage(case, ["joined"], joined, joined)
+        self.assertEqual(code, 0, stage)
+        before, after = self.root / "before", self.root / "after"
+        manifest = after / "manifest.json"
+        home, wifi = evidence.read(manifest)["runs"]
+        changed = dict(wifi, contract=dict(steps=["heap:joined", "heap:joined"]))
+        sys.path.insert(0, str(ROOT / gate.UI))
+        self.addCleanup(sys.path.pop, 0)
+        for rows, reason in [([home], "missing joined #1"), ([home, wifi, wifi], "duplicate case"),
+                             ([home, changed], "extra joined #2")]:
+            with self.subTest(reason=reason):
+                manifest.write_text(json.dumps(dict(runs=rows)))
+                with self.assertRaisesRegex(ValueError, f"{case}: {reason}"):
+                    evidence.heap_pairs(before, after, None)
+
     def test_heap_samples_keep_banks_separate_and_ignore_other_activities(self):
         sys.path.insert(0, str(ROOT / gate.UI))
         self.addCleanup(sys.path.pop, 0)
@@ -506,10 +592,13 @@ class GateTests(unittest.TestCase):
                 row["line"] += " bytes, Total: 100 bytes, Min Free: 8 bytes, MaxAlloc: 7 bytes"
         for filename, rows in [("console", console), ("run", markers)]:
             (directory / f"{filename}.jsonl").write_text("\n".join(map(json.dumps, rows)))
-        run = dict(artifact_dir="case", screens=[dict(id="home", activity_expected="Home")])
-        samples = evidence.samples(self.root, run)["home"]
+        run = dict(name="case", artifact_dir="case", screens=[dict(id="home", activity_expected="Home")])
+        (mark, samples), = evidence.samples(self.root, run, "before")
+        self.assertEqual(mark, "home")
         self.assertEqual(samples["internal"], dict(free=20, minimum=8, largest=7))
         self.assertEqual(samples["psram"]["free"], 50)
+        with self.assertRaisesRegex(ValueError, "case: home #1 missing psram on after"):
+            evidence.pair_marks("case", ["home"], [("home", samples)], [("home", {"internal": samples["internal"]})])
 
 
 FAKE_CAPTURE = """

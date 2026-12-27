@@ -71,9 +71,11 @@ See the [list of differences](docs/crust-differences.md) for details, measuremen
 - **Charging on the X3.** The charging symbol could disappear from the
   Library when two parts of the reader checked the battery at once.
   Crust now reads the current in one operation.
+  On X3 readers with the second panel type (UC8279), we also fixed a brief
+  jump to 100% while the battery was discharging.
 - **OPDS downloads.** Crust draws the title before sending the request.
   A quick reply no longer hides the [“Signing in…” message](docs/crust-differences.md#starting-an-opds-download).
-- **The X3/X4 release image is smaller.** On a Mac it takes 5,147,440 bytes,
+- **The X3/X4 release image is smaller.** On a Mac it takes SIZE bytes,
   down from 5,744,624 bytes in 2.1.0-crust.8. CrossPoint 2.1.0 takes
   5,446,960 bytes.
 - **Show page as QR** and plugin sign-in now use a larger QR code when the

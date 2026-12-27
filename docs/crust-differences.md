@@ -46,6 +46,8 @@ charging symbol could disappear from the Library. In 2.1.0-crust.9, Crust reads
 the current from the battery gauge in one operation. The symbol still
 depends on a positive charging current. It can go away when the battery
 is full even if the cable is connected.
+On X3 readers with the second panel type (UC8279), 2.1.0-crust.9 also fixes
+a brief jump to 100% while the battery is discharging.
 
 ## Book covers on Home
 
@@ -511,7 +513,7 @@ hundred bytes: for 2.1.0-crust.7 it has 5,751,616 bytes.
 
 ### X3 and X4 image size for 2.1.0-crust.9
 
-The X3/X4 release image for 2.1.0-crust.9 is **5,147,440 bytes** on a Mac,
+The X3/X4 release image for 2.1.0-crust.9 is **SIZE bytes** on a Mac,
 down from 5,744,624 bytes for 2.1.0-crust.8. The published CrossPoint
 2.1.0 image is 5,446,960 bytes.
 

@@ -37,7 +37,7 @@ Judge one unit by its own code: the functions and data that it adds, changes
 or removes. The raw image also moves by 1 to 3 KB in code that a unit did not
 touch, because call lengths and inlining choices change. Compare the raw
 `gh_release` image once per integration step. It must not be above the
-budget, which is 5,744,624 bytes (2.1.0-crust.8). When a step makes the
+budget, which is 5,147,424 bytes (2.1.0-crust.9). When a step makes the
 image smaller, lower the number in this paragraph in the same step.
 
 Keep shared code small. Move common work out of templates, measure fields

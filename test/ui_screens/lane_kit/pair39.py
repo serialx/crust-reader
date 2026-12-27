@@ -65,7 +65,7 @@ def run(t,n,base,slot,ext,env={}):
   file={'returns':'warm37','custom':'customrun','plugin':'local'}.get(t,t)
   execute([D/(file+'.py'),*([base] if t in ('web','plugin','complete') else []),n],DEST=str(base),LAUNCH=str(base))
   pair=json.load(open(base/n/'pair.json'))
-  more=[{k:v for k,v in r.items() if k in ('calls','shots')} for r in pair]
+  more=[{k:v for k,v in r.items() if k in ('calls','shots','forwarder_notes')} for r in pair]
   paths=[base/n/s for s in {'custom':['parent','candidate'],'plugin':['before','after'],'complete':['before','after']}.get(t,['old','new'])]
  assert len(paths)>=len(builds2)
  if t in ('full','exp','grid','rename') and not ext:
@@ -128,7 +128,7 @@ def read(t,q,r):
   r['refresh']=[{k:s.get(k) for k in ['startup','refresh_requests','controller_refreshes','panel_refreshes','theme','theme_trace','activity_observed']} for s in screens]
  return r
 def diff(a,b):
- x=[k for k in a if k not in ('timing','heap') and a[k]!=b.get(k)]
+ x=[k for k in a if k not in ('timing','heap','forwarder_notes') and a[k]!=b.get(k)]
  if len(a['timing'])!=len(b['timing']) or any(abs(x-y)>2 for x,y in zip(a['timing'],b['timing'])):x.append('duration')
  for r in a,b:
   if not r.get('trace_complete',True):x.append('unfinished-wire')

@@ -106,7 +106,8 @@ def measure(work, f, g, body, indirect, phys, entry, binding, filters, ptr, repo
             one("HomeCover>::load_cover"), one("HomeCover>::generate")}
     log = "logPrintf(char const*, char const*, char const*, ...)"
     physical = set(phys["roots"])
-    special = {thunk, read, "xp_png_overlay", "xp_ffi::png::decode_rows", READER + "next_row" + HAL, READER + "parse" + HAL,
+    overlay = "xp_ffi::png::overlay::draw" if "xp_ffi::png::overlay::draw" in f else "xp_png_overlay"
+    special = {thunk, read, overlay, "xp_ffi::png::decode_rows", READER + "next_row" + HAL, READER + "parse" + HAL,
                "<xp_ffi::app::home_books::Xtc>::open", "xp_ffi::app::epub::book_owner::load::sleep_book_load"}
     for targets in dynamic.values():
         special.update(targets)
@@ -188,6 +189,10 @@ def measure(work, f, g, body, indirect, phys, entry, binding, filters, ptr, repo
 
 
 def shorten(n):
+    # Preserve the route key when Rust calls the internal entry directly.
+    # The measured chain still names the actual linked frame.
+    if n == "xp_ffi::png::overlay::draw":
+        return "xp_png_overlay"
     for prefix in ("xp_ffi::app::sleep_device::", "xp_ui::boot::sleep::", "xp_ffi::app::sleep_art::"):
         n = n.replace(prefix, "")
     return n.replace("artwork::Artwork<card::Card, Scratch, bands::Output>", "Artwork")

@@ -61,6 +61,7 @@ pub fn ultra(name: &str, kind: Kind) {
         bus.step(name, case);
         rows.fail_at = fail;
         let mut data = Bands {
+            prepared: false,
             scratch: &mut [0; 8000],
             paint: |plane: Option<u8>, dst: &mut [u8], y, n| {
                 assert_eq!(plane, None);

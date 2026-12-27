@@ -651,18 +651,16 @@ Opening a value popup was 36 ms slower and moving in it was 134 ms slower.
 
 ## Transparent sleep with Wi-Fi on
 
-On the X3, choose **Transparent** for sleep and use a PNG that fills
-the screen. Pressing Power while Wi-Fi is on can leave you on the black
-default sleep screen with the Crust Reader logo and “SLEEPING”.
-In the 27 December 2026 emulator test, CrossPoint 2.1.0 showed the
-528 × 792 picture with the Wi-Fi list visible through it. Crust step 53
-showed neither the picture nor the list.
+Since NEXT, when you press Power from the Wi-Fi list on the X3 with
+**Transparent** sleep, you can see the list through a full-screen PNG.
+In the emulator the 528 × 792 picture matched CrossPoint 2.1.0 pixel
+for pixel. Before NEXT, the same test showed a black screen with the
+Crust Reader logo and “SLEEPING”.
 
-Since `4ffac7120`, Crust holds a copy of the screen while it decodes the
-picture. In this test there was no free block large enough for the PNG
-decoder. The report `png54-handoff.md` identifies the final frames in
-`score54/sleep` as `crust/run/frames/0013-79864ms.png` and
-`cp/run/frames/0014-83769ms.png`.
+If the PNG decoder runs out of memory, Crust tries to make room by
+compressing the copy of the page. A busy page or a detailed picture
+over it may still take too much space. In that case Crust shows the
+default sleep screen even when CrossPoint 2.1.0 can show the picture.
 
 ## Known gaps
 
@@ -720,7 +718,7 @@ decoder. The report `png54-handoff.md` identifies the final frames in
   On an X3 with a gray 528 × 792 XTC page and an SD-card UI font, a PNG
   of the full panel is left out and the default sleep screen shows. A BMP
   of the full panel shows there. The X3 can also leave out a PNG
-  [with Wi-Fi on](#transparent-sleep-with-wi-fi-on).
+  [over a busy page with Wi-Fi on](#transparent-sleep-with-wi-fi-on).
 - In the image viewer, “Cannot open file” can mean there was too little
   memory to open it. When you set a sleep cover, a direct copy can miss an
   error while closing the file. Conversion to BMP checks for this error.

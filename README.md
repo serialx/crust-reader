@@ -136,9 +136,10 @@ five interleaved rounds. See the
   2.1.0-crust.5 the page stays behind the message when memory allows it.
 - **A large picture for the Transparent sleep screen could be left out**: up to
   2.1.0-crust.4, the default sleep screen showed instead. In 2.1.0-crust.5 a PNG
-  or BMP can fill the panel. The X3 can still leave
-  out a PNG [over a gray XTC page](docs/crust-differences.md#known-gaps)
-  or [when Wi-Fi is on](docs/crust-differences.md#transparent-sleep-with-wi-fi-on).
+  or BMP can fill the panel. Since NEXT, the X3 can show a full-screen PNG
+  over the Wi-Fi list. It can still leave out a PNG
+  [over a busy page with Wi-Fi on](docs/crust-differences.md#transparent-sleep-with-wi-fi-on)
+  or [over a gray XTC page](docs/crust-differences.md#known-gaps).
 - **Indic text looked worse than in CrossPoint**: up to 2.1.0-crust.5, most Indic
   fonts did not join letters on the X3 and X4, Indic titles and file names showed
   as question marks, and the book language was not used. All three are repaired in

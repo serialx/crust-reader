@@ -60,8 +60,7 @@ def reader():
     parts.append(function('popup_input', 'inputLeaf'))
     for name, signature in [('createFilePopup', 'OptionPopup* widget) { new'),
                             ('destroyFilePopup', 'OptionPopup* widget) { std::destroy_at'),
-                            ('showFilePopup', 'OptionPopup* widget, const char* subject'),
-                            ('fileLabels', 'const char** labels)')]:
+                            ('showFilePopup', 'OptionPopup* widget, const char* subject')]:
         parts.append(function(name, definition(files, '[](' + signature)))
     library = (ACT / 'library/LibraryPhysical.cpp').read_text()
     settings = ACT / 'settings'

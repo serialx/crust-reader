@@ -85,7 +85,7 @@ def run(directory, suite, files, flags, faults, archive=None):
     if suite == 'reader':
         from reader_sources import popup_probes
         popup_objects = popup_probes(directory)
-        faults = [*faults, 'double-publish', 'swap-blocks']
+        faults = [*faults, 'double-publish', 'swap-blocks', 'label-order']
     if suite == 'dict':
         old = shutil.copytree(old, directory / 'dict-reference')
         for tree in (old, current):

@@ -33,8 +33,17 @@ fn xp_native_button_layout() -> Layout {
         side_follow: 0,
     }
 }
+// The frozen MappedInputManager::mapLabels returns {d, b, a, c}.
+fn xp_native_front_order() -> u32 {
+    u32::from_ne_bytes([3, 1, 0, 2])
+}
 use trace_gpio as xp_native_button_probe;
 include!("edges.inc");
+
+#[no_mangle]
+extern "C" fn trace_file_labels(labels: &mut [*const u8; 4]) {
+    map_labels(labels);
+}
 
 #[no_mangle]
 extern "C" fn trace_buttons(home: u8) -> u8 {

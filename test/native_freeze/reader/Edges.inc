@@ -10,6 +10,12 @@ extern "C" bool trace_gpio(uint8_t slot, uint8_t kind) {
   return kind == (slot < 2) && (mapped->buttons & masks[slot]);
 }
 extern "C" uint8_t trace_buttons(uint8_t);
+extern "C" void trace_file_labels(const char**);
+static void fileLabels(const char** labels) {
+  printf("map %s %s %s %s\n", labels[0], labels[1], labels[2], labels[3]);
+  trace_file_labels(labels);
+  if (planted("label-order")) std::swap(labels[0], labels[1]);
+}
 static void inputLeaf(void* popup, uint8_t home, XpEpubPopupInput* output) {
   contactLeaf(popup, home, output);
   if (output->active && !output->consumed) contactLeaf(popup, 0x80 | trace_buttons(home), output);

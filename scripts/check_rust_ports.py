@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import sys
 import time
+from bisect import bisect_right
 from collections import Counter, defaultdict, deque
 from functools import lru_cache
 from pathlib import Path
@@ -801,6 +802,318 @@ def hook_report(path, key, report=None):
         temporary.replace(path)
 
 
+def shadow_hash(value):
+    return hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
+
+
+def shadow_transfers(lines, functions):
+    """Use linked destinations, including tails. Keep every undecided site."""
+    starts = sorted(functions)
+
+    def containing(address):
+        i = bisect_right(starts, address) - 1
+        if i >= 0 and address < starts[i] + functions[starts[i]]["size"]:
+            return starts[i]
+
+    direct = defaultdict(list)
+    unresolved = []
+    # Track possible ABI return values only along straight-line copies.
+    # This is a diagnostic hint, never a resolved target. Do not infer that
+    # the nearest previous call produced the pointer in a saved register.
+    values = {}
+    active = None
+    for line in lines:
+        fields = line.rstrip().split("\t")
+        if len(fields) < 3 or not fields[0].endswith(":"):
+            values.clear()
+            continue
+        pc, op = int(fields[0][:-1], 16), fields[2].strip()
+        operands = fields[3] if len(fields) > 3 else ""
+        caller = containing(pc)
+        if active != caller:
+            values.clear()
+            active = caller
+        if op == "mv":
+            dst, src = operands.split(",")
+            if src in values:
+                values[dst] = values[src]
+            else:
+                values.pop(dst, None)
+            continue
+        if op in ("ret", "mret", "ecall") or (op == "jr" and operands.strip() == "ra"):
+            values.clear()
+            continue
+        if op in ("jr", "jalr"):
+            dest = re.search(r"#\s*([0-9a-f]+)\b", operands)
+        elif op in ("jal", "j") or re.fullmatch(r"b(?:eq|ne|lt|ge|gt|le)u?z?", op):
+            dest = re.match(r"(?:[^\s,]+,)*([0-9a-f]+)\b", operands)
+        else:
+            values.pop(operands.partition(",")[0], None)
+            continue
+        target = containing(int(dest[1], 16)) if dest else None
+        if caller is None or target is None:
+            path = [functions[caller]["name"] if caller is not None else hex(pc)]
+            register = operands.strip()
+            if register in values:
+                at, callee = values[register]
+                path.append(f"possible result of {functions[callee]['name']} at {at:#x} via {register}")
+            path.append(f"{pc:#x} {op} {operands.strip()}")
+            unresolved.append(dict(kind="unknown destination" if dest else "indirect",
+                                   caller=hex(caller) if caller is not None else None, pc=hex(pc), path=path))
+        elif target != caller:
+            direct[caller].append((pc, target))
+        if op in ("jal", "jalr"):
+            values = {reg: value for reg, value in values.items() if reg.startswith("s")}
+            if target is not None and caller != target:
+                values["a0"] = pc, target
+        else:
+            values.clear()
+    return direct, unresolved
+
+
+def shadow_types(prefix, elf, functions):
+    """Bind a concrete subprogram DIE, including specification/origin references.
+
+    An offset alone is meaningless across builds. Pair it with the ELF hash
+    in the report so the complete parameter and result type graph is pinned.
+    """
+    with subprocess.Popen([prefix + "readelf", "--debug-dump=info", elf],
+                          stdout=subprocess.PIPE, text=True, errors="replace") as process:
+        die = None
+        for line in process.stdout:
+            if ">: Abbrev Number:" in line and "><" in line:
+                die = line.split("><")[1].split(">")[0] if "(DW_TAG_subprogram)" in line else None
+            elif die and "DW_AT_low_pc" in line:
+                address = re.search(r"0x[0-9a-f]+", line)
+                if address and int(address[0], 16) in functions:
+                    functions[int(address[0], 16)]["types"].append(die)
+                die = None
+        if process.wait():
+            raise ValueError("cannot read shadow subprogram types")
+
+
+def shadow_rust_functions(text, sizes):
+    # An input can hold many functions (especially the cold Rust sections).
+    # Classify by the containing range, never a spelling or just its start.
+    ranges = {}
+    for address, size in re.findall(
+        r"^ +(?:\.\S+ +)?(0x\w+) +(0x\w+) +[^\n]*libxp_ffi\.a\(", text, re.M
+    ):
+        if int(size, 16):
+            ranges[int(address, 16)] = int(address, 16) + int(size, 16)
+    starts = sorted(ranges)
+    rust = set()
+    for addr, size in sizes.items():
+        index = bisect_right(starts, addr) - 1
+        if index >= 0 and addr + size <= ranges[starts[index]]:
+            rust.add(addr)
+    return rust
+
+
+def shadow_image(elf, prefix):
+    from link_map import checked_map
+
+    text = checked_map(elf, prefix=prefix).partition("Linker script and memory map")[2]
+
+    def output(tool, *options):
+        return subprocess.check_output([prefix + tool, *options, elf], text=True, errors="replace")
+
+    sections = []
+    for size, start, offset in re.findall(
+        r"^\s*\d+ \.\S+\s+(\w+)\s+(\w+)\s+\w+\s+(\w+)\s+", output("objdump", "-h"), re.M
+    ):
+        sections.append((int(start, 16), int(size, 16), int(offset, 16)))
+    blob = elf.read_bytes()
+
+    def read(address, size):
+        for start, length, offset in sections:
+            if start <= address and address + size <= start + length:
+                begin = offset + address - start
+                return blob[begin:begin + size]
+        raise ValueError(f"no image bytes at {address:#x}")
+
+    names, sizes, data = defaultdict(set), {}, defaultdict(list)
+    for row in output("nm", "-nS", "--defined-only").splitlines():
+        match = re.match(r"^([0-9a-f]+) (?:([0-9a-f]+) )?([a-zA-Z]) (\S+)$", row)
+        if not match:
+            continue
+        addr, size, kind, name = match.groups()
+        addr, size = int(addr, 16), int(size or "0", 16)
+        if kind in "tTwW":
+            names[addr].add(name)
+            if size:
+                sizes[addr] = max(size, sizes.get(addr, 0))
+        elif kind in "rRdDvV" and size:
+            data[name].append((addr, size))
+    rust = shadow_rust_functions(text, sizes)
+    functions = {
+        addr: dict(name="|".join(sorted(names[addr])), rust=addr in rust, size=size,
+                   text=hashlib.sha256(read(addr, size)).hexdigest(), types=[])
+        for addr, size in sizes.items()
+    }
+    if not any(f["rust"] for f in functions.values()):
+        raise ValueError("no linked Rust functions")
+    shadow_types(prefix, elf, functions)
+    with subprocess.Popen([prefix + "objdump", "-d", elf], stdout=subprocess.PIPE,
+                          text=True, errors="replace") as process:
+        direct, unresolved = shadow_transfers(process.stdout, functions)
+        if process.wait():
+            raise ValueError("shadow disassembly failed")
+    return functions, data, read, direct, unresolved, hashlib.sha256(blob).hexdigest()
+
+
+def shadow_tables(config, headers, dynamic, data, read, functions, unresolved):
+    """Retain the whole ordered dispatch vector, even its cold middle fields."""
+    tables = {}
+    described = {}
+
+    def table(label, pattern, slots):
+        matches = [(name, addr, size) for name, rows in data.items()
+                   if re.fullmatch(pattern, name) for addr, size in rows]
+        if len(matches) != 1 or matches[0][2] != 4 * len(slots):
+            unresolved.append(dict(kind="table extent or identity", path=[label, pattern]))
+            return
+        symbol, addr, size = matches[0]
+        described[symbol] = set(slots)
+        raw = read(addr, size)
+        rows = []
+        for index, field in enumerate(slots):
+            root = f"{label}.{field}"
+            target = int.from_bytes(raw[index * 4:index * 4 + 4], "little")
+            if target not in functions and root not in config["reserved"]:
+                unresolved.append(dict(kind="runtime or missing slot", path=[root, hex(target)]))
+            rows.append((field, target))
+        tables[label] = dict(symbol=symbol, rows=rows)
+
+    for label, (pattern, struct, header) in config["table"].items():
+        table(label, pattern, [field for field, _ in fields(headers[header], struct)])
+    for name, field in sorted(dynamic):
+        symbol = name.partition("@")[0]
+        if symbol not in described and field.isdigit() and len(data.get(symbol, ())) == 1:
+            size = data[symbol][0][1]
+            table(name, re.escape(symbol), [str(i) for i in range(size // 4)])
+        if field in described.get(symbol, ()):
+            continue
+        if name in config["rustslot"] or f"{name}.{field}" in config["rustfill"]:
+            unresolved.append(dict(kind="runtime assignment", path=[name, field]))
+        else:
+            unresolved.append(dict(kind="unbound dynamic slot", path=[name, field]))
+    return tables
+
+
+def shadow_routes(functions, edges, tables, unresolved, lock, context):
+    """One witness per entry site and first Rust destination, without cycles."""
+    routes = []
+    bindings = {}
+    context_id = shadow_hash(context)
+    for addr, fn in sorted(functions.items()):
+        bindings[addr] = shadow_hash([context_id, fn])
+        if "|" in fn["name"]:
+            unresolved.append(dict(kind="alias identity", path=[fn["name"], hex(addr)]))
+    used = set()
+
+    @lru_cache(maxsize=None)
+    def returns(entry):
+        seen = {entry}
+        queue = deque([(entry, (entry,))])
+        found = []
+        while queue:
+            current, path = queue.popleft()
+            if functions[current]["rust"]:
+                found.append(path)
+                continue
+            for _, target in edges.get(current, ()):
+                if target not in seen:
+                    seen.add(target)
+                    queue.append((target, (*path, target)))
+        return found
+
+    def add(kind, root, dispatch, path):
+        used.update(path)
+        names = [functions[a]["name"] for a in path]
+        if kind == "slot":
+            names.insert(0, root)
+        # The legacy pair may cover a suffix. It never pins the Rust call
+        # site, function body, feature, types and ordered vector together.
+        suffix = (root, names[-1]) in lock
+        identity = shadow_hash([context_id, kind, root, dispatch, [bindings[a] for a in path]])
+        routes.append(dict(kind=kind, root=root, dispatch=dispatch, path=names,
+                           addresses=[hex(a) for a in path], pair_held=suffix, identity=identity))
+
+    for caller in sorted(edges):
+        if not functions[caller]["rust"]:
+            continue
+        for pc, target in edges[caller]:
+            if functions[target]["rust"]:
+                continue
+            root = functions[target]["name"]
+            witnesses = returns(target)
+            if not witnesses:
+                add("import", root, hex(pc), (caller, target))
+            for path in witnesses:
+                add("reentry", root, hex(pc), (caller, *path))
+    for label, table in sorted(tables.items()):
+        vector = [(field, bindings.get(addr, hex(addr))) for field, addr in table["rows"]]
+        digest = shadow_hash([table["symbol"], vector])
+        for index, (field, addr) in enumerate(table["rows"]):
+            if addr not in functions:
+                continue
+            dispatch = [index, digest]
+            for path in returns(addr) or [(addr,)]:
+                add("slot", f"{label}.{field}", dispatch, path)
+    for row in unresolved:
+        if row.get("caller"):
+            addr = int(row["caller"], 16)
+            used.add(addr)
+            row["identity"] = shadow_hash([bindings[addr], row["path"], row["pc"]])
+    for addr in sorted(used):
+        if not functions[addr]["types"]:
+            unresolved.append(dict(kind="missing subprogram types", path=[functions[addr]["name"], hex(addr)]))
+    for root, target in sorted(lock - {(r["root"], r["path"][-1]) for r in routes}):
+        unresolved.append(dict(kind="lock path not reconstructed", path=[root, target]))
+    return dict(context=context, routes=routes, tables=tables,
+                functions={hex(a): functions[a] for a in sorted(used)},
+                unresolved=unresolved, counts=dict(Counter(r["kind"] for r in routes)),
+                unresolved_counts=dict(Counter(r["kind"] for r in unresolved)))
+
+
+def shadow_findings(shadow, baseline):
+    """A shadow comparison is diagnostic. Never feed this into compare()."""
+    known = {r["identity"] for r in baseline.get("routes", ())}
+    pending = {shadow_hash(r) for r in baseline.get("unresolved", ())}
+    errors = ["unheld " + r["kind"] + ": " + " -> ".join(r["path"])
+              for r in shadow["routes"] if r["identity"] not in known]
+    errors += ["unresolved " + r["kind"] + ": " + " -> ".join(r["path"])
+               for r in shadow["unresolved"] if shadow_hash(r) not in pending]
+    return errors
+
+
+def write_shadow(args, config, headers, dynamic, lock):
+    """Optional side report. Neither the gate result nor its cache depends on it."""
+    try:
+        elf = args.shadow_image or args.build_dir / "firmware.elf"
+        functions, data, read, direct, unresolved, digest = shadow_image(elf, args.tool_prefix)
+        tables = shadow_tables(config, headers, dynamic, data, read, functions, unresolved)
+        contracts = {k: config[k] for k in ("table", "patch", "dispatch", "rustfill", "rustslot")}
+        context = dict(elf_sha256=digest, profile=elf.parent.name, cfg=sorted(args.shadow_cfg),
+                       ssd1677_resident=args.ssd1677_resident, comparison=args.fbf_compare,
+                       headers=shadow_hash(headers), dispatch=shadow_hash(contracts))
+        if not args.shadow_cfg:
+            unresolved.append(dict(kind="missing cfg", path=[str(elf)]))
+        shadow = shadow_routes(functions, direct, tables, unresolved, lock, context)
+        before = json.loads(args.shadow_baseline.read_text())["shadow"] if args.shadow_baseline else {}
+        shadow["findings"] = shadow_findings(shadow, before)
+        with args.shadow.open("x") as stream:
+            json.dump({"shadow": shadow}, stream, indent=2)
+            stream.write("\n")
+        print(f"rust-ports: shadow {context['profile']} {shadow['counts']} "
+              f"{len(unresolved)} unresolved, {len(shadow['findings'])} findings [REPORT ONLY]")
+    except Exception as error:
+        # Incomplete evidence must be visible, including failures of optional
+        # tools or a refused overwrite. It must never fail the mandatory gate.
+        print(f"rust-ports: shadow unresolved: {error} [REPORT ONLY]")
+
+
 def main(*, reuse=False):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -843,6 +1156,10 @@ def main(*, reuse=False):
     parser.add_argument("--ssd1677-resident", action="store_true",
                         help="check imports for the flagged X4 SSD1677 band path")
     parser.add_argument("--build-hook", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument("--shadow", type=Path, help="write optional linked path diagnostics to a new JSON file")
+    parser.add_argument("--shadow-image", type=Path, help="ELF to inspect with its sibling map (shadow only)")
+    parser.add_argument("--shadow-cfg", action="append", default=[], help="repeat for the inspected image's cfg flags")
+    parser.add_argument("--shadow-baseline", type=Path, help="compare against a previous shadow JSON")
     args = parser.parse_args()
     started = time.monotonic()
     try:
@@ -892,7 +1209,7 @@ def main(*, reuse=False):
         key = None
         if ((reuse or args.build_hook) and args.build_dir.name == "default"
                 and not (args.write_lock or args.write_dynamic_lock or args.json
-                         or args.report or args.fbf_compare)):
+                         or args.report or args.fbf_compare or args.shadow)):
             key = hook_key(args, files, archives[0], runtime, required_headers, combined)
             if not args.build_hook:
                 saved = hook_report(cache, key)
@@ -1012,6 +1329,8 @@ def main(*, reuse=False):
             f"rust-ports: {len(errors)} errors; {time.monotonic() - started:.2f}s"
             + (" [REPORT ONLY]" if args.report else "")
         )
+        if args.shadow:
+            write_shadow(args, config, headers, dynamic | dynamic_lock, lock)
         return int(bool(errors) and not args.report)
     except (ValueError, OSError, subprocess.CalledProcessError) as error:
         print(f"rust-ports: {error}" + (" [REPORT ONLY]" if args.report else ""))

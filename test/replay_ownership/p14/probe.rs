@@ -367,7 +367,7 @@ fn main() {
     let commands = vec![command(Kind::Clear, 0), command(Kind::Page, HEADER), command(Kind::Page, COVER)];
     let home = home::Home {
         receipt: UnsafeCell::new(MaybeUninit::uninit()),
-        render: UnsafeCell::new(home::Frame { commands, paint: home::PaintState { masks: true } }),
+        render: UnsafeCell::new(home::Frame { commands: commands.clone(), paint: home::PaintState { masks: true } }),
         identities: UnsafeCell::new(vec![3]),
         services,
     };
@@ -396,6 +396,24 @@ fn main() {
     assert!(home::show(&home, Some(&mut cut)));
     assert_eq!((cut.resource, cut.generation), (0, 9));
     PARTIAL.set(false);
+    // Display starts with a plain clear. Sleep records the same commands after
+    // Home has saved the successful title fits into the first command.
+    for books in [2, 3] {
+        let mut key = Command::default();
+        assert!(home::show(&home, Some(&mut key)));
+        let mut stored = commands.clone();
+        let clear = &mut stored[0];
+        include!("save.rs");
+        assert_eq!(clear.radius, (1 << books) - 1);
+        let scene = xp_ui::scene::Scene {
+            commands: &stored,
+            text: &[],
+            interactions: &[],
+            generation: 1,
+            refresh: xp_ui::scene::Refresh::None,
+        };
+        assert_eq!(scene.validate(|_, generation| generation == 1), Ok(()), "{books} titles");
+    }
     let cuts = CUTS.get();
 
     // One update has one sample of the clock, and each visit repeats it.

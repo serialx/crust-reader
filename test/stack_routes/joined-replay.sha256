@@ -70,7 +70,7 @@ b8bbfabbd8c3a094b53bf6ef437f60e0fc9eec0684efa88a604e79e0195cd297  rust/crates/xp
 d4654c04a63795b5ad730f9d1e29dbad9fc64c304a0002ad769bb455e5cb1ee3  src/activities/util/DetailsRaster.cpp
 d58d05814bc4d04a5d8709e93cabcf286144876f319f1199cf1a6e57b011cab5  src/activities/util/DetailsSurface.h
 8beab618b0c1f7b38dd81b06c16f6a34b46ed28322118cd68ebf6123a11e62ee  lib/Epub/Epub/converters/ImageDecoderFactory.cpp
-87f78dd5d276bcb3b6b7cb90761b322c5677adf3e270d27897336696f3c0051a  rust/crates/xp-ffi/src/app/home.rs
+816d0aa03b7ff7c7879f39573b6d0033e1956729b5de055ce022c678f3e09768  rust/crates/xp-ffi/src/app/home.rs
 af98fd90fbcef693a1bed8852217f47ccccbc80bf54d2718eeeda3804f516bd9  rust/crates/xp-ffi/src/app/home/bands.rs
 8ac832db5f8e4232b28129a23fd72c48d2d98bfdecfb727971f37dc5d342e1a1  rust/crates/xp-ffi/src/app/home/bands/navigation.rs
 bcc21956c4512bb6c0c111e9fbd00bcf2a85152a13da3aed4ae6699eba7a25fd  rust/crates/xp-ffi/src/app/home/masks.rs

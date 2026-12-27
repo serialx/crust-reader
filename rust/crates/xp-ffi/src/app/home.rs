@@ -495,7 +495,7 @@ impl Home {
                 let clear = &mut frame.commands[0];
                 clear.resource = cut.resource;
                 clear.max_lines = cut.max_lines;
-                clear.align = cut.align;
+                clear.radius = cut.radius;
                 clear.font = cut.font;
                 clear.style = cut.style;
                 clear.text_start = cut.text_start;

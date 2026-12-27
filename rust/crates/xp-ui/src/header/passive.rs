@@ -261,7 +261,7 @@ pub fn home_title<'a>(
     if let Some(cut) = cut.as_deref_mut() {
         let n = usize::from(cut.text_len);
         cut.max_lines = 0;
-        cut.align = 0;
+        cut.radius = 0;
         cut.resource = 0;
         cut.text_len = 0;
         if n != 0

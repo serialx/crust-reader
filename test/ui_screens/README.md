@@ -632,7 +632,32 @@ lane case; the selector still prints it as `supplement, in part`.
 
 The [lane kit](lane_kit/README.md) builds two more images of the same commit.
 One records the panel log through sleep. The other uses loopback for its
-plugin hub, clock and update servers. Build both sides with the same kit.
+plugin hub and clock. Build both sides with the same kit.
+
+**Additional X3 pairs.** The selector prints a `[paired]` section outside
+the recorded lane set. The `paired` rows of [coverage.json](coverage.json)
+select the affected cases. A core or full plan includes all seven on X3.
+Run each ID with [guard_pair.py](guard_pair.py) and both plain `ui_oracle`
+build folders, including their bootloader and partition files. Use Python
+with pyelftools and give each concurrent pair a separate emulator slot.
+
+```sh
+python3 test/ui_screens/guard_pair.py exercise/x3-font-download-refused PARENT CANDIDATE \
+  --emulator-identity IDENTITY.json --slot 1 --gdb GDB --out NEW_FOLDER --record
+```
+
+[exercise.py](exercise.py) serves a font manifest and an invalid font, or a
+release with no firmware asset, on loopback. The lane image leaves both
+production URLs in place. GDB checks the original URL and redirects it in
+guest memory only. QEMU allows only the forwarded fixture service. These
+pairs cover the responses and screen changes. They do not test public
+servers, TLS or firmware writes. The SD cases cancel at confirmation and
+capture screenshot feedback on the error screen.
+
+The other pairs delete the active test font through the web server, rotate
+an oversized offline queue and make a queue write return zero. The last
+case uses GDB. The web case starts and ends at Home on the X3 band path.
+Use `--record` for unit checks. Omit it for the batch heap judgement.
 
 **Derive again.** Record each supplement case under its case ID: the kit does this
 with `--records`, for the other runners use `attach` with the ID as label. Record the capture.py cases of the same commit too. A case that

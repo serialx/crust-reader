@@ -47,7 +47,8 @@ echo Denied {name}\\n
 ''' for name in functions)
 
 
-def run_with_breakpoint(cmd, build, case, stdout, stderr, gdb, fault, *, env=None, grid=False, denied=(), after=None):
+def run_with_breakpoint(cmd, build, case, stdout, stderr, gdb, fault, *,
+                        env=None, grid=False, denied=(), after=None, endpoint=None):
     """denied names C functions or mangled symbols that return false from this breakpoint on.
 
     A restart of the guest reads the program from flash again and drops them. after=(file, text, count)
@@ -140,6 +141,21 @@ if $_hit_bpnum != 1 || $a5 != 1
 end
 set $a5 = 0
 delete breakpoints
+detach
+quit"""
+        elif fault == 'loopback':
+            script = case / 'loopback.gdb'
+            addr, old, new = endpoint
+            commands = f"""hbreak src/main.cpp:loop()
+continue
+python
+guest = gdb.selected_inferior()
+if bytes(guest.read_memory({addr}, {len(old)})) != {old!r}:
+    raise gdb.GdbError("Unexpected endpoint")
+guest.write_memory({addr}, {new!r})
+if bytes(guest.read_memory({addr}, {len(new)})) != {new!r}:
+    raise gdb.GdbError("Failed to redirect endpoint")
+end
 detach
 quit"""
         elif fault == 'panic-reset':

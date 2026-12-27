@@ -33,7 +33,7 @@ extern "C" const AppTextFacts XP_APP_TEXT_FACTS{
 
 // X3 records text in text_paint. Only buffered and comparison scenes use the SDK painter.
 #if !(FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3 && FREEINK_BAND_ONLY) || XP_FBF_COMPARE || \
-    defined(XP_HOME_BAND_TEST)
+    defined(XP_APP_TEST) || defined(XP_HOME_BAND_TEST)
 #include <FreeInkUIGfxRenderer.h>
 
 #include <algorithm>

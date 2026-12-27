@@ -1,4 +1,5 @@
 // Real header and hint leaves with synthetic sensor, settings and wiring inputs.
+#include "TextProfile.h"
 #include "components/icons/listIcons.h"
 #include "components/icons/search32.h"
 
@@ -82,7 +83,28 @@ static XpAppResources services;
 extern "C" const XpAppResources* draw_services() { return &services; }
 extern "C" bool draw_header(XpUiPlan*, XpUiRect, const char*, bool, bool, XpUiRect*);
 
+static void checkTextSafeRect(TextProfile p) {
+  HalDisplay screen;
+  screen.profileWidth = p.width;
+  screen.profileHeight = p.height;
+  const auto active = BoardConfig::ACTIVE;
+  const auto touch = gpio.touch;
+  gpio.touch = p.touch;
+  BoardConfig::ACTIVE.viewableInsets = {p.top, p.right, p.bottom, p.left};
+  GfxRenderer gfx(screen);
+  gfx.begin();
+  for (int o = 0; o < 4; ++o) {
+    gfx.setOrientation(static_cast<GfxRenderer::Orientation>(o));
+    const auto old = makeUiTarget(gfx).deviceContext().safeRect();
+    const auto safe = textSafeRect(gfx);
+    assert(old.x == safe.x && old.y == safe.y && old.width == safe.width && old.height == safe.height);
+  }
+  BoardConfig::ACTIVE = active;
+  gpio.touch = touch;
+}
+
 static void facts(GfxRenderer& r, HalDisplay& panel, const XpAppResources& app) {
+  visitTextProfiles(checkTextSafeRect);
   services = app;
   target = &r;
   unsigned rows = 0;

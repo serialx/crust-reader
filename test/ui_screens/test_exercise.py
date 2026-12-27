@@ -1,8 +1,10 @@
 """Check the X3 pair inputs, refusal paths and selection without starting QEMU."""
 import json
 from pathlib import Path
+import struct
 import tempfile
 import unittest
+import zipfile
 import zlib
 from unittest.mock import patch
 
@@ -27,6 +29,10 @@ class ExerciseTests(unittest.TestCase):
             ('rust/crates/xp-ffi/src/web/server/device.rs', [exercise.WEB]),
             ('rust/crates/xp-ffi/src/app/home.rs', [exercise.WEB]),
             ('src/activities/RustAppResources.cpp', [exercise.WEB]),
+            ('rust/crates/xp-ui/src/boot/mod.rs', [exercise.XTC]),
+            ('rust/crates/xp-ffi/src/xtc_owner/resident.rs', [exercise.XTC]),
+            ('rust/crates/xp-core/src/png/mod.rs', [exercise.PNG]),
+            ('rust/crates/xp-ffi/src/app/home_books.rs', [exercise.PNG, exercise.WEB]),
         ):
             self.assertEqual(paired({path}, data, 'cases', ['x3']), sorted(expected))
         with self.assertRaisesRegex(ValueError, 'Unknown paired'):
@@ -34,6 +40,29 @@ class ExerciseTests(unittest.TestCase):
         self.assertTrue(all(select_cases.runner(case) == 'guard_pair.py' for case in cases))
         self.assertEqual({case for case in cases if network_heap.is_network(case)},
                          {exercise.OTA, exercise.FONT, exercise.WEB})
+
+    def test_xtc_matches_panel_and_turns(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            assets, _ = exercise.prepare(exercise.XTC, root, 18080)
+            book, = [path for path, dest in assets if dest == '/']
+            data = book.read_bytes()
+            page, = struct.unpack_from('<Q', data, 32)  # data_offset in test/xtc_diff/generate.py
+            self.assertEqual(struct.unpack_from('<4sHH', data, page), (b'XTH\0', 528, 792))
+            shots = [('first', 'same', 'XtcReader'), ('next', 'same', 'XtcReader')]
+            with self.assertRaisesRegex(ValueError, 'different grayscale pages'):
+                exercise.check(exercise.XTC, root, None, shots, [])
+
+    def test_png_cover_requires_successful_conversion(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            exercise.prepare(exercise.PNG, root, 18080)
+            with zipfile.ZipFile(root / 'Oracle.epub') as book:
+                self.assertIn(b'href="test.png" media-type="image/png"', book.read('book.opf'))
+                self.assertEqual(book.read('test.png'), (root / 'cover.png').read_bytes())
+            logs = [{'line': 'Generated thumb BMP from PNG cover image, success: no'}]
+            with self.assertRaisesRegex(ValueError, 'PNG cover conversion'):
+                exercise.check(exercise.PNG, root, None, [('cover', 'pixels', 'Home')], logs)
 
     def test_refusal_data(self):
         replies = exercise.replies(exercise.FONT, 18080)

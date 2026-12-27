@@ -81,6 +81,8 @@ endif()
 
 add_test(NAME PngConsumerGoldens COMMAND ${Python3_EXECUTABLE}
   ${CMAKE_CURRENT_SOURCE_DIR}/png_run.py ${CMAKE_CURRENT_BINARY_DIR})
+add_test(NAME PngSleepLoan COMMAND ${Python3_EXECUTABLE}
+  ${CMAKE_CURRENT_SOURCE_DIR}/png_run.py --sleep-loan ${CMAKE_CURRENT_BINARY_DIR}/sleep-loan)
 
 add_executable(png_resources PngResources.cpp)
 add_dependencies(png_resources xp_ffi_host_build)

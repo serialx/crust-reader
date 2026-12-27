@@ -8,7 +8,7 @@
     "before": "86e8a0d3c638ee4030d954e3915b11d0cb04841cfca1bb44dbbacd719a4a4100",
     "crosspoint": "a8fbc09c5171ef03f83b73431789edf7473d190f7aca5e5365dc9ddedc60ed26",
     "sleep": "42845371bc8d48510bc54be1c1a0a78b0776966e93ddc857f247ad13ff17ccfa",
-    "difference": "No 47,249-byte block for the detached page glyphs. Default sleep screen."
+    "difference": "The page capture runs out of memory before the overlay is read. Default sleep screen."
   },
   "gh": {
     "before": "7c1fc0d3204f0c5317f49a4d61f8d172cae0fcb97684503f360ac37f6efe2f00",

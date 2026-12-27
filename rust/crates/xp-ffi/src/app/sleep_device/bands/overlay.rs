@@ -51,6 +51,7 @@ fn current(card: &card::Card<'_>, path: &CStr, key: ov::Key) -> bool {
 }
 
 impl Artwork<'_, '_> {
+    #[inline(never)]
     pub(in crate::app::sleep_device) fn overlay(
         &mut self,
         screen: art::Screen,
@@ -67,18 +68,16 @@ impl Artwork<'_, '_> {
                     if self.draw(screen, panel).layer(path, None, invert).is_ok() {
                         return true;
                     }
-                } else if let Ok(png) = art::probe(&self.card, screen, path, &mut self.scratch) {
-                    if let Some(key) = identify(&self.card, path, screen.crop) {
-                        // Selection is final even if conversion or the second read fails.
-                        if let Err(reason) =
-                            self.cached(path, key, &png, invert, standby.take(), panel.direct)
-                        {
-                            self.scratch.because(reason);
-                            self.scratch.left_out(Some(path));
-                            failed = true;
-                        }
-                        return true;
+                } else if let Some(result) =
+                    self.try_png(path, screen, panel.direct, invert, &mut standby)
+                {
+                    // Selection is final even if conversion or the second read fails.
+                    if let Err(reason) = result {
+                        self.scratch.because(reason);
+                        self.scratch.left_out(Some(path));
+                        failed = true;
                     }
+                    return true;
                 }
                 self.scratch.left_out(Some(path));
                 false
@@ -88,6 +87,21 @@ impl Artwork<'_, '_> {
             self.scratch.left_out(None)
         }
         selected && !failed
+    }
+
+    // Keep the PNG probe and identity off the BMP row and logging stack.
+    #[inline(never)]
+    fn try_png(
+        &mut self,
+        path: &CStr,
+        screen: art::Screen,
+        direct: bool,
+        invert: bool,
+        standby: &mut Option<&mut Installed<Scene>>,
+    ) -> Option<Result<(), Reason>> {
+        let png = art::probe(&self.card, screen, path, &mut self.scratch).ok()?;
+        let key = identify(&self.card, path, screen.crop)?;
+        Some(self.cached(path, key, &png, invert, standby.take(), direct))
     }
 
     #[inline(never)]

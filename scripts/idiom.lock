@@ -1705,7 +1705,7 @@
       "test/bookmark_bytes/rust/progress_main.rs": {},
       "test/bookmark_bytes/rust/progress_mapping_tests.rs": {},
       "test/bookmark_bytes/rust/tests.rs": {"largest_block": 19, "unsafe": 8, "unsafe_blocks": 5, "unsafe_functions": 2, "unsafe_impls": 1, "unsafe_lines": 5},
-      "test/boot_ui/sleep_art.rs": {"extern_c_fns": 4, "largest_block": 38, "unsafe": 25, "unsafe_blocks": 21, "unsafe_functions": 4, "unsafe_lines": 36},
+      "test/boot_ui/sleep_art.rs": {"extern_c_fns": 4, "largest_block": 38, "unsafe": 25, "unsafe_blocks": 21, "unsafe_functions": 4, "unsafe_lines": 28},
       "test/boot_ui/sleep_entry.rs": {"extern_c_fns": 1, "largest_block": 31, "unsafe": 2, "unsafe_blocks": 1, "unsafe_functions": 1, "unsafe_lines": 9},
       "test/boot_ui/sleep_transactions.rs": {"largest_block": 27, "unsafe": 4, "unsafe_blocks": 3, "unsafe_impls": 1, "unsafe_lines": 3},
       "test/clipping_store/rust/tests.rs": {"largest_block": 9, "unsafe": 6, "unsafe_blocks": 2, "unsafe_functions": 2, "unsafe_impls": 2, "unsafe_lines": 2, "unsafe_statements": 1},

@@ -212,3 +212,57 @@ fn refusals_reach_the_caller() {
         Err(Error::Page)
     ));
 }
+
+#[test]
+fn png_identity_skips_data_but_includes_every_chunk_crc() {
+    // Same length, FAT timestamp, first and last 4096 bytes. Even with
+    // text following IDAT the fingerprint sees the changed image CRC.
+    fn picture(value: u8) -> Vec<u8> {
+        let mut file = vec![0; 8];
+        for (kind, data) in [
+            (b"IHDR", vec![0; 13]),
+            (b"IDAT", vec![0; 5000]),
+            (b"IDAT", vec![value; 1]),
+            (b"tEXt", vec![0; 5000]),
+            (b"IEND", vec![]),
+        ] {
+            file.extend_from_slice(&(data.len() as u32).to_be_bytes());
+            file.extend_from_slice(kind);
+            file.extend_from_slice(&data);
+            file.extend_from_slice(
+                &xp_core::crc32_extend(xp_core::crc32(kind), &data).to_be_bytes(),
+            );
+        }
+        file
+    }
+    fn walk(file: &[u8]) -> Result<u32> {
+        let mut reads = Vec::new();
+        let hash = fingerprint(file.len() as u32, |pos, bytes| {
+            let at = pos as usize;
+            reads.push((at, bytes.len()));
+            bytes.copy_from_slice(file.get(at..at + bytes.len()).ok_or(Error::Io)?);
+            Ok(())
+        })?;
+        assert_eq!(
+            reads,
+            [
+                (8, 8),
+                (29, 12),
+                (5041, 12),
+                (5054, 12),
+                (10066, 12),
+                (10078, 4)
+            ]
+        );
+        Ok(hash)
+    }
+    let mut first = picture(1);
+    let other = picture(2);
+    let tail = first.len() - 4096;
+    assert_eq!(first[..4096], other[..4096]);
+    assert_eq!(first[tail..], other[tail..]);
+    assert_ne!(walk(&first).unwrap(), walk(&other).unwrap());
+    assert!(walk(&first[..first.len() - 1]).is_err());
+    first[33..37].fill(255);
+    assert_eq!(walk(&first), Err(Error::Length));
+}

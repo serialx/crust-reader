@@ -558,7 +558,7 @@ unsafe extern "C" fn image_plane(raw: Raw, dest: *mut u8, y: u16, n: u16, plane:
 pub(super) struct Output<'a, 'b> {
     device: &'a Device<'b>,
     previous: Option<&'a mut Previous>,
-    installed: Option<Installed<Image>>,
+    installed: Installed<Image>,
     pass: u8,
 }
 impl art::Transfer for Output<'_, '_> {
@@ -628,7 +628,7 @@ impl art::Bands for Output<'_, '_> {
     }
     fn pass(&mut self, plane: Plane) {
         self.pass = plane as u8;
-        if let Some(f) = self.installed.as_mut().and_then(Installed::idle) {
+        if let Some(f) = self.installed.idle() {
             if f.target.width == 800 && f.content.pass != self.pass {
                 f.first = false
             }
@@ -670,11 +670,11 @@ impl art::Bands for Output<'_, '_> {
         } {
             return Err(Refused);
         }
-        self.installed = Some(f.install(self.device.app).ok_or(Refused)?);
+        self.installed = f.install(self.device.app).ok_or(Refused)?;
         Ok(())
     }
     fn uninstall(&mut self) {
-        self.installed = None;
+        self.installed = Installed(None);
         self.pass = 0;
     }
 }
@@ -694,7 +694,7 @@ pub(super) fn artwork<'a, 'b>(
         out: Output {
             device,
             previous,
-            installed: None,
+            installed: Installed(None),
             pass: 0,
         },
     }

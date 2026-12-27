@@ -36,10 +36,15 @@ pub struct Key {
 }
 
 impl Key {
-    pub fn header(self) -> Result<[u8; HEADER]> {
+    fn validate(&self) -> Result<()> {
         if self.orientation > 3 || !matches!((self.width, self.height), (792, 528) | (800, 480)) {
             return Err(Error::Geometry);
         }
+        Ok(())
+    }
+
+    pub fn header(&self) -> Result<[u8; HEADER]> {
+        self.validate()?;
         let mut bytes = [0; HEADER];
         bytes[..4].copy_from_slice(b"OVLF");
         bytes[4..6].copy_from_slice(&1u16.to_le_bytes());
@@ -232,18 +237,23 @@ impl Plane {
         key: Key,
         mut fill: impl FnMut(usize, usize, &mut [u8]) -> Result<()>,
     ) -> Result<Self> {
-        key.header()?;
+        key.validate()?;
         let mut bands = blocks(key.height as usize, key.stride(), BAND)?;
         for (index, dst) in bands.iter_mut().enumerate() {
             fill(index * BAND, dst.len() / key.stride(), dst)?;
         }
-        Self::from_bands(key, bands)
+        // blocks already allocated exactly these validated row lengths.
+        Ok(Self {
+            key,
+            bands,
+            relative: false,
+        })
     }
 
     /// Move a captured bitmap into the painter. No second screen, even
     /// temporarily. A full-sized final X3 block can also hold the IO group.
     pub fn from_bands(key: Key, mut bands: Vec<Vec<u8>>) -> Result<Self> {
-        key.header()?;
+        key.validate()?;
         let height = key.height as usize;
         if bands.len() != height.div_ceil(BAND) {
             return Err(Error::Page);

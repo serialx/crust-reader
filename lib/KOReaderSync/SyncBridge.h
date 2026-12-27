@@ -29,3 +29,10 @@ inline CrossPointPosition syncPosition(const XpSyncPosition& p) {
   std::copy_n(p.anchor, 64, out.xpathAnchorId);
   return out;
 }
+
+// Match the Rust session slot. Host libc++ can require 16 bytes for std::function callbacks.
+#ifdef ARDUINO
+inline constexpr size_t kSyncSlotAlignment = 8;
+#else
+inline constexpr size_t kSyncSlotAlignment = 16;
+#endif

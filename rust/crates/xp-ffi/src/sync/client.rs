@@ -87,8 +87,8 @@ unsafe extern "C" {
     fn xp_ko_end(slot: Raw);
     fn xp_ko_log(slot: Raw, event: u32, value: i32, output: Option<&Output>);
 }
-
-#[repr(align(8))]
+#[cfg_attr(target_os = "none", repr(align(8)))]
+#[cfg_attr(not(target_os = "none"), repr(C, align(16)))]
 struct Slot([MaybeUninit<usize>; 144]);
 pub(super) struct Session<'a> {
     raw: Raw,

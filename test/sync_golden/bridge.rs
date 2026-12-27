@@ -1,6 +1,6 @@
 // SAFETY(unsafe_code): Host-only C++ probes lend their strings and records until each synchronous comparison returns.
 extern crate alloc;
-use super::{history, protocol, Ptr, Slot, Span};
+use super::{history, protocol, Ptr, Span};
 use crate::app::{
     abi::Text,
     session_log::{encode_line, Line},
@@ -65,8 +65,10 @@ struct Client {
 }
 #[inline(never)]
 unsafe fn with_client(client: &Client, loan: &Loan, put: bool) -> u32 {
-    let mut slot = Slot::<144>::new();
-    let raw = slot.ptr();
+    #[repr(C, align(16))]
+    struct SessionSlot([MaybeUninit<usize>; 144]);
+    let mut slot = SessionSlot([MaybeUninit::uninit(); 144]);
+    let raw = slot.0.as_mut_ptr().cast();
     let mut model = MaybeUninit::uninit();
     let mut transport = MaybeUninit::uninit();
     (client.open)(

@@ -16,7 +16,7 @@ struct Session {
   std::string url, body, temporary;
   size_t free = 0, block = 0;
 };
-static_assert(sizeof(Session) <= 144 * sizeof(uintptr_t) && alignof(Session) <= alignof(uint64_t));
+static_assert(sizeof(Session) <= 144 * sizeof(uintptr_t) && alignof(Session) <= kSyncSlotAlignment);
 std::string copy(XpSyncSpan s) { return {reinterpret_cast<const char*>(s.data), s.len}; }
 }  // namespace
 

@@ -276,7 +276,7 @@ const char* KOReaderSyncClient::errorString(Error error) { return xp_sync_error_
 const XpProgressClient XP_PROGRESS_CLIENT{
     .open =
         [](void* slot, const void* document, void* record, bool put, XpSyncModel* model, XpSyncTransport* transport) {
-          static_assert(sizeof(Session) <= 144 * sizeof(uintptr_t) && alignof(Session) <= alignof(uint64_t));
+          static_assert(sizeof(Session) <= 144 * sizeof(uintptr_t) && alignof(Session) <= kSyncSlotAlignment);
           auto* session = new (slot) Session;
           if (put) {
             session->input = static_cast<KOReaderProgress*>(record);

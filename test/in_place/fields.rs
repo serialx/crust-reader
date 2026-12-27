@@ -1,5 +1,6 @@
 // SAFETY(unsafe_code): This host fixture exclusively owns an uninitialised Box through the last write.
-//! One concrete screen from xp-ffi/src/app/catalog/shell.rs:253–278, 319–347.
+//! One concrete screen from xp-ffi/src/app/catalog/shell.rs:253–283.
+//! Both variants write in declaration order, including the six fields of Control.
 //! Keep the field types distinct. Stand-ins model the payloads, not their C3 layout.
 #![allow(dead_code)]
 
@@ -39,15 +40,10 @@ impl<T> Drop for Counted<T> {
 }
 
 pub struct Shell {
-    app: Counted<&'static App>,
-    model: Counted<ModelCell>,
-    mutex: Counted<UnsafeCell<MaybeUninit<[usize; 8]>>>,
-    depth: Counted<Cell<u8>>,
     texts: Counted<UnsafeCell<Texts>>,
     screen: Counted<UnsafeCell<Screen>>,
     rows: Counted<UnsafeCell<Rows>>,
-    commands: Counted<UnsafeCell<Commands>>,
-    capacity: Counted<Cell<u16>>,
+    control: Control,
     frame: Counted<UnsafeCell<Frame>>,
     cancel: Counted<UnsafeCell<bool>>,
     home_after_cancel: Counted<Cell<bool>>,
@@ -57,6 +53,15 @@ pub struct Shell {
     child: Counted<Cell<Child>>,
     in_input: Counted<Cell<bool>>,
     result: Counted<Cell<Option<bool>>>,
+}
+
+struct Control {
+    app: Counted<&'static App>,
+    model: Counted<ModelCell>,
+    mutex: Counted<UnsafeCell<MaybeUninit<[usize; 8]>>>,
+    depth: Counted<Cell<u8>>,
+    commands: Counted<UnsafeCell<Commands>>,
+    capacity: Counted<Cell<u16>>,
 }
 
 pub struct Inputs {
@@ -93,10 +98,6 @@ unsafe fn init_frame(dst: *mut Counted<UnsafeCell<Frame>>) {
 #[cfg(manual)]
 #[no_mangle]
 pub unsafe fn initialize(p: *mut Shell, input: Inputs) {
-    put(&raw mut (*p).app, "app", input.app);
-    put(&raw mut (*p).model, "model", input.model);
-    init_visit(&raw mut (*p).mutex);
-    put(&raw mut (*p).depth, "depth", Cell::new(0));
     put(
         &raw mut (*p).texts,
         "texts",
@@ -108,13 +109,17 @@ pub unsafe fn initialize(p: *mut Shell, input: Inputs) {
         UnsafeCell::new(input.screen),
     );
     put(&raw mut (*p).rows, "rows", UnsafeCell::new(input.rows));
+    put(&raw mut (*p).control.app, "app", input.app);
+    put(&raw mut (*p).control.model, "model", input.model);
+    init_visit(&raw mut (*p).control.mutex);
+    put(&raw mut (*p).control.depth, "depth", Cell::new(0));
     put(
-        &raw mut (*p).commands,
+        &raw mut (*p).control.commands,
         "commands",
         UnsafeCell::new(Commands([0; 8])),
     );
     put(
-        &raw mut (*p).capacity,
+        &raw mut (*p).control.capacity,
         "capacity",
         Cell::new(input.capacity),
     );
@@ -139,10 +144,10 @@ pub unsafe fn initialize(p: *mut Shell, input: Inputs) {
 
 #[cfg(not(manual))]
 macro_rules! fields {
-    ($p:ident, $($field:ident $op:tt $value:expr,)+) => {{
+    ($p:ident, $owner:ident, $($field:ident $op:tt $value:expr,)+) => {{
         // An exhaustive pattern checks names without reading *p, moving
         // any input twice or constructing a temporary Shell.
-        let _ = |Shell { $($field: _,)+ }: &Shell| {};
+        let _ = |$owner { $($field: _,)+ }: &$owner| {};
         $(fields!(@write $p, $field $op $value);)+
     }};
     (@write $p:ident, $field:ident : $value:expr) => {
@@ -156,16 +161,20 @@ macro_rules! fields {
 #[cfg(not(manual))]
 #[no_mangle]
 pub unsafe fn initialize(p: *mut Shell, input: Inputs) {
-    fields!(p,
-        app: input.app,
-        model: input.model,
-        mutex => init_visit,
-        depth: Cell::new(0),
+    fields!(p, Shell,
         texts: UnsafeCell::new(Texts([0; 48])),
         screen: UnsafeCell::new(input.screen),
         rows: UnsafeCell::new(input.rows),
-        commands: UnsafeCell::new(Commands([0; 8])),
-        capacity: Cell::new(input.capacity),
+        control => |control: *mut Control| {
+            fields!(control, Control,
+                app: input.app,
+                model: input.model,
+                mutex => init_visit,
+                depth: Cell::new(0),
+                commands: UnsafeCell::new(Commands([0; 8])),
+                capacity: Cell::new(input.capacity),
+            );
+        },
         frame => init_frame,
         cancel: UnsafeCell::new(false),
         home_after_cancel: Cell::new(false),

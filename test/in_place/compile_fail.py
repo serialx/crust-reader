@@ -10,8 +10,8 @@ HERE = Path(__file__).resolve().parent
 SHELL = HERE.parents[1] / "rust/crates/xp-ffi/src/app/catalog/shell.rs"
 
 
-def declaration(source):
-    body = source.split("struct Shell", 1)[1].split("{", 1)[1].split("\n}", 1)[0]
+def declaration(source, name):
+    body = source.split(f"struct {name}", 1)[1].split("{", 1)[1].split("\n}", 1)[0]
     return re.findall(r"^    (\w+):", body, re.MULTILINE)
 
 
@@ -55,9 +55,16 @@ def reject(source, directory, label, old, new, code):
 def main():
     path = HERE / "fields.rs"
     source = path.read_text()
-    names = declaration(SHELL.read_text())
-    if len(names) != 18 or names != declaration(source):
+    production = SHELL.read_text()
+    names = declaration(production, "Shell")
+    control = declaration(production, "Control")
+    if len(names) != 13 or names != declaration(source, "Shell"):
         raise AssertionError("update the host copy to match the catalog Shell declaration")
+    if len(control) != 6 or control != declaration(source, "Control"):
+        raise AssertionError("update the host copy to match the catalog Control declaration")
+    # The nested owner drops its six counted values at the position of control.
+    at = names.index("control")
+    names[at:at + 1] = control
     with tempfile.TemporaryDirectory() as tmp:
         directory = Path(tmp)
         line = "        result: Cell::new(None),"
@@ -66,6 +73,9 @@ def main():
         reject(source, directory, "wrong_type", line, "        result: false,", "E0308")
         reject(source, directory, "wrong_delegate", "frame => init_frame,",
                "frame => init_visit,", "E0308")
+        nested = "                model: input.model,"
+        reject(source, directory, "missing_nested", nested, "", "E0027")
+        reject(source, directory, "duplicate_nested", nested, nested + "\n" + nested, "E0025")
         for name, flags in [("manual", ["--cfg", "manual"]), ("checked", [])]:
             binary = directory / name
             subprocess.run(["rustc", "--edition=2021", "--cfg", "trace", *flags,

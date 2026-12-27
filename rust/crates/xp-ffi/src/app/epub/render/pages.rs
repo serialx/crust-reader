@@ -173,9 +173,10 @@ pub(in crate::app::epub) unsafe fn shown<'a>(reader: &EpubSession) -> Option<&'a
 
 struct PageRef(NonNull<FrozenPage>);
 impl PageRef {
+    #[inline(always)]
     unsafe fn acquire(
         reader: &EpubSession,
-        underlay: bool,
+        repeat: bool,
         shared: &mut bool,
         lost: &mut bool,
     ) -> Option<Self> {
@@ -185,7 +186,7 @@ impl PageRef {
         }
         // With the render lock held and no shared page, discard prewarmed
         // SD glyphs before rebuilding the receipt. A presentation pin defers eviction.
-        if underlay {
+        if repeat && registry().is_some_and(|r| r.sleeping.get()) {
             crate::font_runtime::release(reader.resources.font_owner.get().cast(), 3);
         }
         let page = reader.freeze_page(&reader.borrowed_resources(), lost)?;
@@ -399,9 +400,8 @@ pub(super) unsafe extern "C" fn xp_epub_page_replay(
 ) -> bool {
     let reader = &*owner.cast::<EpubSession>();
     let (mut shared, mut lost) = (false, false);
-    let underlay = repeat && registry().is_some_and(|r| r.sleeping.get());
-    let Some(page) = PageRef::acquire(reader, underlay, &mut shared, &mut lost) else {
-        return !underlay && lost && xp_native_reader_white(visit, context, out);
+    let Some(page) = PageRef::acquire(reader, repeat, &mut shared, &mut lost) else {
+        return lost && xp_native_reader_white(visit, context, out);
     };
     page.remember_sleep();
     if !out.is_null() {

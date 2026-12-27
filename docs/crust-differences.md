@@ -106,6 +106,12 @@ can still cause another refresh.
 
 ## Opening the Library
 
+From 2.1.0-crust.1rc through 2.1.0-crust.8, opening the Library on a
+touchscreen reader could leave Home or the rebuilding message on the
+screen. With a normal index, Crust rejected the page because the header
+had three buttons. In 2.1.0-crust.9 the list appears with Back, Search
+and Refresh. The button-only X3 and X4 were unaffected.
+
 Crust Reader paints the Library list once when you open it. CrossPoint
 2.0.0 can paint the same list twice. You may notice an extra blink or a
 short delay in CrossPoint. If the index needs rebuilding, Crust still

@@ -10,7 +10,7 @@ use crate::{
     reader_chrome::list::{text, Screen, Theme},
     scene::{Arena, Command, Error, Kind, Rect},
 };
-pub const HEADER: u32 = 0x8000_0210;
+pub const HEADER: u32 = crate::scene::LIBRARY_HEADER;
 pub const FOOTER: u32 = 0x8000_0211;
 pub const POSITION: u32 = 0x8000_0212;
 pub const EMPTY: u32 = 0x8000_0213;

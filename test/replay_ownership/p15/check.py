@@ -50,7 +50,7 @@ def library(work):
     (work / "resources.rs").write_text(root)
     # The handles of each view.
     def handles(path):
-        return "".join(re.findall(r"^pub const \w+: u32 = \w+;\n", (UI / path).read_text(), flags=re.M))
+        return "".join(re.findall(r"^pub const \w+: u32 = (?:crate::scene::)?\w+;\n", (UI / path).read_text(), flags=re.M))
     screens = (UI / "reader_chrome/list.rs").read_text()
     screen = screens[screens.index("#[repr(u8)]\n#[derive(Clone, Copy, PartialEq, Eq)]\npub enum Screen"):]
     screen = screen[:screen.index("}") + 1]

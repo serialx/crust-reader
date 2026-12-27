@@ -1,5 +1,5 @@
 945486c9dc54b4e0a0aa7b8e3b1a8a82f5a44442385d766d1fce532d72956624  rust/crates/xp-ui/src/boot/view.rs
-0fc8eefc9d8d1561efee0632834072f4a9b8d461bed6ec5ae9347ec3a11f6a20  rust/crates/xp-ui/src/scene.rs
+21ebf69258c214fee3a5bc11e890daa23b986aa50f484e4a04c11daa7246f3e8  rust/crates/xp-ui/src/scene.rs
 fa90e36dc3a80129b1a5079530c8da29f50d69dcbf65228ff340c3908956a4ec  rust/crates/xp-ui/src/ffi.rs
 fc2dcac0815db447b1983761cf6f8fd8a879f3dc81d96b49ff83dcb4fd5e65b4  rust/crates/xp-ui/src/draw.rs
 ef3a7cae35581d46567f312b38359a89814406435dd5a2efde6a305c96271752  rust/crates/xp-ffi/src/app/startup.rs

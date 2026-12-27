@@ -1652,6 +1652,8 @@
       "rust/crates/xp-ui/src/settings/subtitle_tests.rs": {"forbid": 1},
       "rust/crates/xp-ui/src/settings/tests.rs": {"extern_c_fns": 4, "largest_block": 34, "unsafe": 12, "unsafe_blocks": 8, "unsafe_functions": 4, "unsafe_lines": 43, "unsafe_statements": 1},
       "rust/crates/xp-ui/src/tests.rs": {"forbid": 1},
+      "rust/crates/xp-ui/src/tests/pages.rs": {},
+      "rust/crates/xp-ui/src/tests/pages/services.rs": {"extern_c_fns": 8},
       "rust/crates/xp-ui/src/text_settings/tests.rs": {"largest_block": 227, "unsafe": 5, "unsafe_blocks": 5, "unsafe_lines": 32, "unsafe_statements": 9},
       "rust/crates/xp-ui/src/updates/abi.rs": {"forbid": 1},
       "rust/crates/xp-ui/src/updates/build_tests.rs": {"extern_c_fns": 6, "largest_block": 78, "unsafe": 12, "unsafe_blocks": 6, "unsafe_functions": 6, "unsafe_lines": 47, "unsafe_statements": 1},

@@ -70,11 +70,14 @@ fn label(id: u16) -> abi::Text {
     unsafe { current().resources.translate_terminated(id).text() }
 }
 fn log(message: &[u8]) {
+    log_at(0, message)
+}
+fn log_at(level: u8, message: &[u8]) {
     let leaves = current().epub;
     unsafe {
-        if leaves.log_on(0) != 0 {
+        if leaves.log_on(level) != 0 {
             leaves.log_line(
-                0,
+                level,
                 abi::Text::from_bytes(b"ACT"),
                 abi::Text::from_bytes(message),
             )

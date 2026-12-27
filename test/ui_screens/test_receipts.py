@@ -151,6 +151,27 @@ class ReceiptTest(unittest.TestCase):
             self.assertEqual(row['source'], 'capture')
             self.assertEqual(run.call_count, 2)
 
+    def test_opds_sd_difference_fails_even_with_matching_wire_and_shots(self):
+        name = 'opds/x3-o0-d0-cancel'
+        args = Namespace(side='candidate', out=self.root / 'runs', slots=[1], parent=self.src)
+
+        def fresh(args, name, root, identity, slot):
+            root.mkdir(parents=True)
+            (root / 'receipt.json').write_text(json.dumps(dict(
+                shots={'end': 'same'}, wire='same', refreshes=19, heap=dict(marks=[['a', 1, 2, 3]], peaks=[1]))))
+            (root / 'files.json').write_text(json.dumps({'/.crosspoint/settings.json': 'same'}))
+
+        parent = self.src / name
+        fresh(args, name, parent, {}, 1)
+        (parent / 'files.json').write_text(json.dumps({'/.crosspoint/settings.json': 'changed'}))
+        previous = dict(slot=1, files_sha256=key_digest(inventory(parent)))
+        with patch.object(receipts, 'slot', return_value=nullcontext(1)), \
+                patch.object(receipts, 'capture_one', side_effect=fresh):
+            row = receipts.take(args, {'emulator': {}}, name, None, previous)
+        self.assertTrue(row['wire_equal'] and row['pictures']['passed'])
+        self.assertFalse(row['sd_equal'])
+        self.assertFalse(row['passed'])
+
 
 if __name__ == '__main__':
     unittest.main()

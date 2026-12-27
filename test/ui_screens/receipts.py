@@ -35,7 +35,7 @@ OPDS = re.compile(r'opds/(x[34])-o0-d([01])-(.+)')
 HARNESS = [HERE / name for name in (
     'receipts.py', 'receipt_store.py', 'capture.py', 'contracts.py', 'fixtures.py', 'themes.py', 'fault.py',
     'screens.json', 'core_set.py', 'guard_pair.py', 'compare.py', 'network_heap.py', 'opds_download.py',
-    'opds_download.steps')] + [ROOT / name for name in (
+    'opds_download.steps', 'lane_kit/B/E/fat35.py')] + [ROOT / name for name in (
         'test/panel_reference/reference.py', 'test/xtc_diff/generate.py', 'scripts/generate_device_control_fixtures.py',
         'scripts/git_branch.py', 'scripts/gate_store.py')]
 
@@ -192,10 +192,12 @@ def take(args, shared, name, selection, previous):
             row['pictures'] = compare.compare(old, root)
         else:
             row['pictures'] = dict(passed=left['shots'] == right['shots'])
+            row['sd_equal'] = read(old / 'files.json') == read(root / 'files.json')
         row['wire_equal'] = all(left[k] == right[k] for k in ('wire', 'refreshes'))
         a, b = (network_heap.Reading(**r['heap']) for r in (left, right))
         row['heap'] = network_heap.judge([a], [b], network, record=True)
-        row['passed'] = row['pictures']['passed'] and row['wire_equal'] and row['heap']['action'] in ('record', 'accept')
+        row['passed'] = (row['pictures']['passed'] and row['wire_equal'] and row.get('sd_equal', True)
+                         and row['heap']['action'] in ('record', 'accept'))
     print(f"{args.side} {source} {name} {checksum or '-'}", flush=True)
     return row
 

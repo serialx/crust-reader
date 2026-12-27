@@ -61,8 +61,11 @@ class DownloadTests(unittest.TestCase):
                      [('before-details', 1), ('after-details', 3), ('before-downloaded', 4), ('after-downloaded', 7)]]
             with patch.object(sys, 'argv', args), patch.object(opds, 'serve', serve), \
                     patch.object(opds.fault, 'run_with_breakpoint', emulate), \
+                    patch.object(opds, 'files35', return_value=[('/.crosspoint/opds.json', b'{}', set())]), \
                     patch.object(opds.capture, 'records', return_value=marks):
                 self.assertEqual(opds.main(), 0)
+                files, = root.rglob('files.json')
+                self.assertEqual(json.loads(files.read_text()), {'/.crosspoint/opds.json': opds.sha256(b'{}').hexdigest()})
 
     def test_cancel_waits_for_download_paint(self):
         log = Mock()
@@ -143,14 +146,30 @@ class DownloadTests(unittest.TestCase):
                 if len(events) == 4:
                     raise BrokenPipeError
 
+        body = opds.book() + bytes(128 * 1024)
+        at = (len(body) + 19) // 20
+
+        def back():
+            self.assertEqual(sum(n for _, n in events), at)
+            return clock >= 1_250_000_000
+
         with patch.object(opds.time, 'sleep', poll):
-            opds.send_cancel_body(Writer(), bytes(128 * 1024), lambda: clock)
-        self.assertEqual(events, [(0, 1024), (850, 7168), (950, 64), (1050, 64)])
+            opds.send_cancel_body(Writer(), body, lambda: clock, back)
+        self.assertEqual(events, [(0, 1024), (850, at - 1024), (1250, 64), (1350, 64)])
+        self.assertLess((at - 1) * 100 // len(body), 5)
+        self.assertEqual(at * 100 // len(body), 5)
+
+    def test_missing_back_stays_at_five_percent(self):
+        clock = iter(range(0, 100_000_000_000, 1_000_000_000))
+        writer = io.BytesIO()
+        with self.assertRaisesRegex(RuntimeError, 'Missing Back'):
+            opds.send_cancel_body(writer, bytes(128 * 1024), lambda: next(clock), lambda: False)
+        self.assertEqual(writer.tell(), (128 * 1024 + 19) // 20)
 
     def test_missing_cancel_fails(self):
         clock = iter(range(0, 100_000_000_000, 1_000_000_000))
         with self.assertRaisesRegex(RuntimeError, 'did not close'):
-            opds.send_cancel_body(io.BytesIO(), bytes(128 * 1024), lambda: next(clock))
+            opds.send_cancel_body(io.BytesIO(), bytes(128 * 1024), lambda: next(clock), lambda: True)
 
     def test_terminal_events(self):
         for case in opds.CASES:

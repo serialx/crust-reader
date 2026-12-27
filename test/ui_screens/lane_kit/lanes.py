@@ -62,6 +62,12 @@ def prepare(args, out):
     subprocess.run(['tar', 'xf', '-', '-C', harness], stdin=tar.stdout, check=True)
     if tar.wait():
         raise ValueError('git archive failed')
+    # Keep the pinned navigation harness, but share the live OPDS server
+    # and card reader with the standalone book and cancel guards.
+    for name in ('opds_download.py', 'opds_download.steps', 'lane_kit/B/E/fat35.py'):
+        target = harness / 'test/ui_screens' / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(KIT.parent / name, target)
     (harness / 'platformio.local.ini').write_text((Path(args.repo) / 'platformio.local.ini').read_text())
     (out / 'emu').mkdir()
     (out / 'emu/emulator-identity.json').symlink_to(args.emulator_identity.resolve())

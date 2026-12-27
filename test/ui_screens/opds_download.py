@@ -25,6 +25,7 @@ import threading
 import time
 import zipfile
 from contextlib import contextmanager
+from hashlib import sha256
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
@@ -32,6 +33,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import capture  # noqa: E402
 import fault  # noqa: E402
+from lane_kit.B.E.fat35 import files35  # noqa: E402
 
 BOOK = '/Oracle.epub'
 LICENSE = '/Oracle.lcpl'
@@ -133,19 +135,30 @@ def book():
     return out.getvalue()
 
 
-def send_cancel_body(writer, body, now):
-    """Give the transfer pump two progress paints and time to sample Back."""
+def send_cancel_body(writer, body, now, back):
+    """Stop at the first byte that triggers the second progress paint."""
     # State::progress redraws at the first read, then after 5 percentage
-    # points or 5 s. Allow 800 guest ms for the first panel refresh. Cross
-    # 5% once, then keep the callback polling through the 1 s Back hold.
-    at = 0
-    for size, gap_ms in [(1024, 800), (7168, 100)] + [(64, 100)] * 30:
+    # points or 5 s. Fragmentation cannot cross 5% before the last byte.
+    writer.write(body[:1024])
+    deadline = now() + 800_000_000
+    while now() < deadline:
+        time.sleep(0.001)
+    at = (len(body) + 19) // 20
+    writer.write(body[1024:at])
+    deadline = now() + 5_000_000_000
+    while not back():
+        if now() >= deadline:
+            raise RuntimeError('Missing Back during the second progress paint')
+        time.sleep(0.001)
+    # Only new reads run the firmware's button poll. Keep those reads
+    # small enough to stay below the next progress threshold.
+    for _ in range(30):
         try:
-            writer.write(body[at:at + size])
+            writer.write(body[at:at + 64])
         except (BrokenPipeError, ConnectionResetError):
             return
-        at += size
-        deadline = now() + gap_ms * 1_000_000
+        at += 64
+        deadline = now() + 100_000_000
         while now() < deadline:
             time.sleep(0.001)  # Limit polling only. Do not catch up with a burst.
     raise RuntimeError('Guest did not close the cancelled download')
@@ -213,7 +226,11 @@ def serve(case, calls, epub, monitor, log, port=None):
                     def now():
                         return query('qom-get', path='/objects/eink-clock', property='ns')
 
-                    send_cancel_body(self.wfile, body, now)
+                    def back():
+                        # Both C3 machines expose the same key device.
+                        return query('qom-get', path='/machine/x3-keys', property='back')
+
+                    send_cancel_body(self.wfile, body, now, back)
             else:
                 self.wfile.write(body)
 
@@ -273,10 +290,10 @@ CALLS = {
 }
 
 
-def network_env(case, port, work):
+def loopback_env(port, work, *, stream):
+    """Allow only the fixture port. A relay keeps the guest running during body I/O."""
     env = os.environ.copy()
-    if case == 'cancel':
-        # Streaming needs guest progress and QMP while the response is open.
+    if stream:
         relay = Path(work) / 'relay'
         relay.write_text(f'#!/bin/sh\nexec nc 127.0.0.1 {int(port)}\n')
         relay.chmod(0o700)
@@ -285,6 +302,10 @@ def network_env(case, port, work):
         target = 'guest-http'
     env['X4NET'] = f'-nic user,model=esp32_wifi,restrict=on,guestfwd=tcp:10.0.2.2:{port}-{target}'
     return env
+
+
+def network_env(case, port, work):
+    return loopback_env(port, work, stream=case == 'cancel')
 
 
 def run(build, identity, out, machine, dark, case, gdb, port=None):
@@ -339,6 +360,10 @@ def run(build, identity, out, machine, dark, case, gdb, port=None):
         raise RuntimeError(f'{machine} {case}: the book was not downloaded, see {out}')
     if case == 'cancel' and 'Downloaded' in console:
         raise RuntimeError(f'{machine} {case}: Back did not cancel the transfer, see {out}')
+    files = {path: sha256(data).hexdigest() for path, data, _ in files35(out)}
+    if '/.crosspoint/opds.json' not in files:
+        raise RuntimeError(f'{machine} {case}: missing final OPDS card, see {out}')
+    capture.save(out / 'files.json', files)
     marks = {t['name']: t['panel_refreshes'] for t in capture.records(out / 'run' / 'run.jsonl')
              if t.get('step') == 'mark'}
     return (marks['after-details'] - marks['before-details'],

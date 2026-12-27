@@ -425,8 +425,8 @@ Each section of an X3 plan is the X3 part of the same section with both machines
 | --- | --- | --- |
 | Inventory, all of it under `--full` | 2,076 | 3,451 |
 | Guards, in every plan | 66 | 85 |
-| Core set | 929 | 1,238 |
-| Lane set | 51 | 51 |
+| Core set | 433 | 1,301 |
+| Lane set | 61 | 61 |
 
 A line `# changed file, no case on x3` names a mapped group that has only X4 cases.
 Naming such a group with `--review` or `--include` fails without `--machines x3 x4`.
@@ -535,15 +535,14 @@ machines. It refuses a set that lacks a group on one of them, and it does not as
 in an X3 plan. A recording of X3 alone is enough: the X4 cases are then `unmeasured`, so an X3
 plan does not have them and a plan with X4 has them all.
 
-The set for step 46 is older than this order. Its X3 part executes 98,702 of the 98,836
-blocks that all X3 cases execute. The next `derive` closes this gap.
+The step 55 set uses the REL9 X3 recordings of release candidate `9af93919f`.
+The image hashes identify the heap-trace BIN and its matching ELF. The 433
+chosen cases cover all 94,049 blocks and 11,190 functions executed by the
+1,541 X3 cases in that recording. They took 24.1 % of the recorded time.
+All 868 X4 cases are `unmeasured` and run when X4 is requested.
 
 The file keeps the step, revision, image hashes and emulator identity of the
-recording, a digest of each group and the counts. The first set, for step 39,
-had 501 of 1,893 cases and 22 % of the recorded time. The set for step 46 comes
-from a new recording and has 578 of 1,749 cases and 21 %. The six `indic-*`
-groups, `image-large` and `image-cover-jpeg` were recorded later on the same image. The X3 drawing and daily sleep cases added after this recording are
-`unmeasured` in the step 46 set. Every added case runs until the next derivation.
+recording, a digest of each group and the counts.
 
 **What is weaker.** The set repeats code, not states. A fault that needs a rare
 combination of theme, orientation, polarity and data, and no other code block,
@@ -630,10 +629,11 @@ groups of `screens.json`. For each case it keeps the pictures, the panel bytes,
 
 The prefixed supplement families (launch, update, sleep, wake, web and the
 others) are captured by other runners, so the core set cannot hold them.
-[lane_set.json](lane_set.json) lists the 51 supplement cases that a `core` plan
-runs as its `lane` section. They were chosen from one recording of all
-supplement families on the image of step 46. Together with that step's
-capture.py cases they execute every function that the whole recording executed.
+[lane_set.json](lane_set.json) lists the 61 supplement cases that a `core` plan
+runs as its `lane` section. The step 55 list uses the same REL9 candidate
+`9af93919f` and its sleep and loopback variants. The 61 cases reach all
+2,109 additional functions in the main image that the 535 X3 supplement
+cases reached beyond the capture.py matrix.
 The file keeps the functions that each case adds and a digest of each family.
 
 **What is weaker.** The list counts functions once, not three times, and no code

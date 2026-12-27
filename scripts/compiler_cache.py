@@ -1,7 +1,8 @@
 """PlatformIO pre-build script: compile through ccache when it is available.
 
 ccache on PATH is used automatically. CRUST_CCACHE names another binary, or
-switches the cache off with 0. CI installs no ccache, so it compiles normally.
+switches the cache off with 0. Shared C3 checks require ccache on PATH or
+the cache switched off. CI installs no ccache, so it compiles normally.
 The host tests follow the same rule in their own compiler_cache.cmake.
 
 ccache looks at the preprocessed source and all flags, so an object comes from
@@ -136,6 +137,9 @@ def enable(env):
     project = Path(env.subst("$PROJECT_DIR"))
     launchers = project / ".pio/compiler-cache" / prefix
     shared = shared_c3_inputs(env, binaries.parent.parent)
+    # A wrapper can rewrite the package maps after we select the shared cache key.
+    if shared and os.getenv("CRUST_CCACHE"):
+        raise RuntimeError("Unset CRUST_CCACHE for shared C3 checks. Put ccache on PATH or set CRUST_CCACHE=0.")
     write_launchers(launchers, ccache, [binaries / f"{prefix}-{name}" for name in ("gcc", "g++")], project, shared)
     env.PrependENVPath("PATH", str(launchers))
     print(f"Compiler cache: {ccache}")

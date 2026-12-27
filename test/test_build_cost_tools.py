@@ -266,6 +266,25 @@ class CompilerCache(Directory):
         program(compiler, '#!/bin/sh\necho "two $1"\n')
         self.assertNotEqual(write(), first)
 
+    def test_shared_check_refuses_a_cache_override_before_writing_launchers(self):
+        # An override can rewrite the compiler's package map after the launcher sets it.
+        wrapper = program(self.root / "shared", '#!/bin/bash\nexec ccache "${@//slot-3/slot-4}"\n')
+        local = self.root / "slot-3/packages/toolchain-riscv32-esp"
+        peer = self.root / "slot-4/packages"
+        env = Mock()
+        env.IsIntegrationDump.return_value = False
+        env.BoardConfig.return_value = {"build.mcu": "esp32c3"}
+        env.PioPlatform.return_value.get_package_dir.return_value = str(local)
+        env.subst.return_value = str(self.root)
+        with (
+            patch.dict(os.environ, CRUST_CCACHE=str(wrapper)),
+            patch.object(compiler_cache, "shared_c3_inputs", return_value=peer),
+            patch.object(compiler_cache, "write_launchers") as write,
+        ):
+            with self.assertRaisesRegex(RuntimeError, "CRUST_CCACHE.*shared C3"):
+                compiler_cache.enable(env)
+            write.assert_not_called()
+
     def test_shared_inputs_keep_the_compilers_package_map_when_switching_slots(self):
         ccache = program(self.root / "ccache", '#!/bin/sh\nexec "$@"\n')
         launchers = self.root / "launchers"

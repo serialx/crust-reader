@@ -65,6 +65,28 @@ impl Pages {
 
     pub(super) fn dialogs(&self) {
         let l = self.utility_layout();
+        // Message::enter borrows its own terminated text without an Arena.
+        let text = c"Message".to_bytes_with_nul();
+        for style in 0..=3 {
+            let commands = crate::model::message_commands(
+                l.screen,
+                l.small_font,
+                style,
+                text.len() - 1,
+                60,
+                20,
+            )
+            .unwrap();
+            crate::scene::Scene {
+                commands: &commands,
+                text,
+                interactions: &[],
+                generation: 0,
+                refresh: Refresh::Fast,
+            }
+            .validate(|_, _| false)
+            .unwrap();
+        }
         for kind in 0..=utility::Screen::Qr as u8 {
             let state = utility::State {
                 kind,

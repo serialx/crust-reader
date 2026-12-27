@@ -92,6 +92,9 @@ impl Owner {
             slot.read()
         }
     }
+    // Inlining at page_render/direct.rs:144 varies across builds. Four copies
+    // of ensure added 642 bytes to the release page renderer.
+    #[inline(never)]
     pub(crate) unsafe fn ensure(owner: *const Self, id: i32) -> bool {
         #[cfg(any(feature = "display-uc8253", feature = "app-test"))]
         if (*(*owner).cache.get()).screen_resident() {

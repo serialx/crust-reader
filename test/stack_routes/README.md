@@ -26,6 +26,38 @@ For a comparison-enabled ELF, use the same entry point with its path and a new o
 
 The audit also runs its own negative controls. `test_settings_rows.py` removes eleven linked instructions of the Settings section from every audited image. `test_screen_edges.py` removes fourteen from a comparison image. Each omission must be rejected. To repeat one of them, give it `--audit` with the output directory of an audit. Run `python3 test/stack_routes/test_screen_reference.py` to check that a changed reference allowance is rejected.
 
+## Qualifying the shipped X3 image
+
+For current `gh_release` images, add the explicit profile flag. Changing
+the ELF path alone still selects the default linked shapes. Run in a
+checkout matching the image, with the map beside the ELF and a fresh
+output directory.
+
+```sh
+python3 test/stack_routes/audit.py --gh-release --elf .pio/build/gh_release/firmware.elf --out build/stack-gh-release
+```
+
+This mode walks the release ELF independently. It checks the surviving
+calls and frames where LTO folded helpers or removed debug logging.
+For OPDS progress, `release_proof.py` pins the source that sets and handles
+`DOWNLOADING`, the linked action table and the tap callback. If these
+change, review the permitted actions before updating the pins. The normal
+input walk still considers Retry. Run the negative controls with
+`python3 -m unittest discover -s test/stack_routes -p 'test_release_proof.py'`.
+
+Read the ordinary reports above and `release/coverage.json` for the task
+minima, selected edge counts and ratchet findings. In `release/physical.tsv`,
+`bound` and `ceiling` use the named check's scope. `used` includes the task
+prefix, `left` measures bytes to the stack end and `spare` subtracts the
+required reserve (loop 2,048 B, render 1,536 B). `release/download.json`
+records the cancellation branch including tap feedback. The unbound
+PCs in `release/indirect.tsv` have no replay source binding in this
+inventory. It includes register jumps beyond the selected paths.
+
+Treat a nonzero exit as a finding or an incomplete qualification.
+The physical table can still be written when a named ceiling or replay
+condition fails. No default audit output is required for this command.
+
 ## How the audit counts stack
 
 Each route starts at a task entry or a named callback. The audit looks up the linked

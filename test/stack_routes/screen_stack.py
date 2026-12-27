@@ -191,10 +191,11 @@ def reference_totals(folder=None):
     return totals
 
 
-def audit(out, reference, mode, tool_prefix="riscv32-esp-elf-"):
+def audit(out, reference, mode, tool_prefix="riscv32-esp-elf-", *, gh_release=False):
     from json_routes import baseline_kind
     work = out / "stack/candidate/default"
     image = Image(work, tool_prefix)
+    image.gh_release = gh_release
     measured = read(work / "selected-production-chains.json")
     base = base_totals(reference) if mode == "base" else reference_totals(reference)
     assert measured["elf_sha256"] == image.digest and base["elf"] == BASE
@@ -1437,10 +1438,13 @@ if __name__ == "__main__":
     parser.add_argument("--parent-report", type=Path, help="also enforce growth against the integration parent in this mode")
     parser.add_argument("--mode", choices=("release", "compare"), required=True)
     parser.add_argument("--output", required=True, type=Path)
+    parser.add_argument("--gh-release", action="store_true")
     if not __debug__:
         parser.error("run the stack audit with assertions enabled")
     args = parser.parse_args()
-    report = audit(args.audit, args.base_audit, args.mode, args.tool_prefix)
+    report = audit(args.audit, args.base_audit, args.mode, args.tool_prefix, gh_release=args.gh_release)
+    if args.gh_release:
+        report["gh_release"] = True
     if args.parent_report:
         check_parent(report, read(args.parent_report))
         print("Integration parent", {k: v for k, v in report["parent"].items() if k != "added"})

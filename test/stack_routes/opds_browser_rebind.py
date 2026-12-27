@@ -69,7 +69,7 @@ def rust_vtable(image, closure, shim, functions):
     return [hex(a) for a in found]
 
 
-def rebind_opds_browser(routes, one, bind, proof, slot, functions, blocks, image):
+def rebind_opds_browser(routes, one, bind, proof, slot, functions, blocks, image, release_edge=None):
     if any(name.startswith("OpdsBookBrowserActivity::") for name in functions):
         return  # The native browser is still linked; its recorded routes apply.
 
@@ -232,7 +232,12 @@ def rebind_opds_browser(routes, one, bind, proof, slot, functions, blocks, image
             key = one("XP_OPDS_BROWSER::{lambda(unsigned char const*, unsigned int, unsigned char*)#")
             slot(path[-1], key, "XP_OPDS_BROWSER", index, "src/activities/browser/OpdsBrowserNative.cpp: XP_OPDS_BROWSER.user_key")
             proof.setdefault("retired OPDS passphrase printf", {})[label] = chain[chain.index("snprintf"):]
-            path += [key, one("freeink::content::lcpUserKey(")]
+            if release_edge:
+                from release_proof import opds_leaf
+                proof["release OPDS leaf"] = opds_leaf(key, functions, release_edge)
+                path += [key, "wc_Sha256Hash", "wc_Sha256Hash_ex.constprop.0"]
+            else:
+                path += [key, one("freeink::content::lcpUserKey(")]
         else:
             assert label == "r2-native-parent-handler-6", label
         chain[:] = path

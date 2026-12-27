@@ -185,7 +185,7 @@ def rebind(work, spec, functions, blocks, att):
     return proof
 
 
-def qualify(work, routes, functions, blocks, edge):
+def qualify(work, routes, functions, blocks, edge, *, gh_release=False):
     """Charge both owners, including suspended TLS reads and their synchronous output."""
     image = (work / "firmware.elf").read_bytes()
     sdk = SERVER + "sdk::"
@@ -314,13 +314,19 @@ def qualify(work, routes, functions, blocks, edge):
     writer = one("<xp_ffi::web::rpc::RelaySink as ", ">::write")
     block = one(WIRE + "response::block::<xp_ffi::web::rpc::RelaySink>")
     tls = "xp_web_relay_stream"
-    stream = one("pluginhttp::relay(")
+    stream = tls if gh_release else one("pluginhttp::relay(")
     begin = one("pluginhttp::(anonymous namespace)::Stream::start()")
     secure = "freeink::SecureHttpClient::"
     invoke = "std::_Function_handler<bool (unsigned char const*, unsigned int), "
     chunk = one(invoke + "std::reference_wrapper<pluginhttp::(anonymous namespace)::Stream>", "_M_invoke")
     emit = one(secure + "emitBody(")
     send = one(secure + "sendRequest(", "std::function")
+    if gh_release:
+        # WebPhysical.cpp:205 folds PluginHttpIo.cpp:227 into the ABI
+        # wrapper, including the std::ref(stream) binding below.
+        assert not any(n.startswith("pluginhttp::relay(") for n in functions)
+        assert functions[tls]["frame"] == 544 and functions[begin]["frame"] == 64
+        proof["inline relay"] = [edge(tls, send), edge(tls, begin)]
     for a, b, source in [
         (emit, chunk, stream),
         # The SDK adapter lends one push for both the head and body.
@@ -452,7 +458,7 @@ def qualify(work, routes, functions, blocks, edge):
         before = relay_path + [
             sdk + "relay_stream",
             tls,
-            stream,
+            *([] if gh_release else [stream]),
             send,
             one(secure + "sendRequestOnce("),
         ]

@@ -41,7 +41,7 @@ def rebind_leaf(chain, i, path, one, bind, hints):
         chain[i:j] = [*path, list_frame.DRAW, *list_frame.HEADER]
 
 
-def rebind_files(chain, label, one, bind, proof, delivery):
+def rebind_files(chain, label, one, bind, proof, delivery, release_image=None):
     if label == "s1-render-icon-pixels":
         # This was always a Settings row, charged via the Files bitmap callback.
         paint = one("<xp_ffi::app::settings::NativeHost as ", ">::paint::paint::<")
@@ -75,10 +75,16 @@ def rebind_files(chain, label, one, bind, proof, delivery):
             # the same logger and guarded emission tail.
             logger = "xp_ffi::app::epub::book_owner::log::with_tail"
             log = one("rustEpubResources(", "::{lambda(unsigned char, XpAppText, XpAppText)#1}::_FUN")
-            bind(logger, log, "rust/crates/xp-ffi/src/app/epub/book_owner/log.rs: with_tail")
             i = next(i for i, n in enumerate(chain) if n.startswith("logPrintf("))
-            chain[9:i] = start + [store + "move_book_with_state", store + "error",
-                                  one("<xp_ffi::app::clippings_native::Native as ", ">::log"), logger, log]
+            path = [store + "move_book_with_state", store + "error"]
+            if release_image:
+                from release_proof import rename_log
+                logger = "xp_ffi::app::epub::book_owner::log::formatted"
+                proof["release rename log"] = rename_log(*path, logger, log, *release_image)
+            else:
+                path.append(one("<xp_ffi::app::clippings_native::Native as ", ">::log"))
+            bind(logger, log, "rust/crates/xp-ffi/src/app/epub/book_owner/log.rs: with_tail")
+            chain[9:i] = start + path + [logger, log]
         else:
             chain[9:] = start
         return True

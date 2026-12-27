@@ -45,8 +45,9 @@ class Config:
 
 if not __debug__:
     raise SystemExit("Run the audit with Python assertions enabled")
-args = argparse.ArgumentParser(description="Audit the linked X3 default ELF")
+args = argparse.ArgumentParser(description="Audit the linked X3 default or gh_release ELF")
 args.add_argument("--elf", required=True, type=Path)
+args.add_argument("--gh-release", action="store_true", help="Check the linked gh_release code shapes")
 args.add_argument("--baseline-without-gray-plan", action="store_true",
                   help="audit a reference ELF built before X3 placement replay")
 args.add_argument("--out", required=True, type=Path)
@@ -54,6 +55,8 @@ args.add_argument("--tool-prefix", default="riscv32-esp-elf-")
 args.add_argument("--screen-mode", choices=("release", "compare"), help="qualify FBF-3 on this image")
 args.add_argument("--unit-base-audit", type=Path, help="audit output for the pinned 5caf54ee9 ELF")
 options = args.parse_args()
+if options.gh_release and (options.screen_mode == "compare" or options.baseline_without_gray_plan):
+    args.error("--gh-release requires the shipping image")
 side = "candidate"
 elf = options.elf.resolve()
 sys.path.insert(0, str(HERE.parents[1] / "scripts"))
@@ -1301,7 +1304,8 @@ for name, row in spec["routes"].items():
             steps[i:i] = path[1:-1]
 proof["dictionary requests"] = rebind_lookup(spec, leaves, by_name, att)
 proof["plain definitions"] = rebind_plain(spec, by_name, att, instruction_edge, blocks)
-proof["selection pages"] = rebind_selection(spec, by_name, instruction_edge)
+proof["selection pages"] = rebind_selection(spec, by_name, instruction_edge,
+                                           (leaves, blocks, call_edge) if options.gh_release else None)
 proof["styled definitions"] = rebind_html(spec, leaves, by_name, att, work, blocks)
 proof["selection child"] = rebind_clip(spec, leaves, by_name, att, work)
 import web_session
@@ -1333,7 +1337,8 @@ if "xp_store_output_finish" in by_name:
                     instruction_edge(chain[i - 1], writer), instruction_edge(writer, chain[i + 1])]
                 chain[i] = writer
 proof["bookmark JSON"] = bookmark_codec(spec, by_name, instruction_edge)
-proof["clipping page JSON"] = clipping_page(spec, by_name, blocks, att["edges"], instruction_edge)
+proof["clipping page JSON"] = clipping_page(spec, by_name, blocks, att["edges"], instruction_edge,
+                                           call_edge if options.gh_release else None)
 # The frozen touch-feedback target named the retired sleep lambda. Verify
 # DefinitionSession::input loads Runtime.touch_feedback from the linked slot.
 feedback_route = spec["routes"]["d1-input-touch_feedback"]["segments"]
@@ -1447,7 +1452,7 @@ for name, route in spec["routes"].items():
     proof.setdefault("end view", {})[name] = [instruction_edge(a, b) for a, b in zip(path, path[1:])]
     chain[start:] = path[:-1] + menu[menu.index(end_theme):]
 split_frames.rebind(spec["routes"], by_name, call_edge, proof)
-opds_input = qualify_current(spec, by_name, blocks, att, work, proof)
+opds_input = qualify_current(spec, by_name, blocks, att, work, proof, call_edge if options.gh_release else None)
 # Dialogs now draw directly from the call-scoped footer labels.
 footer = "DialogActivity::footer(XpUiRect, XpAppText const*) const"
 for label, row in spec["routes"].items():
@@ -1573,8 +1578,35 @@ if old_unlock not in by_name:
                 if side_name == "callee":
                     edge["logical_target"] = old_unlock
                 edge[side_name] = unlock
+def exception_stubs():
+    # With exceptions disabled IDF aborts before either the exception allocation
+    # or the unwind. Check both stubs and follow their linked panic path.
+    for symbol in ("__cxa_throw", "__cxa_allocate_exception"):
+        wrapper = "__wrap_" + symbol
+        if wrapper not in by_name:
+            continue
+        assert symbol not in by_name and by_name[wrapper]["frame"] == 16
+        assert [call["name"] for call in by_name[wrapper]["calls"]] == ["abort"]
+        proof.setdefault("IDF exception stubs", {})[symbol] = instruction_edge(wrapper, "abort")
+        for route in spec["routes"].values():
+            chain = route["segments"]
+            if symbol in chain:
+                i = chain.index(symbol)
+                assert chain[i+1] in ("__cxa_get_globals", "__cxa_begin_catch", "malloc")
+                assert chain[-1] in ("tlsf_malloc", "tlsf_free")
+                chain[i:] = [wrapper, "abort", "esp_system_abort", "__wrap_panic_abort", "panic_abort"]
+
+
 import lto
+if options.gh_release:
+    import release_proof
+    proof["release clones"] = release_proof.clones(spec, by_name, call_edge)
+    exception_stubs()
+    proof["release logs"] = release_proof.logs(spec, by_name, blocks, call_edge)
+    proof["release mutex"] = release_proof.mutex(spec, by_name, call_edge)
 lto.qualify(spec, by_name, blocks, att, work, proof, locations)
+if options.gh_release:
+    proof["release edges"] = release_proof.release_edges(spec, by_name, blocks, leaves, att, call_edge, work)
 if "xp_ui_render" not in by_name and not any("[clone .lto_priv." in n for n in by_name):
     # No linked native screen needs the C entry any more.
     home = spec["routes"][lto.HOME]["segments"]
@@ -1599,22 +1631,8 @@ for chain in wifi.values():
             continue
         att["edges"].append(dict(caller=a, callee=b, source=source, kind="Wi-Fi paint dispatch"))
 split_frames.rebind(spec["routes"], by_name, call_edge, proof)
-# With exceptions disabled IDF aborts before either the exception allocation
-# or the unwind. Check both stubs and follow their linked panic path.
-for symbol in ("__cxa_throw", "__cxa_allocate_exception"):
-    wrapper = "__wrap_" + symbol
-    if wrapper not in by_name:
-        continue
-    assert symbol not in by_name and by_name[wrapper]["frame"] == 16
-    assert [call["name"] for call in by_name[wrapper]["calls"]] == ["abort"]
-    proof.setdefault("IDF exception stubs", {})[symbol] = instruction_edge(wrapper, "abort")
-    for route in spec["routes"].values():
-        chain = route["segments"]
-        if symbol in chain:
-            i = chain.index(symbol)
-            assert chain[i+1] in ("__cxa_get_globals", "__cxa_begin_catch", "malloc")
-            assert chain[-1] in ("tlsf_malloc", "tlsf_free")
-            chain[i:] = [wrapper, "abort", "esp_system_abort", "__wrap_panic_abort", "panic_abort"]
+if not options.gh_release:
+    exception_stubs()
 if options.screen_mode == "compare":
     proof["comparison"] = dict(
         keyboard=compare_routes.direct_keyboard(by_name, blocks),
@@ -1628,7 +1646,7 @@ if options.baseline_without_gray_plan:
     assert "xp_ffi::page_render::gray::prepare" not in by_name
 else:
     qualify_gray_routes(work, routes, by_name, blocks, call_edge)
-    web_session.qualify(work, routes, by_name, blocks, call_edge)
+    web_session.qualify(work, routes, by_name, blocks, call_edge, gh_release=options.gh_release)
 print(side, len(routes), "routes,", len(edges), "edges,", len(leaves), "leaf slots")
 
 
@@ -1636,7 +1654,8 @@ def run(script, *arguments):
     subprocess.run([sys.executable, HERE / script, *arguments], check=True)
 
 
-run("bindings.py", out, options.tool_prefix)
+profile = ["--gh-release"] if options.gh_release else []
+run("bindings.py", out, options.tool_prefix, *profile)
 for mode in ("sleep", "metadata"):
     run(
         "physical.py",
@@ -1648,12 +1667,12 @@ for mode in ("sleep", "metadata"):
         out / mode,
         *(["--metadata"] if mode == "metadata" else []),
     )
-run("branches.py", work, out / "sleep/RESULT.json", out / "sleep-continuations.json")
+run("branches.py", work, out / "sleep/RESULT.json", out / "sleep-continuations.json", *profile)
 run("metadata.py", out)
 screen = None
 if options.screen_mode:
     (out / "simple-screen-stack.json").unlink(missing_ok=True)
-    screen = subprocess.run([sys.executable, HERE / "screen_stack.py", "--audit", out,
+    screen = subprocess.run([sys.executable, HERE / "screen_stack.py", "--audit", out, *profile,
         *(["--base-audit", options.unit_base_audit] if options.unit_base_audit else []),
         "--tool-prefix", options.tool_prefix, "--mode", options.screen_mode, "--output", out / "simple-screen-stack.json"])
     if not (out / "simple-screen-stack.json").exists():
@@ -1680,7 +1699,14 @@ if options.screen_mode:
 elif inspection["elf_sha256"] != SCREEN_BASE:
     args.error("cannot qualify stored replay without the linked screen routes")
 locations.summarize(out)
-report = subprocess.run([sys.executable, HERE / "report.py", out])
+if options.gh_release:
+    (out / "summary.json").unlink(missing_ok=True)
+report = subprocess.run([sys.executable, HERE / "report.py", out, *profile])
+if options.gh_release:
+    import release_inventory
+    if not (out / "summary.json").exists():
+        report.check_returncode()
+    release_inventory.report(out)
 if screen and screen.returncode:
     # Exit 1 is kept for the listed open routes (open_routes.py).
     raise SystemExit(2)

@@ -14,6 +14,7 @@ edges = {(e["caller"], e["callee"]): e for e in edge_audit}
 funcs = {f["name"]: f for line in (root / "resolved-calls.jsonl").open() if (f := json.loads(line))}
 dis = (root / "all-disassembly.txt").read_text()
 objdump = sys.argv[2] + "objdump"
+gh_release = sys.argv[3:] == ["--gh-release"]
 
 
 def body(name):
@@ -91,7 +92,7 @@ def data_for(a, b):
                                  r"\n.*(?:\bjal\s+\w+|auipc\s+ra,.*\n.*jalr\s+-?\d+\(ra\).*) <xp_dictionary_html>", entry)
                 sites.append(pc(i))
             why = "The normalizer receives slot 1 as a3. Writer keeps this callback for both flush paths."
-        elif a.startswith("XP_HTML_STORAGE::") and b.startswith("HalFile::write("):
+        elif (a.startswith("XP_HTML_STORAGE::") or (gh_release and a == write_thunk)) and b.startswith("HalFile::write("):
             if line.endswith("jr\ta5") and "lw\ta5,12(a5)" in three:
                 sites.append(pc(i))
             why = vrproof(b)
@@ -186,9 +187,20 @@ def inlined_definition_drop(caller, target):
 
 
 bindings = json.loads((Path(__file__).parent / "data/sync-bindings.json").read_text())
+if gh_release:
+    # Both HTML callback words are checked in release_edges. The second
+    # one tails to the shared file_write thunk before the vtable lookup.
+    write_thunk, = [s["function"] for s in json.loads((root / "linked-epub-leaves.json").read_text())["leaves"]
+                    if s["field"] == "file_write"]
 proof = []
 for binding in bindings:
     caller, target = binding["caller"], binding["callee"]
+    if gh_release and target.startswith("XP_HTML_STORAGE::"):
+        target, = [b for a, b in edges if a == caller and b.split("#")[0] == target.split("#")[0]]
+    if gh_release and caller.startswith("XP_HTML_STORAGE::"):
+        caller, = [a for a, b in edges if b == write_thunk and a.split("#")[0] == caller.split("#")[0]]
+        proof.append(data_for(caller, write_thunk))
+        caller = write_thunk
     if caller.startswith("(anonymous namespace)::progress(") and "CatalogActivity::downloadFile(" in target:
         if not any(name.startswith("CatalogActivity::") for name in funcs):
             # The plugin catalog download moved to the Rust shell; no native catalog is linked.

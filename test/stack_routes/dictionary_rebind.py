@@ -298,7 +298,7 @@ def rebind_plain(spec, by_name, att, instruction_edge, blocks):
     return proof
 
 
-def rebind_selection(spec, by_name, instruction_edge):
+def rebind_selection(spec, by_name, instruction_edge, release_image=None):
     """Rebind the temporary page builder after replaying the frozen dictionary routes."""
     session = "<xp_ffi::app::epub::children::definition_owned::DefinitionSession>::"
     prepare = session + "build_selection"
@@ -361,6 +361,10 @@ def rebind_selection(spec, by_name, instruction_edge):
                     chain.pop(i-1)
                     continue
             if any(c["name"] == chain[i] for c in by_name[chain[i-1]]["calls"]):
+                continue
+            if release_image and label == "d1-transfer-pages-release":
+                from release_proof import selection_release
+                proof[label] = selection_release(chain, i, *release_image)
                 continue
             proof[label] = instruction_edge(chain[i-1], chain[i+1])
             chain.pop(i)

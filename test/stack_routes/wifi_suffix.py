@@ -104,8 +104,23 @@ def inventory(out, prefixes):
     return entries, dict(definitions=members, read_only=proof, suffix=suffix)
 
 
-def check(out, prefixes, wifi):
+def check(out, prefixes, wifi, *, gh_release=False):
     entries, actual = inventory(out, prefixes)
+    if gh_release:
+        # Level 1 removes the GPIO diagnostics. __digitalWrite and
+        # perimanGetPinBus retain just one child each, and no longer
+        # reach pathToFileName or perimanGetTypeName through this suffix.
+        members = wifi["definitions"].copy()
+        for name in ("pathToFileName", "perimanGetTypeName"):
+            del members[name]
+        members["__digitalWrite"] = [dict(frame=16, targets={"perimanGetPinBus": 1})]
+        members["perimanGetPinBus"] = [dict(frame=16, targets={"__lshrdi3": 1})]
+        # FatFileLFN.cpp:378 still guards createLFN. The only changed
+        # local branch is later, when FsDateTime::callback is null.
+        # The release body writes the default date then rejoins at +0x268.
+        flags = dict(wifi["read_only"])
+        flags[LFN] = "77c1e7128fccb4fcc79ab68a5959d013e5c1ea83f281b00ae98c4624eb503731"
+        wifi = dict(wifi, definitions=members, read_only=flags)
     check_entry(prefixes["routes"], wifi["definitions"], entries)
     for key, value in actual.items():
         require(value == wifi[key], f"Requalify Wi-Fi suffix: changed {key}")

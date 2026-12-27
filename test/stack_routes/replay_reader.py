@@ -180,7 +180,7 @@ def tables(functions, blocks, elf):
 class Reader:
     """Bind the labels around one page. Other groups keep their own edges."""
 
-    def __init__(self, functions, blocks, elf, one, bind, direct, traces, refresh, work):
+    def __init__(self, functions, blocks, elf, one, bind, direct, traces, refresh, work, *, gh_release=False):
         self.evidence = tables(functions, blocks, elf)
         method = lambda owner, name: one(f"<{ACTION}{owner}>::{name}")
         self.detach = ACTION + "detach"
@@ -266,6 +266,21 @@ class Reader:
             call(self.release_pixels, target, actions + "154", False)
         for target in ("xp_epub_repeat_release", *sorted(xtc.RELEASE | NOTICE_ROWS["release"] | other["release"])):
             call(self.reset, target, popups.RESET_LINE, False)
+        if gh_release:
+            # actions.rs:535 and :624 inline log::message, including its
+            # enabled check (RustEpubResources.cpp:1202, slot 47).
+            slot, = [r for r in json.loads((work / "linked-epub-leaves.json").read_text())["leaves"]
+                     if r["field"] == "log_enabled"]
+            require(slot["index"] == 47 and slot["fixed_frame"] == 0, "Changed log_enabled slot")
+            formatted = "xp_ffi::app::epub::book_owner::log::formatted"
+            for owner, severity, frame in [(method("Frame", "record"), 1, 112), (self.popup, 2, 64)]:
+                site, = re.findall(r"lw\s+a1,188\(\w+\)\n(?:[^\n]*\n){0,5}[^\n]*li\s+a0,"
+                                   + str(severity) + r"\n(\w+):[^\n]*jalr\s+a1\n[^\n]*beqz\s+a0,", blocks[owner])
+                require(site in {pc for pc, _, _ in traces[owner]} and functions[owner]["frame"] == frame
+                        and formatted in direct[owner], "Changed inline reader logging")
+                bound[owner].add(site)
+                self.fixed[owner].add(slot["function"])
+                self.evidence[owner] = dict(enabled=slot, pc=site, severity=severity)
         self.check_calls(traces, bound)
         self.xtc = xtc.Routes(direct, functions, traces, blocks, one, bind)
         self.evidence["Xtc"] = xtc.evidence(functions, blocks, elf)

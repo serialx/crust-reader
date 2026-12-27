@@ -584,6 +584,11 @@ def auxiliary(pair, selected, directory):
 def inventory(pair, directory):
     summary = pair.a.load("summary")
     require(not summary["failures"], "Default gate did not pass")
+    return inventory_rows(pair, directory, summary)
+
+
+def inventory_rows(pair, directory, summary):
+    """Enumerate all measured rows, including those with ratchet findings."""
     selected = pair.a.load(str(WORK / "selected-production-chains"))["routes"]
     require(len(selected) == summary["routes"], "Incomplete selected routes")
     rows = []

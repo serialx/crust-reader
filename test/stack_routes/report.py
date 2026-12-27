@@ -117,7 +117,7 @@ protected["File GET maximum"] = (max(routes[key]["total"] for key in book_get), 
 wifi = read(here / "data/wifi.json")
 prefixes = read(work / "wifi-prefixes.json")
 assert prefixes["elf_sha256"] == identity
-wifi_suffix.check(out, prefixes, wifi)
+wifi_suffix.check(out, prefixes, wifi, gh_release=sys.argv[2:] == ["--gh-release"])
 for name, key, ceiling in wifi_suffix.ceilings(wifi["suffix"], RENDER_STACK):
     protected[name] = (prefixes["routes"][key]["total"] + wifi["suffix"], ceiling)
 

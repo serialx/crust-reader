@@ -625,6 +625,19 @@ def function_references(functions, blocks, symbols):
             for name, body in blocks.items()}
 
 
+def resident_rasters(release, traces, frames, one, anon):
+    if release:
+        # ResidentImageFrame.cpp:58 is inlined twice. The first strip
+        # is prepared by the operation visitor, later strips by feed.
+        rasters = {n for n, calls in traces.items() if any(
+            "ResidentImageFrame.cpp:58" in line for _, _, lines in calls for line in lines)}
+        require(rasters == {one("ResidentImageFrame::feed("), one(anon + "physicalRenderOperation(",
+                "::_FUN(void*, PresentationRows&)")} and sorted(frames[n] for n in rasters) == [96, 208],
+                f"Changed resident paint calls: {rasters}")
+        return rasters
+    return {one("ResidentImageFrame::raster(")}
+
+
 def qualify(out, prefix, native=False, in_memory=False, locations=None):
     """Measure every stored replay. An in-memory run leaves out font files and Indic shaping."""
     work = out / "stack/candidate/default"
@@ -708,7 +721,7 @@ def qualify(out, prefix, native=False, in_memory=False, locations=None):
         services, = {n for r in rows.values() if "xp_display_execute_source" in r["chain"]
                      for n in r["chain"] if n.startswith("rustAppResources(")}
         page = reader.Reader(functions, blocks, (work / "firmware.elf").read_bytes(), one, bind, direct,
-                             traces, services, work)
+                             traces, services, work, gh_release=data.get("gh_release", False))
         receipts["EpubPage"] = page.evidence
         shown = dictionary.Dictionary(functions, references, (work / "firmware.elf").read_bytes(), one, bind, traces,
                                       page, work)
@@ -828,12 +841,24 @@ def qualify(out, prefix, native=False, in_memory=False, locations=None):
             bind(xtc_page.UPLOAD, refresh[0], "xtc/page.rs:71")
         dispatch = refresh[refresh.index("xp_hal_display_refresh")+1]
         gray = "xp_native_sleep_gray_base"
-        gray_base = one("freeink::FreeInkDisplay::displayGrayscaleBase(freeink::GrayscaleMode")
         buffer = one("freeink::FreeInkDisplay::displayBuffer(")
-        require(gray_base in direct[dispatch] and buffer in direct[gray_base], "Changed gray base fallback")
-        gray_refresh = [*to(gray, "xp_hal_display_refresh")[1:], dispatch, gray_base, *refresh[refresh.index(buffer):]]
         gray_driver = one("freeink::RustPanelDriver::beginGrayscale(")
-        bind(gray_base, gray_driver, "FreeInkDisplay.cpp:")
+        base_name = "freeink::FreeInkDisplay::displayGrayscaleBase(freeink::GrayscaleMode"
+        if data.get("gh_release"):
+            # HalDisplay.cpp:67 folds the base operation into dispatch.
+            # Retain both the inverted fallback and the line 1110 call.
+            gray_base = dispatch
+            require(frames[dispatch] == 80 and frames[gray_driver] == 96 and buffer in direct[dispatch]
+                    and any(stack[0].startswith(base_name) and "FreeInkDisplay.cpp:1110" in loc[0]
+                            for _, stack, loc in traces[dispatch]), "Changed inline gray base")
+            bind(dispatch, gray_driver, "FreeInkDisplay.cpp:1110")
+            via = [dispatch]
+        else:
+            gray_base = one(base_name)
+            require(gray_base in direct[dispatch] and buffer in direct[gray_base], "Changed gray base fallback")
+            bind(gray_base, gray_driver, "FreeInkDisplay.cpp:")
+            via = [dispatch, gray_base]
+        gray_refresh = [*to(gray, "xp_hal_display_refresh")[1:], *via, *refresh[refresh.index(buffer):]]
         require(refresh[-2] in direct[gray_driver], "Changed grayscale driver")
         gray_direct = [*gray_refresh[:gray_refresh.index(gray_base)+1], gray_driver, *refresh[-2:]]
         if page:
@@ -1029,7 +1054,7 @@ def qualify(out, prefix, native=False, in_memory=False, locations=None):
     visit = screenshot + "visit"
     encode = screenshot + "encode"
     file = one("ScreenshotUtil::withFile(")
-    raster = one("ResidentImageFrame::raster(")
+    rasters = resident_rasters(data.get("gh_release"), traces, frames, one, anon)
     paint = page.native.paint if composed else one(f"ListBandPresentation::{'lendRows' if native else 'deliver'}(", "::_FUN(void*, unsigned char*, int, int)")
     popup_action = page.list_action if composed else one("ListBandPresentation::popup(void*")
     handlers = defaultdict(set)
@@ -1059,7 +1084,13 @@ def qualify(out, prefix, native=False, in_memory=False, locations=None):
         bound = {pc for r in proof if r["caller"] == art for pc in r["pcs"]}
         require({pc for pc, _, _ in traces[art]} == bound, "Unbound Home art callback")
         # DetailsRaster.cpp now calls the single format selector directly.
-        decoder = one("ImageToFramebufferDecoder::decodeToFramebuffer(")
+        if data.get("gh_release"):
+            # ImagePipeline.h:63 is folded into DetailsRaster.cpp.
+            decoder = "xp_picture_render"
+            require(frames["xp_native_details_cover"] == 240 and frames[decoder] == 176
+                    and "xp_book_image_decoder" in direct["xp_native_details_cover"], "Changed Details selector")
+        else:
+            decoder = one("ImageToFramebufferDecoder::decodeToFramebuffer(")
         require(decoder in direct["xp_native_details_cover"], "Missing direct Details decoder")
 
         # koreader_view.rs asks the screen for the text of each field.
@@ -1264,7 +1295,7 @@ def qualify(out, prefix, native=False, in_memory=False, locations=None):
                 return set()  # The first capture still holds its strip.
             if page and group in dictionary.GROUPS:
                 children = direct[n] | handlers[n]
-                if n == raster and visitor:
+                if n in rasters and visitor:
                     children |= {resident_paint(visitor)}
                 return shown.outgoing(n, children, group, visitor, root, sites.get(n, ()))
             if not native and n == prepare:
@@ -1294,7 +1325,7 @@ def qualify(out, prefix, native=False, in_memory=False, locations=None):
                 children.discard(page.native.restore)
             if arm:
                 children = viewer_page.outgoing(n, children, arm, page.native, page.visit if visitor else None, viewer_bridge)
-                if n == raster and visitor:
+                if n in rasters and visitor:
                     children |= {resident_paint(visitor)}
             if page and labelled and slot != "EpubPage." + PAINT:
                 return page.outgoing(n, children, visitor, root, sites.get(n, ()), arm)
@@ -1314,7 +1345,7 @@ def qualify(out, prefix, native=False, in_memory=False, locations=None):
             # and PresentationSource::deliver both publish null in that slot.
             if group in ("Qr", "Splash", "Sleep", "Popup", *toolbar.GROUPS):
                 children.discard(popup_action)
-            if n == raster and visitor:
+            if n in rasters and visitor:
                 children.add(resident_paint(visitor))
             if visitor and ((n == list_delivery and list_visitor) or n == rows_delivery or any(
                     funcs[0].startswith((app + "scene::list::deliver", app + "sleep_device::rows::replay::"))

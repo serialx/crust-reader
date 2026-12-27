@@ -15,7 +15,7 @@
 extern GfxRenderer renderer;
 extern MappedInputManager mappedInputManager;
 namespace fui = freeink::ui;
-
+// cppcheck-suppress uninitMemberVar // Rust updates::make writes Content::new into the prefix before use.
 UpdateCanvas::UpdateCanvas(const char* title, GfxRenderer& r, MappedInputManager& input)
     : name(title), renderer(r), mappedInput(input) {}
 

@@ -178,6 +178,34 @@ add_test(NAME reader_chain_guard COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_S
 add_test(NAME replay_ownership_h1 COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/replay_ownership/h1/inventory.py)
 add_test(NAME release_license COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_release_license.py)
 add_test(NAME build_cost_tools COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_build_cost_tools.py)
+add_test(NAME builtin_font_tables COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_builtin_font_tables.py)
+add_test(NAME c3_jump_layout COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_c3_jump_layout.py)
+add_test(NAME cost_meter COMMAND ${Python3_EXECUTABLE} -m unittest discover -s ${CMAKE_CURRENT_SOURCE_DIR} -p test_cost.py)
+add_test(NAME service_logs COMMAND ${Python3_EXECUTABLE} -m unittest discover -s ${CMAKE_CURRENT_SOURCE_DIR} -p test_service_logs.py)
+add_test(NAME simple_band_window COMMAND ${Python3_EXECUTABLE} -m unittest discover
+  -s ${CMAKE_CURRENT_SOURCE_DIR}/simple_screen_wire -p test_band_window.py)
+
+# The native-only CI job need not have the firmware inspection tools.
+execute_process(COMMAND ${Python3_EXECUTABLE} -c "from elftools.elf.elffile import ELFFile"
+  RESULT_VARIABLE elf_status ERROR_QUIET)
+if(elf_status EQUAL 0)
+  add_test(NAME compare_firmware COMMAND ${Python3_EXECUTABLE} -m unittest discover -s test -p test_compare_firmware.py
+    WORKING_DIRECTORY ${REPO_ROOT})
+  execute_process(COMMAND ${Python3_EXECUTABLE} -c [[
+from firmware_size import tool_prefix
+import shutil, sys
+prefix = tool_prefix()
+tools = ('as', 'ld', 'objcopy', 'objdump', 'nm', 'readelf')
+sys.exit(not all(shutil.which(prefix + tool) for tool in tools))
+]] WORKING_DIRECTORY ${REPO_ROOT}/scripts RESULT_VARIABLE binutils_status)
+  if(binutils_status EQUAL 0)
+    add_test(NAME firmware_size COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_firmware_size.py)
+  else()
+    message(STATUS "Skipping firmware_size (requires RV32 binutils)")
+  endif()
+else()
+  message(STATUS "Skipping compare_firmware and firmware_size (requires pyelftools)")
+endif()
 add_test(NAME rust_host_link COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_rust_host.py)
 add_test(NAME patch_arduino_hwcdc COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_patch_arduino_hwcdc.py)
 add_test(NAME rust_speed COMMAND ${Python3_EXECUTABLE} ${REPO_ROOT}/scripts/rust_speed.py --check)
@@ -198,13 +226,24 @@ add_subdirectory(ble_remote_turn_gate)
 add_subdirectory(${REPO_ROOT}/lib/BlePageTurner/test BlePageTurnerTests)
 
 add_test(NAME selection_buttons COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_selection_buttons.py)
+add_test(NAME button_remap_release COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_button_remap_release.py)
+add_test(NAME touch_off_menu_tap COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_touch_off_menu_tap.py)
+add_test(NAME side_button_orientation COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_side_button_orientation.py)
+add_test(NAME legacy_confirmation COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/dlg_legacy/confirmation.py)
+
+# The keyboard probe links an rlib. Use the host archive's compiler even when
+# rustup would select another toolchain inside the rust/ workspace.
+execute_process(COMMAND ${XP_FFI_RUSTC} --print sysroot WORKING_DIRECTORY ${CMAKE_BINARY_DIR}
+  OUTPUT_VARIABLE host_sysroot OUTPUT_STRIP_TRAILING_WHITESPACE COMMAND_ERROR_IS_FATAL ANY)
+add_test(NAME legacy_keyboard COMMAND ${CMAKE_COMMAND} -E env "PATH=${host_sysroot}/bin:$ENV{PATH}"
+  "XP_TEST_RUST_ARCHIVE=${XP_FFI_HOST_ARCHIVE}" ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/dlg_legacy/keyboard.py)
 add_test(NAME list_viewport COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_list_viewport.py)
 add_test(NAME clipping_highlight_planes COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_clipping_highlight_planes.py)
 add_test(NAME clipping_selection_text COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_clipping_selection_text.py)
 
 add_test(NAME recursive_dictionary COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_recursive_dictionary.py)
 
-set_tests_properties(selection_buttons clipping_highlight_planes PROPERTIES
+set_tests_properties(selection_buttons clipping_highlight_planes button_remap_release touch_off_menu_tap PROPERTIES
   ENVIRONMENT "XP_TEST_RUST_ARCHIVE=${XP_READER_ARCHIVE_app}")
 
 add_subdirectory(expat_compat)

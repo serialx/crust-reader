@@ -75,7 +75,7 @@ See the [list of differences](docs/crust-differences.md) for details, measuremen
   jump to 100% while the battery was discharging.
 - **OPDS downloads.** Crust draws the title before sending the request.
   A quick reply no longer hides the [“Signing in…” message](docs/crust-differences.md#starting-an-opds-download).
-- **The X3/X4 release image is smaller.** On a Mac it takes SIZE bytes,
+- **The X3/X4 release image is smaller.** On a Mac it takes 5,147,424 bytes,
   down from 5,744,624 bytes in 2.1.0-crust.8. CrossPoint 2.1.0 takes
   5,446,960 bytes.
 - **Show page as QR** and plugin sign-in now use a larger QR code when the

@@ -1,3 +1,4 @@
+// SAFETY(unsafe_code): Host probes lend the frame, recorder and label arrays to synchronous calls only. The button map swaps two of the four label pointers.
 //! The list frame for the probes of screens on shown_list.rs. It records into a log.
 pub use crate::app::presentation_source::{Replay, Use};
 /// The picture of `source` is on the panel now.

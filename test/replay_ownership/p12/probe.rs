@@ -1,3 +1,4 @@
+// SAFETY(unsafe_code): This single-threaded host probe borrows its canvas and view until each replay returns. The mock lock guards the status loan.
 //! The real shown_list.rs and updates/replay.rs. The list frame records into a log.
 #![allow(dead_code, improper_ctypes, static_mut_refs)]
 extern crate self as xp_ui;

@@ -321,9 +321,19 @@ def request_log(path, elf):
         # A generated EPUB directory includes a fixed-width FAT time, independent of millis().
         body = re.sub(r'(/\.crosspoint/epub_[0-9]+_[0-9]+_)[0-9]{10}/', r'\1##########/', match[2])
         lines.append((size, match[1], body))
-    if [size for _, size in printed] != [size for size, _, _ in lines]:
-        return sizes, []  # Missing, reordered or ambiguous messages.
-    return sizes, [(index, size, stamp, body) for (index, size), (_, stamp, body) in zip(printed, lines)]
+
+    # openForPaint logs the same text without the SDK allocation. A console line of
+    # the same length elsewhere need not invalidate the entire trace. An event is
+    # unambiguous only if its earliest and latest ordered matches are the same line.
+    def align(events, positions):
+        return [next((i for i in positions if lines[i][0] == size), None) for _, size in events]
+
+    first = align(printed, iter(range(len(lines))))
+    if None in first:
+        return sizes, []  # Missing or reordered messages.
+    last = align(reversed(printed), reversed(range(len(lines))))
+    return sizes, [(index, size, *lines[i][1:]) if i == j else None
+                   for (index, size), i, j in zip(printed, first, reversed(last))]
 
 
 def requests(parent, candidate, parent_elf, candidate_elf):
@@ -334,6 +344,8 @@ def requests(parent, candidate, parent_elf, candidate_elf):
     omitted = []
     if len(before) == len(after):
         for left, right in zip(before, after):
+            if left is None or right is None:
+                continue
             _, length, previous, message = left
             _, size, millis, body = right
             if body != message or length == size or size - length != len(millis) - len(previous):

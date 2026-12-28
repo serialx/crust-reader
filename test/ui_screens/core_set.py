@@ -660,6 +660,8 @@ def read_records(folders):
     for folder in folders:
         for path in sorted(folder.glob('*.json')):
             row = json.loads(path.read_text())
+            if not isinstance(row, dict) or not row.get('case'):
+                raise ValueError(f'{path}: no coverage record')
             if row['case'] in rows:
                 raise ValueError(f'Recorded twice: {row["case"]}')
             rows[row['case']] = row
@@ -788,6 +790,59 @@ def reasons(path):
     return rows
 
 
+def function_names(table, changed):
+    text = subprocess.run([tool('c++filt')], input='\n'.join(clean(table[a][1]) for a in sorted(changed)),
+                          check=True, capture_output=True, text=True).stdout.splitlines()
+    # Drop the crate hashes: they are long and change with the compiler.
+    return {a: re.sub(r'\[[0-9a-f]{16}\]', '', name) for a, name in zip(sorted(changed), text)}
+
+
+def reach(args):
+    """Report parent witnesses without changing the plan or the candidate-side gate."""
+    images = {capture.sha(elf): elf for elf in args.elf}
+    runs = defaultdict(list)
+    for folder in args.records:
+        if not any(folder.glob('*.json')):
+            raise ValueError(f'{folder}: no coverage')
+    for name, row in read_records(args.records).items():
+        digest = (row.get('image') or {}).get('firmware.elf')
+        if not row.get('marks') or not digest:
+            raise ValueError(f'{name}: no coverage')
+        if digest not in images:
+            raise ValueError(f'No --elf for the image of {name}')
+        runs[digest].append(row)
+
+    # Reverse the diff so DWARF locations are in the recorded parent's source.
+    lines = changed_lines(args.tip, args.parent)
+    cases = {}
+    for digest, elf in images.items():
+        if not runs[digest]:
+            raise ValueError(f'{elf}: no coverage')
+        table = functions(elf)
+        changed = changed_functions(elf, table, lines)
+        names = function_names(table, changed)
+        executed = finder(table)
+        for name in names.values():
+            cases.setdefault(name, set())
+        for row in runs[digest]:
+            try:
+                data = marks(row)
+            except (ValueError, TypeError, zlib.error) as error:
+                raise ValueError(f'{row["case"]}: no coverage ({error})') from error
+            if len(data) != (FLASH_SIZE + IRAM_SIZE) // BLOCK or not any(data):
+                raise ValueError(f'{row["case"]}: no coverage')
+            case = re.sub(r'\+\d+$', '', row['case'])
+            for address in executed(data) & changed.keys():
+                cases[names[address]].add(case)
+
+    print('status\tcase\tfunction')
+    for name, witnesses in sorted(cases.items()):
+        if not witnesses:
+            print('not reached', '', name, sep='\t')
+        for case in sorted(witnesses):
+            print('reached', case, name, sep='\t')
+
+
 def unreached(args):
     elf, *others = args.elf
     elf_image = capture.sha(elf)
@@ -817,10 +872,7 @@ def unreached(args):
         elsewhere |= {clean(rest[a][1]) for a in ran} - {clean(name) for a, (_, name) in rest.items() if a not in ran}
         beside += len(runs)
     reached |= {a for a in changed if clean(table[a][1]) in elsewhere}
-    text = subprocess.run([tool('c++filt')], input='\n'.join(clean(table[a][1]) for a in sorted(changed)),
-                          check=True, capture_output=True, text=True).stdout.splitlines()
-    # Drop the crate hashes: they are long and change with the compiler.
-    title = {a: re.sub(r'\[[0-9a-f]{16}\]', '', name) for a, name in zip(sorted(changed), text)}
+    title = function_names(table, changed)
     names = reasons(args.named) if args.named else {}
     # One name can have several copies. It is reached when every changed copy is.
     lost = {title[a] for a in changed.keys() - reached}
@@ -884,6 +936,13 @@ def main():
     n.add_argument('--step', type=int, required=True)
     n.add_argument('--revision', required=True)
     n.add_argument('--out', type=Path, default=LANES)
+    r = add('reach', reach, 'Report cases that ran changed functions on the parent and functions no case ran. '
+            'Use AFTER/records from the previous step (record and attach) if that image is now the parent, '
+            'or record the parent without --no-coverage. This report does not select cases or replace unreached.')
+    r.add_argument('parent', help='commit of the recorded images')
+    r.add_argument('tip', help='commit to compare with the parent')
+    r.add_argument('records', type=Path, nargs='+', help='parent coverage folders only, including lane runs')
+    r.add_argument('--elf', type=Path, action='append', required=True, help='repeat for every recorded parent image')
     u = add('unreached', unreached, 'List functions with a changed source line that no recorded case executes.')
     u.add_argument('parent', help='parent commit')
     u.add_argument('candidate', help='commit of the candidate image')

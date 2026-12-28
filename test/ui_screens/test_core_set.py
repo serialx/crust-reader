@@ -319,6 +319,38 @@ class Derivation(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, 'Empty coverage'):
                     core_set.store(Path(tmp) / 'records', 'case', marks)
 
+    def test_parent_reach_uses_each_image_and_requires_coverage(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            ui, lane = root / 'ui', root / 'lane'
+            ui.write_bytes(b'ui')
+            lane.write_bytes(b'lane')
+            tables = {ui: self.TABLE, lane: {self.C: (32, 'a'), self.A: (32, 'b')}}
+            for case, elf, address in [('files', ui, self.A + 30), ('web+0', lane, self.A), ('web+1', lane, self.A)]:
+                (root / f'{case}.json').write_text(json.dumps(dict(
+                    case=case, image={'firmware.elf': core_set.capture.sha(elf)}, marks=packed(mask(address)))))
+            args = core_set.argparse.Namespace(parent='parent', tip='tip', records=[root], elf=[ui, lane])
+            with patch.object(core_set, 'functions', side_effect=tables.get), \
+                    patch.object(core_set, 'changed_lines') as diff, \
+                    patch.object(core_set, 'changed_functions', side_effect=lambda elf, table, lines: table), \
+                    patch.object(core_set, 'tool', return_value='cat'), redirect_stdout(io.StringIO()) as out:
+                core_set.reach(args)
+                diff.assert_called_once_with('tip', 'parent')
+                self.assertEqual(out.getvalue().splitlines(), ['status\tcase\tfunction', 'reached\tfiles\ta',
+                                                                'reached\tweb\tb', 'not reached\t\tc'])
+                args.elf = [ui]
+                with self.assertRaisesRegex(ValueError, 'No --elf for the image of web'):
+                    core_set.reach(args)
+                args.elf.append(lane)
+                for data in [None, '', 'broken', packed(b'short'), packed(mask())]:
+                    row = dict(case='missing', image={'firmware.elf': core_set.capture.sha(lane)})
+                    if data is not None:
+                        row['marks'] = data
+                    (root / 'missing.json').write_text(json.dumps(row))
+                    with redirect_stdout(io.StringIO()) as partial, self.assertRaisesRegex(ValueError, 'missing: no coverage'):
+                        core_set.reach(args)
+                    self.assertEqual(partial.getvalue(), '')
+
 
 class Unreached(unittest.TestCase):
     def repository(self, root, *versions):
@@ -418,6 +450,14 @@ void _start(void) {}
                 self.assertTrue(failed)
                 self.assertIn('[unnamed] 4\nadded\n  # rust/src/f.c:14\ncaller\n  # rust/src/f.h:2\n'
                               'changed\n  # rust/src/f.c:6\nshorter\n', text)
+                # The same image is now the parent of a revert. Report witnesses of the old lines.
+                args = core_set.argparse.Namespace(parent=commits[1], tip=commits[0], elf=[elf], records=[root / 'records'])
+                (root / 'records/second.json').write_text(json.dumps(dict(
+                    case='second', image=core_set.image(root), marks=packed(mask(address['added'], address['caller'])))))
+                with redirect_stdout(io.StringIO()) as out, patch.object(core_set, 'HERE', root / 'test/ui_screens'):
+                    core_set.reach(args)
+                self.assertEqual(out.getvalue().splitlines()[1:], ['reached\tsecond\tadded', 'reached\tsecond\tcaller',
+                                                                    'not reached\t\tchanged', 'not reached\t\tshorter'])
                 self.assertFalse(run(['added', 'caller', 'changed', 'shorter'])[0])
                 failed, text = run(['caller', 'changed', 'shorter'])
                 self.assertTrue(failed)

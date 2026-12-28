@@ -111,6 +111,63 @@ class Reference(unittest.TestCase):
         self.cli('compare', self.source)
         self.refuse('duplicate', 'record', self.source)
 
+    def stale(self):
+        self.data['producers']['capture.py'] = '0' * 64
+        save(self.index, self.data)
+
+    def test_restamp(self):
+        self.stale()
+        for verb in [('verify', '--index-only'), ('compare', self.source)]:
+            with self.assertRaisesRegex(ValueError, 'producer changed'):
+                self.cli(*verb)
+        with self.assertRaisesRegex(ValueError, 'at least 60'):
+            self.cli('restamp', self.source)
+        with patch.object(tool, 'MIN_PROOF', 1):
+            self.cli('restamp', self.source)
+        result = json.loads(self.index.read_bytes())
+        self.assertEqual(result['restamps'], [dict(old=self.data['producers'], new=rec.producers(),
+                         count=1, cases_sha256=rec.digest(rec.encode([NAME])))])
+        self.assertEqual(result['cases'], self.data['cases'])
+        self.cli('verify', '--index-only')
+        self.cli('compare', self.source)
+
+    def test_restamp_missing_case(self):
+        self.stale()
+        self.data['cases'][NAME.replace('d0', 'd1')] = self.data['cases'][NAME]
+        save(self.index, self.data)
+        with self.assertRaisesRegex(ValueError, 'missing required cases'):
+            self.cli('restamp', self.source)
+
+    def test_restamp_other_image(self):
+        self.stale()
+        path = self.source / 'receipts.json'
+        summary = json.loads(path.read_bytes())
+        summary['artifacts']['firmware.bin'] = '0' * 64
+        save(path, summary)
+        with self.assertRaisesRegex(ValueError, 'not step 57'):
+            self.cli('restamp', self.source)
+
+    @patch.object(tool, 'MIN_PROOF', 1)
+    def test_restamp_changed_panel(self):
+        self.stale()
+        wire = self.root / NAME / 'wire'
+        wire.write_text(wire.read_text().replace(rec.panel.transaction(bytes([1, 170])),
+                                                 rec.panel.transaction(bytes([1, 171]))))
+        receipt = self.root / 'receipt.json'
+        data = json.loads(receipt.read_bytes())
+        data['wire'] = rec.digest('\n'.join(rec.panel.decode(self.root / NAME)['cs']).encode())
+        save(receipt, data)
+        self.refuse('panel CS row 2', 'restamp', self.source)
+        self.assertEqual(json.loads(self.index.read_bytes()), self.data)
+
+    @patch.object(tool, 'MIN_PROOF', 1)
+    def test_restamp_changed_picture(self):
+        self.stale()
+        picture, = (self.root / NAME / 'run/shots').glob('*.png')
+        Image.new('1', (8, 8), 1).save(picture)
+        self.refuse('picture changed', 'restamp', self.source)
+        self.assertEqual(json.loads(self.index.read_bytes()), self.data)
+
     def test_heap_rise(self):
         path = self.root / 'receipt.json'
         receipt = json.loads(path.read_bytes())

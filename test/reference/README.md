@@ -110,7 +110,14 @@ The original receipt must be fresh and use the current capture sources. For a la
 [recording.py](recording.py) hashes whole producer files or the listed functions and constants
 from mixed modules. Keep this dependency list current when moving code. Changes to capture,
 fixture generation, instrumentation, FAT staging, wire decoding, heap extraction or emulator
-identity require a new baseline. The effective contract includes navigation, waits, inputs,
+identity invalidate the index. To prove a producer edit leaves observations unchanged,
+run `python3 test/reference/reference.py restamp DIR` with fresh step 57 receipt
+directories (one or more, without case filters). The comparison rules above still apply.
+Supply every indexed case unless the exact change has a reviewed caller analysis.
+For PIC58, supply one case per group in the group list and every indexed
+`reader-index-failed` case. The minimum is always 60. A successful proof records
+the old and new keys, count and SHA-256 of the sorted JSON array of case names.
+A new emulator identity needs a new baseline. The effective contract includes navigation, waits, inputs,
 faults, gauge and screen definitions. Recompute it per case instead of using the whole suite hash.
 Paths, selection, report, store and judgment code do not invalidate a recording. Producer
 source edits are conservative, including comments inside a selected function.

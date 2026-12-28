@@ -160,12 +160,48 @@ def add(index, name, root, parts, store):
                                 contract=rec.contracts.contract_hash(contract, 'x3'), parts=keys)
 
 
+# Only this reviewed transition has bounded reach. In capture.py the chapter
+# check only runs for reader-index-failed. The stock run_with_breakpoint
+# caller never supplies "after", so it cannot enter fault.py's changed arm.
+PIC58 = {
+    'capture.py': ('3dbc80ac281eef97b2227b22429973cf8f82c54916dd05752c80400a9fde1841',
+                   '75ec043a6903d3c646e6602f7c57dea67a41a558ab318d79ab8a1c50869412b6'),
+    'fault.py': ('4a508cb5df859d643b75425afef61463574ae1e69614229e988b3a33c8784ca6',
+                 'f34ce6786377ffee745cb5c5cce04db1a714e066246c4855504eeacf143042a4'),
+}
+MIN_PROOF = 60
+
+
+def group(name):
+    return re.sub(r'-t[0-4]$', '', name.split('-', 3)[3])
+
+
+def restamp(index, names):
+    old, new = index['producers'], rec.producers()
+    changes = {k: (old.get(k), new.get(k)) for k in old.keys() | new.keys() if old.get(k) != new.get(k)}
+    if not changes:
+        raise ValueError('capture producers already current')
+    required = set(index['cases'])
+    if changes == PIC58:
+        required = {n for n in required if group(n) == 'reader-index-failed'}
+    missing = required - names
+    if missing:
+        raise ValueError(f'missing required cases: {sorted(missing)}')
+    groups = {group(n) for n in index['cases']}
+    if len(names) < MIN_PROOF or {group(n) for n in names} != groups:
+        raise ValueError(f'expected at least {MIN_PROOF} cases covering every group')
+    # Validate the entire proposed index. Publish only after all comparisons.
+    proof = dict(old=old, new=new, count=len(names), cases_sha256=digest(encode(sorted(names))))
+    return dict(index, producers=new, restamps=[*index.get('restamps', []), proof])
+
+
 def ingest(args, index, store):
     recording = args.command == 'record'
+    stamping = args.command == 'restamp'
     sources = {}
     for folder in args.receipts:
         summary = rec.receipts.read(folder / 'receipts.json')
-        identity = rec.check_source(summary, recording)
+        identity = rec.check_source(summary, recording or stamping)
         if identity != index.setdefault('emulator', identity):
             raise ValueError(f'{folder}: wrong emulator')
         for row in summary['cases']:
@@ -177,12 +213,15 @@ def ingest(args, index, store):
             sources[name] = (folder / name, summary, row)
     if not sources or (args.cases and set(args.cases) != sources.keys()):
         raise ValueError(f'missing receipt cases: {set(args.cases or []) - sources.keys()}')
-    if not recording:
+    if stamping:
+        index = restamp(index, set(sources))
+        validate(index, index['cases'])
+    elif not recording:
         validate(index, sources)
     for name, contract in rec.definitions(sources):
         root, summary, row = sources[name]
         with context(name, 'capture'):
-            parts = rec.collect(root, summary, row, contract, recording)
+            parts = rec.collect(root, summary, row, contract, recording or stamping)
             if recording:
                 rec.check_inventory(root, row)
                 add(index, name, root, parts, store)
@@ -194,7 +233,7 @@ def ingest(args, index, store):
                 rec.check_inventory(root, row)
                 print(f'{name}: panel CS, SDK kinds, refresh counts, startup, themes, '
                       f'{count} named pictures and stored files match')
-    if recording:
+    if recording or stamping:
         # One line per case for review, with seed inventories shared across cases.
         header = {k: v for k, v in index.items() if k not in ('seeds', 'cases')}
         data = encode(header).decode()[:-1]
@@ -238,7 +277,7 @@ def check_counts(index):
     lines = INDEX.with_name('groups.tsv').read_text().splitlines()
     expected = {group: int(count) for _, group, count in
                 (line.split('\t') for line in lines if not line.startswith('#'))}
-    actual = Counter(re.sub(r'-t[0-4]$', '', n.split('-', 3)[3]) for n in index['cases'])
+    actual = Counter(group(n) for n in index['cases'])
     if actual != expected:
         raise ValueError(f'index group counts differ: {actual.items() ^ expected.items()}')
 
@@ -284,10 +323,13 @@ def main(argv=None):
     parser.add_argument('--index', type=Path, default=INDEX)
     parser.add_argument('--store', type=Path, default=STORE)
     modes = parser.add_subparsers(dest='command', required=True)
-    for mode in ('record', 'compare'):
+    for mode in ('record', 'compare', 'restamp'):
         p = modes.add_parser(mode)
         p.add_argument('receipts', type=Path, nargs='+')
-        p.add_argument('--cases', nargs='+')
+        if mode == 'restamp':
+            p.set_defaults(cases=None)
+        else:
+            p.add_argument('--cases', nargs='+')
     modes.add_parser('verify').add_argument('--index-only', action='store_true')
     modes.add_parser('list')
     p = modes.add_parser('show')
@@ -308,7 +350,7 @@ def main(argv=None):
         index = dict(version=VERSION, producers=rec.producers(), seeds={}, cases={})
     else:
         index = rec.receipts.read(args.index)
-    if args.command in ('record', 'compare'):
+    if args.command in ('record', 'compare', 'restamp'):
         if args.command == 'record' and index['cases']:
             validate(index, index['cases'])
         return ingest(args, index, store)

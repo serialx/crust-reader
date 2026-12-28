@@ -115,7 +115,7 @@ def build(directory, source, side, archive):
                                           (source / 'selection.inc').read_text())
     text = (HERE / 'dict/rows.in').read_text()
     for label, body in {
-        'HEAP': part((FFI / 'lib.rs').read_text(), 'use core::alloc::{GlobalAlloc, Layout};', '#[no_mangle]'),
+        'HEAP': part((FFI / 'lib.rs').read_text(), 'use core::panic::PanicInfo;', '#[no_mangle]'),
         'ABI': FFI / 'dictionary/abi.rs',
         'RECORD': FFI.parent.parent / 'xp-ui/src/settings/table/record.rs',
         'READ': (source / 'read.inc').read_text(),

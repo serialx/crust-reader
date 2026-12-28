@@ -121,7 +121,7 @@ void xp_store_mkdir() {
   call(__func__);
   std::printf("mkdir existing %d\n", volume.mkdir("/.crosspoint"));
 }
-bool xp_store_write(const char* path, std::string* data) {
+bool xp_store_write(const char* path, const std::string* data) {
   call(__func__);
   const auto backup = std::string(path) + ".bak";
   const auto tmp = std::string(path) + ".tmp";
@@ -190,3 +190,11 @@ void directoryRewind(XpSdFileSlot* slot) { handle(slot)->rewind(); }
 bool directoryIsFolder(XpSdFileSlot* slot) { return handle(slot)->isDirectory(); }
 size_t directoryName(XpSdFileSlot* slot, char* name, size_t len) { return handle(slot)->getName(name, len); }
 bool cardExists(const char* path) { return volume.exists(path); }
+
+uint64_t cardCapacity() { return uint64_t(volume.clusterCount()) * volume.bytesPerCluster(); }
+bool cardUsage(uint64_t& out) {
+  const int32_t free = volume.freeClusterCount();
+  if (free < 0) return false;
+  out = cardCapacity() - uint64_t(free) * volume.bytesPerCluster();
+  return true;
+}

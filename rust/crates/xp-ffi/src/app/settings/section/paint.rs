@@ -25,10 +25,7 @@ impl Editor {
                 let source = {
                     let source = option_popup::current_source();
                     let arena = &*self.commands.get();
-                    let start = arena.pointer().cast_const();
-                    if source >= start.cast()
-                        && source < start.wrapping_add(arena.capacity().into()).cast()
-                    {
+                    if arena.contains(source) {
                         source
                     } else {
                         ptr::null()

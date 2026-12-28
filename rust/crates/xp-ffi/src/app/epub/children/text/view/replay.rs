@@ -30,9 +30,10 @@ pub(super) struct Saved {
     font: i32,
 }
 crate::app::scene::shown_list::starts_with_source!(Saved: source);
-#[cfg(target_pointer_width = "32")]
-const _: () =
-    assert!(size_of::<Saved>() <= size_of::<Hits>() && align_of::<Saved>() <= align_of::<Hits>());
+const _: () = assert!(
+    size_of::<Saved>() <= size_of::<Hits>()
+        && align_of::<Saved>() <= align_of::<crust_platform::display_storage::Published<Hits>>()
+);
 
 /// The operands of one recording.
 struct Labels<'a> {

@@ -47,7 +47,8 @@ freeink::EpdBus::~EpdBus() = default;
 InputManager::InputManager() = default;
 HalGPIO gpio;
 HalPowerManager powerManager;
-HalClock halClock;
+HalFrontlight HalFrontlight::instance;
+HalTiltSensor halTiltSensor;
 void HalGPIO::begin() { _deviceType = DeviceType::X3; }
 bool HalGPIO::hasEdgeSideButtons() const { return _deviceType == DeviceType::X3; }
 bool HalGPIO::hasTouch() const { return board[XP_SETTINGS_TOUCH]; }
@@ -66,7 +67,8 @@ XpHalInputPoll HalGPIO::pollRaw() {
   pollButtons();
   return {&state, heldButtons(), sample.usb};
 }
-void HalClock::begin() { state.available = board[XP_SETTINGS_CLOCK]; }
+bool Rtc::begin() { return board[XP_SETTINGS_CLOCK]; }
+void HalTiltSensor::begin() { state.available = board[XP_SETTINGS_TILT]; }
 uint32_t millis() { return sample.loopTick; }
 void gpio_hold_en(int) { unserved("gpio_hold_en"); }
 void gpio_hold_dis(int) { unserved("gpio_hold_dis"); }
@@ -138,6 +140,22 @@ static void verifyHome() {
   check(!renderer.displayedSource() && !shown->withPresentationRows(replayRows, nullptr), "withdraw");
   std::puts("Home withdrawn");
 }
+// Optional second pass. The observation borrows the displayed source
+// before the render guard is released, without withdrawing it or painting again.
+static void observeDisplay() {
+  const auto* shown = renderer.displayedSource();
+  const auto number = panelRefreshes();
+  if (!shown) {
+    std::printf("no source %u\n", number);
+    return;
+  }
+  auto path = replayPath + "." + std::to_string(number);
+  auto* file = std::fopen(path.c_str(), "wb");
+  check(file, "open displayed image");
+  bool ok = shown->withPresentationRows(replayRows, file);
+  check(!std::fclose(file), "close displayed image");
+  std::printf("observed %u %d %d\n", number, int(ok), int(display.isInverted()));
+}
 void renderPower(bool take) {
   static bool valid;
   auto ctx = powerManager.context();
@@ -149,7 +167,10 @@ void renderPower(bool take) {
     call("xp_hal_power_unlock");
     xp_hal_power_unlock(ctx.state, &ctx.services, valid);
     std::puts("render complete");
-    if (!endTick) verifyHome();
+    if (!endTick)
+      verifyHome();
+    else if (std::getenv("CRUST_SIM_REPLAY"))
+      observeDisplay();
   }
 }
 uint16_t HalPowerManager::getBatteryPercentage() const {
@@ -180,7 +201,9 @@ static const XpAppResources& app() { return rustAppResources(renderer, mappedInp
 static const XpEpubLeaves& leaves() { return rustEpubResources(renderer, mappedInputManager); }
 void startDrawing(XpAppResources& resources, XpAppRuntime& runtime, XpEpubLeaves& epub) {
   gpio.begin();
+  BoardConfig::ACTIVE = BoardConfig::XTEINK_X3;
   halClock.begin();
+  halTiltSensor.begin();
   powerManager.begin();
   appTable = &resources;
   runtimeTable = &runtime;
@@ -192,6 +215,7 @@ void startDrawing(XpAppResources& resources, XpAppRuntime& runtime, XpEpubLeaves
     return owner().name(args...); \
   }
   BIND(resources, app, settings_snapshot);
+  BIND(resources, app, popup_facts);
   BIND(resources, app, theme_snapshot);
   BIND(resources, app, refresh);
   BIND(resources, app, buffer_allocate);
@@ -206,6 +230,8 @@ void startDrawing(XpAppResources& resources, XpAppRuntime& runtime, XpEpubLeaves
   BIND(epub, leaves, popup_input);
   BIND(epub, leaves, popup_show);
   BIND(epub, leaves, popup_close);
+  BIND(epub, leaves, status_facts);
+  BIND(epub, leaves, text_storage);
   BIND(runtime, appRuntime, input_poll);
   BIND(runtime, appRuntime, input_mapped_query);
   BIND(runtime, appRuntime, input_power_suppressed);
@@ -288,3 +314,17 @@ bool HalGPIO::wasTouchReleased() const { return false; }
 unsigned long HalGPIO::lastTouchHeldMs() const { return 0; }
 unsigned long HalGPIO::getHeldTime() const { return buttonDuration(); }
 bool InputManager::isPowerButtonPhysicallyPressed() const { return heldButtons() & (1u << HalGPIO::BTN_POWER); }
+
+uint64_t cardCapacity();
+bool cardUsage(uint64_t&);
+uint64_t HalStorage::sdTotalBytes() { return cardCapacity(); }
+bool HalStorage::sdUsedBytes(uint64_t& used) { return cardUsage(used); }
+extern "C" int64_t sampledEpoch();
+bool Rtc::now(DateTime& out) {
+  const time_t now = sampledEpoch();
+  struct tm t;
+  if (!gmtime_r(&now, &t)) return false;
+  out = {uint16_t(t.tm_year + 1900), uint8_t(t.tm_mon + 1), uint8_t(t.tm_mday), uint8_t(t.tm_hour),
+         uint8_t(t.tm_min),          uint8_t(t.tm_sec),     uint8_t(t.tm_wday)};
+  return true;
+}

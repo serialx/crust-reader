@@ -91,7 +91,11 @@ struct TextStorage {
   OptionPopup popup;
   PreviewLayout preview;
 };
+#if UINTPTR_MAX == UINT32_MAX
 static_assert(sizeof(TextStorage) <= 752 && alignof(TextStorage) <= alignof(uint32_t));
+#else
+static_assert(sizeof(TextStorage) == 800 && alignof(TextStorage) == 8);
+#endif
 }  // namespace
 
 void storage(GfxRenderer& renderer, MappedInputManager& input, uint8_t operation, void* raw, void* data) {
@@ -156,7 +160,12 @@ extern GfxRenderer renderer;
 // Rust lays the preview out and records it (option_popup/text_settings.rs).
 extern "C" void xp_native_text_preview(void* raw, int32_t font, XpUiTextPreviewKey* key, XpUiTextSample* out) {
   static_assert(sizeof(std::unique_ptr<uint8_t[]>) == sizeof(uint8_t*));
+#if UINTPTR_MAX == UINT32_MAX
   static_assert(sizeof(XpUiTextSample) == 24);
+#else
+  static_assert(sizeof(XpUiTextSample) == 40 && alignof(XpUiTextSample) == 8 &&
+                offsetof(XpUiTextSample, language) == 32);
+#endif
   auto& page = static_cast<textsettings::TextStorage*>(raw)->preview;
   *key = textsettings::Preview(font).key;
   *out = {reinterpret_cast<uint8_t**>(&page.arena),

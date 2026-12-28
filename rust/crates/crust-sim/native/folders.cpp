@@ -45,3 +45,19 @@ HalFile HalStorage::open(const char* path, oflag_t mode) {
   return file;
 }
 bool HalStorage::exists(const char* path) { return cardExists(path); }
+
+bool String::concat(const char* bytes, size_t size) {
+  append(bytes, size);
+  return true;
+}
+
+#undef xp_store_mkdir
+#undef xp_store_write
+extern "C" void xp_store_mkdir();
+extern "C" bool xp_store_write(const char*, const std::string*);
+bool HalStorage::mkdir(const char* path, bool) {
+  check(!std::strcmp(path, "/.crosspoint"), "mkdir");
+  xp_store_mkdir();
+  return exists(path);
+}
+bool HalStorage::writeFile(const char* path, const String& data) { return xp_store_write(path, &data); }

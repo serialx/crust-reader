@@ -103,17 +103,18 @@ struct Frame {
     publisher: u8,
 }
 
+use crust_platform::display_storage::{Published, TextStorage};
 pub(crate) struct Owner {
     model: ModelCell<Model>,
     frame: UnsafeCell<Frame>,
     // The receipt replaces the scratch hits only after publication.
-    scratch: UnsafeCell<MaybeUninit<Hits>>,
+    scratch: UnsafeCell<Published<Hits>>,
     families: UnsafeCell<Vec<Text>>,
     sizes: UnsafeCell<Vec<Size>>,
     edit: Cell<Edit>,
     popup: Cell<*mut c_void>,
     // TextSettingsStorage.cpp checks the size and alignment of the native popup and preview.
-    native: UnsafeCell<MaybeUninit<[u32; 188]>>,
+    native: UnsafeCell<MaybeUninit<TextStorage>>,
 }
 
 struct Size {

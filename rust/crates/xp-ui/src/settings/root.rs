@@ -53,8 +53,7 @@ pub enum Log {
 /// changes exclude rendering. Callbacks retain no loans and cannot reenter render.
 pub unsafe trait Host {
     type Memory: Memory;
-    fn lock(&self);
-    fn unlock(&self);
+    fn lock(&self) -> impl Drop + '_;
     /// Translations are immutable built-in table strings, including their NUL.
     fn translate(&self, id: u16) -> &'static CStr;
     fn layout(&self, out: &mut view::Layout);
@@ -142,14 +141,7 @@ impl<H: Host> Root<H> {
         }
     }
     fn model<R>(&self, f: impl FnOnce(&mut Model) -> R) -> R {
-        struct Guard<'a, H: Host>(&'a H);
-        impl<H: Host> Drop for Guard<'_, H> {
-            fn drop(&mut self) {
-                self.0.unlock();
-            }
-        }
-        self.host.lock();
-        let _guard = Guard(&self.host);
+        let _guard = self.host.lock();
         f(unsafe { &mut *self.model.get() })
     }
     pub fn host(&self) -> &H {

@@ -11,6 +11,9 @@ NATIVE = HERE / "native"
 SOURCES = """
 src/components/themes/BaseTheme.cpp
 src/CrossPointSettings.cpp
+lib/Serialization/PersistableStore.cpp
+src/components/SimpleScreenPresentation.cpp
+src/activities/boot_sleep/SleepRows.cpp
 src/SdCardFontSystem.cpp
 rust/crates/crust-sim/native/folders.cpp
 src/util/DictionaryRegistry.cpp
@@ -23,6 +26,12 @@ src/components/ListLeaves.cpp
 src/activities/settings/RustSettingsDrawing.cpp
 src/components/PopupPresentation.cpp
 src/activities/settings/SettingsActivity.cpp
+src/activities/settings/AboutHardware.cpp
+src/activities/settings/TextSettingsStorage.cpp
+src/activities/settings/TextSettingsPreview.cpp
+lib/Epub/Epub/Paragraph.cpp
+lib/Epub/Epub/hyphenation/Hyphenator.cpp
+lib/hal/HalClock.cpp
 src/activities/reader/DefinitionBand.cpp
 src/components/StatusPreviewBands.cpp
 lib/MiniBidi/RustBidi.cpp
@@ -46,6 +55,7 @@ src/FontShaping.cpp
 # The resource units also define unrelated reader, book and network entry
 # points. Keep those private to the kit. Rust still lands on a named stop.
 PRIVATE = """
+xp_native_sleep_capture xp_native_sleep_unpublish xp_native_replay_publish
 XP_HEADER_ICONS freeink_x3_abandon_band xp_native_definition_band_begin xp_native_dictionary_recording
 xp_native_restore_navigation xp_settings_calibrate xp_settings_clear xp_settings_disconnect
 xp_settings_prepare_restart xp_settings_restart xp_settings_wifi_active sampleReaderChildTheme xp_book_show_hidden xp_boot_failed xp_boot_forget
@@ -59,9 +69,11 @@ xp_native_prepared_lines xp_native_prepared_open xp_native_prepared_reserve xp_n
 xp_native_screen_replace_pending xp_native_shape_can_map xp_native_shape_log xp_native_shape_map
 xp_native_shape_unmap xp_native_source_forget xp_native_splash_adopt xp_native_toolbar_prepare
 xp_prepare_join_network xp_reader_battery xp_reader_charging xp_reader_format_clock
-xp_reader_shared_back xp_reader_status_offset xp_settings_save_begin xp_settings_save_end
+xp_reader_shared_back xp_reader_status_offset
+xp_store_mkdir xp_store_log xp_store_acquire xp_store_release xp_store_exists xp_store_read xp_store_write xp_store_init xp_store_destroy
 """.split()
 TO_KIT = """
+xp_native_sleep_displayed xp_settings_hardware xp_settings_sd_usage xp_settings_save_begin xp_settings_save_end xp_native_simple_current
 xp_native_front_order xp_settings_shell_metrics xp_native_screen_mark xp_native_screen_keep
 xp_settings_facts xp_settings_option xp_settings_active_font xp_settings_font_bound xp_settings_languages
 xp_native_dictionary_record_begin xp_native_dictionary_record_end xp_reader_popup_index

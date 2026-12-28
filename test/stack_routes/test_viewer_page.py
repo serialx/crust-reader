@@ -94,6 +94,30 @@ class ViewerPage(unittest.TestCase):
                 fails("Changed viewer image table")
                 words[i] = original
 
+    def test_page_aligned_image_table(self):
+        functions, blocks, words = linked()
+        table = f"{viewer.DEVICE}rows::IMAGE_ROWS"
+        body = (blocks[page.LEND].splitlines()[0] + "\n"
+                "1: lui a2,0x3c4b8\n2: mv a2,a2\n3: mv a0,s4\n4: mv a1,s0\n"
+                "5: auipc ra,0xffe9f\n6: jalr 334(ra) # 42076cc4 <xp_native_splash_adopt>\n")
+        from unittest.mock import Mock
+        symbols = Mock()
+        symbols.read_text.return_value = f"3c4b8000 0000001c r {table}\n"
+        with patch.object(page, "_elf_words", return_value=words) as load:
+            def check(code):
+                page.evidence(functions, {**blocks, page.LEND: code}, b"", symbols)
+
+            check(body)
+            load.assert_called_once_with(b"", 0x3c4b8000, 7)
+            for bad in ("0x3c4b8", "a2,a2", "xp_native_splash_adopt"):
+                with self.assertRaisesRegex(ConfigError, "Missing viewer image table"):
+                    check(body.replace(bad, "other"))
+            with self.assertRaisesRegex(ConfigError, "Missing viewer image table"):
+                check(body + body[body.index("1: lui"):])
+            words[1] += 4
+            with self.assertRaisesRegex(ConfigError, "Changed viewer image table"):
+                check(body)
+
     def test_inlined_hint_wrapper(self):
         functions, blocks, words = linked()
         body = blocks.pop(page.HINTS)

@@ -12,6 +12,7 @@ inline void call(const char* name) { std::printf("call %s\n", name); }
 void mountCard(const char* image, bool refuse);
 void loadDocuments();
 void displayBegin(const char* events);
+unsigned panelRefreshes();
 uint32_t wakeReason();
 uint32_t tick();
 // Offsets and widths are shared with SettingsBoard.cpp and the Rust reader.

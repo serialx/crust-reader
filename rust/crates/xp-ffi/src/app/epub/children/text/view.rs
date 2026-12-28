@@ -299,7 +299,7 @@ unsafe fn publish_hits(raw: *mut c_void) {
                 &f.next,
                 f.rendering.tabs[f.rendering.tab as usize].pending_scroll,
             );
-            m.hits = (*owner.scratch.get()).assume_init_read();
+            m.hits = (*owner.scratch.get()).0.assume_init_read();
         }
         m.ready
     });

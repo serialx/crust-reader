@@ -46,7 +46,7 @@ struct Source {
 }
 
 #[repr(C)]
-struct Recorded {
+pub(in crate::app) struct Recorded {
     source: Source,
     memo: Memo,
     commands: *const Command,
@@ -54,20 +54,18 @@ struct Recorded {
 }
 
 const SLOTS: usize = 2;
-#[cfg(any(not(crust_shipping), target_pointer_width = "32"))]
-const _: () = {
-    assert!(size_of::<Source>() == 8);
-    assert!(size_of::<Recorded>() <= SLOTS * size_of::<Command>());
-    assert!(align_of::<Recorded>() <= align_of::<Command>());
-};
+pub(in crate::app::settings) fn storage(
+    commands: core::alloc::Layout,
+) -> (core::alloc::Layout, usize) {
+    crust_platform::display_storage::list::<Command, Recorded, SLOTS>(commands)
+}
 
 fn slot(commands: *mut Command, capacity: u16) -> Option<*mut Recorded> {
-    #[cfg(all(crust_shipping, target_pointer_width = "64"))]
-    crust_sim_settings_slot();
     if commands.is_null() || capacity as usize <= SLOTS {
         return None;
     }
-    Some(commands.wrapping_add(capacity as usize - SLOTS).cast())
+    let layout = core::alloc::Layout::array::<Command>(capacity.into()).ok()?;
+    Some(commands.cast::<u8>().wrapping_add(storage(layout).1).cast())
 }
 
 /// A list on the panel. Without a record it is shown, but no screen can repeat it.

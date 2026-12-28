@@ -21,14 +21,13 @@ impl<M: Memory> Commands<M> {
     pub fn capacity(&self) -> u16 {
         self.capacity
     }
+    pub fn allocation(&self) -> Layout {
+        M::list_layout(Layout::array::<Command>(self.capacity.into()).unwrap())
+    }
     fn release(&mut self) {
         if self.present() {
-            unsafe {
-                M::release(
-                    self.pointer.cast(),
-                    Layout::array::<Command>(self.capacity.into()).unwrap(),
-                )
-            };
+            let layout = self.allocation();
+            unsafe { M::release(self.pointer.cast(), layout) };
             self.pointer = ptr::null_mut();
         }
     }
@@ -41,8 +40,14 @@ impl<M: Memory> Commands<M> {
         }
         self.release();
         self.capacity = count;
-        self.pointer = M::allocate(Layout::array::<Command>(count.into()).unwrap()).cast();
+        self.pointer = M::allocate(self.allocation()).cast();
         self.present()
+    }
+    pub fn contains(&self, source: *const core::ffi::c_void) -> bool {
+        let start = self.pointer.cast_const().cast::<u8>();
+        self.present()
+            && source >= start.cast()
+            && source < start.wrapping_add(self.allocation().size()).cast()
     }
     pub fn slice(&mut self) -> &mut [Command] {
         assert!(self.present());

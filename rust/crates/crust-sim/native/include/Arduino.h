@@ -8,6 +8,9 @@
 uint32_t millis();
 uint32_t micros();
 struct HostEsp {
+  const char* getChipModel() const { return "ESP32-C3"; }
+  uint32_t getChipRevision() const { return 3; }
+  uint32_t getFlashChipSize() const { return 16U << 20; }
   uint32_t getFreeHeap() const;
   uint32_t getMaxAllocHeap() const;
   void restart() const { std::abort(); }

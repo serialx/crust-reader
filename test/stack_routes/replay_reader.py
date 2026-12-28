@@ -284,7 +284,7 @@ class Reader:
         self.check_calls(traces, bound)
         self.xtc = xtc.Routes(direct, functions, traces, blocks, one, bind)
         self.evidence["Xtc"] = xtc.evidence(functions, blocks, elf)
-        self.evidence["Viewer"] = viewer_page.evidence(functions, blocks, elf)
+        self.evidence["Viewer"] = viewer_page.evidence(functions, blocks, elf, work / "symbols.txt")
         for caller, targets in self.xtc.edges.items():
             self.fixed[caller] |= targets
 

@@ -1,5 +1,21 @@
 // SAFETY(unsafe_code): The host-only app harness lends mock activities and test buffers to synchronous reader calls.
 #![feature(optimize_attribute, stmt_expr_attributes)]
+// Root and the runtime callbacks in settings_tests share one nonrecursive lock.
+extern crate self as crust_platform;
+fn set_model(held: bool) {
+    std::thread_local! { static HELD: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
+    assert_ne!(HELD.replace(held), held);
+}
+fn model_lock() -> impl Drop {
+    struct Guard;
+    impl Drop for Guard {
+        fn drop(&mut self) {
+            set_model(false);
+        }
+    }
+    set_model(true);
+    Guard
+}
 // Compile the production application bridge with the host allocator and test runtime.
 #[path = "../../../rust/crates/xp-ffi/src/sync/account.rs"]
 mod account;

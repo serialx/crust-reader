@@ -785,7 +785,7 @@ pub(in crate::app) unsafe extern "C" fn xp_popup_submit(
         return false;
     };
     let mut token = ptr::null_mut();
-    if !canvas && (app.runtime.render_owned_by_current_task_retire_p18)() == 0 {
+    if !canvas && !crust_platform::render_owned() {
         token = (app.runtime.render_try_lock)();
         if token.is_null() {
             return false;

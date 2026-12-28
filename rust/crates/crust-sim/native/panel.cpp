@@ -17,6 +17,7 @@ std::ofstream events;
 alignas(XP_DISPLAY_STATE_ALIGN) uint8_t storage[XP_DISPLAY_STATE_BYTES];
 XpDisplaySource* source;
 uint32_t clockMs;
+unsigned refreshes;
 void byte(char kind, uint8_t value) { events.put(kind).put(static_cast<char>(value)); }
 void execute(uint32_t op, uint32_t arg = 0) {
   XpDisplayRequest request{};
@@ -104,6 +105,13 @@ extern "C" bool freeink_x3_reverse_band(void*, const uint8_t* p, size_t n) {
   for (; n; n -= 99) block(p + n - 99, 99);
   return true;
 }
+extern "C" bool freeink_x3_reverse_columns(void*, const uint8_t* p, size_t n, uint8_t first, uint8_t columns) {
+  call(__func__);
+  check(source && n <= source->capacity && n % 99 == 0 && columns && first + columns <= 99, "X3 columns");
+  for (; n; n -= 99) block(p + n - 99 + first, columns);
+  return true;
+}
+unsigned panelRefreshes() { return refreshes; }
 void displayBegin(const char* path) {
   events.open(path, std::ios::binary);
   check(bool(events), "panel events");
@@ -118,6 +126,7 @@ void displayBegin(const char* path) {
   bus.cmd = [](void*, uint8_t v) {
     call("bus.cmd");
     byte('c', v);
+    if (v == 0x12) ++refreshes;
   };
   bus.data8 = [](void*, uint8_t v) {
     call("bus.data8");

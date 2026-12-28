@@ -288,3 +288,5 @@ void adoptClock() {
   xp_hal_time_init(&time);
   check(floorNvs == utc && epoch == utc, "RTC adoption");
 }
+
+extern "C" int64_t sampledEpoch() { return epoch + (sample.loopTick - adopted) / 1000; }

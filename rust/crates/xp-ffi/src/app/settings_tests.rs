@@ -10,7 +10,6 @@ use xp_ui::{
 #[derive(Default)]
 struct State {
     locked: bool,
-    model: bool,
     fail_child: bool,
     fail_shell: bool,
     fail_arena: bool,
@@ -90,16 +89,10 @@ unsafe extern "C" fn unlock(_: *mut c_void) {
     });
 }
 unsafe extern "C" fn model_lock() {
-    state(|s| {
-        assert!(!s.model);
-        s.model = true;
-    });
+    crate::set_model(true);
 }
 unsafe extern "C" fn model_unlock() {
-    state(|s| {
-        assert!(s.model);
-        s.model = false;
-    });
+    crate::set_model(false);
 }
 unsafe extern "C" fn yes(_: u8) -> u8 {
     1

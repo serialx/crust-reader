@@ -49,11 +49,15 @@ struct Facts {
 struct Platform(Rc<Facts>);
 unsafe impl Host for Platform {
     type Memory = Heap;
-    fn lock(&self) {
+    fn lock(&self) -> impl Drop + '_ {
+        struct Guard<'a>(&'a Cell<bool>);
+        impl Drop for Guard<'_> {
+            fn drop(&mut self) {
+                assert!(self.0.replace(false));
+            }
+        }
         assert!(!self.0.locked.replace(true));
-    }
-    fn unlock(&self) {
-        assert!(self.0.locked.replace(false));
+        Guard(&self.0.locked)
     }
     fn translate(&self, _: u16) -> &'static CStr {
         if self.0.language.get() {

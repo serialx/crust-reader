@@ -63,11 +63,15 @@ pub(super) struct NativeMemory;
 #[cfg(all(feature = "display-uc8253", crust_shipping))]
 unsafe impl super::scene::shown_list::Record for xp_ui::settings::root::Commands<NativeMemory> {
     unsafe fn extent(this: *const Self) -> (*const u8, usize) {
-        let bytes = usize::from((*this).capacity()) * size_of::<xp_ui::scene::Command>();
+        let bytes = (*this).allocation().size();
         ((*this).pointer().cast_const().cast(), bytes)
     }
 }
 unsafe impl Memory for NativeMemory {
+    #[cfg(all(crust_shipping, feature = "display-uc8253"))]
+    fn list_layout(commands: Allocation) -> Allocation {
+        painted::recorded::storage(commands).0
+    }
     #[cfg(test)]
     fn owner(layout: Allocation) -> *mut u8 {
         super::settings_tests::allocate_shell(layout)
@@ -107,30 +111,10 @@ pub(super) fn sample_layout(out: &mut Layout) {
     }
 }
 
-#[cfg(all(crust_shipping, target_os = "macos"))]
-std::thread_local! {
-    // Keep the platform guard through the two calls of root::Host.
-    static ROOT_MODEL: core::cell::Cell<Option<crust_platform::ModelGuard>> =
-        const { core::cell::Cell::new(None) };
-}
-
 unsafe impl Host for NativeHost {
     type Memory = NativeMemory;
-    fn lock(&self) {
-        #[cfg(all(crust_shipping, target_os = "macos"))]
-        ROOT_MODEL.set(Some(crust_platform::model_lock()));
-        #[cfg(not(all(crust_shipping, target_os = "macos")))]
-        unsafe {
-            (self.app.runtime.model_lock)()
-        };
-    }
-    fn unlock(&self) {
-        #[cfg(all(crust_shipping, target_os = "macos"))]
-        drop(ROOT_MODEL.take().expect("Settings root model lock"));
-        #[cfg(not(all(crust_shipping, target_os = "macos")))]
-        unsafe {
-            (self.app.runtime.model_unlock)()
-        };
+    fn lock(&self) -> impl Drop + '_ {
+        crust_platform::model_lock()
     }
     fn translate(&self, id: u16) -> &'static CStr {
         // I18n::get delegates to the immutable built-in Rust translation table.
@@ -392,7 +376,10 @@ unsafe fn command_tail(
     if commands.is_null() || commands.cast_const() != scene.commands.as_ptr() || used > capacity {
         return None;
     }
-    let spare = (commands.add(used), capacity - used);
+    let spare = (
+        commands.add(used),
+        super::startup::replay::menu::root_spare::<painted::recorded::Recorded>(capacity - used),
+    );
     Some((spare, root.label_pointers()))
 }
 

@@ -10,6 +10,10 @@ use core::{alloc::Layout, marker::PhantomData, ptr, slice};
 /// Owner allocations must be compatible with the Rust global allocator.
 pub unsafe trait Memory {
     fn allocate(layout: Layout) -> *mut u8;
+    /// Wide platforms may need an aligned tail for a displayed list.
+    fn list_layout(commands: Layout) -> Layout {
+        commands
+    }
     /// # Safety
     /// The pointer is live and was allocated with this exact layout.
     unsafe fn release(pointer: *mut u8, layout: Layout);

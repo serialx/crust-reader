@@ -5,8 +5,6 @@ use crate::{
     font_runtime, font_sd, textm,
 };
 use core::{ffi::c_void, mem::MaybeUninit, ptr};
-#[cfg(feature = "display-uc8253")]
-use xp_core::glyph::{Bitmap, BitmapSource, Draw};
 use xp_core::{
     font::raw::FontData,
     textm::native::{DiagnosticEvent, Engine},
@@ -377,7 +375,9 @@ impl<'a> Run<'a> {
                     context,
                     prepare,
                     paint,
-                    miss,
+                    // Context starts with GlyphContext. Use its entry point directly:
+                    // xp_ui_plan_text tests the address to admit file-backed glyphs.
+                    font_runtime::xp_font_glyph_miss,
                     copy_pixels,
                 );
             },
@@ -508,15 +508,4 @@ unsafe extern "C" fn prepare(
         &mut (*c.paint).source,
     );
     c.glyphs.slot
-}
-#[cfg(feature = "display-uc8253")]
-unsafe extern "C" fn miss(
-    raw: *mut c_void,
-    cp: u32,
-    glyph: *const core::ffi::c_void,
-    draw: *mut Draw,
-    source: *mut BitmapSource,
-) -> Bitmap {
-    let c = &*raw.cast::<Context>();
-    font_runtime::miss(c.glyphs.owner, c.glyphs.slot, cp, glyph, draw, source)
 }

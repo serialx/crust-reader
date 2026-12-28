@@ -12,6 +12,8 @@ pub mod host;
 #[cfg(not(target_os = "none"))]
 use host as body;
 
+pub mod display_storage;
+
 pub use body::{free_bytes, largest_block, InternalHeap};
 
 /// The same domains as the existing application buffer service.

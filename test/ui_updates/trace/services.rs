@@ -6,12 +6,26 @@ thread_local! {
     pub static CASE: Cell<&'static [u8]>=const { Cell::new(b"") };
     pub static INPUT: Cell<&'static [u8]>=const { Cell::new(b"") };
     pub static CANVAS: Cell<Raw>=const { Cell::new(ptr::null_mut()) };
+    pub static CLOCK: Cell<u32> = const { Cell::new(0) };
+    static CALLBACK: Cell<u32> = const { Cell::new(0) };
     static FILE: Cell<usize>=const {Cell::new(0)};
 }
 pub fn scenario(s: &[u8]) -> bool {
     CASE.get() == s
 }
+pub struct Buttons;
+impl Buttons {
+    pub fn input_snapshot(&self, input: &mut Input) {
+        if scenario(b"back") && CALLBACK.get() == 2 {
+            input.pressed = BACK;
+        }
+    }
+}
+pub fn transfer_home() -> bool {
+    scenario(b"home") && CALLBACK.get() == 2
+}
 pub struct App {
+    pub epub: Buttons,
     pub resources: Resources,
     pub runtime: &'static abi::Runtime,
 }
@@ -28,6 +42,7 @@ impl FontOwner {
 pub fn app() -> Option<&'static App> {
     static APP: App = App {
         runtime: &RUNTIME,
+        epub: Buttons,
         resources: Resources {
             refresh: transfer,
             font_owner: FontOwner,
@@ -36,7 +51,12 @@ pub fn app() -> Option<&'static App> {
     Some(&APP)
 }
 impl App {
-    pub fn go_home(&self, _: i32, _: bool) {}
+    pub fn poll_deferred(&self) {
+        CALLBACK.set(CALLBACK.get() + 1);
+    }
+    pub fn go_home(&self, _: i32, _: bool) {
+        mark!(c"home", 0, 0, 0);
+    }
 }
 impl Resources {
     pub fn line_height(&self, _: i32) -> i32 {
@@ -132,6 +152,29 @@ pub fn font_heap() -> bool {
 pub fn font_get(s: &Screen, _: &[u8], path: &[u8], asset: bool) -> u32 {
     mark!(c"fetch", asset, path.len(), 0);
     if asset {
+        // Two files in one family. The second begins just after a paint.
+        let times: &[u32] = match CASE.get() {
+            b"paced" if CALLBACK.get() == 0 => &[4999, 5000],
+            b"paced" => &[5001, 9999, 10000],
+            b"wrapped" => &[u32::MAX - 1000, 3998, 3999],
+            b"back" | b"home" | b"failed" => &[6000, 6001],
+            _ => &[],
+        };
+        if !times.is_empty() {
+            for &ms in times {
+                CLOCK.set(ms);
+                let n = CALLBACK.get() + 1;
+                s.pump(n, 100);
+                assert_eq!(CALLBACK.get(), n);
+                s.model
+                    .with(|m| assert_eq!((m.state.processed, m.state.total), (n, 100)));
+                mark!(c"block", n, ms, s.cancel.get());
+                if s.cancel.get() {
+                    return 3;
+                }
+            }
+            return u32::from(scenario(b"failed"));
+        }
         s.progress(10, 100);
         if scenario(b"progress-replay") {
             s.replay();
@@ -202,6 +245,13 @@ pub unsafe fn xp_update_cache_close(_: Raw, c: Raw, ok: u32, failed: u32) {
 
 impl Screen {
     pub fn wait(&self) {
+        if matches!(
+            CASE.get(),
+            b"paced" | b"wrapped" | b"back" | b"home" | b"failed"
+        ) {
+            self.model
+                .with(|m| mark!(c"wait", m.state.phase, m.state.processed, 0));
+        }
         self.frame()
     }
     pub fn request(&self, now: bool) {

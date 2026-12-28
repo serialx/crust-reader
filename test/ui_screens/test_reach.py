@@ -264,11 +264,15 @@ class BuildInputTests(unittest.TestCase):
                 # It asks only whether to judge or record the heap marks of a case. No case depends on it.
                 self.assertEqual(re.findall(r'network_heap\.(\w+)', text), ['is_network'])
                 text = text.replace('import network_heap\n', '')
+            shared_fixtures = {
+                'fixtures.py': ('text_golden/fonts/NotoSans_14.cpfont.gz', 'page_image_pin/fixtures/tiny.gif'),
+                'font_progress.py': ('text_golden/fonts/NotoSansHebrew_14.cpfont.gz',),
+            }
+            for name in shared_fixtures.get(path.name, ()):
+                self.assertEqual(text.count(name), 1)
+                self.assertTrue(plan.shared_harness('test/' + name))
+                text = text.replace(name, '')
             if path.name == 'fixtures.py':
-                for name in ('text_golden/fonts/NotoSans_14.cpfont.gz', 'page_image_pin/fixtures/tiny.gif'):
-                    self.assertEqual(text.count(name), 1)
-                    self.assertTrue(plan.shared_harness('test/' + name))
-                    text = text.replace(name, '')
                 self.assertTrue(plan.shared_harness('test/epubs/test_tables.epub'))
             check_reader(path, text)
         self.assertNotRegex((ROOT / 'scripts/build_rust.py').read_text() + ini,

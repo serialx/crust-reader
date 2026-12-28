@@ -35,6 +35,9 @@ def manifest(case):
                 family('Absent', part('one', 1024), part('two', 512))]
     if case in ('only-missing', 'only-update', 'all-installed'):
         families = [families[{'only-missing': 3, 'only-update': 2, 'all-installed': 0}[case]]]
+    if case in ('paced', 'wrapped', 'back', 'home', 'failed'):
+        families = [family('Absent', part('one', 1024), part('two', 512)) if case == 'paced'
+                    else family('Absent', part('one', 1024))]
     if case == 'bad-fill':
         del families[-1]['files'][-1]['crc32']
     return json.dumps(dict(version=2 if case == 'bad-version' else 1, baseUrl='https://example.org/',

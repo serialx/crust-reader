@@ -13,6 +13,9 @@ pixel and recorded refresh transition. It uses eink-qemu button injection,
 synthetic SD-card contents, and a fixed RTC. It never opens a serial device,
 flashes firmware, or contacts a real access point.
 
+Run `python3 test/ui_screens/font_progress.py capture IMAGE OUT --emulator-identity JSON --gdb GDB [--machine x4]` once per BIN (published and candidate).
+Run `python3 test/ui_screens/font_progress.py compare PUBLISHED_OUT CANDIDATE_OUT` to check all eight FAST refreshes, pictures and card files.
+
 Activity checks follow matching enter/exit logs, including returns to a parent
 that does not emit another enter. Historical push/pop messages are redundant;
 they must not restore the parent twice. Repeated activity names represent

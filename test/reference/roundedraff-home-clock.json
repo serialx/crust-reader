@@ -1,0 +1,19 @@
+{
+  "id": "roundedraff-home-clock",
+  "fixture": "empty",
+  "machines": ["x3"],
+  "rotates": false,
+  "settings": {
+    "uiTheme": 3,
+    "clockShowHeader": 1,
+    "clockFormat": 0,
+    "hideBatteryPercentage": 0
+  },
+  "screens": [
+    {
+      "id": "roundedraff-home-clock",
+      "activity": "Home",
+      "steps": []
+    }
+  ]
+}

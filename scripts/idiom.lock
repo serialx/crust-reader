@@ -1900,6 +1900,7 @@
       "test/replay_ownership/p34/probe.rs": {"exports": 1, "extern_c_fns": 1, "fn_fields": 1, "largest_block": 14, "raw_fields": 3, "unsafe": 10, "unsafe_blocks": 7, "unsafe_fn_types": 1, "unsafe_functions": 2, "unsafe_lines": 7},
       "test/replay_ownership/p35/probe.rs": {"exports": 1, "extern_c_fns": 4, "fn_fields": 3, "largest_block": 16, "raw_fields": 14, "unsafe": 47, "unsafe_blocks": 3, "unsafe_fn_types": 5, "unsafe_functions": 39, "unsafe_lines": 6, "unsafe_statements": 4},
       "test/replay_ownership/p36/probe.rs": {"exports": 1, "extern_c_fns": 1, "unsafe": 4, "unsafe_functions": 4},
+      "test/replay_ownership/picture/probe.rs": {"exports": 8, "extern_c_fns": 12, "reason": "This host fixture lends aligned list records under a single simulated render lock.", "unsafe": 13, "unsafe_functions": 13},
       "test/replay_ownership/popup/layer.rs": {"exports": 3, "extern_c_fns": 3, "fn_fields": 6, "raw_fields": 1, "unsafe": 24, "unsafe_fn_types": 6, "unsafe_functions": 18},
       "test/replay_ownership/popup/probe.rs": {"unsafe": 3, "unsafe_functions": 2, "unsafe_impls": 1},
       "test/replay_ownership/screens/probe.rs": {"exports": 4, "extern_c_fns": 4, "fn_fields": 2, "largest_block": 20, "raw_fields": 7, "unsafe": 34, "unsafe_blocks": 5, "unsafe_fn_types": 3, "unsafe_functions": 25, "unsafe_impls": 1, "unsafe_lines": 5},

@@ -74,9 +74,9 @@ impl<'a, H: Host> Call<'a, H> {
         let o = self.owner;
         let p = o.physical();
         let mut ip = [0; 16];
-        #[cfg(crust_shipping)]
+        #[cfg(any(target_os = "none", crust_shipping))]
         crate::network::ipv4(H::station_address(), &mut ip);
-        #[cfg(not(crust_shipping))]
+        #[cfg(not(any(target_os = "none", crust_shipping)))]
         unsafe {
             (p.connection_ip)(ip.as_mut_ptr().cast())
         };
@@ -88,11 +88,11 @@ impl<'a, H: Host> Call<'a, H> {
             unsafe { (*o.owned()).ip = ip };
             self.flags |= COMMITTED;
         }
-        #[cfg(crust_shipping)]
+        #[cfg(any(target_os = "none", crust_shipping))]
         H::connected_diagnostic();
         // SAFETY: physical services remain live for the committed join.
         unsafe {
-            #[cfg(not(crust_shipping))]
+            #[cfg(not(any(target_os = "none", crust_shipping)))]
             (p.connected_diagnostic)();
             if (p.clock_available)() != 0 && !H::clock_synced() && (p.clock_sync)() != 0 {
                 H::mark_clock_synced();

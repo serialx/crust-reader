@@ -5,6 +5,7 @@ import ast
 import configparser
 from collections import Counter
 from fnmatch import fnmatchcase
+import hashlib
 import io
 import json
 import os
@@ -14,11 +15,13 @@ import subprocess
 import sys
 import tomllib
 
+import border_budget as budget
+
 LOCK = Path("scripts/idiom.lock")
 TARGET = "riscv32imc-unknown-none-elf"
 FEATURES = ("band-only,display-ssd1677,display-uc8179,display-uc8253,display-uc8279-x3,"
             "display-uc8279-x4,ssd1677-resident,sd-font-catalog,complex-shaping")
-CLIPPY = ["cargo", "clippy", "--offline", "--workspace", "--no-default-features", "--lib",
+CLIPPY = ["cargo", "clippy", "--offline", "--workspace", "--exclude", "crust-sim", "--no-default-features", "--lib",
           "--locked", "--target", TARGET, "-Zbuild-std=core,alloc", "--features", FEATURES,
           "--message-format=json", "--", "--cap-lints", "warn"]
 
@@ -90,7 +93,8 @@ def lex(source):
     return tokens, lines, pairs
 
 
-def fields(ts, pairs, start, counts):
+def fields(ts, pairs, start, counts, record):
+    owner = ts[start - 1]
     # Find the tuple or record body, skipping generics and where clauses.
     depth = 0
     i = start
@@ -113,9 +117,11 @@ def fields(ts, pairs, start, counts):
             field = ts[start:i]
             if "fn" in field:
                 counts["fn_fields"] += 1
+                record("fn_fields", [owner, *field])
             elif any(field[j + 1] in ("mut", "const")
                      for j in range(len(field) - 1) if field[j] == "*"):
                 counts["raw_fields"] += 1
+                record("raw_fields", [owner, *field])
             start = i + 1
         elif t == "<":
             depth += 1
@@ -189,7 +195,17 @@ def children(path, mods, files):
                 break
 
 
-def scan(source, *, links=False):
+def scan(source, *, links=False, sites=None):
+    def record(kind, tokens):
+        if sites is not None:
+            digest = hashlib.sha256("\0".join(tokens).encode()).hexdigest()
+            label = " ".join(tokens[:10])
+            if kind == "exports" and "fn" in tokens:
+                name = tokens.index("fn") + 1
+                if name < len(tokens):
+                    label = tokens[name] + " " + label
+            sites.append((kind, label, digest))
+
     ts, lines, pairs = lex(source)
     counts = Counter()
     unsafe_lines, test_lines = set(), set()
@@ -207,21 +223,37 @@ def scan(source, *, links=False):
             if kind == "functions" and ts[k + 1:k + 2] == ["("]:
                 kind = "fn_types"
             counts["unsafe_" + kind] += 1
+            if sites is not None:
+                end = item_end(ts, pairs, i, declarations=True)
+                record("unsafe", ts[i:end + 1])
             if kind == "blocks":
                 end = pairs[k]
                 unsafe_lines.update(lines[k + 1:end])
                 counts["largest_block"] = max(counts["largest_block"], end - k - 1)
                 counts["unsafe_statements"] += ts[k + 1:end].count(";")
         elif t == "struct":
-            fields(ts, pairs, i + 2, counts)
+            fields(ts, pairs, i + 2, counts, record)
+        elif t == "extern" and sites is not None and (
+                ts[i + 1:i + 2] == ["{"] or
+                (ts[i + 1:i + 2] and ts[i + 1].startswith('"') and ts[i + 2:i + 3] == ["{"])):
+            brace = i + 1 if ts[i + 1] == "{" else i + 2
+            start = brace + 1
+            while start < pairs[brace]:
+                end = item_end(ts, pairs, start, declarations=True)
+                decl = ts[start:end + 1]
+                if "fn" in decl or "static" in decl:
+                    record("imports", ts[i:brace] + decl)
+                start = end + 1
         elif t == "extern" and ts[i + 1:i + 3] == ['"C"', "fn"]:
             if i + 3 < len(ts) and ts[i + 3] != "(":
                 counts["extern_c_fns"] += 1
+                record("extern_c_fns", ts[i:item_end(ts, pairs, i, declarations=True) + 1])
         elif t == "#" and ts[i + 1:i + 2] == ["["]:
             end = pairs[i + 1]
             attr = ts[i + 2:end]
             if any(name in attr for name in ("no_mangle", "export_name")):
                 counts["exports"] += 1
+                record("exports", ts[i:item_end(ts, pairs, end + 1, declarations=True) + 1])
             if attr[:1] == ["cfg"] and positive_test(ts, pairs, i + 3, end):
                 last = item_end(ts, pairs, end + 1)
                 test_lines.update(lines[i:last + 1])
@@ -244,7 +276,7 @@ def scan(source, *, links=False):
 
 
 def dependencies(manifests):
-    # Include optional and target-specific production dependencies even when
+    # Include optional, development, build and target dependencies even when
     # the C3 profile leaves them disabled. Cargo aliases use the package name.
     workspace = manifests["rust/Cargo.toml"]["workspace"].get("dependencies", {})
     crates = {m["package"]["name"]: m for path, m in manifests.items()
@@ -252,8 +284,9 @@ def dependencies(manifests):
     edges = {}
     for name, manifest in crates.items():
         uses = set()
-        for section in [manifest, *manifest.get("target", {}).values()]:
-            for alias, spec in section.get("dependencies", {}).items():
+        sections = [manifest, *manifest.get("target", {}).values()]
+        for deps in ("dependencies", "build-dependencies", "dev-dependencies"):
+            for alias, spec in (item for section in sections for item in section.get(deps, {}).items()):
                 if isinstance(spec, dict) and spec.get("workspace"):
                     spec = workspace[alias]
                 package = spec.get("package", alias) if isinstance(spec, dict) else alias
@@ -507,9 +540,18 @@ def scopes(manifests, inputs, files, links, *, owners=None):
     # Cargo test targets and our two independent host harnesses are fixtures
     # only if the firmware walk cannot also reach the source.
     fixtures = {p for p in files if p.startswith(("test/", "rust/test/"))}
+    for path, manifest in manifests.items():
+        name = manifest.get("package", {}).get("name")
+        if name in {"crust-app", "crust-platform", "crust-firmware", "crust-sys"}:
+            # During the split a library may land before its first firmware caller.
+            crates.setdefault(path, set())
+        if name == "crust-sim":
+            fixtures.update(p for p in files if p.startswith(str(Path(path).parent) + "/"))
     # The old catalog visit bridge (2b18eeb03) has no mod declaration
     # any more. Name just that detached host source, never the directory.
     fixtures.add("rust/crates/xp-ffi/src/app/catalog/client.rs")
+    fixtures.add("rust/crates/crust-app/src/catalog/client.rs")
+    fixtures.add("rust/crates/crust-app/src/app/catalog/client.rs")
     # share_builtin_tables.py compiles only this encoder for the build host.
     fixtures.add("lib/EpdFont/scripts/train.rs")
     # The host theme writer emits Installed.h from the production theme facts.
@@ -580,7 +622,7 @@ def sources(revision, cache):
         yield name, cache[oid]
 
 
-def snapshot(revision=None, cache=None, measured=None):
+def snapshot(revision=None, cache=None, measured=None, inventory=None):
     manifests, files, modules_by_file, lengths = {}, {}, {}, {}
     inputs, links = {}, {}
     if cache is None:
@@ -596,10 +638,13 @@ def snapshot(revision=None, cache=None, measured=None):
             continue
         if source not in measured:
             try:
-                measured[source] = scan(source, links=True)
+                sites = []
+                measured[source] = (scan(source, links=True, sites=sites), sites)
             except ValueError as error:
                 raise ValueError(f"{path}: {error}") from error
-        files[path], modules_by_file[path], lengths[path], links[path] = measured[source]
+        files[path], modules_by_file[path], lengths[path], links[path] = measured[source][0]
+        if inventory is not None:
+            inventory[path] = (hashlib.sha256(source.encode()).digest(), measured[source][1])
     # An out-of-line module inherits the condition on its declaration.
     graph = {path: list(children(path, mods, files)) for path, mods in modules_by_file.items()}
     pending = [child for edges in graph.values() for child, gated in edges if gated]
@@ -611,6 +656,12 @@ def snapshot(revision=None, cache=None, measured=None):
             files[child] = dict(files[child], test_lines=lengths[child])
             pending.extend(name for name, _ in graph[child])
     firmware = scopes(manifests, inputs, files, links)
+    if inventory is not None:
+        roots = {str(Path(p).parent) + "/": m["package"]["name"]
+                 for p, m in manifests.items() if p.startswith("rust/crates/")}
+        for path in inventory:
+            root = max((r for r in roots if path.startswith(r)), key=len, default=None)
+            inventory[path] = budget.Source(*inventory[path], roots.get(root, "other"), path in firmware)
     return {"version": VERSION,
             "production": {"files": {k: v for k, v in files.items() if k in firmware},
                            "crates": dependencies(manifests)},
@@ -909,33 +960,33 @@ def totals(tree):
     return dict(sorted(total.items()))
 
 
-def violations(old, new):
-    # A split can move code to a new file, but cannot increase the overall
-    # budget. Exports and callback fields cannot move to a new file at all.
+def violations(old, new, *, result=None, layers=None, renamed=None, step=False):
+    # Without source evidence (count-only callers) no move is credited.
     before_total, after_total = totals(old), totals(new)
+    moved = {m["to"] for m in result["moves"]} if result else set()
+    allowed = {a["counter"] for a in result["allowances"]} if result else set()
+    reported = set()
     for path, row in new["files"].items():
-        before = old["files"].get(path)
-        if before is None:
-            if not (row.get("forbid") or row.get("reason")):
-                yield f"{path}: new file needs #![forbid(unsafe_code)] or a safety reason"
-            for key, value in row.items():
-                if key in ("reason", "forbid"):
-                    continue
-                if key in ("exports", "extern_c_fns", "fn_fields"):
-                    yield f"{path}: {key} 0 -> {value}"
-                elif after_total[key] > before_total.get(key, 0):
-                    yield f"{path}: total {key} {before_total.get(key, 0)} -> {after_total[key]}"
-            continue
-        if before.get("forbid") and not row.get("forbid"):
+        before = old["files"].get((renamed or {}).get(path, path))
+        if before is None and not (row.get("forbid") or row.get("reason")):
+            yield f"{path}: new file needs #![forbid(unsafe_code)] or a safety reason"
+        if before and before.get("forbid") and not row.get("forbid"):
             yield f"{path}: lost #![forbid(unsafe_code)]"
-        if before.get("reason") and not (row.get("reason") or row.get("forbid")):
+        if before and before.get("reason") and not (row.get("reason") or row.get("forbid")):
             yield f"{path}: lost safety reason"
         for key, value in row.items():
-            if key not in ("reason", "forbid") and value > before.get(key, 0):
-                yield f"{path}: {key} {before.get(key, 0)} -> {value}"
-    for crate, uses in new["crates"].items():
-        for dep in sorted(set(uses) - set(old["crates"].get(crate, []))):
-            yield f"{crate}: new dependency on {dep}"
+            if key in ("reason", "forbid") or key in allowed:
+                continue
+            if "unsafe" in allowed and (key.startswith("unsafe_") or key == "largest_block"):
+                continue
+            if step or path in moved or (before is None and key not in ("exports", "extern_c_fns", "fn_fields")):
+                # Exact identity and multiplicity were checked independently.
+                if key not in reported and after_total[key] > before_total.get(key, 0):
+                    reported.add(key)
+                    yield f"{path}: total {key} {before_total.get(key, 0)} -> {after_total[key]}"
+            elif value > (before or {}).get(key, 0):
+                yield f"{path}: {key} {(before or {}).get(key, 0)} -> {value}"
+    yield from budget.edge_errors(old["crates"], new["crates"], layers or budget.default_layers())
     for lint, count in new.get("clippy", {}).items():
         limit = old["clippy"].get(lint, 0)
         if count > limit:
@@ -947,16 +998,17 @@ def unreasoned(fixtures):
                   if (row.get("unsafe") or row.get("exports")) and not row.get("reason"))
 
 
-def fixture_violations(old, new):
+def fixture_violations(old, new, renamed=None):
     exceptions = set(old["grandfathered"])
     for path, row in new["fixtures"]["files"].items():
-        before = old["fixtures"]["files"].get(path, {})
+        original = (renamed or {}).get(path, path)
+        before = old["fixtures"]["files"].get(original, {})
         if row.get("reason"):
             continue
         if before.get("reason"):
             yield f"{path}: host fixture lost its safety reason"
         elif row.get("unsafe") or row.get("exports"):
-            if path not in exceptions or any(row.get(k, 0) > before.get(k, 0) for k in ("unsafe", "exports")):
+            if original not in exceptions or any(row.get(k, 0) > before.get(k, 0) for k in ("unsafe", "exports")):
                 yield (f"{path}: add // SAFETY(unsafe_code): explaining the host-only fixture "
                        "and what it borrows")
 
@@ -971,14 +1023,14 @@ def describe(tree):
     return result
 
 
-def report(old, new, errors, as_json):
+def report(old, new, errors, as_json, result):
     before, after = describe(old), describe(new)
     delta = Counter(after["fixtures"]["total"])
     delta.subtract(before["fixtures"]["total"])
     changes = {k: v for k, v in sorted(delta.items()) if v}
     if as_json:
         print(json.dumps({"before": before, "after": after, "fixture_changes": changes,
-                          "errors": errors}, sort_keys=True))
+                          "errors": errors, **result}, sort_keys=True))
         return
     for label, tree in (("before", before), ("after", after)):
         for scope in ("production", "fixtures"):
@@ -991,6 +1043,7 @@ def report(old, new, errors, as_json):
         for lint, value in tree["production"].get("clippy", {}).items():
             print(label, lint, value)
         print(label, "grandfathered fixtures", tree["grandfathered_count"])
+    budget.display(result)
     print("fixture changes", *(f"{k}={v:+}" for k, v in changes.items()))
     for error in errors:
         print(error, file=sys.stderr)
@@ -1026,13 +1079,13 @@ def write_lock(path, tree):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="action", required=True)
-    for action in ("check", "update", "compare"):
+    for action in ("check", "update", "compare", "step"):
         cmd = commands.add_parser(action)
         cmd.add_argument("--json", action="store_true")
         cmd.add_argument("--clippy", type=Path, help="Cargo JSON lines for this tree")
-        if action == "compare":
+        if action in ("compare", "step"):
             cmd.add_argument("base")
-            cmd.add_argument("head")
+            cmd.add_argument("head", nargs="?" if action == "step" else None, default="HEAD")
             cmd.add_argument("--base-clippy", type=Path)
         else:
             cmd.add_argument("--lock", type=Path, default=LOCK)
@@ -1046,12 +1099,14 @@ def main():
     if args.action == "operations":
         print(json.dumps(operation_report(args.revision), sort_keys=True, indent=2))
         return 0
-    if args.action == "compare":
+    cache, measured, before, after = {}, {}, {}, {}
+    comparing = args.action in ("compare", "step")
+    base, tip = (args.base, args.head) if comparing else ("HEAD", None)
+    if comparing:
         if bool(args.clippy) != bool(args.base_clippy):
             parser.error("compare needs both Clippy reports or neither")
-        cache, measured = {}, {}
-        old = snapshot(args.base, cache, measured)
-        new = snapshot(args.head, cache, measured)
+        old = snapshot(base, cache, measured, before)
+        new = snapshot(tip, cache, measured, after)
         # Compare is source-only. Derive the historical exceptions from BASE
         # even if it has no lock or predates the two scopes.
         old["grandfathered"] = unreasoned(old["fixtures"])
@@ -1061,7 +1116,9 @@ def main():
         old = read_lock(args.lock) if args.lock.exists() or args.action == "check" else None
         if old and not args.clippy and args.action == "check":
             del old["production"]["clippy"]
-        new = snapshot()
+        # A count lock cannot prove identity and can itself have been edited.
+        tracked = snapshot(base, cache, measured, before)
+        new = snapshot(None, cache, measured, after)
     if args.clippy:
         new["production"]["clippy"] = clippy_counts(args.clippy.read_bytes().splitlines())
     elif args.action == "update":
@@ -1069,14 +1126,36 @@ def main():
         new["production"]["clippy"] = clippy_counts(output.splitlines())
     if old is None:
         old = dict(new, grandfathered=[])
-    new["grandfathered"] = sorted(set(old["grandfathered"]).intersection(unreasoned(new["fixtures"])))
-    errors = list(violations(old["production"], new["production"]))
-    errors.extend(fixture_violations(old, new))
+    result, errors, layers = budget.evaluate(before, after, base, tip, action=args.action)
+    renamed = budget.renames(before, after)
+    fixture_base = old
+    baseline = old["production"]
+    if not comparing:
+        baseline = tracked["production"]
+        # The worktree lock may already reflect the move. Only the committed
+        # lock can grant a previous path exception or a Clippy budget.
+        if args.lock == LOCK and git("ls-tree", "HEAD", "--", str(LOCK)):
+            fixture_base = json.loads(git("show", f"HEAD:{LOCK}"))
+        if "clippy" in old["production"]:
+            baseline["clippy"] = fixture_base["production"]["clippy"]
+    new["grandfathered"] = [p for p in unreasoned(new["fixtures"])
+                             if renamed.get(p, p) in fixture_base["grandfathered"]]
+    errors.extend(violations(baseline, new["production"], result=result, layers=layers,
+                             renamed=renamed, step=args.action == "step"))
+    errors.extend(fixture_violations(fixture_base, new, renamed))
     if args.action == "check" and not errors and old != new:
         errors.append("counts changed, run idiom_ratchet.py update and commit the lock")
     if args.action == "update" and not errors:
         write_lock(args.lock, new)
-    report(old, new, errors, args.json)
+    if args.action == "step":
+        if args.json:
+            print(json.dumps(dict(result, errors=errors), sort_keys=True))
+        else:
+            budget.display(result)
+            for error in errors:
+                print(error, file=sys.stderr)
+    else:
+        report(old, new, errors, args.json, result)
     return int(bool(errors))
 
 

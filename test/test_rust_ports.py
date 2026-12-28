@@ -154,6 +154,17 @@ class HookReportTests(unittest.TestCase):
             ports.preprocess(args, {"table": {}, "rustfill": {}})
         self.assertIn("-DARDUINO=1", cpp.call_args.args[0])
 
+    def test_split_headers_are_scanned_and_unrelated_headers_excluded(self):
+        for name in ("crust-firmware", "crust-sys", "crust-platform", "unrelated"):
+            directory = self.root / "rust/crates" / name / "include"
+            directory.mkdir(parents=True)
+            (directory / "ports.h").touch()
+        args = mock.Mock(source=self.root, tool_prefix="")
+        with mock.patch.object(ports.subprocess, "check_output", return_value=""):
+            headers, _ = ports.preprocess(args, {"table": {}, "rustfill": {}})
+        self.assertEqual(headers, {f"rust/crates/{name}/include/ports.h"
+                                   for name in ("crust-firmware", "crust-sys", "crust-platform")})
+
     def test_debug_log_imports_follow_flags(self):
         policy = self.root / "policy.txt"
         initial = policy.read_text()

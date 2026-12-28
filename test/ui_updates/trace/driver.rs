@@ -101,7 +101,6 @@ struct Screen {
     app: &'static App,
     model: ModelCell<Model>,
     suspended: Cell<bool>,
-    last_font_paint_ms: Cell<u32>,
     path: Cell<Option<Text>>,
     size: Cell<u32>,
 }

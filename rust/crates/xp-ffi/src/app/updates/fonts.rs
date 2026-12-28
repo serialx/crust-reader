@@ -172,9 +172,10 @@ impl Screen {
         self.cancel
             .set(self.model.with(|m| m.state.cancel_requested != 0));
         // One clock per visit, shared by all files. Only progress paints are limited.
+        let last_paint_ms = &self.size;
         let now = app.runtime.now_ms;
-        if now().wrapping_sub(self.last_font_paint_ms.get()) >= 5_000 {
-            self.last_font_paint_ms.set(now());
+        if now().wrapping_sub(last_paint_ms.get()) >= 5_000 {
+            last_paint_ms.set(now());
             self.request(true)
         }
     }

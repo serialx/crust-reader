@@ -715,7 +715,8 @@ def preprocess(args, config):
     required_headers.update(value[1] for value in config["rustfill"].values())
     required_headers.update(
         str(path.relative_to(args.source))
-        for path in (args.source / "rust/crates/xp-ffi/include").glob("*.h")
+        for crate in ("xp-ffi", "crust-firmware", "crust-platform", "crust-sys")
+        for path in (args.source / "rust/crates" / crate / "include").glob("*.h")
     )
     combined = subprocess.check_output(
         [
@@ -1114,6 +1115,45 @@ def write_shadow(args, config, headers, dynamic, lock):
         print(f"rust-ports: shadow unresolved: {error} [REPORT ONLY]")
 
 
+CONTRACTS = {"routes": "ports.lock", "slots": "dynamic.lock", "policy_imports": "policy.txt",
+             "comparison_routes": "fbf-compare.lock", "comparison_slots": "fbf-compare.dynamic.lock",
+             "comparison_imports": "fbf-compare.policy"}
+
+
+def contracts(read):
+    """Declared permissions only. The linked gate still verifies actual use."""
+    result = {}
+    for counter, name in CONTRACTS.items():
+        items = set()
+        for line in read("scripts/rust_ports/" + name).splitlines():
+            words = line.partition("#")[0].split()
+            if not words:
+                continue
+            if name.endswith((".txt", ".policy")):
+                if words[0] != "import":
+                    continue
+                words = words[:2]
+            if len(words) != 2 or tuple(words) in items:
+                raise ValueError(f"{name}: malformed or duplicate entry {line}")
+            items.add(tuple(words))
+        result[counter] = items
+    return result
+
+
+def source_contracts(base):
+    commit = subprocess.check_output(
+        ["git", "rev-parse", "--verify", "--end-of-options", base + "^{commit}"], text=True).strip()
+    old = contracts(lambda path: subprocess.check_output(["git", "show", f"{commit}:{path}"], text=True))
+    new = contracts(lambda path: Path(path).read_text())
+    errors = []
+    for key, items in new.items():
+        print(f"{key}: {len(items)}")
+        errors.extend(f"new {key}: {' '.join(item)}" for item in sorted(items - old[key]))
+    for error in errors:
+        print(error, file=sys.stderr)
+    return int(bool(errors))
+
+
 def main(*, reuse=False):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -1160,9 +1200,13 @@ def main(*, reuse=False):
     parser.add_argument("--shadow-image", type=Path, help="ELF to inspect with its sibling map (shadow only)")
     parser.add_argument("--shadow-cfg", action="append", default=[], help="repeat for the inspected image's cfg flags")
     parser.add_argument("--shadow-baseline", type=Path, help="compare against a previous shadow JSON")
+    parser.add_argument("--contracts-only", metavar="BASE",
+                        help="compare checked-in port permissions to BASE without a build")
     args = parser.parse_args()
     started = time.monotonic()
     try:
+        if args.contracts_only:
+            return source_contracts(args.contracts_only)
         cache = args.build_dir / ".rust-ports-report"
         if args.build_hook:
             cache.unlink(missing_ok=True)

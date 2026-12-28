@@ -9,6 +9,7 @@ import unittest
 SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 import idiom_ratchet as ratchet
+import check_rust_ports as ports
 
 
 def tree(source):
@@ -82,7 +83,7 @@ class SourceTests(unittest.TestCase):
         for source in ("#[no_mangle] fn f() {}", "struct F(fn());"):
             self.assertTrue(list(ratchet.violations(empty, tree("#![forbid(unsafe_code)]\n" + source))))
 
-    def test_split_cannot_add_debt_or_move_callbacks(self):
+    def test_counts_alone_cannot_authorize_callback_moves(self):
         source = "unsafe fn f() {}"
         reason = "// SAFETY(unsafe_code): imports a native resource\n"
         old = tree(source)
@@ -144,6 +145,135 @@ class CommandTests(unittest.TestCase):
                                 cwd=self.root, text=True, capture_output=True)
         self.assertEqual(result.returncode, status, result.stderr)
         return result
+
+    def move_leaf(self):
+        leaf = self.source.with_name("leaf.rs")
+        leaf.write_text('''extern "C" { fn read(); }
+#[no_mangle] pub extern "C" fn send() { unsafe { read(); } }
+struct Row { callback: fn(), data: *const u8 }
+''')
+        self.source.write_text("mod leaf;")
+        self.commit()
+        moved = leaf.with_name("moved.rs")
+        leaf.rename(moved)
+        self.source.write_text("mod moved;")
+        return moved
+
+    def test_move_retains_identity_and_multiplicity(self):
+        moved = self.move_leaf()
+        original = moved.read_text()
+        self.run_tool("update", "--clippy", self.report)
+        data = json.loads(self.run_tool("check", "--json").stdout)
+        self.assertCountEqual([m["counter"] for m in data["moves"]], ratchet.budget.KINDS)
+        self.assertTrue(all(m["from"].endswith("leaf.rs") and m["to"].endswith("moved.rs")
+                            for m in data["moves"]))
+        for match, replacement, counter in [
+                ("send", "renamed", "exports"), ("read", "other", "imports"),
+                ("callback", "changed", "fn_fields"), ("*const", "*mut", "raw_fields"),
+                ("read(); } }", "other(); } }", "unsafe"),
+                ("read(); } }", "read(); } unsafe { read(); } }", "unsafe")]:
+            with self.subTest(counter=counter):
+                moved.write_text(self.reason + original.replace(match, replacement))
+                result = self.run_tool("update", "--clippy", self.report, status=1)
+                self.assertIn("new " + counter, result.stderr)
+
+    def test_step_uses_committed_sources_and_ignores_forged_lock(self):
+        self.source.write_text(self.unsafe * 2)
+        lock = ratchet.read_lock(self.lock)
+        lock["production"]["files"]["rust/crates/x/src/lib.rs"] = ratchet.scan(self.source.read_text())[0]
+        ratchet.write_lock(self.lock, lock)
+        self.assertIn("new unsafe", self.run_tool("check", status=1).stderr)
+        self.commit()
+        self.source.write_text("")
+        data = json.loads(self.run_tool("step", "HEAD^", "--json", status=1).stdout)
+        self.assertTrue(any("new unsafe" in e for e in data["errors"]))
+
+    def test_step_spends_only_new_exact_allowances(self):
+        path = self.root / ratchet.budget.ALLOWANCES / "P1.json"
+        path.parent.mkdir(parents=True)
+        self.source.write_text("unsafe fn f() {} unsafe fn g() {}")
+        base = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=self.root, text=True).strip()
+        for reason, amount, status in [(" ", 1, 1), ("adapter", 2, 1), ("adapter", 1, 0)]:
+            path.write_text(json.dumps(dict(reason=reason, unit="P1", counter="unsafe", amount=amount)))
+            self.commit()
+            result = self.run_tool("step", base, "HEAD", status=status)
+        self.assertIn("workspace unsafe 1 2 1 0 1", result.stdout)
+        self.assertIn("allowance P1 unsafe 1 adapter", result.stdout)
+        data = json.loads(self.run_tool("step", base, "--json").stdout)
+        self.assertEqual(data["allowances"], [json.loads(path.read_text())])
+        self.source.write_text(self.source.read_text() + " unsafe fn h() {}")
+        self.commit()
+        self.run_tool("step", "HEAD^", status=1)
+
+    def test_allowance_must_be_staged_for_lock_preparation(self):
+        self.source.write_text("unsafe fn f() {} unsafe fn g() {}")
+        path = self.root / ratchet.budget.ALLOWANCES / "P2.json"
+        path.parent.mkdir(parents=True)
+        path.write_text(json.dumps(dict(counter="unsafe", unit="P2", reason="test adapter", amount=1)))
+        self.run_tool("update", "--clippy", self.report, status=1)
+        self.git("add", path)
+        self.run_tool("update", "--clippy", self.report)
+        self.run_tool("check", status=1)
+        self.commit()
+        self.run_tool("step", "HEAD^")
+        self.run_tool("check")
+
+    def test_grandfathered_file_can_move_only_unchanged_from_git(self):
+        path = self.legacy()
+        self.commit()
+        moved = path.rename(path.with_name("moved.rs"))
+        self.run_tool("update", "--clippy", self.report)
+        self.assertEqual(ratchet.read_lock(self.lock)["grandfathered"], ["test/moved.rs"])
+        self.run_tool("check")
+        moved.write_text(self.unsafe + self.export.replace("callback", "other"))
+        self.run_tool("check", status=1)
+        self.commit()
+        self.run_tool("step", "HEAD^", status=1)
+
+    def test_layers_and_finish_are_independent(self):
+        layers = ratchet.budget.inputs(None)[0]
+        app = "crust-app"
+        def check(dep):
+            return list(ratchet.budget.edge_errors({}, {app: [dep]}, layers))
+
+        self.assertFalse(check("crust-platform"))
+        self.assertTrue(check("other"))
+        layers["allowed"][app].append("crust-sys")
+        self.assertIn("forbidden", check("crust-platform")[0])
+        files = {"app.rs": (b"", [("unsafe", "unsafe {}", "id")], app, True)}
+        result, errors, _ = ratchet.budget.evaluate(files, files, "HEAD", None)
+        self.assertFalse(errors)
+        row, = [r for r in result["rows"] if r["crate"] == app and r["counter"] == "unsafe"]
+        self.assertEqual((row["tip"], row["finish"]), (1, "zero"))
+
+    def test_simulator_is_host_but_still_budgeted(self):
+        sim = self.root / "rust/crates/crust-sim"
+        (sim / "src").mkdir(parents=True)
+        (sim / "Cargo.toml").write_text('[package]\nname="crust-sim"\n')
+        source = sim / "src/lib.rs"
+        source.write_text("use std::io;")
+        self.run_tool("update", "--clippy", self.report)
+        self.run_tool("check")
+        source.write_text(self.reason + self.unsafe)
+        self.assertIn("new unsafe", self.run_tool("update", "--clippy", self.report, status=1).stderr)
+        self.assertIn("--exclude", ratchet.CLIPPY)
+        self.assertEqual(ratchet.CLIPPY[ratchet.CLIPPY.index("--exclude") + 1], "crust-sim")
+
+    def test_forged_port_lock_and_policy(self):
+        folder = self.root / "scripts/rust_ports"
+        folder.mkdir()
+        for name in ports.CONTRACTS.values():
+            (folder / name).write_text("")
+        self.commit()
+        command = [sys.executable, SCRIPTS / "check_rust_ports.py", "--contracts-only", "HEAD"]
+        subprocess.run(command, cwd=self.root, check=True, capture_output=True)
+        for name, addition in [("ports.lock", "A f"), ("dynamic.lock", "A.slot f"),
+                               ("policy.txt", "import g # example")]:
+            (folder / name).write_text(addition)
+            result = subprocess.run(command, cwd=self.root, capture_output=True)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("new ", self.run_tool("check", status=1).stderr)
+            (folder / name).write_text("")
 
     def test_lock_cannot_be_raised(self):
         original = self.lock.read_bytes()
@@ -496,6 +626,8 @@ class CommandTests(unittest.TestCase):
         path.write_text("#![cfg(test)]\n" + self.reason + self.unsafe)
         self.run_tool("update", "--clippy", self.report, status=1)
         path.write_text(self.reason + path.read_text())
+        self.assertIn("new unsafe", self.run_tool("update", "--clippy", self.report, status=1).stderr)
+        path.write_text("#![cfg(test)]\nfn safe() {}")
         self.run_tool("update", "--clippy", self.report)
         self.source.write_text("")
         self.assertIn("neither scope", self.run_tool("check", status=1).stderr)

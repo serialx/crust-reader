@@ -84,6 +84,73 @@ whether its prototype is available. It does not prove behavior changes hidden
 behind an existing opaque signature. Callback output tables may be annotated
 explicitly too; receiving output storage is not itself a Rust callback.
 
+## Moving Rust code between crates
+
+Run these commands from the repository root. The first two inspect the worktree.
+The last two read Git commits, even with unrelated local edits.
+
+```sh
+python3 scripts/idiom_ratchet.py check
+python3 scripts/check_rust_ports.py --contracts-only HEAD
+python3 scripts/idiom_ratchet.py step HEAD^ HEAD
+python3 scripts/idiom_ratchet.py step HEAD^ HEAD --json
+```
+
+Use the previous confirmed commit as the first revision of a real step.
+The second revision defaults to HEAD. Strict check compares source against
+HEAD and requires an exact [count lock](../idiom.lock). Run
+`python3 scripts/idiom_ratchet.py update` after a move, then check again.
+A staged lock cannot hide a new item from the source comparison. On a clean
+checkout HEAD already includes committed edits. Use step with a trusted base
+to catch increases committed together with lock or policy edits.
+The source checks cannot discover missing entries in both the declarations
+and locks. Keep running the linked port gate to check actual imports, routes
+and slots. The archive is still libxp_ffi.a. Header discovery also
+covers crust-sys, crust-platform and crust-firmware. Update explicit header
+paths in policy.txt when moving tables.
+
+Identity uses Rust tokens before macro expansion, ignoring whitespace and
+comments. Each deletion can match one addition in the same scope. Unchanged
+occurrences in the same file match first. The report lists moves by counter,
+item, token hash, old path and new path. An edited item is a new item, even
+at the same path. In particular, a C rename cannot spend a deletion.
+
+* An export includes its export attribute through the end of the item. A
+  named C function also counts separately from `extern` through its body.
+* A field includes the struct name and field tokens, including its type.
+  A callback field counts once, even if its signature contains pointers.
+* A foreign function or static includes the ABI and its declaration,
+  including attributes such as `link_name`.
+* An unsafe site starts at `unsafe` and extends through its block or item.
+  For a type the scanner stops at the next outer item separator.
+* File guards and old host exceptions follow a byte-identical deleted file
+  in the same scope. A split into a new file still needs its own guard.
+
+[Layers](layers.json) lists allowed new local dependencies, independent
+forbidden edges and desired final owners. Finish targets are advisory.
+The workspace includes crate fixtures such as crust-sim. The production
+subtotal excludes them. Independent test harnesses outside the crates keep
+the fixture reason rule. Device Clippy excludes the simulator library.
+Move and allowance columns count receipts at the destination. Routes, slots
+and policy imports have only workspace totals because the locks name no crate.
+Release and comparison contracts are separate. A new pair fails even if the
+number of pairs stays the same.
+
+For an expected increase, add one JSON file per counter under
+`scripts/rust_ports/allowances/`, for example `P1-unsafe.json`.
+
+```json
+{"unit":"P1","counter":"unsafe","amount":1,"reason":"Read one device register in the platform adapter"}
+```
+
+Stage the card before preparing the lock with update. Commit it with the
+unit. Strict check grants no worktree allowance. Step reads only new committed
+cards between its revisions. It lists each one and rejects missing reasons,
+nonpositive amounts, edits to old cards and amounts above the net increase.
+Use the exact counter names in the table. An unsafe allowance covers the
+associated unsafe breakdown. Export, C function and field counts are separate.
+Neither an allowance nor a move permits a forbidden dependency.
+
 ## Updating either lock
 
 Use matching, freshly built default-X3 objects and the linked Rust archive:
@@ -182,9 +249,9 @@ The linked-image audit and manual runtime review are required for final R8b.
 
 ## Native remainder
 
-The default-X3 lock has 829 pairs in `ports.lock` and 322 dynamic slots in
-`dynamic.lock`. `Legacy.create` has no entries. Recent confirmed steps retired
-open entries as follows:
+At step 57 the default X3 has 85 pairs in [ports.lock](ports.lock) and
+270 slots in [dynamic.lock](dynamic.lock). `Legacy.create` has no entries.
+The earlier counts below describe the migration at step 35.
 
 | Step | Pairs | Dynamic slots | `Legacy.create` pairs |
 | --- | ---: | ---: | ---: |
@@ -193,7 +260,7 @@ open entries as follows:
 | 34 | 888 | 334 | 77 |
 | 35 candidate | 829 | 326 | 0 |
 
-Two roots and the physical leaves cover 169 of the 829 pairs.
+At step 35 two roots and the physical leaves covered 169 of the 829 pairs.
 At step 35 `Runtime.sleep_enter` had 14 pairs (now 13, `ports.lock:57-69`),
 `xp_settings_shell_theme_reload` had 41 pairs (now 28, `ports.lock:339-366`), and
 the 36 `physical` policy lines covered 116 pairs. Two physical pairs are already

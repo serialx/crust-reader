@@ -1,3 +1,4 @@
+// SAFETY(unsafe_code): The host replay owns each raw plan and lends live layer and strip storage to send.
 // Physical boundary for the replayable label. Run send with a real, live
 // DisplaySource. Detaching the transfer must leave the layer available.
 use crate::{app::App, *};

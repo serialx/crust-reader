@@ -1,0 +1,24 @@
+{
+  "allowed": {
+    "xp-ffi": ["crust-app", "crust-platform", "crust-sys", "crust-firmware"],
+    "crust-app": ["xp-ui", "xp-core", "xp-layout", "xp-shape", "xp-display", "crust-platform"],
+    "crust-platform": ["crust-sys", "xp-core", "xp-display", "xp-layout", "xp-shape", "xp-ui"],
+    "crust-sys": [],
+    "crust-firmware": ["crust-app", "crust-platform"],
+    "crust-sim": ["crust-app", "crust-platform"]
+  },
+  "forbidden": {
+    "crust-app": ["crust-sys", "xp-ffi", "crust-firmware", "crust-sim"],
+    "crust-platform": ["crust-app", "crust-firmware", "crust-sim", "xp-ffi"],
+    "xp-core": ["crust-platform", "crust-sys"],
+    "xp-layout": ["crust-platform", "crust-sys"],
+    "xp-shape": ["crust-platform", "crust-sys"],
+    "xp-ui": ["crust-platform", "crust-sys"],
+    "xp-display": ["crust-platform", "crust-sys"]
+  },
+  "finish": {
+    "unsafe": ["crust-platform", "crust-sys", "crust-firmware"],
+    "exports": ["crust-firmware"],
+    "imports": ["crust-sys"]
+  }
+}

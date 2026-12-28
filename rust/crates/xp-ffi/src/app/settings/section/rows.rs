@@ -3,12 +3,30 @@
 use super::*;
 use crate::app::settings::PaintedList;
 use crate::settings::folders::Folders;
-use xp_ui::settings::{
-    section::rows::{ACTION_LABELS, TITLES},
-    table::{self, fact, Board, Kind, TABLE},
-};
+use crate::settings::table::label;
+use crust_app::settings::store::schema::{self as table, Board, Kind, TABLE};
+use xp_ui::settings::section::rows::{Descriptor, ACTION_LABELS, TITLES};
 
-use crate::settings::table::FIELDS;
+// Convert the schema description at the boundary of the existing projection.
+fn descriptor(row: &table::Row) -> Descriptor {
+    let d = row.descriptor();
+    let control = match d.control {
+        table::Control::Other => Control::Other,
+        table::Control::Power => Control::Power,
+        table::Control::Front => Control::Front,
+        table::Control::Side => Control::Side,
+        table::Control::Touch => Control::Touch,
+        table::Control::LongPress => Control::LongPress,
+        table::Control::LongPressMenu => Control::LongPressMenu,
+    };
+    Descriptor {
+        category: d.category,
+        field: d.field,
+        text: d.text,
+        control,
+        theme: d.theme,
+    }
+}
 
 pub(super) struct Bank {
     entries: Vec<Entry>,
@@ -95,7 +113,7 @@ impl Bank {
             .iter()
             .enumerate()
             .filter(|(_, row)| row.on_screens(board))
-            .map(|(i, row)| (i, row.descriptor()));
+            .map(|(i, row)| (i, descriptor(row)));
         self.clear();
         let mut count = 0;
         visit.project(all.clone(), &device, |_| count += 1);
@@ -138,7 +156,7 @@ impl Bank {
 
     pub fn set(&self, i: u16, v: u8) {
         if let Some(&Entry::Setting(j)) = self.entries.get(i as usize) {
-            live().set(FIELDS[j], TABLE[j].store(self.board, v));
+            live().set(TABLE[j].at, TABLE[j].store(self.board, v));
         }
     }
     fn dictionary_matcher() -> impl Fn(&CStr) -> bool {
@@ -172,20 +190,20 @@ impl Bank {
                         let (v, n) = self.dictionary_value(Self::dictionary_matcher());
                         Row::Choice(Field::Dictionary, v, n)
                     }
-                    Kind::Toggle => Row::Toggle(row.display(self.board, live().get(FIELDS[j]))),
+                    Kind::Toggle => Row::Toggle(row.display(self.board, live().get(TABLE[j].at))),
                     Kind::Choice(_) | Kind::Theme(_) | Kind::Coded(_) => {
-                        let which = match FIELDS[j] {
+                        let which = match TABLE[j].at {
                             at::sleepScreen => Field::SleepScreen,
                             at::quickResumeSleepScreen => Field::ResumeTimeout,
                             at::uiTheme => Field::Theme,
                             _ => Field::Ordinary,
                         };
-                        let value = row.display(self.board, live().get(FIELDS[j]));
+                        let value = row.display(self.board, live().get(TABLE[j].at));
                         Row::Choice(which, value, row.count(self.board).into())
                     }
-                    Kind::Range(..) if FIELDS[j] == at::sleepTimeoutMinutes => Row::Interval,
+                    Kind::Range(..) if TABLE[j].at == at::sleepTimeoutMinutes => Row::Interval,
                     Kind::Range(min, max, step) => Row::Range {
-                        value: live().get(FIELDS[j]),
+                        value: live().get(TABLE[j].at),
                         min,
                         max,
                         step,
@@ -217,14 +235,14 @@ impl Bank {
                     _ => STR_NONE_OPT,
                 }
             }
-            Some(row) => row.label(self.board, index).unwrap_or(STR_NONE_OPT),
+            Some(row) => row.label(self.board, index).map_or(STR_NONE_OPT, label),
             None => [STR_ENABLED, STR_DISABLED, STR_CANCEL][index],
         };
         host.translate(label).as_ptr()
     }
     pub fn select_label(&self, i: i32) -> u16 {
         match self.setting(i as u16) {
-            Some(row) if row.at != table::record::at::sleepTimeoutMinutes => STR_TOGGLE,
+            Some(row) if row.at != at::sleepTimeoutMinutes => STR_TOGGLE,
             _ => STR_SELECT,
         }
     }
@@ -260,7 +278,7 @@ impl Bank {
                 }
                 Entry::Setting(j) => {
                     let setting = &TABLE[j];
-                    let value = || setting.display(self.board, live().get(FIELDS[j]));
+                    let value = || setting.display(self.board, live().get(TABLE[j].at));
                     match setting.kind {
                         Kind::Dictionary => self.option(
                             i as u16,
@@ -274,7 +292,7 @@ impl Bank {
                         }
                         Kind::Range(..) => {
                             let value = value();
-                            let sleep = FIELDS[j] == at::sleepTimeoutMinutes;
+                            let sleep = TABLE[j].at == at::sleepTimeoutMinutes;
                             if sleep && value >= 31 {
                                 tr(STR_SLEEP_NEVER)
                             } else {
@@ -293,6 +311,7 @@ impl Bank {
                         }
                         _ => setting
                             .label(self.board, value().into())
+                            .map(label)
                             .map_or(ptr::null(), tr),
                     }
                 }
@@ -304,10 +323,10 @@ impl Bank {
 }
 /// Both button groups show the long press of the page buttons under its own title.
 fn name(row: &'static table::Row) -> u16 {
-    if row.control == Control::LongPress {
+    if row.control == table::Control::LongPress {
         STR_PAGE_TURN_LONG_PRESS
     } else {
-        row.name
+        label(row.name)
     }
 }
 fn group_label(group: Group) -> u16 {

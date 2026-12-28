@@ -7,7 +7,7 @@ use crust_app::settings::{
         files::{Files, Label},
         labels::Message,
         schema::{fact, Board, Control, Kind, Row, TABLE},
-        values::{at, Read, Write as _, NOWHERE},
+        values::{at, Get, Read, Write as _, NOWHERE},
     },
 };
 use std::fmt::Write;
@@ -88,7 +88,7 @@ impl Test {
                 Kind::Text(capacity) => ("text", 0, capacity),
                 _ => ("enum", 0, row.count(board)),
             };
-            let key = row.key;
+            let key = row.key.name();
             writeln!(
                 self.out,
                 "store {key} {} {kind} {min} {max}",
@@ -165,7 +165,7 @@ impl Test {
             write!(
                 self.out,
                 "web {} {} {} {kind} {} {} {} {} {} {} {}",
-                row.key,
+                row.key.name(),
                 self.name(row.name),
                 self.name(row.group),
                 u8::from(hidden),
@@ -471,7 +471,10 @@ fn a_long_dictionary_folder_is_stored_whole() {
         [&shared[..], b"-two"].concat(),
         vec![b'b'; 127],
     ]);
-    let row = TABLE.iter().find(|r| r.key == "dictionaryName").unwrap();
+    let row = TABLE
+        .iter()
+        .find(|r| r.key.name() == "dictionaryName")
+        .unwrap();
     let board = Board::new(0, 0, true);
     let mut test = Test::new();
     let record = &mut test.memory;

@@ -11,7 +11,7 @@ flags, and what each choice stores. It has the four lists: loading and saving
   board family in `platformio.ini` and compares its output with `golden.txt`.
   It also compiles the current `src/SettingsBoard.cpp` for each family and
   compares the board facts with the numbers after each board name.
-- `rust/crates/xp-ui/tests/settings_table.rs` prints the same text from the
+- `rust/test/xp-ffi/tests/settings_schema.rs` prints the same text from the
   Rust table and compares it with the same file.
 - `Web.cpp` sends the same requests to the settings web page of the pinned
   parent and to the page of the Rust table (`xp_test_web_*`): reads with and

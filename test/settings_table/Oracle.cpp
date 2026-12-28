@@ -1,5 +1,5 @@
 // Prints the settings table of the pinned parent for one board family. The
-// Rust table must print the same text (rust/crates/xp-ui/tests/settings_table.rs).
+// Rust table must print the same text (rust/test/xp-ffi/tests/settings_schema.rs).
 #include <algorithm>
 #include <cstdio>
 #include <cstring>

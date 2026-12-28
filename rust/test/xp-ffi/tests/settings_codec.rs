@@ -3,9 +3,10 @@
 use crust_app::settings::{
     store::values::Image,
     store::{
-        codec::{self, Input, Key, Output, Query},
+        codec::{self, Query},
         schema::{fact, Board},
-        values::{at, Read, Write, BYTES, FIELDS},
+        values::{at, Document as _, Get, Read, Write, BYTES, FIELDS},
+        Key,
     },
 };
 use xp_core::i18n;
@@ -18,21 +19,21 @@ enum Value {
 }
 
 #[derive(Default, Debug, PartialEq, Eq)]
-struct Document(Vec<(Key, Value)>);
+struct Document(Vec<(&'static str, Value)>);
 
 impl Document {
-    fn get(&self, key: Key) -> Option<&Value> {
+    fn get(&self, key: &str) -> Option<&Value> {
         self.0.iter().find(|row| row.0 == key).map(|row| &row.1)
     }
-    fn set(&mut self, key: Key, value: Value) {
+    fn set(&mut self, key: &'static str, value: Value) {
         self.0.retain(|row| row.0 != key);
         self.0.push((key, value));
     }
 }
 
-impl Input for Document {
+impl Document {
     fn number(&self, key: Key, query: Query, default: u64) -> u64 {
-        let value = self.get(key);
+        let value = self.get(key.name());
         let number = match value {
             Some(Value::Number(n)) => Some(*n),
             _ => None,
@@ -51,31 +52,20 @@ impl Input for Document {
         }
     }
     fn text(&self, key: Key) -> &[u8] {
-        match self.get(key) {
+        match self.get(key.name()) {
             Some(Value::String(v) | Value::Name(v)) => v,
             _ => &[],
         }
     }
-    fn language(&self, code: &[u8]) -> u8 {
-        i18n::language_from_code(code)
-    }
-    fn plugins_installed(&self) -> bool {
-        true
-    }
-}
-
-impl Output for Document {
-    fn number(&mut self, key: Key, value: u64) {
-        self.0.push((key, Value::Number(value as i64)))
-    }
-    fn text(&mut self, key: Key, value: &[u8]) {
-        self.0.push((key, Value::String(value.into())))
-    }
-    fn name(&mut self, key: Key, value: &[u8]) {
-        self.0.push((key, Value::Name(value.into())))
-    }
-    fn language(&mut self, language: u8) {
-        Output::text(self, "language", i18n::language_code(language))
+    fn read(&self, data: &mut Image, board: Board) -> bool {
+        codec::read(
+            data,
+            board,
+            |k, q, d| self.number(k, q, d),
+            |r, f, k| r.put_text(f, self.text(k)),
+            |k| i18n::language_from_code(crust_app::settings::store::values::text(self.text(k))),
+            || true,
+        )
     }
 }
 
@@ -110,7 +100,15 @@ fn defaults() -> Image {
 
 fn save(settings: &Image, board: Board) -> Document {
     let mut document = Document::default();
-    codec::write(settings, board, &mut document);
+    codec::write(settings, board, |key, value| {
+        let value = match value {
+            codec::Value::Number(n) => Value::Number(n.into()),
+            codec::Value::Field(field) => Value::String(settings.text(field).into()),
+            codec::Value::Name(field) => Value::Name(settings.text(field).into()),
+            codec::Value::Language(id) => Value::String(i18n::language_code(id).into()),
+        };
+        document.0.push((key.name(), value))
+    });
     document
 }
 
@@ -173,7 +171,7 @@ fn native_round_trip_does_not_request_another_save() {
         data.set(at::language, i18n::language_from_code(b"FR"));
         let first = save(&data, board(touch));
         let mut next = defaults();
-        assert!(!codec::read(&mut next, board(touch), &first));
+        assert!(!first.read(&mut next, board(touch)));
         assert_eq!(save(&next, board(touch)), first);
     }
 }
@@ -204,7 +202,7 @@ fn migration_and_invalid_fields_preserve_the_previous_rules() {
     doc.set("uiFontFamilyName", String(vec![b'U'; 200]));
     let mut data = defaults();
     data.set_layouts(9);
-    assert!(codec::read(&mut data, board(true), &doc));
+    assert!(doc.read(&mut data, board(true)));
     for (field, value) in [
         (at::fontPointSize, 18),
         (at::paragraphIndentSpaces, 0),

@@ -2,9 +2,9 @@
 //! On-disk order, board selection and migration. The platform supplies a
 //! parsed document and appends the radio owner's fields after this pass.
 use super::schema::{fact, Board, Kind, LONG_PRESS_ACTIONS, POWER_ACTIONS, TABLE};
-use super::values::{at, Field, Read, Write};
+use super::values::{at, Document, Field, Write};
 
-pub type Key = &'static str;
+use super::Key;
 
 /// A failed conversion keeps the supplied fallback. Type tests are separate
 /// because migrating old documents depends on both value and representation.
@@ -20,29 +20,22 @@ pub enum Query {
     IsString,
 }
 
-pub trait Input {
-    fn number(&self, key: Key, query: Query, default: u64) -> u64;
-    fn text(&self, key: Key) -> &[u8];
-    fn language(&self, code: &[u8]) -> u8;
-    fn plugins_installed(&self) -> bool;
-}
-
-pub trait Output {
-    fn number(&mut self, key: Key, value: u64);
-    fn text(&mut self, key: Key, text: &[u8]);
-    fn name(&mut self, key: Key, text: &[u8]);
-    fn language(&mut self, value: u8);
+pub enum Value {
+    Number(u16),
+    Field(Field),
+    Name(Field),
+    Language(u8),
 }
 
 /// Saved as this number since the built-in families had several names.
-const STORED_FAMILY: u64 = 1;
+const STORED_FAMILY: u16 = 1;
 
 // The physical front buttons and the role of each: Back, Confirm, Left, Right.
 const FRONT_KEYS: [Key; 4] = [
-    "frontButtonBack",
-    "frontButtonConfirm",
-    "frontButtonLeft",
-    "frontButtonRight",
+    key!("frontButtonBack"),
+    key!("frontButtonConfirm"),
+    key!("frontButtonLeft"),
+    key!("frontButtonRight"),
 ];
 const FRONT_FIELDS: [Field; 4] = [
     at::frontButtonBack,
@@ -60,53 +53,67 @@ fn clamp(value: u8, limit: u8, default: u8) -> u8 {
 }
 /// The caller finishes the radio fields, flush and any backup before
 /// releasing the document, including after an append failure.
-#[inline(never)]
-pub fn write(r: &impl Read, board: Board, json: &mut impl Output) {
+#[inline(always)]
+pub fn write(r: &impl Document, board: Board, mut emit: impl FnMut(Key, Value)) {
     for row in TABLE.iter().filter(|row| row.stored(board)) {
         match row.kind {
-            Kind::Family => json.number(row.key, STORED_FAMILY),
-            Kind::Text(_) => json.text(row.key, r.text(row.at)),
-            _ => json.number(row.key, r.get(row.at).into()),
+            Kind::Family => emit(row.key, Value::Number(STORED_FAMILY)),
+            Kind::Text(_) => emit(row.key, Value::Field(row.at)),
+            _ => emit(row.key, Value::Number(r.get(row.at).into())),
         }
     }
     for (key, field) in FRONT_KEYS.into_iter().zip(FRONT_FIELDS) {
-        json.number(key, r.get(field).into());
+        emit(key, Value::Number(r.get(field).into()));
     }
-    json.number("fontSize", r.get(at::fontPointSize).into());
+    emit(
+        key!("fontSize"),
+        Value::Number(r.get(at::fontPointSize).into()),
+    );
     for (key, field) in [
-        ("sdFontFamilyName", at::sdFontFamilyName),
-        ("uiFontFamilyName", at::uiFontFamilyName),
-        ("dictionaryName", at::dictionaryName),
+        (key!("sdFontFamilyName"), at::sdFontFamilyName),
+        (key!("uiFontFamilyName"), at::uiFontFamilyName),
+        (key!("dictionaryName"), at::dictionaryName),
     ] {
-        if r.get(field) != 0 {
-            json.name(key, r.text(field));
+        if !r.is_empty(field) {
+            emit(key, Value::Name(field));
         }
     }
-    json.number(
-        "longPressMenuFunction",
-        r.get(at::longPressMenuFunction).into(),
+    emit(
+        key!("longPressMenuFunction"),
+        Value::Number(r.get(at::longPressMenuFunction).into()),
     );
-    json.number("shortPwrBtn", r.get(at::shortPwrBtn).into());
-    json.number("doublePwrBtn", r.get(at::doublePwrBtn).into());
-    json.language(r.get(at::language));
+    emit(
+        key!("shortPwrBtn"),
+        Value::Number(r.get(at::shortPwrBtn).into()),
+    );
+    emit(
+        key!("doublePwrBtn"),
+        Value::Number(r.get(at::doublePwrBtn).into()),
+    );
+    emit(key!("language"), Value::Language(r.get(at::language)));
     let layouts = r.layouts();
     if layouts != 0 {
-        json.number("keyboardLayouts", layouts.into());
+        emit(key!("keyboardLayouts"), Value::Number(layouts));
     }
 }
 
 /// Rows that every file has carried unchanged. A bad number keeps the live
 /// value, a range takes the nearest limit.
-fn read_rows(json: &impl Input, r: &mut impl Write, board: Board) {
+fn read_rows<R: Write>(
+    number: &impl Fn(Key, Query, u64) -> u64,
+    text: &mut impl FnMut(&mut R, Field, Key),
+    r: &mut R,
+    board: Board,
+) {
     for row in TABLE.iter().filter(|row| row.stored(board)) {
         if let Kind::Text(_) = row.kind {
-            if json.number(row.key, Query::IsString, 0) != 0 {
-                r.put_text(row.at, json.text(row.key));
+            if number(row.key, Query::IsString, 0) != 0 {
+                text(r, row.at, row.key);
             }
             continue;
         }
         let live = r.get(row.at);
-        let value = json.number(row.key, Query::U8, live.into()) as u8;
+        let value = number(row.key, Query::U8, live.into()) as u8;
         let value = match row.kind {
             Kind::Range(min, max, _) => value.clamp(min, max),
             Kind::Toggle => clamp(value, 2, live),
@@ -116,18 +123,26 @@ fn read_rows(json: &impl Input, r: &mut impl Write, board: Board) {
     }
 }
 /// Return whether a migration requires the loaded file to be saved again.
-pub fn read(r: &mut impl Write, board: Board, json: &impl Input) -> bool {
-    read_rows(json, r, board);
-    let missing = |key| json.number(key, Query::Null, 0) != 0;
-    let byte = |key, default: u8| json.number(key, Query::U8, default.into()) as u8;
+/// Text is copied within the lookup. The next lookup can reuse its buffer.
+pub fn read<R: Document>(
+    r: &mut R,
+    board: Board,
+    number: impl Fn(Key, Query, u64) -> u64,
+    mut text: impl FnMut(&mut R, Field, Key),
+    language: impl FnOnce(Key) -> u8,
+    plugins_installed: impl FnOnce() -> bool,
+) -> bool {
+    read_rows(&number, &mut text, r, board);
+    let byte = |key, default: u8| number(key, Query::U8, default.into()) as u8;
+    let missing = |key| number(key, Query::Null, 0) != 0;
     let mut resave = false;
 
-    if missing("pluginsEnabled") {
-        r.set(at::pluginsEnabled, json.plugins_installed().into());
+    if missing(key!("pluginsEnabled")) {
+        r.set(at::pluginsEnabled, plugins_installed().into());
         resave = true;
     }
-    let has_width = json.number("paragraphIndentSpaces", Query::IsInt, 0) != 0;
-    let width = json.number("paragraphIndentSpaces", Query::Int, 0) as i32;
+    let has_width = number(key!("paragraphIndentSpaces"), Query::IsInt, 0) != 0;
+    let width = number(key!("paragraphIndentSpaces"), Query::Int, 0) as i32;
     let indent = if has_width {
         width.clamp(0, 5) as u8
     } else if r.get(at::extraParagraphSpacing) != 0 {
@@ -138,13 +153,13 @@ pub fn read(r: &mut impl Write, board: Board, json: &impl Input) -> bool {
     r.set(at::paragraphIndentSpaces, indent);
     resave |= !has_width || !(0..=5).contains(&width);
 
-    if missing("pageTurnGesture")
-        && missing("previousPageGesture")
-        && json.number("touchReaderControls", Query::IsU8, 0) != 0
+    if missing(key!("pageTurnGesture"))
+        && missing(key!("previousPageGesture"))
+        && number(key!("touchReaderControls"), Query::IsU8, 0) != 0
     {
         // One setting used to hold the switch and the gesture: 1 to 3 are the
         // tap, swipe and inverted tap of today.
-        let mode = byte("touchReaderControls", 0);
+        let mode = byte(key!("touchReaderControls"), 0);
         if (1..=3).contains(&mode) {
             r.set(at::touchReaderControls, 1);
             r.set(at::pageTurnGesture, mode);
@@ -152,8 +167,8 @@ pub fn read(r: &mut impl Write, board: Board, json: &impl Input) -> bool {
             resave = true;
         }
     }
-    if missing("sleepTimeoutMinutes") && !missing("sleepTimeout") {
-        let legacy = clamp(byte("sleepTimeout", 2), 5, 2);
+    if missing(key!("sleepTimeoutMinutes")) && !missing(key!("sleepTimeout")) {
+        let legacy = clamp(byte(key!("sleepTimeout"), 2), 5, 2);
         r.set(
             at::sleepTimeoutMinutes,
             [1, 5, 10, 15, 30][usize::from(legacy)],
@@ -161,7 +176,7 @@ pub fn read(r: &mut impl Write, board: Board, json: &impl Input) -> bool {
         resave = true;
     }
     read_front(r, board, byte);
-    if missing("sideButtonFollowOrientation") {
+    if missing(key!("sideButtonFollowOrientation")) {
         r.set(at::sideButtonFollowOrientation, 0);
         resave = true;
     }
@@ -172,41 +187,45 @@ pub fn read(r: &mut impl Write, board: Board, json: &impl Input) -> bool {
     } else {
         0
     };
-    let legacy = if missing("doubleClickPwrLight") {
+    let legacy = if missing(key!("doubleClickPwrLight")) {
         default
-    } else if byte("doubleClickPwrLight", 1) != 0 {
+    } else if byte(key!("doubleClickPwrLight"), 1) != 0 {
         LIGHT
     } else {
         0
     };
-    let double = clamp(byte("doublePwrBtn", legacy), POWER_ACTIONS, default);
+    let double = clamp(byte(key!("doublePwrBtn"), legacy), POWER_ACTIONS, default);
     r.set(at::doublePwrBtn, double);
 
-    r.put_text(at::uiFontFamilyName, json.text("uiFontFamilyName"));
-    let size = byte("fontSize", 14);
+    text(r, at::uiFontFamilyName, key!("uiFontFamilyName"));
+    let size = byte(key!("fontSize"), 14);
     // Four sizes with names, before the setting held points.
     let points = if size <= 3 { 12 + size * 2 } else { size };
     r.set(at::fontPointSize, points);
     resave |= size <= 3;
-    let family = byte("fontFamily", STORED_FAMILY as u8);
+    let family = byte(key!("fontFamily"), STORED_FAMILY as u8);
     r.set(at::fontFamily, 0);
-    let long_press = clamp(byte("longPressMenuFunction", 1), LONG_PRESS_ACTIONS, 1);
+    let long_press = clamp(
+        byte(key!("longPressMenuFunction"), 1),
+        LONG_PRESS_ACTIONS,
+        1,
+    );
     r.set(at::longPressMenuFunction, long_press);
     r.set(
         at::shortPwrBtn,
-        clamp(byte("shortPwrBtn", 0), POWER_ACTIONS, 0),
+        clamp(byte(key!("shortPwrBtn"), 0), POWER_ACTIONS, 0),
     );
     if board.has(fact::HOME_KEY)
-        && missing("homeButtonLongPressAction")
-        && !missing("longPressMenuFunction")
+        && missing(key!("homeButtonLongPressAction"))
+        && !missing(key!("longPressMenuFunction"))
     {
         if let Some(&action) = [6, 1, 7, 8, 9, 11].get(usize::from(long_press)) {
             r.set(at::homeButtonLongPressAction, action);
             resave = true;
         }
     }
-    r.put_text(at::sdFontFamilyName, json.text("sdFontFamilyName"));
-    if r.get(at::sdFontFamilyName) == 0 {
+    text(r, at::sdFontFamilyName, key!("sdFontFamilyName"));
+    if r.is_empty(at::sdFontFamilyName) {
         // These two families moved from the firmware to the card.
         let moved: &[u8] = match family {
             0 => b"NotoSerif",
@@ -216,18 +235,18 @@ pub fn read(r: &mut impl Write, board: Board, json: &impl Input) -> bool {
         r.put_text(at::sdFontFamilyName, moved);
     }
     resave |= family != STORED_FAMILY as u8;
-    r.put_text(at::dictionaryName, json.text("dictionaryName"));
-    if json.number("language", Query::IsString, 0) != 0 {
-        r.set(at::language, json.language(json.text("language")));
+    text(r, at::dictionaryName, key!("dictionaryName"));
+    if number(key!("language"), Query::IsString, 0) != 0 {
+        r.set(at::language, language(key!("language")));
     }
-    if json.number("keyboardLayouts", Query::IsU16, 0) != 0 {
-        let layouts = json.number("keyboardLayouts", Query::U16, 0) as u16;
+    if number(key!("keyboardLayouts"), Query::IsU16, 0) != 0 {
+        let layouts = number(key!("keyboardLayouts"), Query::U16, 0) as u16;
         r.set_layouts(layouts);
     }
 
     // Tight, Normal, Wide and Extra Wide (0 to 3) became 1.1 to 1.45.
-    if missing("lineHeight") && json.number("lineSpacing", Query::IsU8, 0) != 0 {
-        let legacy = byte("lineSpacing", 0);
+    if missing(key!("lineHeight")) && number(key!("lineSpacing"), Query::IsU8, 0) != 0 {
+        let legacy = byte(key!("lineSpacing"), 0);
         r.set(at::lineSpacing, if legacy < 6 { legacy + 1 } else { 2 });
         resave = true;
     }

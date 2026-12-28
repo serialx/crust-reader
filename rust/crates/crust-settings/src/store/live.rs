@@ -109,3 +109,28 @@ impl<'a> Settings<'a> {
         }
     }
 }
+
+impl super::values::Get for Settings<'_> {
+    fn get(&self, field: Field) -> u8 {
+        Settings::get(self, field)
+    }
+}
+impl super::values::Write for Settings<'_> {
+    fn set(&mut self, field: Field, value: u8) {
+        Settings::set(self, field, value)
+    }
+    fn put_text(&mut self, field: Field, value: &[u8]) {
+        Settings::put_text(self, field, value)
+    }
+}
+impl super::values::Document for Settings<'_> {
+    fn is_empty(&self, field: Field) -> bool {
+        Settings::is_empty(self, field)
+    }
+    fn layouts(&self) -> u16 {
+        Settings::layouts(self)
+    }
+    fn set_layouts(&mut self, value: u16) {
+        Settings::set_layouts(self, value)
+    }
+}

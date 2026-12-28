@@ -21,6 +21,7 @@ use core::{
     ptr,
     sync::atomic::{AtomicBool, Ordering},
 };
+use crust_app::settings::store::schema::fact;
 use crust_app::settings::store::values::{at, Field as Setting};
 use physical::Facts;
 use xp_core::i18n::ids::*;
@@ -35,7 +36,6 @@ use xp_ui::{
             Action, Edits, Field, FontResult, InputResult, Navigation, Row, Visit,
         },
         settings_ffi as list,
-        table::fact,
     },
 };
 

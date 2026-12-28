@@ -171,7 +171,7 @@ pub enum Kind {
 }
 
 pub struct Row {
-    pub key: &'static str,
+    pub key: super::Key,
     pub kind: Kind,
     pub name: Message,
     /// The group on the web page and the section on the device.
@@ -190,7 +190,7 @@ pub struct Row {
     pub control: Control,
 }
 
-const fn row(key: &'static str, name: Message, group: Message, at: Field, kind: Kind) -> Row {
+const fn row(key: super::Key, name: Message, group: Message, at: Field, kind: Kind) -> Row {
     Row {
         key,
         kind,
@@ -407,158 +407,158 @@ pub const NO_GROUP: Message = STR_NONE_OPT;
 #[rustfmt::skip]
 pub static TABLE: &[Row] = &[
     // Display.
-    row("sleepScreen", STR_SLEEP_SCREEN, DISPLAY, sleepScreen, Choice(&[
+    row(key!("sleepScreen"), STR_SLEEP_SCREEN, DISPLAY, sleepScreen, Choice(&[
         STR_DARK, STR_LIGHT, STR_CUSTOM, STR_COVER, STR_COVER_CUSTOM, STR_NONE_OPT, STR_QUICK_RESUME,
         STR_TRANSPARENT, STR_COVER_TRANSPARENT,
     ])),
-    row("sleepScreenCoverMode", STR_SLEEP_COVER_MODE, DISPLAY, sleepScreenCoverMode, Choice(&[STR_FIT, STR_CROP])),
-    row("sleepScreenCoverFilter", STR_SLEEP_COVER_FILTER, DISPLAY, sleepScreenCoverFilter,
+    row(key!("sleepScreenCoverMode"), STR_SLEEP_COVER_MODE, DISPLAY, sleepScreenCoverMode, Choice(&[STR_FIT, STR_CROP])),
+    row(key!("sleepScreenCoverFilter"), STR_SLEEP_COVER_FILTER, DISPLAY, sleepScreenCoverFilter,
         Choice(&[STR_NONE_OPT, STR_FILTER_CONTRAST, STR_INVERTED])),
-    row("quickResumeSleepScreen", STR_QUICK_RESUME_TIMEOUT, DISPLAY, quickResumeSleepScreen, OFF_ON),
-    row("hideBatteryPercentage", STR_HIDE_BATTERY, DISPLAY, hideBatteryPercentage,
+    row(key!("quickResumeSleepScreen"), STR_QUICK_RESUME_TIMEOUT, DISPLAY, quickResumeSleepScreen, OFF_ON),
+    row(key!("hideBatteryPercentage"), STR_HIDE_BATTERY, DISPLAY, hideBatteryPercentage,
         Choice(&[STR_NEVER, STR_IN_READER, STR_ALWAYS])),
-    row("refreshFrequency", STR_REFRESH_FREQ, DISPLAY, refreshFrequency,
+    row(key!("refreshFrequency"), STR_REFRESH_FREQ, DISPLAY, refreshFrequency,
         Choice(&[STR_PAGES_1, STR_PAGES_5, STR_PAGES_10, STR_PAGES_15, STR_PAGES_30, STR_NEVER])),
-    row("uiTheme", STR_UI_THEME, DISPLAY, uiTheme, Kind::Theme(&[
+    row(key!("uiTheme"), STR_UI_THEME, DISPLAY, uiTheme, Kind::Theme(&[
         STR_THEME_CLASSIC, STR_THEME_LYRA, STR_THEME_LYRA_EXTENDED, STR_THEME_ROUNDEDRAFF, STR_THEME_COVER_GRID,
     ])),
     // Saved on every button board, but offered only where the renderer uses it.
-    row("fadingFix", STR_SUNLIGHT_FADING_FIX, DISPLAY, fadingFix, Toggle).when(NO_TOUCH).web(FADING_FIX).area(3),
-    row("frontlightRestoreOnWake", STR_RESTORE_LIGHT_ON_WAKE, DISPLAY, frontlightRestoreOnWake, Toggle)
+    row(key!("fadingFix"), STR_SUNLIGHT_FADING_FIX, DISPLAY, fadingFix, Toggle).when(NO_TOUCH).web(FADING_FIX).area(3),
+    row(key!("frontlightRestoreOnWake"), STR_RESTORE_LIGHT_ON_WAKE, DISPLAY, frontlightRestoreOnWake, Toggle)
         .when(LIGHT_BUILD).show(LIGHT_FREE),
-    row("screenInverted", STR_NIGHT_MODE, DISPLAY, screenInverted, Toggle).show(NIGHT_FREE),
+    row(key!("screenInverted"), STR_NIGHT_MODE, DISPLAY, screenInverted, Toggle).show(NIGHT_FREE),
     // Reader.
-    row("fontFamily", STR_FONT_FAMILY, READER, fontFamily, Kind::Family).text(),
-    row("fontSize", STR_FONT_SIZE, READER, fontPointSize, Kind::Size).text(),
-    row("lineHeight", STR_LINE_SPACING, READER, lineSpacing, Choice(&[
+    row(key!("fontFamily"), STR_FONT_FAMILY, READER, fontFamily, Kind::Family).text(),
+    row(key!("fontSize"), STR_FONT_SIZE, READER, fontPointSize, Kind::Size).text(),
+    row(key!("lineHeight"), STR_LINE_SPACING, READER, lineSpacing, Choice(&[
         STR_SPACING_0_PERCENT, STR_SPACING_PLUS_10_PERCENT, STR_SPACING_PLUS_20_PERCENT_DEFAULT,
         STR_SPACING_PLUS_30_PERCENT, STR_SPACING_PLUS_45_PERCENT, STR_SPACING_PLUS_60_PERCENT,
         STR_SPACING_PLUS_75_PERCENT,
     ])).text(),
-    row("wordSpacing", STR_WORD_SPACING, READER, wordSpacing, Range(50, 200, 25)).text(),
-    row("characterSpacing", STR_CHARACTER_SPACING, READER, characterSpacing, Choice(&[
+    row(key!("wordSpacing"), STR_WORD_SPACING, READER, wordSpacing, Range(50, 200, 25)).text(),
+    row(key!("characterSpacing"), STR_CHARACTER_SPACING, READER, characterSpacing, Choice(&[
         STR_SPACING_MINUS_2, STR_SPACING_MINUS_1, STR_SPACING_ZERO, STR_SPACING_PLUS_1, STR_SPACING_PLUS_2,
     ])).text(),
-    row("screenMargin", STR_SCREEN_MARGIN, READER, screenMargin, Range(5, 40, 5)).text(),
-    row("paragraphAlignment", STR_PARA_ALIGNMENT, READER, paragraphAlignment,
+    row(key!("screenMargin"), STR_SCREEN_MARGIN, READER, screenMargin, Range(5, 40, 5)).text(),
+    row(key!("paragraphAlignment"), STR_PARA_ALIGNMENT, READER, paragraphAlignment,
         Choice(&[STR_JUSTIFY, STR_ALIGN_LEFT, STR_CENTER, STR_ALIGN_RIGHT, STR_BOOK_S_STYLE])).text(),
-    row("embeddedStyle", STR_EMBEDDED_STYLE, READER, embeddedStyle, Toggle).text(),
-    row("publisherFonts", STR_PUBLISHER_FONTS, READER, publisherFonts,
+    row(key!("embeddedStyle"), STR_EMBEDDED_STYLE, READER, embeddedStyle, Toggle).text(),
+    row(key!("publisherFonts"), STR_PUBLISHER_FONTS, READER, publisherFonts,
         Choice(&[STR_STATE_OFF, STR_PUBLISHER_FONTS_ACCENTS, STR_PUBLISHER_FONTS_ALL])).when(VECTOR_BUILD).text(),
-    row("focusReadingEnabled", STR_FOCUS_READING, READER, focusReadingEnabled, Toggle).text(),
-    row("hyphenationEnabled", STR_HYPHENATION, READER, hyphenationEnabled, Toggle).text(),
-    row("orientation", STR_ORIENTATION, READER, orientation,
+    row(key!("focusReadingEnabled"), STR_FOCUS_READING, READER, focusReadingEnabled, Toggle).text(),
+    row(key!("hyphenationEnabled"), STR_HYPHENATION, READER, hyphenationEnabled, Toggle).text(),
+    row(key!("orientation"), STR_ORIENTATION, READER, orientation,
         Choice(&[STR_PORTRAIT, STR_LANDSCAPE_CW, STR_ORIENTATION_INVERTED, STR_LANDSCAPE_CCW])),
-    row("extraParagraphSpacing", STR_EXTRA_SPACING, READER, extraParagraphSpacing, Toggle).text(),
-    row("paragraphIndentSpaces", STR_PARAGRAPH_INDENTATION, READER, paragraphIndentSpaces, Range(0, 5, 1)).text(),
-    row("textAntiAliasing", STR_TEXT_AA, READER, textAntiAliasing, Toggle).text(),
-    row("imageRendering", STR_IMAGES, READER, imageRendering,
+    row(key!("extraParagraphSpacing"), STR_EXTRA_SPACING, READER, extraParagraphSpacing, Toggle).text(),
+    row(key!("paragraphIndentSpaces"), STR_PARAGRAPH_INDENTATION, READER, paragraphIndentSpaces, Range(0, 5, 1)).text(),
+    row(key!("textAntiAliasing"), STR_TEXT_AA, READER, textAntiAliasing, Toggle).text(),
+    row(key!("imageRendering"), STR_IMAGES, READER, imageRendering,
         Choice(&[STR_IMAGES_DISPLAY, STR_IMAGES_PLACEHOLDER, STR_IMAGES_SUPPRESS, STR_IMAGES_DISPLAY_BW])),
-    row("readerMenuStyle", STR_READER_MENU_STYLE, READER, readerMenuStyle,
+    row(key!("readerMenuStyle"), STR_READER_MENU_STYLE, READER, readerMenuStyle,
         Choice(&[STR_MENU_STYLE_LIST, STR_MENU_STYLE_TOOLBAR])),
     // Both rows need a dictionary on the card. The name is saved without a row.
-    row("dictionaryName", STR_DICTIONARY, READER, dictionaryName, Kind::Dictionary).show(DICTIONARIES),
-    row("vocabularyHistoryEnabled", STR_SAVE_VOCABULARY_LOOKUPS, READER, vocabularyHistoryEnabled, Toggle)
+    row(key!("dictionaryName"), STR_DICTIONARY, READER, dictionaryName, Kind::Dictionary).show(DICTIONARIES),
+    row(key!("vocabularyHistoryEnabled"), STR_SAVE_VOCABULARY_LOOKUPS, READER, vocabularyHistoryEnabled, Toggle)
         .show(DICTIONARIES),
     // Controls.
-    row("vibration", STR_VIBRATION, CONTROLS, vibration,
+    row(key!("vibration"), STR_VIBRATION, CONTROLS, vibration,
         Choice(&[STR_VIBRATION_TOUCH, STR_VIBRATION_TOUCH_PAGE, STR_STATE_OFF])).when(HAPTIC_BUILD),
-    row("hapticIntensity", STR_HAPTIC_INTENSITY, CONTROLS, hapticIntensity,
+    row(key!("hapticIntensity"), STR_HAPTIC_INTENSITY, CONTROLS, hapticIntensity,
         Choice(&[STR_HAPTIC_LOW, STR_HAPTIC_MEDIUM, STR_HAPTIC_HIGH])).when(HAPTIC_BUILD),
-    row("sideButtonLayout", STR_SIDE_BTN_LAYOUT, CONTROLS, sideButtonLayout,
+    row(key!("sideButtonLayout"), STR_SIDE_BTN_LAYOUT, CONTROLS, sideButtonLayout,
         Choice(&[STR_PREV_NEXT, STR_NEXT_PREV, STR_DISABLED, STR_NEXT_NEXT, STR_PREV_PREV])).control(Control::Side),
-    row("slideSwitchAction", STR_SLIDE_SWITCH, CONTROLS, slideSwitchAction,
+    row(key!("slideSwitchAction"), STR_SLIDE_SWITCH, CONTROLS, slideSwitchAction,
         Choice(&[STR_FRONTLIGHT, STR_NIGHT_MODE, STR_TOUCH_READER_CONTROLS])).when(SLIDE_BUILD),
-    row("touchReaderControls", STR_TOUCH_READER_CONTROLS, CONTROLS, touchReaderControls, Toggle)
+    row(key!("touchReaderControls"), STR_TOUCH_READER_CONTROLS, CONTROLS, touchReaderControls, Toggle)
         .when(TOUCH).show(TOUCH_FREE).control(Control::Touch),
-    row("pageTurnGesture", STR_NEXT_PAGE_GESTURE, CONTROLS, pageTurnGesture, GESTURE)
+    row(key!("pageTurnGesture"), STR_NEXT_PAGE_GESTURE, CONTROLS, pageTurnGesture, GESTURE)
         .when(TOUCH).control(Control::Touch),
-    row("previousPageGesture", STR_PREV_PAGE_GESTURE, CONTROLS, previousPageGesture, GESTURE)
+    row(key!("previousPageGesture"), STR_PREV_PAGE_GESTURE, CONTROLS, previousPageGesture, GESTURE)
         .when(TOUCH).control(Control::Touch),
     // Only the capacitive Home key leaves the bottom edge free for a swipe.
     // The old key stays: old files have 0 for Off and 1 for Tap.
-    row("tapForReaderMenu", STR_SHOW_READER_MENU, CONTROLS, showReaderMenu,
+    row(key!("tapForReaderMenu"), STR_SHOW_READER_MENU, CONTROLS, showReaderMenu,
         Choice(&[STR_STATE_OFF, STR_STATE_TAP, STR_STATE_SWIPE_UP])).when(HOME_KEY).control(Control::Touch),
-    row("frontButtonFollowOrientation", STR_FRONT_BTN_FOLLOW_ORIENTATION, CONTROLS, frontButtonFollowOrientation,
+    row(key!("frontButtonFollowOrientation"), STR_FRONT_BTN_FOLLOW_ORIENTATION, CONTROLS, frontButtonFollowOrientation,
         Toggle).when(NO_TOUCH).control(Control::Front),
-    row("sideButtonFollowOrientation", STR_SIDE_BTN_FOLLOW_ORIENTATION, CONTROLS, sideButtonFollowOrientation, Toggle)
+    row(key!("sideButtonFollowOrientation"), STR_SIDE_BTN_FOLLOW_ORIENTATION, CONTROLS, sideButtonFollowOrientation, Toggle)
         .control(Control::Side),
-    row("longPressButtonBehavior", STR_LONG_PRESS_BEHAVIOR, CONTROLS, longPressButtonBehavior, Choice(&[
+    row(key!("longPressButtonBehavior"), STR_LONG_PRESS_BEHAVIOR, CONTROLS, longPressButtonBehavior, Choice(&[
         STR_LONG_PRESS_BEHAVIOR_OFF, STR_LONG_PRESS_BEHAVIOR_SKIP, STR_LONG_PRESS_BEHAVIOR_ORIENTATION,
     ])).control(Control::LongPress),
     // The Home button or the power button has these shortcuts on touch boards.
-    row("longPressMenuFunction", STR_LONG_PRESS_MENU, CONTROLS, longPressMenuFunction, Kind::Coded(&LONG_PRESS_MENU))
+    row(key!("longPressMenuFunction"), STR_LONG_PRESS_MENU, CONTROLS, longPressMenuFunction, Kind::Coded(&LONG_PRESS_MENU))
         .show(NO_TOUCH).control(Control::LongPressMenu),
-    row("doublePwrBtn", STR_POWER_DOUBLE_CLICK, CONTROLS, doublePwrBtn, Kind::Coded(&DOUBLE_POWER))
+    row(key!("doublePwrBtn"), STR_POWER_DOUBLE_CLICK, CONTROLS, doublePwrBtn, Kind::Coded(&DOUBLE_POWER))
         .when(DOUBLE_CLICK).control(Control::Power),
-    row("shortPwrBtn", STR_SHORT_PWR_BTN, CONTROLS, shortPwrBtn, Kind::Coded(&SHORT_POWER)).control(Control::Power),
+    row(key!("shortPwrBtn"), STR_SHORT_PWR_BTN, CONTROLS, shortPwrBtn, Kind::Coded(&SHORT_POWER)).control(Control::Power),
     // Always saved: a failed probe on one start must not drop the value.
-    row("tiltPageTurn", STR_TILT_PAGE_TURN, CONTROLS, tiltPageTurn,
+    row(key!("tiltPageTurn"), STR_TILT_PAGE_TURN, CONTROLS, tiltPageTurn,
         Choice(&[STR_STATE_OFF, STR_NORMAL, STR_INVERTED])).show(TILT),
-    row("backShortToFileBrowser", STR_BACK_SHORT_TO_FILE_BROWSER, CONTROLS, backShortToFileBrowser, Toggle)
+    row(key!("backShortToFileBrowser"), STR_BACK_SHORT_TO_FILE_BROWSER, CONTROLS, backShortToFileBrowser, Toggle)
         .when(NO_TOUCH).control(Control::Front),
     // The Plugins row of the General section changes these.
-    row("pluginsEnabled", STR_PLUGINS, NO_GROUP, pluginsEnabled, Toggle).web(NEVER),
-    row("pluginHubPromptHidden", STR_PLUGIN_HUB, NO_GROUP, pluginHubPromptHidden, Toggle).web(NEVER),
+    row(key!("pluginsEnabled"), STR_PLUGINS, NO_GROUP, pluginsEnabled, Toggle).web(NEVER),
+    row(key!("pluginHubPromptHidden"), STR_PLUGIN_HUB, NO_GROUP, pluginHubPromptHidden, Toggle).web(NEVER),
     // System. Thirty-one minutes stands for never.
-    row("sleepTimeoutMinutes", STR_TIME_TO_SLEEP, SYSTEM, sleepTimeoutMinutes, Range(1, 31, 1)).area(2),
-    row("showHiddenFiles", STR_SHOW_HIDDEN_FILES, SYSTEM, showHiddenFiles, Toggle),
-    row("showFileExtensions", STR_SHOW_FILE_EXTENSIONS, SYSTEM, showFileExtensions, Toggle),
-    row("libraryUseMetadata", STR_LIBRARY_USE_METADATA, SYSTEM, libraryUseMetadata, Toggle).area(1),
-    row("libraryRecentOpenedOnly", STR_LIBRARY_RECENT_OPENED_ONLY, SYSTEM, libraryRecentOpenedOnly, Toggle).area(1),
-    row("removeReadBooksFromRecents", STR_REMOVE_READ_FROM_RECENTS, SYSTEM, removeReadBooksFromRecents, Toggle)
+    row(key!("sleepTimeoutMinutes"), STR_TIME_TO_SLEEP, SYSTEM, sleepTimeoutMinutes, Range(1, 31, 1)).area(2),
+    row(key!("showHiddenFiles"), STR_SHOW_HIDDEN_FILES, SYSTEM, showHiddenFiles, Toggle),
+    row(key!("showFileExtensions"), STR_SHOW_FILE_EXTENSIONS, SYSTEM, showFileExtensions, Toggle),
+    row(key!("libraryUseMetadata"), STR_LIBRARY_USE_METADATA, SYSTEM, libraryUseMetadata, Toggle).area(1),
+    row(key!("libraryRecentOpenedOnly"), STR_LIBRARY_RECENT_OPENED_ONLY, SYSTEM, libraryRecentOpenedOnly, Toggle).area(1),
+    row(key!("removeReadBooksFromRecents"), STR_REMOVE_READ_FROM_RECENTS, SYSTEM, removeReadBooksFromRecents, Toggle)
         .area(1),
-    row("moveFinishedToReadFolder", STR_MOVE_FINISHED_TO_READ, SYSTEM, moveFinishedToReadFolder, Toggle).area(1),
+    row(key!("moveFinishedToReadFolder"), STR_MOVE_FINISHED_TO_READ, SYSTEM, moveFinishedToReadFolder, Toggle).area(1),
     // The catalog screens change these two, so they have no section.
-    row("opdsDownloadFolder", STR_OPDS_DOWNLOAD_FOLDER, NO_GROUP, opdsDownloadFolder, Kind::Text(64)),
-    row("opdsFilenameFormat", STR_OPDS_FILENAME_FORMAT, NO_GROUP, opdsFilenameFormat,
+    row(key!("opdsDownloadFolder"), STR_OPDS_DOWNLOAD_FOLDER, NO_GROUP, opdsDownloadFolder, Kind::Text(64)),
+    row(key!("opdsFilenameFormat"), STR_OPDS_FILENAME_FORMAT, NO_GROUP, opdsFilenameFormat,
         Choice(&[STR_FMT_AUTHOR_TITLE, STR_FMT_TITLE_AUTHOR, STR_FMT_TITLE, STR_FMT_SERVER_FILENAME])),
     // The light panel owns these on the device. Their group exists only on the web page.
-    row("frontlightBrightness", STR_BRIGHTNESS, LIGHT_GROUP, frontlightBrightness, Range(0, 100, 5)).show(LIGHT),
-    row("frontlightWarmth", STR_WARMTH, LIGHT_GROUP, frontlightWarmth, Range(0, 100, 5))
+    row(key!("frontlightBrightness"), STR_BRIGHTNESS, LIGHT_GROUP, frontlightBrightness, Range(0, 100, 5)).show(LIGHT),
+    row(key!("frontlightWarmth"), STR_WARMTH, LIGHT_GROUP, frontlightWarmth, Range(0, 100, 5))
         .when(WARM_BUILD).show(WARM_LIGHT_ON),
-    row("frontlightOn", STR_FRONTLIGHT, LIGHT_GROUP, frontlightOn, Toggle).show(LIGHT),
+    row(key!("frontlightOn"), STR_FRONTLIGHT, LIGHT_GROUP, frontlightOn, Toggle).show(LIGHT),
     // Reading progress sync, from its own store.
-    row("koUsername", STR_KOREADER_USERNAME, SYNC, NOWHERE, SyncText(false)),
-    row("koPassword", STR_KOREADER_PASSWORD, SYNC, NOWHERE, SyncText(true)),
-    row("koServerUrl", STR_SYNC_SERVER_URL, SYNC, NOWHERE, SyncText(false)),
-    row("koHeader1Name", STR_KOREADER_CUSTOM_HEADER_1_NAME, SYNC, NOWHERE, SyncText(false)),
-    row("koHeader1Value", STR_KOREADER_CUSTOM_HEADER_1_VALUE, SYNC, NOWHERE, SyncText(true)),
-    row("koHeader2Name", STR_KOREADER_CUSTOM_HEADER_2_NAME, SYNC, NOWHERE, SyncText(false)),
-    row("koHeader2Value", STR_KOREADER_CUSTOM_HEADER_2_VALUE, SYNC, NOWHERE, SyncText(true)),
-    row("koServerType", STR_SERVER_TYPE, SYNC, NOWHERE, SyncChoice(&[STR_CROSSPOINT, STR_KOSYNC_SERVER, STR_OTHER])),
-    row("koMatchMethod", STR_DOCUMENT_MATCHING, SYNC, NOWHERE, SyncChoice(&[STR_FILENAME, STR_BINARY])),
-    row("koSendMetadata", STR_SEND_METADATA, SYNC, NOWHERE, SYNC_OFF_ON),
-    row("koSyncBehavior", STR_SYNC_BEHAVIOR, SYNC, NOWHERE, SyncChoice(&[STR_ASK_EVERY_TIME, STR_SMART_SYNC])),
-    row("koSyncClippings", STR_SYNC_CLIPPINGS, SYNC, NOWHERE, SYNC_OFF_ON),
-    row("koSyncOnSleep", STR_SYNC_ON_SLEEP, SYNC, NOWHERE, SYNC_OFF_ON),
+    row(key!("koUsername"), STR_KOREADER_USERNAME, SYNC, NOWHERE, SyncText(false)),
+    row(key!("koPassword"), STR_KOREADER_PASSWORD, SYNC, NOWHERE, SyncText(true)),
+    row(key!("koServerUrl"), STR_SYNC_SERVER_URL, SYNC, NOWHERE, SyncText(false)),
+    row(key!("koHeader1Name"), STR_KOREADER_CUSTOM_HEADER_1_NAME, SYNC, NOWHERE, SyncText(false)),
+    row(key!("koHeader1Value"), STR_KOREADER_CUSTOM_HEADER_1_VALUE, SYNC, NOWHERE, SyncText(true)),
+    row(key!("koHeader2Name"), STR_KOREADER_CUSTOM_HEADER_2_NAME, SYNC, NOWHERE, SyncText(false)),
+    row(key!("koHeader2Value"), STR_KOREADER_CUSTOM_HEADER_2_VALUE, SYNC, NOWHERE, SyncText(true)),
+    row(key!("koServerType"), STR_SERVER_TYPE, SYNC, NOWHERE, SyncChoice(&[STR_CROSSPOINT, STR_KOSYNC_SERVER, STR_OTHER])),
+    row(key!("koMatchMethod"), STR_DOCUMENT_MATCHING, SYNC, NOWHERE, SyncChoice(&[STR_FILENAME, STR_BINARY])),
+    row(key!("koSendMetadata"), STR_SEND_METADATA, SYNC, NOWHERE, SYNC_OFF_ON),
+    row(key!("koSyncBehavior"), STR_SYNC_BEHAVIOR, SYNC, NOWHERE, SyncChoice(&[STR_ASK_EVERY_TIME, STR_SMART_SYNC])),
+    row(key!("koSyncClippings"), STR_SYNC_CLIPPINGS, SYNC, NOWHERE, SYNC_OFF_ON),
+    row(key!("koSyncOnSleep"), STR_SYNC_ON_SLEEP, SYNC, NOWHERE, SYNC_OFF_ON),
     // Status bar and clock. The device has screens of their own for them.
-    row("statusBarChapterPageCount", STR_CHAPTER_PAGE_COUNT, STATUS, statusBarChapterPageCount, Toggle),
-    row("statusBarBookProgressPercentage", STR_BOOK_PROGRESS_PERCENTAGE, STATUS, statusBarBookProgressPercentage,
+    row(key!("statusBarChapterPageCount"), STR_CHAPTER_PAGE_COUNT, STATUS, statusBarChapterPageCount, Toggle),
+    row(key!("statusBarBookProgressPercentage"), STR_BOOK_PROGRESS_PERCENTAGE, STATUS, statusBarBookProgressPercentage,
         Toggle),
-    row("statusBarProgressBar", STR_PROGRESS_BAR, STATUS, statusBarProgressBar, BAR),
-    row("statusBarProgressBarThickness", STR_PROGRESS_BAR_THICKNESS, STATUS, statusBarProgressBarThickness,
+    row(key!("statusBarProgressBar"), STR_PROGRESS_BAR, STATUS, statusBarProgressBar, BAR),
+    row(key!("statusBarProgressBarThickness"), STR_PROGRESS_BAR_THICKNESS, STATUS, statusBarProgressBarThickness,
         Choice(&[STR_PROGRESS_BAR_THIN, STR_PROGRESS_BAR_MEDIUM, STR_PROGRESS_BAR_THICK])),
-    row("statusBarTitle", STR_TITLE, STATUS, statusBarTitle, BAR),
-    row("statusBarBattery", STR_BATTERY, STATUS, statusBarBattery, Toggle),
-    row("xtcStatusBarMode", STR_XTC_STATUS_BAR, STATUS, xtcStatusBarMode, Choice(&[STR_HIDE, STR_BOTTOM, STR_TOP])),
-    row("statusBarClock", STR_CLOCK, STATUS, statusBarClock, Choice(&[STR_HIDE, STR_DIR_RIGHT, STR_DIR_LEFT]))
+    row(key!("statusBarTitle"), STR_TITLE, STATUS, statusBarTitle, BAR),
+    row(key!("statusBarBattery"), STR_BATTERY, STATUS, statusBarBattery, Toggle),
+    row(key!("xtcStatusBarMode"), STR_XTC_STATUS_BAR, STATUS, xtcStatusBarMode, Choice(&[STR_HIDE, STR_BOTTOM, STR_TOP])),
+    row(key!("statusBarClock"), STR_CLOCK, STATUS, statusBarClock, Choice(&[STR_HIDE, STR_DIR_RIGHT, STR_DIR_LEFT]))
         .show(CLOCK),
     // The old offset in quarter hours plus 48. clock/zones.rs turns it into a time zone.
-    row("clockUtcOffsetQ", STR_CLOCK, STATUS, clockUtcOffsetQ, Range(0, 104, 1)).show(CLOCK).web(NEVER),
-    row("clockFormat", STR_CLOCK_FORMAT, STATUS, clockFormat, Choice(&[STR_CLOCK_FORMAT_24H, STR_CLOCK_FORMAT_12H]))
+    row(key!("clockUtcOffsetQ"), STR_CLOCK, STATUS, clockUtcOffsetQ, Range(0, 104, 1)).show(CLOCK).web(NEVER),
+    row(key!("clockFormat"), STR_CLOCK_FORMAT, STATUS, clockFormat, Choice(&[STR_CLOCK_FORMAT_24H, STR_CLOCK_FORMAT_12H]))
         .show(CLOCK),
     // An index into the table of time zones. 255 means not chosen yet.
-    row("clockTimezone", STR_TIMEZONE, STATUS, clockTimezone, Range(0, 255, 1)).show(CLOCK).web(NEVER),
-    row("clockDst", STR_CLOCK_DST, STATUS, clockDst, Choice(&[STR_CLOCK_DST_AUTO, STR_STATE_ON, STR_STATE_OFF]))
+    row(key!("clockTimezone"), STR_TIMEZONE, STATUS, clockTimezone, Range(0, 255, 1)).show(CLOCK).web(NEVER),
+    row(key!("clockDst"), STR_CLOCK_DST, STATUS, clockDst, Choice(&[STR_CLOCK_DST_AUTO, STR_STATE_ON, STR_STATE_OFF]))
         .show(CLOCK),
-    row("clockShowHeader", STR_CLOCK_IN_HEADER, STATUS, clockShowInHeader, Toggle).show(CLOCK),
+    row(key!("clockShowHeader"), STR_CLOCK_IN_HEADER, STATUS, clockShowInHeader, Toggle).show(CLOCK),
     // Off makes the device set the clock again at the next Wi-Fi connection.
-    row("clockHasBeenSynced", STR_CLOCK_SYNCED, STATUS, clockHasBeenSynced, Toggle).show(CLOCK),
-    row("homeButtonTapAction", STR_HOME_BUTTON_TAP, CONTROLS, homeButtonTapAction, HOME_ACTION)
+    row(key!("clockHasBeenSynced"), STR_CLOCK_SYNCED, STATUS, clockHasBeenSynced, Toggle).show(CLOCK),
+    row(key!("homeButtonTapAction"), STR_HOME_BUTTON_TAP, CONTROLS, homeButtonTapAction, HOME_ACTION)
         .when(HOME_KEY).area(5),
-    row("homeButtonDoubleTapAction", STR_HOME_BUTTON_DOUBLE_TAP, CONTROLS, homeButtonDoubleTapAction, HOME_ACTION)
+    row(key!("homeButtonDoubleTapAction"), STR_HOME_BUTTON_DOUBLE_TAP, CONTROLS, homeButtonDoubleTapAction, HOME_ACTION)
         .when(HOME_KEY).area(5),
-    row("homeButtonLongPressAction", STR_HOME_BUTTON_LONG_PRESS, CONTROLS, homeButtonLongPressAction, HOME_ACTION)
+    row(key!("homeButtonLongPressAction"), STR_HOME_BUTTON_LONG_PRESS, CONTROLS, homeButtonLongPressAction, HOME_ACTION)
         .when(HOME_KEY).area(5),
 ];

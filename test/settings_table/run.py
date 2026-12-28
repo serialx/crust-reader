@@ -4,7 +4,7 @@
 golden.txt holds what the C++ table of the parent printed: for each row the
 name, key, group, kind, choices, limits, field offset, flags and the effect of
 each choice, for loading, saving, the settings screens and the web page. The
-Rust table prints the same text in rust/crates/xp-ui/tests/settings_table.rs.
+Rust table prints the same text in rust/test/xp-ffi/tests/settings_schema.rs.
 Board.cpp checks that src/SettingsBoard.cpp reports the facts of each board.
 Web.cpp sends the same web requests to the parent and to the Rust table.
 Lines that start with "=" or "+" carry a hash: "=" is a real board, "+" stands

@@ -147,16 +147,21 @@ const _: () = {
     assert!(end == BYTES);
 };
 
-/// One field loan at a time. Settings used by the reader may change during
-/// font resolution. Sample again after that operation.
-pub trait Read {
+/// The web editor still borrows names. The document codec instead sends
+/// field identities to the output, so no live name has to be borrowed.
+pub trait Get {
     fn get(&self, field: Field) -> u8;
-    fn text(&self, field: Field) -> &[u8];
-    fn layouts(&self) -> u16;
 }
-pub trait Write: Read {
+pub trait Read: Get {
+    fn text(&self, field: Field) -> &[u8];
+}
+pub trait Write: Get {
     fn set(&mut self, field: Field, value: u8);
     fn put_text(&mut self, field: Field, value: &[u8]);
+}
+pub trait Document: Write {
+    fn is_empty(&self, field: Field) -> bool;
+    fn layouts(&self) -> u16;
     fn set_layouts(&mut self, value: u16);
 }
 
@@ -184,16 +189,14 @@ impl Image {
     }
 }
 
-impl Read for Image {
+impl Get for Image {
     fn get(&self, field: Field) -> u8 {
         self.field(field)[0]
     }
+}
+impl Read for Image {
     fn text(&self, field: Field) -> &[u8] {
         text(self.field(field))
-    }
-    fn layouts(&self) -> u16 {
-        let mask = self.field(at::keyboardLayouts);
-        u16::from_le_bytes([mask[0], mask[1]])
     }
 }
 impl Write for Image {
@@ -202,6 +205,15 @@ impl Write for Image {
     }
     fn put_text(&mut self, field: Field, value: &[u8]) {
         put_text(self.field_mut(field), value);
+    }
+}
+impl Document for Image {
+    fn is_empty(&self, field: Field) -> bool {
+        self.get(field) == 0
+    }
+    fn layouts(&self) -> u16 {
+        let mask = self.field(at::keyboardLayouts);
+        u16::from_le_bytes([mask[0], mask[1]])
     }
     fn set_layouts(&mut self, value: u16) {
         self.field_mut(at::keyboardLayouts)

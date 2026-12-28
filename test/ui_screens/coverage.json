@@ -65,7 +65,13 @@
         "sleep-0",
         "sleep-1",
         "sleep-5",
-        "sleep-6"
+        "sleep-6",
+        "sleep-compact",
+        "sleep-copy-refused",
+        "sleep-details",
+        "sleep-reader-fallback",
+        "sleep-viewer-error",
+        "sleep-viewer-rows"
       ],
       "reason": "Borrowed resources and bounded stack scenes for sleep and quick resume."
     },
@@ -112,7 +118,13 @@
         "overlay-kosync",
         "overlay-lookup",
         "overlay-footnote",
-        "overlay-end-book"
+        "overlay-end-book",
+        "sleep-compact",
+        "sleep-copy-refused",
+        "sleep-details",
+        "sleep-reader-fallback",
+        "sleep-viewer-error",
+        "sleep-viewer-rows"
       ],
       "reason": "Paints transparent sleep artwork over the displayed page or cover."
     },
@@ -143,7 +155,13 @@
         "overlay-kosync",
         "overlay-lookup",
         "overlay-footnote",
-        "overlay-end-book"
+        "overlay-end-book",
+        "sleep-compact",
+        "sleep-copy-refused",
+        "sleep-details",
+        "sleep-reader-fallback",
+        "sleep-viewer-error",
+        "sleep-viewer-rows"
       ],
       "activity": "Sleep"
     },
@@ -159,7 +177,8 @@
         "fixture-opds-download",
         "fixture-opds-bytes",
         "fixture-opds-auth",
-        "overlay-opds"
+        "overlay-opds",
+        "opds-legacy"
       ],
       "reason": "Offline gate plus canned catalog, error, loading and transfer views; network transactions are not exercised.",
       "contract": "rust/crates/xp-ffi/src/app/catalog/opds.rs:678"
@@ -176,7 +195,8 @@
         "fixture-opds-download",
         "fixture-opds-bytes",
         "fixture-opds-auth",
-        "overlay-opds"
+        "overlay-opds",
+        "opds-legacy"
       ],
       "reason": "Native SD, LCP, settings and log leaves of the Rust OPDS browser; network transactions are not exercised."
     },
@@ -207,7 +227,13 @@
         "overlay-kosync",
         "overlay-lookup",
         "overlay-footnote",
-        "overlay-end-book"
+        "overlay-end-book",
+        "sleep-compact",
+        "sleep-copy-refused",
+        "sleep-details",
+        "sleep-reader-fallback",
+        "sleep-viewer-error",
+        "sleep-viewer-rows"
       ],
       "reason": "Supplies display capabilities, orientation, bezel and panel services for sleep."
     },
@@ -224,7 +250,13 @@
         "sleep-cover-4",
         "sleep-cover-8",
         "sleep-custom-image",
-        "sleep-overlay-image"
+        "sleep-overlay-image",
+        "sleep-compact",
+        "sleep-copy-refused",
+        "sleep-details",
+        "sleep-reader-fallback",
+        "sleep-viewer-error",
+        "sleep-viewer-rows"
       ],
       "reason": "Opens custom artwork and lends bitmap and cover decoders to the sleep owner."
     },
@@ -245,7 +277,13 @@
         "sleep-cover-4",
         "sleep-cover-8",
         "sleep-custom-image",
-        "sleep-overlay-image"
+        "sleep-overlay-image",
+        "sleep-compact",
+        "sleep-copy-refused",
+        "sleep-details",
+        "sleep-reader-fallback",
+        "sleep-viewer-error",
+        "sleep-viewer-rows"
       ],
       "reason": "Captures and publishes the displayed rows under the render guard on banded panels."
     },
@@ -270,7 +308,10 @@
         "indic-font",
         "indic-deep",
         "indic-list",
-        "indic-nested"
+        "indic-nested",
+        "files-delete",
+        "files-folder",
+        "files-sort"
       ],
       "activity": "FileBrowser"
     },
@@ -304,7 +345,12 @@
         "library-actions",
         "library-search",
         "library-remove",
-        "library-open"
+        "library-open",
+        "library-bad-index",
+        "library-missing-meta",
+        "library-pinned",
+        "library-rebuild",
+        "library-recent-blocked"
       ],
       "activity": "Library"
     },
@@ -374,7 +420,9 @@
         "transfer",
         "wifi",
         "wifi-hold",
-        "wifi-populated"
+        "wifi-populated",
+        "wifi-at-limit",
+        "wifi-malformed"
       ],
       "activity": "WifiSelection"
     },
@@ -411,7 +459,16 @@
         "sd-font-dictionary",
         "overlay-lookup",
         "indic-deep",
-        "indic-nested"
+        "indic-nested",
+        "dictionary-broken",
+        "dictionary-nested",
+        "dictionary-offsets",
+        "dictionary-order",
+        "dictionary-stem",
+        "dictionary-zip",
+        "vocabulary-append",
+        "vocabulary-blocked",
+        "vocabulary-html"
       ],
       "activity": "ClipSelection"
     },
@@ -422,7 +479,16 @@
         "dictionary",
         "dictionary-pages",
         "plugin-readme",
-        "sd-font-dictionary"
+        "sd-font-dictionary",
+        "dictionary-broken",
+        "dictionary-nested",
+        "dictionary-offsets",
+        "dictionary-order",
+        "dictionary-stem",
+        "dictionary-zip",
+        "vocabulary-append",
+        "vocabulary-blocked",
+        "vocabulary-html"
       ],
       "activity": "DictionaryDefinition"
     },
@@ -433,7 +499,16 @@
         "clip",
         "dictionary",
         "dictionary-pages",
-        "plugin-readme"
+        "plugin-readme",
+        "dictionary-broken",
+        "dictionary-nested",
+        "dictionary-offsets",
+        "dictionary-order",
+        "dictionary-stem",
+        "dictionary-zip",
+        "vocabulary-append",
+        "vocabulary-blocked",
+        "vocabulary-html"
       ],
       "reason": "Native input, font metrics and translated popup resources for the Rust dictionary screen family."
     },
@@ -443,7 +518,16 @@
       "groups": [
         "dictionary",
         "dictionary-pages",
-        "sd-font-dictionary"
+        "sd-font-dictionary",
+        "dictionary-broken",
+        "dictionary-nested",
+        "dictionary-offsets",
+        "dictionary-order",
+        "dictionary-stem",
+        "dictionary-zip",
+        "vocabulary-append",
+        "vocabulary-blocked",
+        "vocabulary-html"
       ],
       "reason": "Lookup/index busy popup is traversed before DictionaryDefinition; the settled screenshot is the definition. Lookup misses and I/O/OOM popups are not captured.",
       "contract": "rust/crates/xp-ffi/src/app/epub/children/lookup_view.rs"
@@ -453,7 +537,8 @@
       "status": "captured",
       "groups": [
         "end-book",
-        "end-book-next"
+        "end-book-next",
+        "xtc-next"
       ]
     },
     {
@@ -480,7 +565,26 @@
         "indic-deep",
         "indic-font",
         "indic-large-font",
-        "indic-nested"
+        "indic-nested",
+        "bookmark-edit",
+        "clipping-detail",
+        "clipping-journal",
+        "dictionary-broken",
+        "dictionary-nested",
+        "dictionary-offsets",
+        "dictionary-order",
+        "dictionary-stem",
+        "dictionary-zip",
+        "reader-indexing",
+        "reader-link-back",
+        "reader-link-exit",
+        "reader-stylesheets",
+        "sleep-reader-fallback",
+        "text-spacing",
+        "toolbar-footnotes",
+        "vocabulary-append",
+        "vocabulary-blocked",
+        "vocabulary-html"
       ],
       "activity": "EpubReader"
     },
@@ -488,7 +592,8 @@
       "source": "rust/crates/xp-ffi/src/app/epub/children/bookmark_view.rs",
       "status": "captured",
       "groups": [
-        "bookmarks"
+        "bookmarks",
+        "bookmark-edit"
       ],
       "activity": "EpubReaderBookmarks"
     },
@@ -506,7 +611,9 @@
       "status": "captured",
       "groups": [
         "clippings",
-        "panel-uc8279d-clippings"
+        "panel-uc8279d-clippings",
+        "clipping-detail",
+        "clipping-journal"
       ],
       "activity": "EpubReaderClippings"
     },
@@ -515,7 +622,10 @@
       "status": "captured",
       "groups": [
         "footnotes",
-        "overlay-footnote"
+        "overlay-footnote",
+        "reader-link-back",
+        "reader-link-exit",
+        "toolbar-footnotes"
       ],
       "activity": "EpubReaderFootnoteSelect"
     },
@@ -525,7 +635,10 @@
       "groups": [
         "reader",
         "reader-popups",
-        "menu-screenshot"
+        "menu-screenshot",
+        "reader-link-back",
+        "reader-link-exit",
+        "toolbar-footnotes"
       ],
       "activity": "EpubReaderMenu"
     },
@@ -586,7 +699,8 @@
         "xtc-gray",
         "xtc-visits",
         "xtc-damaged",
-        "xtc-status"
+        "xtc-status",
+        "xtc-next"
       ],
       "reason": "Feeds the displayed XTC page to the panel and to a visitor; sleep cases also use it."
     },
@@ -610,7 +724,8 @@
         "xtc-gray",
         "xtc-visits",
         "xtc-damaged",
-        "xtc-status"
+        "xtc-status",
+        "xtc-next"
       ],
       "reason": "The Rust XTC session borrows physical page and chapter drawing services."
     },
@@ -632,7 +747,8 @@
         "xtc-gray",
         "xtc-visits",
         "xtc-damaged",
-        "xtc-status"
+        "xtc-status",
+        "xtc-next"
       ],
       "activity": "XtcReader"
     },
@@ -740,7 +856,8 @@
       "source": "rust/crates/xp-ffi/src/app/ko_settings.rs",
       "status": "captured",
       "groups": [
-        "koreader"
+        "koreader",
+        "sync-legacy"
       ],
       "activity": "KOReaderSettings"
     },
@@ -800,7 +917,8 @@
       "source": "rust/crates/xp-ffi/src/app/updates/flow.rs",
       "status": "captured",
       "groups": [
-        "firmware-error"
+        "firmware-error",
+        "cache-remove"
       ],
       "activity": "SdFirmwareUpdate"
     },
@@ -814,7 +932,15 @@
         "koreader",
         "library-settings",
         "reader-settings",
-        "theme-picker"
+        "theme-picker",
+        "cache-remove",
+        "dictionary-order",
+        "font-apply",
+        "library-bad-index",
+        "library-missing-meta",
+        "library-rebuild",
+        "opds-legacy",
+        "sync-legacy"
       ],
       "activity": "Settings"
     },
@@ -828,7 +954,15 @@
         "koreader",
         "library-settings",
         "reader-settings",
-        "theme-picker"
+        "theme-picker",
+        "cache-remove",
+        "dictionary-order",
+        "font-apply",
+        "library-bad-index",
+        "library-missing-meta",
+        "library-rebuild",
+        "opds-legacy",
+        "sync-legacy"
       ],
       "activity": "Settings"
     },
@@ -846,7 +980,9 @@
       "status": "captured",
       "groups": [
         "reader-settings",
-        "reader-text"
+        "reader-text",
+        "font-apply",
+        "text-spacing"
       ],
       "activity": "TextSettings"
     },
@@ -898,20 +1034,26 @@
         "image-png",
         "image-cover",
         "image-cover-jpeg",
-        "image-large"
+        "image-large",
+        "sleep-viewer-error",
+        "sleep-viewer-rows"
       ],
       "reason": "Packs a BMP file into the image rows of the standalone viewer."
     },
     {
       "source": "src/activities/util/ViewerPhysical.cpp",
       "status": "shared-implementation",
-      "groups": ["image", "image-navigation", "image-png", "image-cover", "image-cover-jpeg", "image-large"],
+      "groups": ["image", "image-navigation", "image-png", "image-cover", "image-cover-jpeg", "image-large",
+        "sleep-viewer-error",
+        "sleep-viewer-rows"],
       "reason": "Supplies bitmap input, packed pixels and cover output."
     },
     {
       "source": "rust/crates/xp-ffi/src/app/viewer/device/pages.rs",
       "status": "shared-implementation",
-      "groups": ["image", "image-navigation", "image-png", "image-damaged", "image-cover-jpeg", "image-large"],
+      "groups": ["image", "image-navigation", "image-png", "image-damaged", "image-cover-jpeg", "image-large",
+        "sleep-viewer-error",
+        "sleep-viewer-rows"],
       "reason": "Binds the viewer hint masks to the packed image rows for every plane."
     },
     {
@@ -923,7 +1065,9 @@
         "image-png",
         "image-cover",
         "image-cover-jpeg",
-        "image-large"
+        "image-large",
+        "sleep-viewer-error",
+        "sleep-viewer-rows"
       ],
       "activity": "BmpViewer"
     },
@@ -946,7 +1090,8 @@
       "groups": [
         "fixture-details-plain",
         "fixture-details-html",
-        "fixture-details-cover"
+        "fixture-details-cover",
+        "sleep-details"
       ],
       "reason": "Local ui_oracle fixture supplies public catalog data; captures plain/HTML description, placeholder/PNG cover, More, confirm and cancel. Online acquisition and real service responses remain untested.",
       "contract": "test/ui_screens/firmware/UiOracleEntry.cpp"
@@ -1001,7 +1146,10 @@
       "status": "shared-implementation",
       "groups": [
         "reader",
-        "toolbar"
+        "toolbar",
+        "reader-link-back",
+        "reader-link-exit",
+        "toolbar-footnotes"
       ],
       "reason": "Existing Rust reader-list adapter; inventory entry restored after the U2a port."
     },
@@ -1018,7 +1166,15 @@
         "koreader",
         "library-settings",
         "reader-settings",
-        "status-cache"
+        "status-cache",
+        "cache-remove",
+        "dictionary-order",
+        "font-apply",
+        "library-bad-index",
+        "library-missing-meta",
+        "library-rebuild",
+        "opds-legacy",
+        "sync-legacy"
       ],
       "reason": "Shared settings-family Rust scene binding and ABI layout checks."
     },
@@ -1056,7 +1212,8 @@
       "source": "src/activities/settings/UpdateStorage.cpp",
       "status": "shared-implementation",
       "reason": "Physical file, flash and release resources for the Rust update screens.",
-      "groups": ["ota", "firmware-error", "status-cache", "font-download"]
+      "groups": ["ota", "firmware-error", "status-cache", "font-download",
+        "cache-remove"]
     },
     {
       "source": "src/activities/settings/UpdateCanvas.cpp",
@@ -1066,7 +1223,8 @@
         "fixture-upd-ota-2-theme0",
         "fixture-upd-sd-3-theme0",
         "fixture-upd-cache-0-theme0",
-        "fixture-upd-font-3-theme0"
+        "fixture-upd-font-3-theme0",
+        "cache-remove"
       ]
     },
     {
@@ -1075,7 +1233,9 @@
       "groups": [
         "wifi",
         "wifi-hold",
-        "wifi-populated"
+        "wifi-populated",
+        "wifi-at-limit",
+        "wifi-malformed"
       ],
       "reason": "Radio/layout/SDK resource leaves for the Rust-owned Wi-Fi scene."
     },
@@ -1101,7 +1261,26 @@
         "protected-book-sleep",
         "overlay-lookup",
         "overlay-footnote",
-        "overlay-end-book"
+        "overlay-end-book",
+        "bookmark-edit",
+        "clipping-detail",
+        "clipping-journal",
+        "dictionary-broken",
+        "dictionary-nested",
+        "dictionary-offsets",
+        "dictionary-order",
+        "dictionary-stem",
+        "dictionary-zip",
+        "reader-indexing",
+        "reader-link-back",
+        "reader-link-exit",
+        "reader-stylesheets",
+        "sleep-reader-fallback",
+        "text-spacing",
+        "toolbar-footnotes",
+        "vocabulary-append",
+        "vocabulary-blocked",
+        "vocabulary-html"
       ],
       "reason": "Native physical resources and chrome shared by Rust EPUB owners."
     },
@@ -1115,7 +1294,26 @@
         "sd-font-reader",
         "sd-font-clip",
         "sd-font-dictionary",
-        "indic-font"
+        "indic-font",
+        "bookmark-edit",
+        "clipping-detail",
+        "clipping-journal",
+        "dictionary-broken",
+        "dictionary-nested",
+        "dictionary-offsets",
+        "dictionary-order",
+        "dictionary-stem",
+        "dictionary-zip",
+        "reader-indexing",
+        "reader-link-back",
+        "reader-link-exit",
+        "reader-stylesheets",
+        "sleep-reader-fallback",
+        "text-spacing",
+        "toolbar-footnotes",
+        "vocabulary-append",
+        "vocabulary-blocked",
+        "vocabulary-html"
       ],
       "reason": "Native drawing resources used by Rust reader scenes."
     },
@@ -1125,7 +1323,16 @@
       "groups": [
         "dictionary",
         "dictionary-pages",
-        "plugin-readme"
+        "plugin-readme",
+        "dictionary-broken",
+        "dictionary-nested",
+        "dictionary-offsets",
+        "dictionary-order",
+        "dictionary-stem",
+        "dictionary-zip",
+        "vocabulary-append",
+        "vocabulary-blocked",
+        "vocabulary-html"
       ],
       "reason": "Native lookup view resources shared by Rust dictionary scenes."
     },
@@ -1135,7 +1342,16 @@
       "groups": [
         "dictionary",
         "dictionary-pages",
-        "plugin-readme"
+        "plugin-readme",
+        "dictionary-broken",
+        "dictionary-nested",
+        "dictionary-offsets",
+        "dictionary-order",
+        "dictionary-stem",
+        "dictionary-zip",
+        "vocabulary-append",
+        "vocabulary-blocked",
+        "vocabulary-html"
       ],
       "reason": "Prepares native labels, the status header and definition text for a dictionary band presentation."
     },
@@ -1145,7 +1361,16 @@
       "groups": [
         "clip",
         "dictionary",
-        "dictionary-pages"
+        "dictionary-pages",
+        "dictionary-broken",
+        "dictionary-nested",
+        "dictionary-offsets",
+        "dictionary-order",
+        "dictionary-stem",
+        "dictionary-zip",
+        "vocabulary-append",
+        "vocabulary-blocked",
+        "vocabulary-html"
       ],
       "reason": "Supplies selection layout and input data and opens the dictionary for a lookup from selected text."
     },
@@ -1188,7 +1413,16 @@
       "groups": [
         "dictionary",
         "dictionary-pages",
-        "plugin-readme"
+        "plugin-readme",
+        "dictionary-broken",
+        "dictionary-nested",
+        "dictionary-offsets",
+        "dictionary-order",
+        "dictionary-stem",
+        "dictionary-zip",
+        "vocabulary-append",
+        "vocabulary-blocked",
+        "vocabulary-html"
       ],
       "reason": "Definition text conversion feeding the Rust-owned definition scene."
     },
@@ -1213,7 +1447,15 @@
       "groups": [
         "fixture-settings-home-button",
         "status-cache",
-        "general"
+        "general",
+        "cache-remove",
+        "dictionary-order",
+        "font-apply",
+        "library-bad-index",
+        "library-missing-meta",
+        "library-rebuild",
+        "opds-legacy",
+        "sync-legacy"
       ],
       "reason": "HomeButtonSettings, StatusBarSettings and LanguageSelect share the section list and popup. Direct entry bypasses the Home key capability check. Physical gestures need hardware."
     },
@@ -1222,7 +1464,9 @@
       "status": "shared-implementation",
       "groups": [
         "display",
-        "theme-picker"
+        "theme-picker",
+        "font-apply",
+        "text-spacing"
       ],
       "reason": "Installs the confirmed theme after rebuilding rows."
     },
@@ -1231,7 +1475,15 @@
       "status": "shared-implementation",
       "groups": [
         "display",
-        "theme-picker"
+        "theme-picker",
+        "cache-remove",
+        "dictionary-order",
+        "font-apply",
+        "library-bad-index",
+        "library-missing-meta",
+        "library-rebuild",
+        "opds-legacy",
+        "sync-legacy"
       ],
       "reason": "Applies accepted picker choices and resets navigation."
     },
@@ -1240,7 +1492,15 @@
       "status": "shared-implementation",
       "groups": [
         "display",
-        "theme-picker"
+        "theme-picker",
+        "cache-remove",
+        "dictionary-order",
+        "font-apply",
+        "library-bad-index",
+        "library-missing-meta",
+        "library-rebuild",
+        "opds-legacy",
+        "sync-legacy"
       ],
       "reason": "Reloads the theme on the first exit from Settings."
     }
@@ -1320,7 +1580,15 @@
         "bookmarks",
         "dictionary",
         "vocabulary-history",
-        "sync/"
+        "sync/",
+        "bookmark-edit",
+        "clipping-detail",
+        "clipping-journal",
+        "dictionary-nested",
+        "sync-legacy",
+        "vocabulary-append",
+        "vocabulary-blocked",
+        "vocabulary-html"
       ],
       "paths": [
         "lib/KOReaderSync/KOReaderCredentialStore.cpp",
@@ -1518,7 +1786,15 @@
         "xtc",
         "sleep/",
         "draw-title", "draw-charge-*",
-        "draw-sd-home"
+        "draw-sd-home",
+        "files-delete",
+        "files-folder",
+        "files-sort",
+        "library-bad-index",
+        "library-missing-meta",
+        "library-pinned",
+        "library-rebuild",
+        "library-recent-blocked"
       ]
     },
     {
@@ -1531,7 +1807,11 @@
       ],
       "reason": "app/wifi.rs:401, app/network_modes.rs:500 and startup/replay/dialog.rs:57 keep their picture at exit. A popup of the next screen draws it again.",
       "groups": [
-        "calibre", "hotspot", "launch/", "library-remove", "return/", "sleep/", "transfer", "wake/", "wifi", "wifi-*"
+        "calibre", "hotspot", "launch/", "library-remove", "return/", "sleep/", "transfer", "wake/", "wifi", "wifi-*",
+        "cache-remove",
+        "files-delete",
+        "files-folder",
+        "library-recent-blocked"
       ]
     },
     {
@@ -1641,7 +1921,9 @@
       "reason": "app/catalog/opds.rs:371,678,875 configures the client, enters the browser and releases covers. acquire.rs:246 verifies the download. web/server/storage.rs:7 shares the HAL calls.",
       "groups": [
         "calibre", "fixture-opds-*", "general", "hotspot", "launch/", "opds", "opds-offline",
-        "opds/", "overlay-opds", "transfer", "web/", "wifi"
+        "opds/", "overlay-opds", "transfer", "web/", "wifi",
+        "opds-legacy",
+        "sleep-details"
       ]
     },
     {
@@ -1660,7 +1942,9 @@
         "draw-sd-search",
         "fixture-upd-*", "font-download", "hotspot", "launch/", "opds", "opds-offline", "opds/", "ota",
         "plugin-readme", "plugin/", "plugins", "transfer", "update/", "web/", "wifi",
-        "overlay-hub", "overlay-opds", "overlay-plugin"
+        "overlay-hub", "overlay-opds", "overlay-plugin",
+        "opds-legacy",
+        "sleep-details"
       ]
     },
     {
@@ -1720,7 +2004,24 @@
         "sd-font-reader", "table-book", "panel-uc8179-images", "panel-uc8279d-images", "menu-screenshot",
         "indic-*",
         "draw-remap",
-        "draw-sd-status", "draw-sd-lookup"
+        "draw-sd-status", "draw-sd-lookup",
+        "bookmark-edit",
+        "clipping-detail",
+        "clipping-journal",
+        "dictionary-broken",
+        "dictionary-nested",
+        "dictionary-offsets",
+        "dictionary-order",
+        "dictionary-stem",
+        "dictionary-zip",
+        "home-small-xtc",
+        "sleep-reader-fallback",
+        "text-spacing",
+        "toolbar-footnotes",
+        "vocabulary-append",
+        "vocabulary-blocked",
+        "vocabulary-html",
+        "xtc-next"
       ]
     },
     {
@@ -1766,7 +2067,9 @@
       ],
       "reason": "app/mod.rs:1833 and epub/children/text/view.rs:224-254 present TextSettings from Settings or the reader. view/replay.rs records and replays its list, option_popup/text_settings.rs the preview under option popups.",
       "groups": [
-        "launch/", "reader", "reader-popups", "reader-settings", "reader-text", "sleep/", "wake/"
+        "launch/", "reader", "reader-popups", "reader-settings", "reader-text", "sleep/", "wake/",
+        "font-apply",
+        "text-spacing"
       ]
     },
     {
@@ -1777,7 +2080,22 @@
       "reason": "app/epub/render.rs:982 replays the EPUB page with its labels. The clipping notice, the section build popup and the failed sync save draw them (epub/book_render.rs:620). The XTC page, the lookup notice and the image viewer (viewer/device/bands.rs) lend their pages through the same labels.",
       "groups": [
         "bookmarks", "clippings", "dictionary", "dictionary-pages", "image", "image-navigation", "image-png",
-        "reader", "reader-sync", "sleep/", "toolbar", "wake/", "xtc", "xtc-gray", "xtc-visits"
+        "reader", "reader-sync", "sleep/", "toolbar", "wake/", "xtc", "xtc-gray", "xtc-visits",
+        "bookmark-edit",
+        "clipping-detail",
+        "clipping-journal",
+        "dictionary-broken",
+        "dictionary-nested",
+        "dictionary-offsets",
+        "dictionary-order",
+        "dictionary-stem",
+        "dictionary-zip",
+        "reader-link-back",
+        "reader-link-exit",
+        "toolbar-footnotes",
+        "vocabulary-append",
+        "vocabulary-blocked",
+        "vocabulary-html"
       ]
     },
     {
@@ -1788,7 +2106,22 @@
       "reason": "app/epub/children/definition_view.rs:311, lookup_view.rs:169 and dictionary_redraw.rs:73 draw and replay dictionary selection and definitions.",
       "groups": [
         "clip", "dictionary", "dictionary-pages", "reader", "reader-popups",
-        "draw-sd-lookup"
+        "draw-sd-lookup",
+        "bookmark-edit",
+        "clipping-detail",
+        "clipping-journal",
+        "dictionary-broken",
+        "dictionary-nested",
+        "dictionary-offsets",
+        "dictionary-order",
+        "dictionary-stem",
+        "dictionary-zip",
+        "reader-link-back",
+        "reader-link-exit",
+        "toolbar-footnotes",
+        "vocabulary-append",
+        "vocabulary-blocked",
+        "vocabulary-html"
       ]
     },
     {
@@ -1806,7 +2139,8 @@
         "koreader-auth", "launch/", "library-search", "opds", "opds/", "ota", "plugin/", "plugins",
         "reader-sync", "rename/", "return/", "sleep/", "transfer", "wake/", "wifi", "wifi-*",
         "draw-cursor",
-        "draw-sd-keyboard"
+        "draw-sd-keyboard",
+        "bookmark-edit"
       ]
     },
     {
@@ -1823,7 +2157,15 @@
         "koreader", "koreader-auth", "launch/", "library-settings", "opds", "ota", "plugins",
         "reader-settings", "sleep/", "status-cache", "theme-picker", "update/", "wake/", "web/", "wifi",
         "wifi-*",
-        "draw-charge-*", "draw-sd-preview"
+        "draw-charge-*", "draw-sd-preview",
+        "cache-remove",
+        "dictionary-order",
+        "font-apply",
+        "library-bad-index",
+        "library-missing-meta",
+        "library-rebuild",
+        "opds-legacy",
+        "sync-legacy"
       ]
     },
     {
@@ -1889,7 +2231,13 @@
       ],
       "reason": "app/dialog.rs:163 and epub/children/percent.rs:294 record confirmation, interval and percent frames. A plugin message before sleep, sleep and the sleep timeout replay them over their parent.",
       "groups": [
-        "display", "image-cover", "library-remove", "percent", "percent-keypad", "sleep/", "timeout/"
+        "display", "image-cover", "library-remove", "percent", "percent-keypad", "sleep/", "timeout/",
+        "cache-remove",
+        "files-delete",
+        "files-folder",
+        "library-recent-blocked",
+        "wifi-at-limit",
+        "wifi-malformed"
       ]
     },
     {
@@ -1972,7 +2320,9 @@
         "status-cache",
         "transfer",
         "update/",
-        "web/"
+        "web/",
+        "opds-legacy",
+        "sleep-details"
       ]
     },
     {
@@ -2052,7 +2402,9 @@
       "reason": "app/settings/section.rs:120-128 launches all four update paths. app/updates/mod.rs:145-151 adds recovery and fixtures. UpdateCanvas.h:10-11 and UpdateStorage.cpp:6,23-29 bind fonts and OTA. web_jobs/flash.rs:239 shares the boot switch. SettingsActivity.cpp:19-25 at 1cafa5365 includes the old headers.",
       "groups": [
         "firmware-error", "fixture-upd-*", "font-download", "general", "launch/", "ota", "park/",
-        "status-cache", "update/", "web/"
+        "status-cache", "update/", "web/",
+        "cache-remove",
+        "font-apply"
       ]
     },
     {
@@ -2081,7 +2433,9 @@
       "reason": "DetailsRaster.cpp:144 draws the cover. ChapterPlatform.cpp:232-275 probes dimensions. The reader, viewer and details adapters share the decoder and cache writers.",
       "groups": [
         "fixture-details-*", "reader", "image", "image-*", "menu-screenshot",
-        "panel-uc8179-images", "panel-uc8279d-images", "sleep-overlay-image", "return/", "sleep/", "wake/"
+        "panel-uc8179-images", "panel-uc8279d-images", "sleep-overlay-image", "return/", "sleep/", "wake/",
+        "sleep-viewer-error",
+        "sleep-viewer-rows"
       ]
     },
     {
@@ -2099,7 +2453,9 @@
       "groups": [
         "image", "image-*", "return/", "sleep/", "wake/",
         "draw-overlay",
-        "draw-sd-viewer"
+        "draw-sd-viewer",
+        "sleep-viewer-error",
+        "sleep-viewer-rows"
       ]
     }
   ]

@@ -101,6 +101,56 @@ end
 echo Denied Details surface
 '''
             commands += 'detach\nquit'
+        elif fault in ('sleep-copy-refused', 'sleep-compact'):
+            # Attach after the last scripted mark. Auto-sleep needs no more buttons.
+            after = True
+            script = case / (fault + '.gdb')
+            before_attach = f'''python
+import time
+deadline = time.monotonic() + 30
+with open({str(stdout.name)!r}, 'rb') as events:
+    while b'mark:before-{fault}' not in events.read():
+        if time.monotonic() > deadline:
+            raise gdb.GdbError('Missing {fault} entry mark')
+        time.sleep(0.005)
+        events.seek(0)
+end
+'''
+            # Limit the 32 KiB refusals to sleep PNG processing. Let the guest
+            # retry with smaller slices and report the final reason itself.
+            commands = '''set language c
+hbreak *xp_native_sleep_png
+continue
+delete breakpoints
+'''
+            if fault == 'sleep-compact':
+                # Only the first window. The full-size page can lend blocks
+                # to the decoder for the second attempt (sleep_art/frame.rs).
+                commands += '''hbreak *heap_caps_malloc if $a0 == 32768
+continue
+set $a0 = 0
+set $pc = $ra
+detach
+quit'''
+            else:
+                commands += '''hbreak *xp_native_sleep_left_out
+set $reported = $bpnum
+hbreak *heap_caps_malloc if $a0 == 32768
+set $denied = 0
+commands
+silent
+set $denied = $denied + 1
+set $a0 = 0
+set $pc = $ra
+continue
+end
+continue
+printf "Denied %d PNG windows\\n", $denied
+if $_hit_bpnum != $reported || $a1 != 2 || $denied < 2
+    quit 1
+end
+detach
+quit'''
         elif fault == 'wifi-scan':
             # Override the CLI's AP switch only. Keep its isolated hub, without NAT.
             cmd += ['--qemu-arg=-global', '--qemu-arg=esp32_wifi.access-points=on']

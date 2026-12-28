@@ -1,6 +1,7 @@
 """Host tests for the coverage core set: drift of the checked-in data, derivation and the unreached list."""
 import base64
 import copy
+import csv
 import io
 import json
 import os
@@ -43,6 +44,28 @@ class CheckedInSet(unittest.TestCase):
         """Drift test. After a matrix change run `core_set.py derive` again (README, Coverage core set)."""
         self.assertEqual(core_set.problems(self.core, self.index, declared=self.suite), [])
 
+    def test_rel9_gap_table_names_real_x3_cases(self):
+        with core_set.CORE.with_name('unreached.tsv').open() as source:
+            rows = list(csv.DictReader(source, delimiter='\t'))
+        self.assertEqual([int(row['REL9 ID']) for row in rows], list(range(1, 309)))
+        inventory = set().union(*self.index.values())
+        for row in rows:
+            with self.subTest(function=row['Function']):
+                kind = row['Class']
+                self.assertIn(kind, ('A', 'B', 'C', 'D'))
+                self.assertTrue(row['Trigger or constraint'])
+                self.assertEqual(bool(row['Host test for B']), kind == 'B')
+                size = row['Proposed removal review, default bytes']
+                self.assertEqual(int(size or 0) > 0, kind == 'D')
+                evidence = row['New X3 evidence or disposition']
+                self.assertTrue(evidence)
+                if evidence.startswith('x3-'):
+                    self.assertIn(kind, ('A', 'B'))
+                    for case in evidence.split(', '):
+                        self.assertTrue(case.startswith('x3-'))
+                        self.assertIn(case, inventory)
+                        self.assertNotIn(case, self.core['unmeasured'])
+
     def test_identity_and_size(self):
         for name in ('firmware.bin', 'firmware.elf'):
             self.assertRegex(self.core['image'][name], '^[0-9a-f]{64}$')
@@ -84,11 +107,15 @@ class CheckedInSet(unittest.TestCase):
         self.problem('undeclared cases', index=gone)
 
     def test_missing_group_on_one_board_is_refused(self):
-        core = dict(self.core, cases=[n for n in self.core['cases'] if not n.startswith('x4') or '-xtc' not in n])
+        def without_xtc(machine):
+            missing = core_set.on(self.index['xtc'], [machine])
+            return dict(self.core, cases=[n for n in self.core['cases'] if n not in missing])
+
+        core = without_xtc('x4')
         self.problem('groups without a case: x4/xtc', core=core)
         # An X3 step does not need the X4 case, but it needs its own.
         self.assertEqual(core_set.problems(core, self.index, machines=['x3']), [])
-        less = dict(self.core, cases=[n for n in self.core['cases'] if not n.startswith('x3') or '-xtc' not in n])
+        less = without_xtc('x3')
         self.assertIn('groups without a case: x3/xtc', core_set.problems(less, self.index, machines=['x3'])[0])
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / 'core.json'

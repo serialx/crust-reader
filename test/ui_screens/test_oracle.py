@@ -7,7 +7,7 @@ from pathlib import Path
 from PIL import Image
 from compare import compare
 from fixtures import epub
-from capture import HERE, steps_for, summarize
+from capture import DEFAULT_SLEEP_X3, HERE, steps_for, summarize
 
 MEMORY_LOG = ('[30110] [INF] [MEM] Free: 196292 bytes, Total: 254328 bytes, '
               'Min Free: 138764 bytes, MaxAlloc: 114676 bytes')
@@ -290,6 +290,33 @@ class OracleTests(unittest.TestCase):
                 else:
                     with self.assertRaisesRegex(RuntimeError, 'sleep completion missing'):
                         summarize(run, group, 'x3')
+
+    def test_sleep_copy_refusal_needs_reason_and_default_picture(self):
+        run = self.root / 'refused/run'
+        run.mkdir(parents=True)
+        sid = 'sleep-copy-refused'
+        group = {'id': sid, 'screens': [{'id': sid, 'activity': 'Sleep'}]}
+        (run / 'sleep.png').write_bytes((self.old / 'screen.png').read_bytes())
+        reason = 'Sleep picture /sleep-overlay.png left out: out of memory'
+        for message, pixels, failure in [(reason, DEFAULT_SLEEP_X3, None),
+                                         (reason, 'previous page', 'expected default sleep picture'),
+                                         (reason, 'partial overlay', 'expected default sleep picture'),
+                                         ('out of memory', DEFAULT_SLEEP_X3, 'missing overlay refusal')]:
+            with self.subTest(message=message, pixels=pixels):
+                rows = [
+                    dict(step='mark', name='before-' + sid, t=1, guest_ms=1, panel_refreshes=0, panel_refresh_ms=0),
+                    dict(step='shot', name=sid, t=4, file='sleep.png', pixels_sha256=pixels, size=[528, 792]),
+                    dict(step='mark', name='after-' + sid, t=5, guest_ms=5, panel_refreshes=0, panel_refresh_ms=0),
+                ]
+                logs = [dict(t=0, line=reason), dict(t=1, line='Entering activity: Sleep'),
+                        dict(t=2, line=message), dict(t=3, line='Entering deep sleep')]
+                (run / 'run.jsonl').write_text('\n'.join(map(json.dumps, rows)))
+                (run / 'console.jsonl').write_text('\n'.join(map(json.dumps, logs)))
+                if failure:
+                    with self.assertRaisesRegex(RuntimeError, failure):
+                        summarize(run, group, 'x3')
+                else:
+                    self.assertEqual(summarize(run, group, 'x3')[0]['pixels_sha256'], DEFAULT_SLEEP_X3)
 
     def test_startup_home_before_ready_is_extracted(self):
         run = self.root / 'case/run'

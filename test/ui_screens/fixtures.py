@@ -198,6 +198,62 @@ def gif_cover(files):
         b'</manifest>', b'<item id="image" properties="cover-image" href="cover.gif" media-type="image/gif"/></manifest>')
 
 
+def indexed_dictionary(folder, broken=False):
+    """Inline fields, two meanings of one synonym, and enough index data to yield."""
+    data = b'mA word introducing a purpose.\0mA word indicating a recipient.\0'
+    second = data.index(b'\0') + 1
+    index = bytearray()
+    for n in range(4096):
+        index.extend(f'entry{n:04}'.encode() + b'\0' + struct.pack('>II', 0, second))
+    index.extend(b'purpose\0' + struct.pack('>II', 0, second))
+    index.extend(b'recipient\0' + struct.pack('>II', second, len(data) - second))
+    (folder / 'Oracle.idx').write_bytes(index)
+    (folder / 'Oracle.syn').write_bytes(b'for\0' + struct.pack('>I', 4096) + b'for\0' + struct.pack('>I', 4097))
+    (folder / 'Oracle.ifo').write_text("StarDict's dict ifo file\nversion=2.4.2\nbookname=Oracle\n"
+                                       f"wordcount=4098\nsynwordcount=2\nidxfilesize={len(index)}\n")
+    # One random-access chunk. The table counts compressed bytes up to the full flush.
+    compressor = zlib.compressobj(wbits=-15)
+    chunk = compressor.compress(data) + compressor.flush(zlib.Z_FULL_FLUSH)
+    header = struct.pack('<BBBBIBBH2sHHHHH', 31, 139, 8, 4, 0, 0, 255, 12, b'RA', 8, 1, 1024, 1, len(chunk))
+    trailer = compressor.flush() + struct.pack('<II', zlib.crc32(data), len(data))
+    (folder / 'Oracle.dict.dz').write_bytes(header if broken else header + chunk + trailer)
+
+
+def stylesheets(files):
+    """Include both duplicate sheets and a font face whose file is absent."""
+    files['one.css'] = files['copy.css'] = b'p { margin: 0; }'
+    files['two.css'] = b'@font-face { font-family: Oracle; src: url(oracle.ttf); } h1 { font-weight: bold; }'
+    files['one.xhtml'] = files['one.xhtml'].replace(
+        b'<body>', b'<head><link rel="stylesheet" href="one.css"/><link rel="stylesheet" href="two.css"/></head><body>')
+
+
+def numbered_series(files):
+    files['book.opf'] = files['book.opf'].replace(
+        b'</metadata>', b'<meta name="calibre:series" content="Oracle"/>'
+        b'<meta name="calibre:series_index" content="2.5"/></metadata>')
+
+
+def large_chapter(files):
+    # Exceed the 96 KiB popup threshold with a small amount of layout work.
+    padding = (b'<!--' + b'.' * 993 + b'-->') * 100 + b'<!---->'
+    files['one.xhtml'] = files['one.xhtml'].replace(b'<body>', b'<body>' + padding)
+
+
+def synced_clipping(root):
+    """One v4 entry for /Oracle.epub and a torn tail after a prior deletion."""
+    folder = root / 'clippings'
+    folder.mkdir()
+    path = folder / 'epub_3902228356.bin'  # X3 path hash
+    header = struct.pack('<BH', 4, 1)
+    for field in (b'UI Oracle', b'Public Test', b'/Oracle.epub'):
+        header += struct.pack('<I', len(field)) + field
+    # codec.rs write_record, followed by the counted passage.
+    row = struct.pack('<8H4IQB65s48s', 0, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 6, 1, 0, b'current', b'First chapter')
+    path.write_bytes(header + row + struct.pack('<H', 6) + b'Oracle')
+    path.with_suffix('.bin.deleted').write_bytes(struct.pack('<65s', b'previous') + b'tail')
+    return [(folder, '/.crosspoint')]
+
+
 def uneven_pages(files):
     """Pages 1 and 3 need digits, brackets and capitals that the pages after them do not have."""
     dense = '<p>In 1984 the reader [Q7] found 23 items (30, 45, 56, 67, 78, 89) at KM 12; see WXYZ and BJV.</p>' * 3
@@ -269,6 +325,73 @@ def extend(root, assets, extra):
     book = root / 'Oracle.epub'
     if name == 'book':  # a public test book in place of the generated one
         shutil.copyfile(TESTS / 'epubs' / (value + '.epub'), book)
+    elif name == 'stylesheets':
+        edit_epub(book, stylesheets)
+    elif name == 'synced-clipping':
+        return synced_clipping(root)
+    elif name == 'large-chapter':
+        edit_epub(book, large_chapter)
+    elif name == 'html-entry':
+        dictionary = root / 'Oracle'
+        data = b'<p>A &copy; public <b>definition</b>.</p>'
+        idx = b'for\0' + struct.pack('>II', 0, len(data))
+        (dictionary / 'Oracle.idx').write_bytes(idx)
+        (dictionary / 'Oracle.dict').write_bytes(data)
+        (dictionary / 'Oracle.ifo').write_text("StarDict's dict ifo file\nversion=2.4.2\nbookname=Oracle\n"
+                                              f"wordcount=1\nidxfilesize={len(idx)}\nsametypesequence=h\n")
+    elif name in ('partition', 'dictionary-folders'):
+        if name == 'dictionary-folders':
+            # Oracle is the template. Only the 64 ordered copies go on the card.
+            assets.remove((root / 'Oracle', '/.dictionaries'))
+        # Every median of entries 1, middle and last leaves just two low
+        # numbers on the left. The depth limit forces the heap sort fallback.
+        order = list(range(64))
+        for start in range(22, -1, -2):
+            mid = (64 + start) // 2
+            order[start], order[mid] = order[mid], order[start]
+            order[start + 1], order[mid] = order[mid], order[start + 1]
+        assets = []
+        for i in order:
+            if name == 'dictionary-folders':
+                folder = root / f'Part{i:02}'
+                shutil.copytree(root / 'Oracle', folder)
+                assets.append((folder, '/.dictionaries'))
+                continue
+            path = root / f'Part{i:02}.txt'
+            path.write_text('Public test')
+            assets.append((path, '/'))
+        return assets
+    elif name == 'vocabulary':
+        edit_epub(book, numbered_series)
+        vocab = root / 'vocabulary.jsonl'
+        vocab.write_bytes(b'{"word":"previous"}')
+        return [(vocab, '/')]
+    elif name in ('notes-blocked', 'folder', 'cache'):
+        folder = root / {'notes-blocked': 'vocabulary.jsonl', 'folder': 'Empty',
+                         'cache': 'epub_3902228356_1655_1570522392'}[name]
+        folder.mkdir()
+        if name != 'folder':
+            (folder / 'keep.txt').write_text('Public fixture')
+        return [(folder, '/.crosspoint' if name == 'cache' else '/')]
+    elif name == 'bad-book':
+        bad = root / 'Broken.epub'
+        bad.write_bytes(b'not a zip')
+        return [(bad, '/')]
+    elif name == 'stem':
+        def plural(files):
+            files['one.xhtml'] = files['one.xhtml'].replace(b' for ', b' readers ')
+        edit_epub(book, plural)
+    elif name == 'offsets':
+        with (root / 'Oracle/Oracle.ifo').open('ab') as metadata:
+            metadata.write(b'idxoffsetbits=64\n')
+    elif name in ('dictzip', 'dictzip-broken'):
+        dictionary = root / 'Oracle'
+        (dictionary / 'Oracle.dict').unlink()
+        indexed_dictionary(dictionary, name == 'dictzip-broken')
+    elif name == 'next-books':
+        for i in range(3):
+            epub(root / f'Volume{i}.epub', title=f'Volume {i}')
+        return [(p, '/') for p in sorted(root.glob('Volume*.epub'))]
     elif name == 'protected':
         edit_epub(book, protect)
     elif name == 'gif-cover':
@@ -488,11 +611,13 @@ def prepare_base(case, kind):
         (root / 'Oracle.jpg').write_bytes(cover)
         (root / 'Oracle.txt').write_text(
             'Oracle reader screen. This deterministic paragraph has no private content.\n\n' * 80)
-    if kind in ('xtc', 'xtc-gray', 'xtc-gray-full', 'home-cold-covers'):
+    if kind in ('xtc', 'xtc-small', 'xtc-gray', 'xtc-gray-full', 'home-cold-covers'):
         spec = importlib.util.spec_from_file_location('xtc_fixture', Path(__file__).resolve().parents[1] / 'xtc_diff/generate.py')
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
         width, height = (528, 792) if kind == 'xtc-gray-full' else (480, 800)
+        if kind == 'xtc-small':
+            width, height = 64, 96
         depth = 2 if kind.startswith('xtc-gray') else 1
         (root / 'Oracle.xtc').write_bytes(module.book(depth=depth, width=width, height=height))
     return [(p, '/') for p in sorted(root.iterdir())]

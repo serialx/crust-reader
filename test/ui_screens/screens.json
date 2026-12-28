@@ -8259,6 +8259,1167 @@
       "settings": {
         "uiFontFamilyName": "NotoSans"
       }
+    },
+    {
+      "id": "sleep-copy-refused",
+      "fixture": "empty+overlay-png:rgba-96x128",
+      "machines": ["x3"],
+      "settings": {
+        "sleepScreen": 7,
+        "sleepTimeoutMinutes": 1,
+        "quickResumeSleepScreen": 0
+      },
+      "screens": [
+        {
+          "id": "sleep-copy-refused",
+          "activity": "Sleep",
+          "steps": [
+            "wait-log:Auto-sleep triggered",
+            "wait-log:left out: out of memory"
+          ]
+        }
+      ],
+      "fault": "sleep-copy-refused"
+    },
+    {
+      "id": "sleep-reader-fallback",
+      "fixture": "reader+overlay-png:rgba-528x792",
+      "machines": ["x3"],
+      "settings": {
+        "sleepScreen": 8
+      },
+      "screens": [
+        {
+          "id": "sleep-reader-fallback",
+          "activity": "Sleep",
+          "steps": [
+            "press:confirm",
+            "press:confirm",
+            "wait-log:Page render",
+            "press:power:1600"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sleep-details",
+      "fixture": "entry-details-cover+overlay",
+      "machines": ["x3"],
+      "settings": {
+        "sleepScreen": 7
+      },
+      "screens": [
+        {
+          "id": "sleep-details",
+          "activity": "Sleep",
+          "steps": [
+            "wait-quiet:2",
+            "press:power:1600"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "library-rebuild",
+      "fixture": "reader-next",
+      "machines": ["x3"],
+      "settings": {
+        "libraryUseMetadata": 1
+      },
+      "screens": [
+        {
+          "id": "library-rebuild",
+          "activity": "Settings",
+          "steps": [
+            "press:up",
+            "press:confirm",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:confirm",
+            "press:up",
+            "press:confirm",
+            "wait:4",
+            "wait-quiet:2"
+          ]
+        },
+        {
+          "id": "library-rebuild-again",
+          "activity": "Settings",
+          "steps": [
+            "press:confirm",
+            "wait:4",
+            "wait-quiet:2"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "files-delete",
+      "fixture": "files",
+      "machines": ["x3"],
+      "settings": {},
+      "screens": [
+        {
+          "id": "files-delete",
+          "activity": "FileBrowser",
+          "steps": [
+            "press:confirm",
+            "press:confirm:1200",
+            "press:down",
+            "press:confirm",
+            "press:right",
+            "press:confirm",
+            "wait:3",
+            "wait-quiet:2"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "bookmark-edit",
+      "fixture": "reader",
+      "machines": ["x3"],
+      "settings": {},
+      "screens": [
+        {
+          "id": "bookmark-edit",
+          "activity": "EpubReaderBookmarks",
+          "steps": [
+            "press:confirm",
+            "press:confirm",
+            "wait-log:Page render",
+            "press:confirm",
+            "press:down",
+            "press:down",
+            "press:confirm",
+            "wait:4",
+            "wait-quiet:1",
+            "press:confirm",
+            "press:up",
+            "press:confirm",
+            "press:confirm:1200",
+            "press:down",
+            "press:confirm",
+            "press:confirm",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:right",
+            "press:right",
+            "press:confirm"
+          ]
+        },
+        {
+          "id": "bookmark-deleted",
+          "activity": "EpubReaderMenu",
+          "steps": [
+            "press:confirm:1200",
+            "press:down",
+            "press:down",
+            "press:confirm",
+            "press:down",
+            "press:confirm"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "clipping-detail",
+      "fixture": "reader",
+      "machines": ["x3"],
+      "settings": {},
+      "screens": [
+        {
+          "id": "clipping-detail",
+          "activity": "DictionaryDefinition",
+          "steps": [
+            "press:confirm",
+            "press:confirm",
+            "wait-log:Page render",
+            "press:confirm",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:confirm",
+            "press:confirm",
+            "press:confirm",
+            "wait:4",
+            "wait-quiet:1",
+            "press:confirm",
+            "press:down",
+            "press:confirm",
+            "press:confirm",
+            "press:confirm"
+          ]
+        },
+        {
+          "id": "clipping-deleted",
+          "activity": "EpubReader",
+          "steps": [
+            "press:back",
+            "press:confirm:1200",
+            "press:down",
+            "press:confirm"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dictionary-nested",
+      "fixture": "reader",
+      "machines": ["x3"],
+      "settings": {
+        "dictionaryName": "Oracle"
+      },
+      "screens": [
+        {
+          "id": "dictionary-nested",
+          "activity": "DictionaryDefinition",
+          "steps": [
+            "press:confirm",
+            "press:confirm",
+            "wait-log:Page render",
+            "press:confirm",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:confirm",
+            "press:confirm",
+            "press:confirm"
+          ]
+        },
+        {
+          "id": "definition-selection",
+          "activity": "ClipSelection",
+          "steps": [
+            "press:confirm"
+          ]
+        },
+        {
+          "id": "definition-result",
+          "activity": "DictionaryDefinition",
+          "steps": [
+            "press:confirm",
+            "press:confirm",
+            "wait:2"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "text-spacing",
+      "fixture": "reader",
+      "machines": ["x3"],
+      "settings": {},
+      "screens": [
+        {
+          "id": "text-spacing",
+          "activity": "TextSettings",
+          "steps": [
+            "press:confirm",
+            "press:confirm",
+            "wait-log:Page render",
+            "press:confirm",
+            "press:up",
+            "press:confirm",
+            "press:down",
+            "press:down",
+            "press:confirm",
+            "press:down",
+            "press:confirm"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "font-apply",
+      "fixture": "empty+sd-ui-font",
+      "machines": ["x3"],
+      "settings": {},
+      "screens": [
+        {
+          "id": "font-apply",
+          "activity": "Settings",
+          "steps": [
+            "press:up",
+            "press:confirm",
+            "press:down",
+            "press:confirm",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:confirm",
+            "press:down",
+            "press:confirm"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "reader-link-back",
+      "fixture": "reader",
+      "machines": ["x3"],
+      "settings": {},
+      "screens": [
+        {
+          "id": "reader-link-back",
+          "activity": "EpubReader",
+          "steps": [
+            "press:confirm",
+            "press:confirm",
+            "wait-log:Page render",
+            "press:confirm",
+            "press:down",
+            "press:confirm",
+            "press:confirm",
+            "wait:2",
+            "press:back"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "toolbar-footnotes",
+      "fixture": "reader",
+      "machines": ["x3"],
+      "settings": {
+        "readerMenuStyle": 1
+      },
+      "screens": [
+        {
+          "id": "toolbar-footnotes",
+          "activity": "EpubReaderFootnoteSelect",
+          "steps": [
+            "press:confirm",
+            "press:confirm",
+            "wait-log:Page render",
+            "press:confirm",
+            "press:confirm",
+            "press:back",
+            "press:right",
+            "press:confirm",
+            "press:back",
+            "press:right",
+            "press:confirm",
+            "press:confirm"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "xtc-next",
+      "fixture": "xtc-small+next-books",
+      "machines": ["x3"],
+      "settings": {},
+      "screens": [
+        {
+          "id": "xtc-next",
+          "activity": "XtcReader",
+          "steps": [
+            "press:confirm",
+            "press:confirm",
+            "wait-log:Rendered page",
+            "press:right",
+            "wait:2",
+            "press:right",
+            "wait:2",
+            "press:right",
+            "wait:2"
+          ]
+        },
+        {
+          "id": "xtc-next-choice",
+          "activity": "XtcReader",
+          "steps": [
+            "press:down"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "home-small-xtc",
+      "fixture": "xtc-small",
+      "machines": ["x3"],
+      "settings": {
+        "uiTheme": 2
+      },
+      "screens": [
+        {
+          "id": "home-small-xtc",
+          "activity": "Home",
+          "steps": [
+            "wait:11",
+            "wait-quiet:2"
+          ]
+        }
+      ],
+      "config_files": {
+        "recent.json": {
+          "books": [
+            {
+              "path": "/Oracle.xtc",
+              "title": "Oracle xtc",
+              "author": "Public Test",
+              "coverBmpPath": "/.crosspoint/xtc_4256044182/thumb_[HEIGHT].bmp"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "reader-stylesheets",
+      "fixture": "reader+stylesheets",
+      "machines": ["x3"],
+      "settings": {
+        "embeddedStyle": 1
+      },
+      "screens": [
+        {
+          "id": "reader-stylesheets",
+          "activity": "EpubReader",
+          "steps": [
+            "press:confirm",
+            "press:confirm",
+            "wait-log:Page render"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dictionary-zip",
+      "fixture": "reader+dictzip",
+      "machines": ["x3"],
+      "settings": {
+        "dictionaryName": "Oracle"
+      },
+      "screens": [
+        {
+          "id": "dictionary-zip",
+          "activity": "DictionaryDefinition",
+          "steps": [
+            "press:confirm",
+            "press:confirm",
+            "wait-log:Page render",
+            "press:confirm",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:confirm",
+            "press:confirm",
+            "press:confirm"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dictionary-broken",
+      "fixture": "reader+dictzip-broken",
+      "machines": ["x3"],
+      "settings": {
+        "dictionaryName": "Oracle"
+      },
+      "screens": [
+        {
+          "id": "dictionary-broken",
+          "activity": "EpubReader",
+          "steps": [
+            "press:confirm",
+            "press:confirm",
+            "wait-log:Page render",
+            "press:confirm",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:confirm",
+            "press:confirm",
+            "press:confirm",
+            "wait:5"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "library-bad-index",
+      "fixture": "reader-next",
+      "machines": ["x3"],
+      "settings": {
+        "libraryUseMetadata": 1
+      },
+      "screens": [
+        {
+          "id": "library-bad-index",
+          "activity": "Settings",
+          "steps": [
+            "press:up",
+            "press:confirm",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:confirm",
+            "press:up",
+            "press:confirm",
+            "wait:4",
+            "wait-quiet:2"
+          ]
+        }
+      ],
+      "config_files": {
+        "library.idx": {
+          "damaged": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+        }
+      }
+    },
+    {
+      "id": "files-folder",
+      "fixture": "files+folder",
+      "machines": ["x3"],
+      "settings": {},
+      "screens": [
+        {
+          "id": "files-folder",
+          "activity": "FileBrowser",
+          "steps": [
+            "press:confirm",
+            "press:confirm:1200",
+            "press:down",
+            "press:confirm",
+            "press:right",
+            "press:confirm",
+            "wait:3",
+            "wait-quiet:2"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "library-pinned",
+      "fixture": "library",
+      "machines": ["x3"],
+      "settings": {
+        "libraryRecentOpenedOnly": 1
+      },
+      "screens": [
+        {
+          "id": "library-pinned",
+          "activity": "Library",
+          "steps": [
+            "press:down",
+            "press:down",
+            "press:confirm"
+          ]
+        }
+      ],
+      "config_files": {
+        "recent.json": {
+          "books": [
+            {
+              "path": "/Oracle.epub",
+              "title": "UI Oracle",
+              "author": "Public Test",
+              "coverBmpPath": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "wifi-at-limit",
+      "fixture": "entry-wifi-save",
+      "machines": ["x3"],
+      "settings": {},
+      "screens": [
+        {
+          "id": "wifi-at-limit",
+          "activity": "Settings",
+          "steps": [
+            "press:up",
+            "press:confirm",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:confirm",
+            "press:confirm",
+            "wait:5",
+            "press:confirm",
+            "press:confirm",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:right",
+            "press:right",
+            "press:confirm",
+            "press:confirm",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:right",
+            "press:right",
+            "press:confirm",
+            "wait:20",
+            "press:confirm",
+            "wait-log:Cannot add more networks",
+            "wait:3"
+          ]
+        }
+      ],
+      "config_files": {
+        "wifi.json": {
+          "credentials": [
+            {
+              "ssid": "Public0"
+            },
+            {
+              "ssid": "Public1"
+            },
+            {
+              "ssid": "Public2"
+            },
+            {
+              "ssid": "Public3"
+            },
+            {
+              "ssid": "Public4"
+            },
+            {
+              "ssid": "Public5"
+            },
+            {
+              "ssid": "Public6"
+            },
+            {
+              "ssid": "Public7"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "wifi-malformed",
+      "fixture": "entry-wifi-save+blocked:wifi.json",
+      "machines": ["x3"],
+      "settings": {},
+      "screens": [
+        {
+          "id": "wifi-malformed",
+          "activity": "WifiSelection",
+          "steps": [
+            "press:up",
+            "press:confirm",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:confirm",
+            "press:confirm",
+            "wait:5"
+          ]
+        }
+      ],
+      "config_files": {
+        "wifi.json": {
+          "credentials": [
+            {
+              "ssid": "Short",
+              "password_len": 1
+            },
+            {
+              "ssid": "Large",
+              "password_len": 65
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "reader-link-exit",
+      "fixture": "reader",
+      "machines": ["x3"],
+      "settings": {},
+      "screens": [
+        {
+          "id": "reader-link-exit",
+          "activity": "FileBrowser",
+          "steps": [
+            "press:confirm",
+            "press:confirm",
+            "wait-log:Page render",
+            "press:confirm",
+            "press:down",
+            "press:confirm",
+            "press:confirm",
+            "wait:2",
+            "press:back:1500",
+            "wait:4"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "vocabulary-append",
+      "fixture": "reader+vocabulary",
+      "machines": ["x3"],
+      "settings": {
+        "dictionaryName": "Oracle",
+        "vocabularyHistoryEnabled": 1
+      },
+      "screens": [
+        {
+          "id": "vocabulary-append",
+          "activity": "DictionaryDefinition",
+          "steps": [
+            "press:confirm",
+            "press:confirm",
+            "wait-log:Page render",
+            "press:confirm",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:confirm",
+            "press:confirm",
+            "press:confirm"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "vocabulary-blocked",
+      "fixture": "reader+notes-blocked",
+      "machines": ["x3"],
+      "settings": {
+        "dictionaryName": "Oracle",
+        "vocabularyHistoryEnabled": 1
+      },
+      "screens": [
+        {
+          "id": "vocabulary-blocked",
+          "activity": "DictionaryDefinition",
+          "steps": [
+            "press:confirm",
+            "press:down",
+            "press:confirm",
+            "wait-log:Page render",
+            "press:confirm",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:confirm",
+            "press:confirm",
+            "press:confirm"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dictionary-stem",
+      "fixture": "reader+stem",
+      "machines": ["x3"],
+      "settings": {
+        "dictionaryName": "Oracle"
+      },
+      "screens": [
+        {
+          "id": "dictionary-stem",
+          "activity": "DictionaryDefinition",
+          "steps": [
+            "press:confirm",
+            "press:confirm",
+            "wait-log:Page render",
+            "press:confirm",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:confirm",
+            "press:confirm",
+            "press:confirm"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "library-missing-meta",
+      "fixture": "reader-next+bad-book",
+      "machines": ["x3"],
+      "settings": {
+        "libraryUseMetadata": 1
+      },
+      "screens": [
+        {
+          "id": "library-missing-meta",
+          "activity": "Settings",
+          "steps": [
+            "press:up",
+            "press:confirm",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:confirm",
+            "press:up",
+            "press:confirm",
+            "wait:4",
+            "wait-quiet:2"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "clipping-journal",
+      "fixture": "reader+synced-clipping",
+      "machines": ["x3"],
+      "settings": {},
+      "screens": [
+        {
+          "id": "clipping-journal",
+          "activity": "EpubReader",
+          "steps": [
+            "press:confirm",
+            "press:confirm",
+            "wait-log:Page render",
+            "press:confirm",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:confirm",
+            "wait:2",
+            "press:confirm:1200",
+            "press:down",
+            "press:confirm",
+            "wait:2"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sleep-viewer-error",
+      "fixture": "image+damaged:Image.bmp+overlay",
+      "machines": ["x3"],
+      "settings": {
+        "sleepScreen": 7
+      },
+      "screens": [
+        {
+          "id": "sleep-viewer-error",
+          "activity": "Sleep",
+          "steps": [
+            "press:confirm",
+            "press:confirm",
+            "wait:2",
+            "wait-quiet:2",
+            "press:power:1600"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sleep-compact",
+      "fixture": "empty+overlay-png:rgba-528x792",
+      "machines": ["x3"],
+      "settings": {
+        "sleepScreen": 8,
+        "sleepTimeoutMinutes": 1,
+        "quickResumeSleepScreen": 0
+      },
+      "screens": [
+        {
+          "id": "sleep-compact",
+          "activity": "Sleep",
+          "steps": [
+            "wait-log:Auto-sleep triggered"
+          ]
+        }
+      ],
+      "fault": "sleep-compact"
+    },
+    {
+      "id": "library-recent-blocked",
+      "fixture": "library+blocked:recent.json",
+      "machines": ["x3"],
+      "settings": {},
+      "screens": [
+        {
+          "id": "library-recent-blocked",
+          "activity": "Library",
+          "steps": [
+            "press:down",
+            "press:down",
+            "press:confirm",
+            "wait-log:page first=0 title=UI Oracle",
+            "wait-quiet:1",
+            "press:down",
+            "press:confirm:1200",
+            "press:down",
+            "press:confirm",
+            "press:right",
+            "press:confirm",
+            "wait:3",
+            "wait-quiet:2"
+          ]
+        }
+      ],
+      "config_files": {
+        "recent.json": {
+          "books": [
+            {
+              "path": "/Oracle.epub",
+              "title": "UI Oracle",
+              "author": "Public Test",
+              "coverBmpPath": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "dictionary-offsets",
+      "fixture": "reader+offsets",
+      "machines": ["x3"],
+      "settings": {
+        "dictionaryName": "Oracle"
+      },
+      "screens": [
+        {
+          "id": "dictionary-offsets",
+          "activity": "EpubReader",
+          "steps": [
+            "press:confirm",
+            "press:confirm",
+            "wait-log:Page render",
+            "press:confirm",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:confirm",
+            "press:confirm",
+            "press:confirm",
+            "wait:4"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "files-sort",
+      "fixture": "empty+partition",
+      "machines": ["x3"],
+      "settings": {},
+      "screens": [
+        {
+          "id": "files-sort",
+          "activity": "FileBrowser",
+          "steps": [
+            "press:confirm",
+            "press:down",
+            "wait-quiet:2"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "vocabulary-html",
+      "fixture": "reader+html-entry",
+      "machines": ["x3"],
+      "settings": {
+        "dictionaryName": "Oracle",
+        "vocabularyHistoryEnabled": 1
+      },
+      "screens": [
+        {
+          "id": "vocabulary-html",
+          "activity": "DictionaryDefinition",
+          "steps": [
+            "press:confirm",
+            "press:confirm",
+            "wait-log:Page render",
+            "press:confirm",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:confirm",
+            "press:confirm",
+            "press:confirm"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cache-remove",
+      "fixture": "empty+cache",
+      "machines": ["x3"],
+      "settings": {},
+      "screens": [
+        {
+          "id": "cache-remove",
+          "activity": "ClearCache",
+          "steps": [
+            "press:up",
+            "press:confirm",
+            "press:down",
+            "press:down",
+            "press:confirm",
+            "press:up",
+            "press:confirm",
+            "wait-quiet:2",
+            "press:right",
+            "press:confirm",
+            "wait:5",
+            "wait-quiet:2"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sleep-viewer-rows",
+      "fixture": "image+damaged:Image.bmp+overlay-png:rgba-528x792",
+      "machines": ["x3"],
+      "settings": {
+        "sleepScreen": 8
+      },
+      "screens": [
+        {
+          "id": "sleep-viewer-rows",
+          "activity": "Sleep",
+          "steps": [
+            "press:confirm",
+            "press:confirm",
+            "wait:2",
+            "wait-quiet:2",
+            "press:power:1600"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sync-legacy",
+      "fixture": "empty",
+      "machines": ["x3"],
+      "settings": {},
+      "screens": [
+        {
+          "id": "sync-legacy",
+          "activity": "KOReaderSettings",
+          "steps": [
+            "press:up",
+            "press:confirm",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:confirm",
+            "press:down",
+            "press:down",
+            "press:confirm"
+          ]
+        }
+      ],
+      "config_files": {
+        "koreader.json": {
+          "username": "oracle",
+          "password": "oracle"
+        }
+      }
+    },
+    {
+      "id": "opds-legacy",
+      "fixture": "empty+blocked:opds.json",
+      "machines": ["x3"],
+      "settings": {},
+      "screens": [
+        {
+          "id": "opds-legacy",
+          "activity": "OpdsServerList",
+          "steps": [
+            "press:up",
+            "press:confirm",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:confirm",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:confirm"
+          ]
+        }
+      ],
+      "config_files": {
+        "opds.json": {
+          "servers": [
+            {
+              "name": "Offline",
+              "url": "http://example.test",
+              "password": "oracle"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "reader-indexing",
+      "fixture": "reader+large-chapter",
+      "machines": ["x3"],
+      "settings": {},
+      "screens": [
+        {
+          "id": "reader-indexing",
+          "activity": "EpubReader",
+          "steps": [
+            "press:confirm",
+            "press:confirm",
+            "wait-log:Page render"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dictionary-order",
+      "fixture": "reader+dictionary-folders",
+      "machines": ["x3"],
+      "settings": {},
+      "screens": [
+        {
+          "id": "dictionary-order",
+          "activity": "Settings",
+          "steps": [
+            "press:up",
+            "press:confirm",
+            "press:down",
+            "press:down",
+            "press:confirm"
+          ]
+        }
+      ]
     }
   ]
 }

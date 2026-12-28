@@ -17,6 +17,8 @@ MACHINES = ['x3', 'x4']
 DEFAULT_MACHINES = ['x3']  # The required comparison. `--machines x3 x4` adds the X4 cases.
 LOW_POWER = 'Going to low-power mode'  # HalPowerManager.cpp, after three idle guest seconds.
 FIRST_REPORT = '[MEM] Free'  # The periodic memory report, first at ten guest seconds.
+# REL9 x3-o0-d{0,1}-sleep-0. The default picture is identical in both polarities.
+DEFAULT_SLEEP_X3 = '42845371bc8d48510bc54be1c1a0a78b0776966e93ddc857f247ad13ff17ccfa'
 # The panels of other production runs. A group with `panel` has one board, and its driver logs no
 # controller mode, so the refresh rows come from the panel model.
 PANELS = {
@@ -249,6 +251,12 @@ def summarize(run, group, machine, probe=None):
             continue
         sid = screen['id']
         before, shot, after = (by_name[k] for k in ('before-' + sid, sid, 'after-' + sid))
+        if sid == 'sleep-copy-refused':
+            reason = 'Sleep picture /sleep-overlay.png left out: out of memory'
+            if not any(before['t'] <= r['t'] <= shot['t'] and reason in r['line'] for r in console):
+                raise RuntimeError(f'{run}/{sid}: missing overlay refusal')
+            if shot['pixels_sha256'] != DEFAULT_SLEEP_X3:
+                raise RuntimeError(f'{run}/{sid}: expected default sleep picture')
         if sid == 'png-viewer':
             check_viewer_png(run / shot['file'])
         if sid.startswith('sd-font-clip-select'):

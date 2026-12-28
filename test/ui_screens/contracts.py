@@ -129,6 +129,22 @@ def validate_recording(case, run, expected, legacy=False):
         if (Path(cmd[cmd.index('--script') + 1]) != original_case / 'observed.txt'
                 or (case / 'observed.txt').read_text() != observed):
             raise ValueError(f'Observation script changed: {run["name"]}')
+    start = records(case / 'run/run.jsonl')[0]
+    if '--sd' in cmd:
+        image = str(original_case / 'input.img')
+        files = {f['destination']: f['sha256'] for f in expected['staged']}
+        if (cmd[cmd.index('--sd') + 1] != image or start['card']['source'] != image
+                or '--put' in cmd or start['card'].get('staged') or run.get('seed') != files):
+            raise ValueError(f'Recorded seed changed: {run["name"]}')
+    else:
+        validate_puts(case, run, expected, original_case, start)
+    if start['pacing'] != pacing(expected['boot'], expected['input_quiet_ms']):
+        raise ValueError(f'Recorded pacing changed: {run["name"]}')
+
+
+def validate_puts(case, run, expected, original_case, start):
+    # Older recordings staged their inputs with the run command.
+    cmd = run['command']
     puts = []
     for i, arg in enumerate(cmd):
         if arg == '--put':
@@ -136,13 +152,10 @@ def validate_recording(case, run, expected, legacy=False):
             puts.append((case / Path(source).relative_to(original_case), target))
     if staged_files(case, puts) != expected['staged']:
         raise ValueError(f'Staged destinations changed: {run["name"]}')
-    start = records(case / 'run/run.jsonl')[0]
     actual_puts = [(case / Path(p['host']).relative_to(original_case), p['card_dir'])
                    for p in start['card']['staged']]
     if staged_files(case, actual_puts) != expected['staged']:
         raise ValueError(f'Recorded staging changed: {run["name"]}')
-    if start['pacing'] != pacing(expected['boot'], expected['input_quiet_ms']):
-        raise ValueError(f'Recorded pacing changed: {run["name"]}')
 
 
 def case_directory(root, run):

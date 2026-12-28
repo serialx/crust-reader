@@ -224,3 +224,28 @@ class ContractTest(unittest.TestCase):
         self.ident = 'a' * 31
         with self.assertRaisesRegex(ValueError, 'Invalid vocabulary ID'):
             history('{"word":"prior"}')
+
+    def test_sleep_masks_only_the_checked_start_and_end(self):
+        def sleep(start, secs=15, mac='525400123456', zone=0, missing=False, **change):
+            def encode(value):
+                return json.dumps(value, separators=(',', ':'))
+
+            path = '/.crosspoint/reading_sessions.jsonl'
+            card = self.out / 'card/0'
+            card.write_text(encode(dict(start=start, secs=secs, tz=zone)) + '\n')
+            item = dict(started_at=start, ended_at=start + secs, seconds=secs, session_id=f'{start}-{mac}')
+            item.update(change)
+            call = dict(path='/api/v1/stats/sessions', body=encode(dict(device_time=start + secs, items=[item])))
+            files = {} if missing else {path: lane.capture.sha(card)}
+            lane.capture.save(self.out / 'result.json', dict(case='sleep', files=files, calls=[call]))
+            return lane.compared(self.out)
+
+        ref = sleep(self.stamp)
+        lane.compare(ref, sleep(self.stamp + 1))
+        for fault in [dict(secs=16), dict(mac='525400123457'), dict(zone=1), dict(utc_offset_minutes=1)]:
+            with self.subTest(fault=fault), self.assertRaisesRegex(ValueError, 'Sync evidence differs'):
+                lane.compare(ref, sleep(self.stamp, **fault))
+        for fault in [dict(started_at=self.stamp - 1), dict(ended_at=self.stamp + 16), dict(seconds=16),
+                      dict(session_id=f'{self.stamp + 1}-525400123456'), dict(missing=True)]:
+            with self.subTest(fault=fault), self.assertRaises(ValueError):
+                sleep(self.stamp, **fault)

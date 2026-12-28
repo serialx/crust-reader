@@ -1,5 +1,9 @@
 def files35(case):
- with (case/'run/card.img').open('rb') as f:
+ yield from image_files(case/'run/card.img')
+
+
+def image_files(image, *, seed_mtime=None):
+ with image.open('rb' if seed_mtime is None else 'r+b') as f:
   def read(at,n):
    f.seek(at); return f.read(n)
   def intle(b):return int.from_bytes(b,'little')
@@ -35,6 +39,10 @@ def files35(case):
      p=path+'/'+name
      if e[11]&16:yield from visit(cluster,p)
      else:
+      if seed_mtime is not None:
+       # Only on a freshly staged card, never on guest output.
+       f.seek(at+i+22)
+       f.write(seed_mtime)
       size=intle(e[28:32]);addrs=list(blocks(cluster))
       sectors={k for a in addrs for k in range(a//512,(a+block)//512)}
       data=b''.join(read(a,block) for a in addrs)[:size]

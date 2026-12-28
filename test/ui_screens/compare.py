@@ -7,6 +7,7 @@ from pathlib import Path
 from PIL import Image, ImageChops
 from capture import DEFAULT_MACHINES, HERE, MACHINES
 from contracts import declared_cases
+import stored_card
 
 
 # CrossPoint 2.1.0 on X3. Hash decoded pixels so that different PNG encoders agree.
@@ -129,6 +130,9 @@ def compare(old, new, selection=None):
         for field in ['input_sha256', 'script_sha256', 'contract']:
             if left_runs[run['name']].get(field) != run.get(field):
                 raise ValueError(f'Input mismatch: {run["name"]}/{field}')
+        left = left_runs[run['name']]
+        if 'stored_card.py' in a.get('harness_sha256', {}) or 'card_files' in left or 'card_files' in run:
+            stored_card.compare(old, left, new, run)
     # Pictures do not show a font that is prepared again for each text. Only the candidate has to obey.
     limits = {s['id']: s['max_shaping_loads'] for g in json.loads((HERE / 'screens.json').read_text())['groups']
               for s in g['screens'] if 'max_shaping_loads' in s}

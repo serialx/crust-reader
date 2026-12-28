@@ -155,6 +155,25 @@ class ContractTests(unittest.TestCase):
     def test_valid_contract(self):
         validate_recording(self.case, self.run, self.contract)
 
+    def test_seed_image_matches_contract_and_recorded_source(self):
+        image = str(self.case / 'input.img')
+        cmd = self.run['command']
+        cmd[cmd.index('--put'):] = ['--sd', image]
+        log = self.case / 'run/run.jsonl'
+        start = json.loads(log.read_text())
+        start['card'] = {'source': image}
+        log.write_text(json.dumps(start))
+        self.run['seed'] = {f['destination']: f['sha256'] for f in self.contract['staged']}
+        validate_recording(self.case, self.run, self.contract)
+        for changed in [dict(self.run, seed={}), dict(self.run, command=cmd[:-1] + ['other.img']),
+                        dict(self.run, command=cmd + ['--put', 'other.txt=/'])]:
+            with self.assertRaisesRegex(ValueError, 'Recorded seed'):
+                validate_recording(self.case, changed, self.contract)
+        start['card']['source'] = 'other.img'
+        log.write_text(json.dumps(start))
+        with self.assertRaisesRegex(ValueError, 'Recorded seed'):
+            validate_recording(self.case, self.run, self.contract)
+
     def reject_assembly(self):
         meta = {'schema': 2, 'status': 'passed', 'executable_identity': {}, 'artifacts': {}, 'rtc': 'fixed',
                 'sleep': 'off', 'turbo': False, 'ghosting': False, 'input_quiet_ms': 200,

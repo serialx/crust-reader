@@ -222,6 +222,12 @@ def observe(name, root, cli):
     if name in exercise.CASES:
         marks = expected
         exercise.check(name, root, cli, shots, logs)
+        if name == exercise.REPLAY:
+            import stored_card
+            others, pictures = stored_card.split_screenshots(name, stored_card.record(root))
+            if not pictures or any(path.startswith('/screenshots/') for path in others):
+                raise ValueError('Missing or unexpected saved screenshot')
+            result['screenshots'] = pictures
     elif name.startswith('timeout/'):
         paths = ['settings.json']
         marks = ['entry', 'saved']

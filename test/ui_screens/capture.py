@@ -10,6 +10,7 @@ import time
 from pathlib import Path
 
 import themes
+import stored_card
 
 HERE = Path(__file__).resolve().parent
 RTC = '2026-01-01T09:00:00'
@@ -400,7 +401,8 @@ def main():
     out.mkdir(parents=True, exist_ok=False)
     meta = {'schema': 2, 'status': 'running', 'suite_sha256': sha(HERE / 'screens.json'),
             'harness_sha256': {name: sha(HERE / name) for name in
-                               ['capture.py', 'contracts.py', 'fixtures.py', 'fault.py', 'themes.py', 'screens.json']},
+                               ['capture.py', 'contracts.py', 'fixtures.py', 'fault.py', 'themes.py', 'screens.json',
+                                'stored_card.py', 'lane_kit/B/E/fat35.py']},
             'xtc_fixture_sha256': sha(HERE.parent / 'xtc_diff/generate.py'),
             'emulator': identity, 'executable_identity': executable_identity(identity), 'artifacts': artifacts,
             'build': str(build), 'rtc': RTC, 'sleep': 'off', 'turbo': False,
@@ -461,12 +463,12 @@ def main():
                         cmd.extend(['--qemu-arg=-D', '--qemu-arg=' + str(case / 'panel.trace')])
                         pace = pacing(group.get('boot', False), input_quiet)
                         cmd.extend(['--settle', str(pace['settle_ms']), '--panel-idle', str(pace['panel_idle_ms'])])
-                        for path in sorted(config.iterdir()):
-                            cmd.extend(['--put', str(path) + '=/.crosspoint'])
-                        for asset, target in assets:
-                            cmd.extend(['--put', str(asset) + '=' + target])
                         print(name, flush=True)
                         tick = time.monotonic()
+                        puts = [(p, '/.crosspoint') for p in sorted(config.iterdir())] + assets
+                        image = case / 'input.img'
+                        seed = stored_card.seed(identity['cli'], image, puts)
+                        cmd.extend(['--sd', str(image)])
                         with (case / 'stdout.jsonl').open('w') as stdout, (case / 'stderr.log').open('w') as stderr:
                             grid = group.get('theme') == 4
                             if group.get('fault') or grid:
@@ -474,12 +476,14 @@ def main():
                                 code = run_with_breakpoint(cmd, build, case, stdout, stderr, args.gdb, group.get('fault'), grid=grid)
                             else:
                                 code = subprocess.run(cmd, stdout=stdout, stderr=stderr).returncode
-                        entry = {'name': name, 'machine': machine, 'orientation': orientation, 'dark': dark,
+                        image.unlink()
+                        entry = {'seed': seed, 'name': name, 'machine': machine, 'orientation': orientation, 'dark': dark,
                                  'group': group['id'], 'artifact_dir': name, 'command': cmd, 'exit_code': code,
                                  'host_seconds': round(time.monotonic() - tick, 3), 'screens': []}
                         meta['runs'].append(entry)
                         if code:
                             raise RuntimeError(f'{name} failed: see {case}')
+                        entry['card_files'] = stored_card.record(case)
                         if observe:
                             entry['theme_probe'] = probe
                         if watch and group.get('awake'):

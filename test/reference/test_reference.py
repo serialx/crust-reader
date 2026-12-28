@@ -1,0 +1,218 @@
+"""Exercise the CLI on a tiny stock-shaped receipt, without QEMU or a blob store."""
+from contextlib import redirect_stdout
+import copy
+import importlib.util
+import io
+import json
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+import zlib
+
+from PIL import Image
+
+# guard_pair imports panel_reference/reference.py under the name "reference".
+spec = importlib.util.spec_from_file_location('step_reference', Path(__file__).with_name('reference.py'))
+tool = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(tool)
+rec = tool.rec
+import groups
+
+NAME = 'x3-o0-d0-empty-files'
+EMU = json.loads(tool.INDEX.read_bytes())['emulator']
+
+
+def save(path, value):
+    path.write_text(json.dumps(value, indent=2) + '\n')
+
+
+def fixture(folder):
+    root = folder / NAME
+    case = root / NAME
+    run = case / 'run'
+    for path in (case / 'config', run / 'shots', run / 'frames'):
+        path.mkdir(parents=True)
+    _, contract = next(rec.definitions([NAME]))
+    for file, value in contract['configs'].items():
+        save(case / 'config' / file, value)
+    steps = case / 'steps.txt'
+    steps.write_text('\n'.join(contract['steps']) + '\n')
+    seed = {f['destination']: f['sha256'] for f in contract['staged']}
+    image = run / 'shots/empty-file-list.png'
+    Image.new('1', (8, 8)).save(image)
+    (run / 'frames/0001-0ms.png').write_bytes(image.read_bytes())
+    sha = rec.capture.sha(image)
+    command = ['--out', str(run), '--sd', str(case / 'input.img'), '--input-quiet', '200']
+    start = dict(guest_clock=True, timing='accurate', ghosting=False, animate=False, power_hold_ms=None,
+                 pacing=rec.capture.pacing(False, 200), card=dict(source=command[3], size_mib=2050))
+    (run / 'run.jsonl').write_bytes(rec.encode(start) + b'\n')
+    (run / 'console.jsonl').write_text('{"line":"[EPD] displayBuffer mode=2 off=0"}\n')
+    rows = ['RESET', rec.panel.transaction(b'\x01\xaa'), rec.panel.transaction(b'\0\x12')]
+    (case / 'wire').write_text('RESET 123\n' + '\n'.join(rows[1:]) + '\nEND\n')
+    sid = 'empty-file-list'
+    screen = dict(id=sid, activity_observed='FileBrowser', activity_expected='FileBrowser',
+                  image=str(image.relative_to(root)), png_sha256=sha, startup={}, refresh_requests=['fast'],
+                  panel_refreshes=1, controller_refreshes=['full'])
+    data = dict(name=NAME, artifact_dir=NAME, machine='x3', group='empty-files', exit_code=0,
+                screens=[screen], card_files=seed, seed=seed, contract=contract, command=command,
+                script_sha256=rec.capture.sha(steps), input_sha256=contract['inputs'])
+    artifacts = dict.fromkeys(['firmware.elf', 'partitions.bin', 'bootloader.bin'], '0' * 64)
+    meta = dict(schema=2, status='passed', emulator=EMU, runs=[data], rtc=rec.capture.RTC,
+                artifacts={**artifacts, 'firmware.bin': rec.TRACED})
+    save(root / 'manifest.json', meta)
+    save(root / 'receipt.json', dict(shots={sid: sha}, refreshes=1, heap=dict(
+        marks=[[sid, 2000, 1000, 900]], peaks=[500]), wire=rec.digest('\n'.join(rows).encode())))
+    harness = {str(p.relative_to(rec.receipts.ROOT)): rec.capture.sha(p) for p in rec.receipts.HARNESS}
+    save(folder / 'receipts.json', dict(environment=dict(emulator=EMU, harness=harness),
+         artifacts={**artifacts, 'firmware.bin': rec.IMAGE}, cases=[dict(
+             case=NAME, source='capture', files_sha256=rec.receipts.key_digest(rec.receipts.inventory(root)))]))
+    return root
+
+
+class Reference(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.path = Path(tmp.name)
+        self.source = self.path / 'source'
+        self.root = fixture(self.source)
+        self.index = self.path / 'index'
+        self.store = self.path / 'store'
+        self.cli('record', self.source)
+        self.data = json.loads(self.index.read_bytes())
+
+    def cli(self, *args):
+        with redirect_stdout(io.StringIO()) as out:
+            tool.main(list(map(str, ['--index', self.index, '--store', self.store, *args])))
+        return out.getvalue()
+
+    def refuse(self, part, *args):
+        with self.assertRaisesRegex(ValueError, NAME + '.*' + part):
+            self.cli(*args)
+
+    def test_round_trip(self):
+        self.assertIn('Protocol unavailable', self.cli('compare', self.source))
+        self.assertIn(NAME, self.cli('list'))
+        self.assertIn('press:confirm', self.cli('show', NAME, 'steps'))
+        self.cli('export-card', NAME, self.path / 'card')
+        self.assertEqual((self.path / 'card/.crosspoint/settings.json').read_bytes(),
+                         (self.root / NAME / 'config/settings.json').read_bytes())
+        self.cli('export-pictures', NAME, self.path / 'pictures')
+        self.assertTrue((self.path / 'pictures/frames/0001-0ms.png').is_file())
+        archive = self.path / 'a.zip'
+        sha = self.cli('export', archive).split()[0]
+        self.store = self.path / 'restored'
+        self.cli('verify', '--index-only')
+        with self.assertRaisesRegex(ValueError, 'SHA-256'):
+            self.cli('import', archive, '0' * 64)
+        self.cli('import', archive, sha)
+        self.cli('verify')
+        self.cli('compare', self.source)
+        self.refuse('duplicate', 'record', self.source)
+
+    def test_heap_rise(self):
+        path = self.root / 'receipt.json'
+        receipt = json.loads(path.read_bytes())
+        receipt['heap']['marks'][0][1] -= 300
+        save(path, receipt)
+        self.refuse('heap stop', 'compare', self.source)
+
+    def test_panel_byte(self):
+        wire = self.root / NAME / 'wire'
+        wire.write_text(wire.read_text().replace(rec.panel.transaction(b'\x01\xaa'),
+                                                 rec.panel.transaction(b'\x01\xab')))
+        self.refuse('panel CS row 2', 'compare', self.source)
+
+    def test_missing_refresh(self):
+        (self.root / NAME / 'run/console.jsonl').write_bytes(b'')
+        self.refuse('refresh', 'compare', self.source)
+
+    def test_stored_file(self):
+        path = self.root / 'manifest.json'
+        meta = json.loads(path.read_bytes())
+        meta['runs'][0]['card_files']['/changed'] = '0' * 64
+        save(path, meta)
+        self.refuse('Stored files differ.*changed', 'compare', self.source)
+
+    def test_blob(self):
+        key = self.data['cases'][NAME]['parts']['panel']
+        blob = tool.Store(self.store).path(key)
+        blob.unlink()
+        self.refuse('panel', 'verify')
+        self.refuse('panel', 'show', NAME, 'panel')
+        self.refuse('panel', 'export-pictures', NAME, self.path / 'excluded')
+        self.refuse('panel', 'export', self.path / 'broken.zip')
+        blob.write_bytes(zlib.compress(b'wrong'))
+        self.refuse('panel.*digest', 'verify')
+
+    def test_wrong_image(self):
+        self.data['cases'][NAME]['image'] = '1' * 64
+        save(self.index, self.data)
+        self.refuse('image', 'list')
+        self.refuse('image', 'verify', '--index-only')
+        self.refuse('image', 'compare', self.source)
+
+    def test_absent_case(self):
+        self.refuse('index', 'export-card', NAME + '-t2', self.path / 'card')
+        self.data['cases'].clear()
+        save(self.index, self.data)
+        self.refuse('index', 'compare', self.source)
+
+    def test_emulator(self):
+        self.assertEqual(rec.emulator(dict(EMU, cli='/somewhere/else')), EMU)
+        self.data['emulator']['rom_sha256'] = '0' * 64
+        save(self.index, self.data)
+        with self.assertRaisesRegex(ValueError, 'emulator'):
+            self.cli('verify', '--index-only')
+
+    def test_case_only(self):
+        suite = copy.deepcopy(rec.core_set.suite())
+        with patch.object(rec.core_set, 'suite', return_value=suite):
+            suite['groups'][-1]['description'] = 'unrelated edit'
+            self.cli('verify', '--index-only')
+            group = next(g for g in suite['groups'] if g['id'] == 'empty-files')
+            group['screens'][0]['steps'].append('press:down')
+            self.refuse('contract', 'verify', '--index-only')
+
+
+class Dependencies(unittest.TestCase):
+    def test_frozen_groups(self):
+        table = tool.INDEX.with_name('groups.tsv').read_text().splitlines()
+        self.assertEqual(table, list(groups.table()))
+        names = [n for _, _, cases in groups.groups() for n in cases]
+        self.assertCountEqual(names, json.loads(tool.INDEX.read_bytes())['cases'].keys())
+
+    def test_key(self):
+        for name, change in [('capture.py', 'steps_for'), ('fixtures.py', 'prepare'),
+                             ('receipts.py', 'instrument'), ('stored_card.py', 'seed'),
+                             ('lane_kit/B/E/fat35.py', 'image_files'),
+                             ('../panel_reference/reference.py', 'wire'), ('network_heap.py', 'read'),
+                             ('guard_pair.py', 'trace_build')]:
+            with self.subTest(name=name):
+                data = (rec.UI / name).read_bytes()
+                key = rec.PRODUCERS[name]
+                old = rec.source_key(data, key)
+                changed = data.replace(f'def {change}('.encode(), f'def {change}(extra, '.encode())
+                self.assertNotEqual(old, rec.source_key(changed, key))
+        for name in ('compare.py', 'select_cases.py', 'receipt_store.py', 'screens.json'):
+            self.assertNotIn(name, rec.PRODUCERS)
+        for name, change in [('network_heap.py', 'report'), ('network_heap.py', 'judge'),
+                             ('receipts.py', 'selections'), ('stored_card.py', 'compare')]:
+            data = (rec.UI / name).read_bytes()
+            key = rec.PRODUCERS[name]
+            edited = data.replace(f'def {change}('.encode(), f'def {change}(extra, '.encode())
+            self.assertNotEqual(data, edited)
+            self.assertEqual(rec.source_key(data, key), rec.source_key(edited, key))
+
+    def test_bus(self):
+        tagged = b'\x00\x13\x01\x12'
+        self.assertEqual(rec.panel.transaction(tagged), '13 2 ' + rec.digest(tagged))
+        with self.assertRaisesRegex(ValueError, 'short'):
+            list(rec.panel.host_rows(b'\x02\0\0\0\x01'))
+        with self.assertRaisesRegex(ValueError, 'D/C'):
+            rec.panel.transaction(b'\x02\0')
+
+
+if __name__ == '__main__':
+    unittest.main()

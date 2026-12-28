@@ -1,7 +1,7 @@
 //! Sample boot hardware once. Complete the loading popup before reading the FAT.
 //! These values and strings stay in the row bank until presentation teardown.
 use super::*;
-use xp_ui::settings::menu::storage;
+use crust_app::settings::menu::storage;
 
 mod hardware;
 use hardware::Hardware;

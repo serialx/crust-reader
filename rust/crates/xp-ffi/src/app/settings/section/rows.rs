@@ -5,29 +5,7 @@ use crate::app::settings::PaintedList;
 use crate::settings::folders::Folders;
 use crate::settings::table::label;
 use crust_app::settings::store::schema::{self as table, Board, Kind, TABLE};
-use xp_ui::settings::section::rows::{Descriptor, ACTION_LABELS, TITLES};
-
-// Convert the schema description at the boundary of the existing projection.
-fn descriptor(row: &table::Row) -> Descriptor {
-    let d = row.descriptor();
-    let control = match d.control {
-        table::Control::Other => Control::Other,
-        table::Control::Power => Control::Power,
-        table::Control::Front => Control::Front,
-        table::Control::Side => Control::Side,
-        table::Control::Touch => Control::Touch,
-        table::Control::LongPress => Control::LongPress,
-        table::Control::LongPressMenu => Control::LongPressMenu,
-    };
-    Descriptor {
-        category: d.category,
-        field: d.field,
-        text: d.text,
-        control,
-        theme: d.theme,
-    }
-}
-
+use crust_app::settings_widgets::menu::{ACTION_LABELS, TITLES};
 pub(super) struct Bank {
     entries: Vec<Entry>,
     fixed_count: u16,
@@ -113,7 +91,7 @@ impl Bank {
             .iter()
             .enumerate()
             .filter(|(_, row)| row.on_screens(board))
-            .map(|(i, row)| (i, descriptor(row)));
+            .map(|(i, row)| (i, row.descriptor()));
         self.clear();
         let mut count = 0;
         visit.project(all.clone(), &device, |_| count += 1);

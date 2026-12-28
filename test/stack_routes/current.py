@@ -1167,13 +1167,18 @@ def rebind_text(chain, label, routes, one, bind):
         return
     build = prefix + [text + "build"]
     if "xp_ui_text_view" in chain:
-        chain[i:chain.index("xp_ui_text_view")] = build
+        prepare = one("crust_app::settings_widgets::text_view::prepare::<")
+        chain[i:chain.index("xp_ui_text_view")+1] = build + [prepare]
         if "xp_native_width" in chain:
             j = next(j for j,n in enumerate(chain) if n.startswith("TextSettingsActivity::rows("))
             source = routes["owned-menu-measure-sd-open"]["segments"]
             height = "<xp_ffi::app::abi::Resources>::wrapped_height"
-            bind(chain[j-1], text + "rows::height", "rust/crates/xp-ffi/src/app/epub/children/text/view.rs:rows")
-            chain[j:chain.index("xp_native_width")] = [text + "rows::height"] + source[source.index(height):source.index("xp_native_width")]
+            # The typed metrics method calls wrapped_height directly. Only
+            # the shared list's Resources dispatch remains indirect.
+            metric = one("<crust_app::settings_widgets::text_view::Rows<", ">::height")
+            assert chain[j-1].startswith("<xp_ui::text_settings::ffi::Adapter as ")
+            bind(chain[j-2], metric, "rust/crates/crust-app/src/settings_widgets/text_view.rs: Rows")
+            chain[j-1:chain.index("xp_native_width")] = [metric] + source[source.index(height):source.index("xp_native_width")]
     elif "-theme-" in label:
         theme = routes[label.replace("native-textsettings", "owned-menu")]["segments"]
         chain[i:] = build + theme[theme.index("<xp_ffi::app::epub::children::physical::Physical>::sample_theme"):]
@@ -1190,7 +1195,7 @@ def rebind_text(chain, label, routes, one, bind):
     elif "RustActivityAdapter::publishRustScene(XpUiScene const&)" in chain:
         # publish_hits() is inlined in the owner's render.
         chain[i:] = prefix + (["xp_ffi::app::request_update"] if label.endswith("stale-repaint")
-                              else ["<xp_ui::text_settings::State>::publish"])
+                              else ["<xp_ui::model::ListState>::publish"])
     else:
         # Keep the frozen paint suffix for the shared band rebinding below.
         j = chain.index("RustActivityAdapter::render(RenderLock&&)")

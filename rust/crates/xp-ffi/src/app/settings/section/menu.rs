@@ -2,7 +2,7 @@
 //! The loop owns edits. The renderer samples only live values and never writes
 //! a setting. Popup choices refer to the selected row until dismissal.
 use super::*;
-use xp_ui::settings::{menu::*, state};
+use crust_app::{settings::state, settings_widgets::menu::*};
 
 #[repr(C)]
 struct Languages {
@@ -14,21 +14,6 @@ extern "C" {
     fn xp_settings_languages(out: *mut Languages);
     fn xp_settings_apply_language(value: u8);
 }
-const GESTURE_FIELDS: [Setting; 3] = [
-    at::homeButtonTapAction,
-    at::homeButtonDoubleTapAction,
-    at::homeButtonLongPressAction,
-];
-const STATUS_FIELDS: [Setting; 8] = [
-    at::statusBarChapterPageCount,
-    at::statusBarBookProgressPercentage,
-    at::statusBarProgressBar,
-    at::statusBarProgressBarThickness,
-    at::statusBarTitle,
-    at::statusBarBattery,
-    at::xtcStatusBarMode,
-    at::statusBarClock,
-];
 fn languages() -> Languages {
     unsafe {
         let mut out = MaybeUninit::uninit();
@@ -74,10 +59,7 @@ impl Editor {
                 }
             }
             Menu::Status => {
-                // Normalize even the hidden clock row. This alone does not save.
-                for (i, field) in STATUS_FIELDS.into_iter().enumerate() {
-                    live().set(field, state::status_value(i as u8, live().get(field)));
-                }
+                normalize(live());
                 for (row, id) in rows.iter_mut().zip(STATUS_ROWS) {
                     row.label = tr(id)
                 }
@@ -147,7 +129,7 @@ impl Editor {
                     xp_settings_apply_language(xp_core::i18n::select_language(f.current, lang));
                 }
                 live().set(at::language, lang);
-                crate::settings::save::save();
+                super::super::save_edit();
                 return self.back();
             }
             Menu::Home => {
@@ -158,19 +140,15 @@ impl Editor {
                     home_index(live().get(GESTURE_FIELDS[index])),
                 )
             }
-            Menu::Status => {
-                let field = STATUS_FIELDS[index];
-                let edit = state::menu_edit(STATUS_BAR, index as i32, live().get(field));
-                if edit.kind == SAVE_VALUE {
-                    live().set(field, edit.value as u8);
-                    crate::settings::save::save();
-                    return self.app.request(false);
-                }
-                let Some(labels) = status_options(index as u8) else {
-                    return;
-                };
-                (STATUS_ROWS[index], labels, edit.value as usize)
-            }
+            Menu::Status => match activate_status(live(), index, super::super::save_edit) {
+                Selection::Idle => return,
+                Selection::Saved => return self.app.request(false),
+                Selection::Picker {
+                    title,
+                    options,
+                    current,
+                } => (title, options, current),
+            },
         };
         self.show(title, 0, options.len(), current as i32, |i| {
             self.host().translate(options[i]).as_ptr()
@@ -178,26 +156,6 @@ impl Editor {
     }
     pub(super) unsafe fn choose_menu(&self, menu: Menu, choice: i32) {
         let index = self.model.with(|m| m.state.selected) as usize;
-        let field = match menu {
-            Menu::Home if (choice as usize) < ACTIONS.len() => GESTURE_FIELDS.get(index),
-            Menu::Status if (0..3).contains(&choice) => STATUS_FIELDS.get(index),
-            _ => None,
-        };
-        if let Some(&field) = field {
-            live().set(field, choice as u8);
-            crate::settings::save::save();
-        }
+        choose(live(), menu, index, choice, super::super::save_edit);
     }
-}
-
-#[cfg(feature = "ui-oracle")]
-#[no_mangle]
-pub extern "C" fn xp_app_oracle_home_button() -> bool {
-    let Some(app) = app::app() else { return false };
-    let Some(owner) = create(app, SECTION_CONTROLS, Group::Root, Some(Menu::Home)) else {
-        return false;
-    };
-    app.input.borrow_mut().reset();
-    app.navigation.replace(owner, app);
-    true
 }

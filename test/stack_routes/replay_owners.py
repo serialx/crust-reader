@@ -124,7 +124,7 @@ def check_sources(root=ROOT):
     # crediting any exclusion. Check whole files, including negative premises.
     manifest = Path(__file__).with_name("replay-owners.sha256")
     lines = manifest.read_text().splitlines()
-    require(len(lines) == 66, "Incomplete replay ownership dependencies")
+    require(len(lines) == 70, "Incomplete replay ownership dependencies")
     for line in lines:
         digest, path = line.split()
         require(sha256((root / path).read_bytes()).hexdigest() == digest,
@@ -138,7 +138,7 @@ def check_sources(root=ROOT):
 # QR only cancels (epub/children/activity.rs:453-466), and Drop forgets
 # the layout via stable_owner.rs:39-45 and epub/children/qr.rs:266-280.
 # Text edits locally or pops and forgets on exit (epub/children/text.rs:
-# 237-330, text/view.rs:218-221). Crash only pops and forgets on exit
+# 205-248, settings_widgets/text_visit.rs:25-73, text/view.rs:158-162). Crash only pops and forgets on exit
 # (startup.rs:101-124, src/activities/boot_sleep/StartupResources.cpp:50).
 # Message has no input and forgets on exit (xp-ui/src/utility/owner/message.rs:
 # 93-110, dialog.rs:189-190,409). scene.rs:98-109, src/components/
@@ -211,7 +211,7 @@ def exclusion(chain, mode, target):
         # settings/section/paint.rs:23-46 accepts only this command arena.
         return "settings-option-receipt"
     if TEXT in chain and TEXT_POPUP in chain and target != "xp_text_settings_replay":
-        # epub/children/text/view.rs:225-232 and option_popup/text_settings.rs:12-22.
+        # epub/children/text/view.rs:164-173 and option_popup/text_settings.rs:12-22.
         return "text-option-receipt"
     # ko_settings/paint.rs:188-192 and catalog/device/paint.rs:189-193
     # ask ReaderSync.cpp:175-181 for this owner. text_settings.rs:12-22
@@ -346,9 +346,9 @@ def exclusion(chain, mode, target):
         #
         # xp-ui/app/mod.rs:161-210,236-257 exits current AND parents
         # before entering a replacement. mod.rs:1286-1322 dispatches:
-        # settings.rs:366-376 and network_modes.rs:490-509 forget menus.
-        # settings/section.rs:307-309, section/buttons.rs:226-237,
-        # section/clock.rs:218-221 + clock/paint.rs:52-58 and
+        # settings.rs:422-429 and network_modes.rs:490-509 forget menus.
+        # settings/section.rs:350-355, section/buttons.rs:224-233,
+        # section/clock.rs:157-160 + clock/paint.rs:52-59 and
         # ble_settings.rs:106-109 forget the recorded command range.
         # updates/mod.rs:306-308 calls xp_update_detach, which forgets it.
         # keyboard/replay.rs:114-133 independently requires current identity.
@@ -528,7 +528,7 @@ def check_joined_slots(slots):
 def check_joined_sources(root=ROOT):
     manifest = Path(__file__).with_name("joined-replay.sha256")
     entries = [line.split() for line in manifest.read_text().splitlines()]
-    require(len({path for _, path in entries}) == len(entries) == 109, "Incomplete joined replay proof")
+    require(len({path for _, path in entries}) == len(entries) == 116, "Incomplete joined replay proof")
     for digest, path in entries:
         require(sha256((root / path).read_bytes()).hexdigest() == digest,
                 f"Review joined replay before narrowing: {path}")

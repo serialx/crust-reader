@@ -125,20 +125,22 @@ impl Editor {
         let _guard = self.app.render_lock();
         let r = self.app.resources;
         r.popup_draw(r.translate(STR_LIBRARY_REBUILDING));
-        let result = super::super::actions::xp_ui_settings_menu_edit(
-            xp_ui::settings::actions::REBUILD_LIBRARY,
-            0,
-            live().get(at::libraryUseMetadata),
-            ptr::null(),
+        let ok = app::library_list::xp_library_rebuild(
+            &mut Default::default(),
+            live().get(at::libraryUseMetadata) != 0,
         );
-        if result.kind != COMMIT {
+        if !ok {
             self.app.epub.log_line(
                 1,
                 abi::Text::from_bytes(b"SET"),
                 abi::Text::from_bytes(b"library index build failed"),
             );
         }
-        r.popup_draw(r.translate(result.value as u16));
+        r.popup_draw(r.translate(if ok {
+            STR_LIBRARY_REBUILD_DONE
+        } else {
+            STR_LIBRARY_REBUILD_FAILED
+        }));
         (self.app.runtime.delay_ms)(1000);
     }
 

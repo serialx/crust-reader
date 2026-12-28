@@ -1,15 +1,16 @@
+// SAFETY(unsafe_code): The host callbacks borrow the test scene and write only to its supplied row and hit slots.
 #![allow(unsafe_code)]
-use super::{
+use core::ffi::{c_char, c_void};
+use xp_ui::settings::{
     hits,
     settings_ffi::{self, DataRow, Services},
     view::Layout,
 };
-use crate::{
+use xp_ui::{
     ffi::{Buffer, SceneView},
     model::ListState,
     scene::{Command, Rect},
 };
-use core::ffi::{c_char, c_void};
 unsafe extern "C" fn row(_: *mut c_void, _: u16, o: *mut DataRow) -> u8 {
     unsafe {
         *o = DataRow {
@@ -28,7 +29,7 @@ unsafe extern "C" fn height(_: *mut c_void, _: *const c_char, _: i32, _: u8, _: 
 unsafe extern "C" fn line(_: *mut c_void, _: i32) -> i32 {
     1
 }
-pub(super) fn services(count: u16) -> Services {
+fn services(count: u16) -> Services {
     Services {
         context: core::ptr::null_mut(),
         row: Some(row),
@@ -39,7 +40,7 @@ pub(super) fn services(count: u16) -> Services {
         reserved: 0,
     }
 }
-pub(super) fn layout() -> Layout {
+fn layout() -> Layout {
     let mut l = Layout {
         kind: 2,
         ..Layout::default()
@@ -88,7 +89,7 @@ fn typed_preparation_matches_wire_output_and_failed_publication() {
                 };
                 let mut next = ListState::new(555);
                 let mut routing = hits::Layout::default();
-                let result = super::view::prepare(
+                let result = xp_ui::settings::view::prepare(
                     &state,
                     &l,
                     &mut services(6),
@@ -115,9 +116,9 @@ fn typed_preparation_matches_wire_output_and_failed_publication() {
                     assert_eq!(
                         result.err(),
                         Some(if wire == 2 {
-                            crate::scene::Error::Capacity
+                            xp_ui::scene::Error::Capacity
                         } else {
-                            crate::scene::Error::Invalid
+                            xp_ui::scene::Error::Invalid
                         })
                     );
                     assert_eq!(next.selected, 555);
@@ -130,7 +131,7 @@ fn typed_preparation_matches_wire_output_and_failed_publication() {
 #[test]
 fn too_many_visible_rows_preserves_publication() {
     // The real timezone resource table is the longest list in this family.
-    let count = u16::from(super::clock::zones::COUNT);
+    let count = u16::from(crust_app::settings::clock::zones::COUNT);
     assert!(count > 32);
     let mut commands = [Command::default(); 256];
     let buffer = Buffer {
@@ -240,7 +241,7 @@ fn invalid_kind_and_callback_do_not_publish() {
 }
 #[test]
 fn touch_uses_published_geometry_until_replacement() {
-    use crate::scene::{HitSink, Interaction};
+    use xp_ui::scene::{HitSink, Interaction};
     let mut published = hits::Layout::default();
     for i in 0..3 {
         published
@@ -285,7 +286,7 @@ fn touch_uses_published_geometry_until_replacement() {
 
 #[test]
 fn long_touch_selects_without_moving_viewport() {
-    use crate::model::{Input, ListState};
+    use xp_ui::model::{Input, ListState};
     let mut state = ListState {
         selected: 0,
         top: 1,
@@ -299,7 +300,7 @@ fn long_touch_selects_without_moving_viewport() {
         value: 1,
         ..Input::default()
     };
-    let effect = unsafe { super::settings_ffi::update(&mut state, &input, 8) };
+    let effect = unsafe { xp_ui::settings::settings_ffi::update(&mut state, &input, 8) };
     assert_eq!((effect.kind, effect.value), (4, 1));
     assert_eq!(
         (state.selected, state.active, state.top, state.follow),
@@ -313,7 +314,7 @@ fn long_touch_selects_without_moving_viewport() {
             value,
             ..Input::default()
         };
-        let effect = unsafe { super::settings_ffi::update(&mut state, &input, 8) };
+        let effect = unsafe { xp_ui::settings::settings_ffi::update(&mut state, &input, 8) };
         assert_eq!(effect.kind, 0);
         assert_eq!(state.selected, 1);
     }
@@ -328,7 +329,7 @@ fn root_list_uses_oriented_bezel_before_hint_reservation() {
         (792, 528, 2, 3, 4, 1),
     ] {
         for touch in [0, 1] {
-            let mut facts = crate::utility::Facts {
+            let mut facts = xp_ui::utility::Facts {
                 width,
                 height,
                 top,
@@ -351,7 +352,7 @@ fn root_list_uses_oriented_bezel_before_hint_reservation() {
             };
             l.list.row_height = 48;
             l.compose_root(&facts);
-            assert_eq!(l.kind, super::protocol::ROOT);
+            assert_eq!(l.kind, xp_ui::settings::protocol::ROOT);
             assert_eq!(
                 l.list.screen,
                 Rect {
@@ -382,32 +383,8 @@ fn root_list_uses_oriented_bezel_before_hint_reservation() {
 }
 
 #[test]
-fn manual_clock_sync_only_commits_after_success() {
-    use super::{actions::sync, protocol::*};
-    use core::cell::Cell;
-
-    for (wifi, success, row, kind, calls) in [
-        (false, false, 2, RESET, 0),
-        (false, true, 2, RESET, 0),
-        (true, false, 3, RESET, 1),
-        (true, true, 1, COMMIT, 2),
-    ] {
-        let steps = Cell::new(0);
-        let result = sync(
-            wifi,
-            || {
-                assert_eq!(steps.replace(1), 0);
-                success
-            },
-            || assert_eq!(steps.replace(2), 1),
-        );
-        assert_eq!((result.value, result.kind, steps.get()), (row, kind, calls));
-    }
-}
-
-#[test]
 fn preview_bar_uses_truncated_book_or_chapter_progress_above_hints() {
-    use crate::reader::status::Facts;
+    use xp_ui::reader::status::Facts;
     let mut facts = Facts {
         screen_width: 500,
         screen_height: 610,
@@ -419,26 +396,9 @@ fn preview_bar_uses_truncated_book_or_chapter_progress_above_hints() {
     };
     for (mode, width) in [(0, 353), (1, 117)] {
         facts.bar_mode = mode;
-        let bar = super::view::preview_bar(&facts).unwrap();
+        let bar = xp_ui::settings::view::preview_bar(&facts).unwrap();
         assert_eq!((bar.x, bar.y, bar.w, bar.h), (12, 598, width, 3));
     }
     facts.bar_mode = 2;
-    assert!(super::view::preview_bar(&facts).is_none());
-}
-
-#[test]
-fn section_child_result_resaves_on_cancel_and_only_language_invalidates_rows() {
-    use super::{actions::*, protocol::*};
-    for child in [
-        ACTION_LANGUAGE,
-        ACTION_CUSTOMISE_STATUS_BAR,
-        ACTION_CLOCK_SETTINGS,
-    ] {
-        let result = edit(CHILD_RETURN, child.into(), 0);
-        assert_eq!(result.kind, COMMIT);
-        assert_eq!(result.invalidate != 0, child == ACTION_LANGUAGE);
-    }
-    for invalid in [-1, 0, 256, 257, 267] {
-        assert_eq!(edit(CHILD_RETURN, invalid, 0).kind, 0);
-    }
+    assert!(xp_ui::settings::view::preview_bar(&facts).is_none());
 }

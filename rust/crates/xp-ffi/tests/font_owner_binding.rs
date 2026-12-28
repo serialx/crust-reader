@@ -1,16 +1,17 @@
+// SAFETY(unsafe_code): Host callbacks borrow the two fixture registries and their mock card slots for the duration of each test.
 //! Exercise the Rust owner and historical manager front door with two registry owners.
 #![feature(optimize_attribute)]
 #![allow(dead_code)]
-#[path = "../../xp-ffi/src/font.rs"]
+#[path = "../src/font.rs"]
 #[allow(unexpected_cfgs)]
 mod font;
-#[path = "../../xp-ffi/src/font_registry.rs"]
+#[path = "../src/font_registry.rs"]
 #[allow(unexpected_cfgs)]
 mod font_registry;
-#[path = "../../xp-ffi/src/font_runtime.rs"]
+#[path = "../src/font_runtime.rs"]
 #[allow(unexpected_cfgs)]
 mod font_runtime;
-#[path = "../../xp-ffi/src/font_sd.rs"]
+#[path = "../src/font_sd.rs"]
 #[allow(unexpected_cfgs)]
 mod font_sd;
 
@@ -22,10 +23,10 @@ use core::{
 use font_registry::{xp_font_registry_init, Owner};
 
 #[cfg(feature = "sd-font-catalog")]
-#[path = "../../xp-ffi/src/json.rs"]
+#[path = "../src/json.rs"]
 mod json;
 #[cfg(feature = "sd-font-catalog")]
-#[path = "../../xp-ffi/src/json_value.rs"]
+#[path = "../src/json_value.rs"]
 mod json_value;
 
 #[path = "support/font_catalog.rs"]
@@ -47,10 +48,10 @@ mod app {
     }
 }
 #[cfg(feature = "sd-font-catalog")]
-#[path = "../../xp-ffi/src/system_items.rs"]
+#[path = "../src/system_items.rs"]
 mod system_items;
 #[cfg(feature = "sd-font-catalog")]
-#[path = "../../xp-ffi/src/web.rs"]
+#[path = "../src/web.rs"]
 #[allow(unexpected_cfgs)]
 mod web;
 #[cfg(feature = "sd-font-catalog")]

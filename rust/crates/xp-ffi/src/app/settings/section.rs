@@ -22,22 +22,39 @@ use core::{
     sync::atomic::{AtomicBool, Ordering},
 };
 use crust_app::settings::store::schema::fact;
-use crust_app::settings::store::values::{at, Field as Setting};
+use crust_app::settings::store::values::at;
+use crust_app::{
+    settings::{
+        ids::*,
+        menu::Menu,
+        screen::{self, Poll, Return, Screen as VisitScreen, Step},
+        section::{
+            rows::{Device, Entry, Group},
+            Action, Edits, Field, FontResult, Row, Section, Visit,
+        },
+    },
+    settings_widgets::{
+        menu::menu_id,
+        navigation::{InputResult, Navigation},
+    },
+};
 use physical::Facts;
 use xp_core::i18n::ids::*;
 use xp_ui::{
     model::Input,
     settings::{
-        menu::Menu,
-        protocol::*,
-        root::{Commands, Host, Section},
-        section::{
-            rows::{Control, Device, Entry, Group},
-            Action, Edits, Field, FontResult, InputResult, Navigation, Row, Visit,
-        },
+        protocol::{LAYOUTS, REMAP, SECTION},
+        root::{Commands, Host},
         settings_ffi as list,
     },
 };
+
+fn completion(screen: VisitScreen) -> ActivityResult {
+    match screen.result() {
+        Return::Closed => ActivityResult::Closed,
+        Return::SectionComplete => ActivityResult::SectionComplete,
+    }
+}
 
 struct Editor {
     app: &'static App,
@@ -143,7 +160,7 @@ impl Editor {
     #[inline(never)]
     fn push(&self, action: Action) -> bool {
         use app::updates::{create as update, Launch};
-        use xp_ui::settings::buttons::Choice;
+        use crust_app::settings::buttons::Choice;
         let child = match action {
             Action::Child(ACTION_CLEAR_CACHE) => update(self.app, Launch::Cache),
             Action::Child(ACTION_CHECK_FOR_UPDATES) => update(self.app, Launch::Ota),
@@ -163,7 +180,10 @@ impl Editor {
                     self.app,
                     fields,
                     self.facts.fonts,
-                    Choice::layouts(buttons::layouts(), fields.language),
+                    Choice::layouts(xp_ui::keyboard::enabled(
+                        buttons::layouts(),
+                        fields.language,
+                    )),
                 )
             }
             Action::Group(group) => create(self.app, SECTION_CONTROLS, group, None),
@@ -178,7 +198,7 @@ impl Editor {
                 return app::catalog::device::push_settings(self.app)
             }
             Action::Child(ACTION_CLOCK_SETTINGS) => {
-                clock::create(self.app, xp_ui::settings::clock::Screen::Menu)
+                clock::create(self.app, crust_app::settings::clock::Screen::Menu)
             }
             Action::Child(ACTION_BLUETOOTH) => return app::ble_settings::push(self.app),
             Action::Child(ACTION_KOREADER_SYNC) => return app::ko_settings::push(self.app),
@@ -250,18 +270,24 @@ impl Editor {
                 .epub
                 .popup_input(core::ptr::NonNull::new_unchecked(self.popup))
         };
-        if out.consumed != 0 {
-            if out.active == 0 {
-                self.calibration.set(false);
-                self.launch_failed();
+        match screen::poll(
+            out.consumed != 0,
+            out.active != 0,
+            out.changed != 0,
+            || unsafe { (*self.visit.get()).waiting() },
+        ) {
+            Poll::Popup { dismissed, repaint } => {
+                if dismissed {
+                    self.calibration.set(false);
+                    self.launch_failed();
+                }
+                if repaint {
+                    self.app.request(false);
+                }
+                return;
             }
-            if out.changed != 0 {
-                self.app.request(false);
-            }
-            return;
-        }
-        if unsafe { (*self.visit.get()).waiting() } {
-            return;
+            Poll::Waiting => return,
+            Poll::Sample => {}
         }
         let mut input = Input::default();
         unsafe { self.app.epub.input_snapshot(&mut input) };
@@ -295,7 +321,7 @@ impl Session for Editor {
         );
         unsafe {
             let commands = self.menu.map_or(48, |menu| {
-                menu.commands() + super::painted::receipt_slots(menu as u8)
+                menu.commands() + super::painted::receipt_slots(menu_id(menu))
             });
             if !(*self.commands.get()).reserve(commands) {
                 return self.back();
@@ -333,11 +359,7 @@ impl Session for Editor {
         );
     }
     fn take_result(&self) -> ActivityResult {
-        if self.menu.is_some() {
-            ActivityResult::Closed
-        } else {
-            ActivityResult::SectionComplete
-        }
+        completion(VisitScreen::editor(self.menu))
     }
     fn returned(&self, _: &App, result: ActivityResult) {
         let minutes = if let ActivityResult::Dialog(Some(dialog::Result::Interval(n))) = result {

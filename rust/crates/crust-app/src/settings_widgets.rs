@@ -42,7 +42,9 @@ pub fn text_due(state: &Text, input: &Input) -> bool {
     tab.interest(input.now_ms).due(input)
 }
 
-pub fn text_input(state: &mut Text, input: Input) -> text::Action {
+// Keep the semantic projection off the popup, admission and activation paths.
+#[inline(never)]
+pub fn text_input(state: &mut Text, input: &Input) -> text::Action {
     let key = |mask: u32| Key {
         pressed: input.pressed & mask != 0,
         released: input.released & mask != 0,

@@ -559,9 +559,7 @@ pub(super) fn deliver(_app: &App, parent: super::Target, mut result: Option<Resu
         }
         super::Target::Wifi(wifi) => super::wifi::keyboard_returned(wifi, &mut result),
         #[cfg(any(feature = "app-test", test))]
-        super::Target::Legacy(parent) | super::Target::SettingsSection(parent) => {
-            deliver_native(_app, parent, &mut result)
-        }
+        super::Target::Legacy(parent) => deliver_native(_app, parent, &mut result),
         _ => {}
     }
 }

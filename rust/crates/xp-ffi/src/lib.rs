@@ -177,7 +177,6 @@ mod dictionary_ui;
 mod plugin;
 
 mod ui_settings;
-mod ui_text_settings;
 
 mod ui_boot;
 

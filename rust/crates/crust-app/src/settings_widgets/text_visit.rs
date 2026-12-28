@@ -50,7 +50,7 @@ pub trait Visit {
                     input.value = hit.value;
                 }
             }
-            Some(text_input(&mut m.state, input))
+            Some(text_input(&mut m.state, &input))
         });
         if retry {
             self.repaint();

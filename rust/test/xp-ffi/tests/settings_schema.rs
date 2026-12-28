@@ -401,11 +401,11 @@ fn the_header_names_the_same_facts() {
 // The pairs of rebuildSettings() at bcdfb338.
 #[test]
 fn every_action_and_section_keeps_its_label() {
-    use xp_core::i18n::ids::*;
-    use xp_ui::settings::{
-        protocol::*,
-        section::rows::{ACTION_LABELS, TITLES},
+    use crust_app::{
+        settings::ids::*,
+        settings_widgets::menu::{ACTION_LABELS, TITLES},
     };
+    use xp_core::i18n::ids::*;
     let actions = [
         (ACTION_NONE, STR_NONE_OPT),
         (ACTION_REMAP_FRONT_BUTTONS, STR_REMAP_FRONT_BUTTONS),
@@ -505,4 +505,78 @@ fn text_stops_at_its_capacity_and_at_a_nul() {
     assert_eq!(record.text(at::sdFontFamilyName), b"ab");
     assert_eq!(record.bytes()[at::sdFontFamilyName.start() + 3], 0);
     assert_eq!(Control::Other as u8, 0);
+}
+
+// The former private C aliases in xp_ui_settings.h at 42ff1c342.
+// Keep each number pinned across both the shared kit and the Settings policy.
+#[test]
+fn list_and_action_numbers_survive_the_private_abi_removal() {
+    use crust_app::settings::ids as policy;
+    use xp_ui::settings::protocol as kit;
+    macro_rules! shared {
+        ($($id:ident = $expected:literal,)+) => {
+            $(
+                assert_eq!(policy::$id, $expected);
+                assert_eq!(kit::$id, $expected);
+            )+
+        };
+    }
+    shared! {
+        ACTION_NONE = 0,
+        ACTION_REMAP_FRONT_BUTTONS = 1,
+        ACTION_CUSTOMISE_STATUS_BAR = 2,
+        ACTION_CLOCK_SETTINGS = 3,
+        ACTION_KOREADER_SYNC = 4,
+        ACTION_OPDS_BROWSER = 5,
+        ACTION_NETWORK = 6,
+        ACTION_BLUETOOTH = 7,
+        ACTION_CLEAR_CACHE = 8,
+        ACTION_CHECK_FOR_UPDATES = 9,
+        ACTION_SD_FIRMWARE_UPDATE = 10,
+        ACTION_LANGUAGE = 11,
+        ACTION_DOWNLOAD_FONTS = 12,
+        ACTION_TEXT_SETTINGS = 13,
+        ACTION_PLUGINS = 14,
+        ACTION_KEYBOARD_LAYOUTS = 15,
+        ACTION_HOME_BUTTON = 16,
+        ACTION_ABOUT = 17,
+        CLOCK_TIMEZONE = 0,
+        CLOCK_DST = 1,
+        CLOCK_FORMAT = 2,
+        CLOCK_SHOW_ON_HOME = 3,
+        CLOCK_SYNC = 4,
+        STATUS_CHAPTER_PAGE_COUNT = 0,
+        STATUS_BOOK_PROGRESS_PERCENTAGE = 1,
+        STATUS_PROGRESS_BAR = 2,
+        STATUS_PROGRESS_BAR_THICKNESS = 3,
+        STATUS_TITLE = 4,
+        STATUS_BATTERY = 5,
+        STATUS_XTC_STATUS_BAR = 6,
+        STATUS_CLOCK = 7,
+        SECTION_GENERAL = 0,
+        SECTION_DISPLAY = 1,
+        SECTION_READER = 2,
+        SECTION_CONTROLS = 3,
+        SECTION_LIBRARY = 4,
+        SECTION_NETWORK = 5,
+        SECTION_COUNT = 6,
+        SHARED_ROWS = 255,
+    }
+    assert_eq!(kit::ROOT, 0);
+    assert_eq!(kit::SECTION, 1);
+    assert_eq!(kit::ABOUT, 2);
+    assert_eq!(kit::BLE, 3);
+    assert_eq!(kit::REMAP, 4);
+    assert_eq!(kit::CLOCK, 5);
+    assert_eq!(kit::SYNC, 6);
+    assert_eq!(kit::HOME_BUTTON, 7);
+    assert_eq!(kit::LAYOUTS, 8);
+    assert_eq!(kit::LANGUAGE, 9);
+    assert_eq!(kit::STATUS_BAR, 10);
+    assert_eq!(kit::TIMEZONE, 11);
+    assert_eq!(kit::RESET, 4);
+    assert_eq!(kit::COMMIT, 5);
+    assert_eq!(kit::SAVE_VALUE, 6);
+    assert_eq!(kit::POPUP, 7);
+    assert_eq!(kit::OPEN, 8);
 }

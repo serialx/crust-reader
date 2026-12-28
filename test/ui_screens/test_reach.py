@@ -43,7 +43,7 @@ class ReachTests(unittest.TestCase):
                      'rust/crates/xp-ffi/src/app/scene/list.rs', 'scripts/rust_display_features.py',
                      'rust/crates/xp-ui/src/keyboard/owner/tests.rs',
                      'rust/crates/xp-ui/src/network/modes_owner/tests.rs',
-                     'rust/crates/xp-ffi/src/app/settings_tests.rs']:
+                     'rust/crates/xp-ffi/src/app/oracle.rs']:
             with self.subTest(path=path):
                 self.assertFalse(plan.host_only(path))
                 mode, reason, _, _ = plan.select({path}, [mapped], STEP, [path + '=none'])

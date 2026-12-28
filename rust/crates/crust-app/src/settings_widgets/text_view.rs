@@ -1,5 +1,5 @@
 #![forbid(unsafe_code)]
-use super::Text as State;
+use super::{Tab, Text as State};
 use crate::settings::text::Values;
 use core::mem::MaybeUninit;
 use xp_ui::{
@@ -27,13 +27,13 @@ fn i16n(v: i32) -> Result<i16, Error> {
 }
 fn tabs(
     arena: &mut Arena<'_>,
-    state: &State,
+    tab: u8,
+    focused: bool,
     l: Layout,
     area: Rect,
     r: &mut dyn Resources,
     g: u32,
 ) -> Result<i16, Error> {
-    let focused = state.tabs[usize::from(state.tab)].0.selected == 0;
     let full = l.full_slot != 0;
     let t = l.theme;
     let font = if full { t.body_font } else { t.small_font };
@@ -99,7 +99,7 @@ fn tabs(
         if pill.w <= 0 || pill.h <= 0 {
             pill = slot;
         }
-        let selected = i as u8 == state.tab;
+        let selected = i as u8 == tab;
         if selected {
             arena.push(Command {
                 rect: pill,
@@ -191,16 +191,16 @@ fn tabs(
 }
 pub fn view(
     arena: &mut Arena<'_>,
-    s: State,
+    s: &State,
     l: Layout,
     r: &mut dyn Resources,
-    count: u16,
+    active: &mut Tab,
     capacity: u16,
     g: u32,
-) -> Result<State, Error> {
+) -> Result<(), Error> {
     l.theme.validate()?;
     if !s.valid()
-        || count != s.count() as u16
+        || !(0..=65536).contains(&active.0.selected)
         || !(0..=100).contains(&l.preview_percent)
         || l.full_slot > 1
         || l.side_padding < 0
@@ -264,7 +264,15 @@ pub fn view(
         ..Command::default()
     })?;
     let y = preview.y + preview.h;
-    let band = tabs(arena, &s, l, Rect { y, ..safe }, r, g)?;
+    let band = tabs(
+        arena,
+        s.tab,
+        active.0.selected == 0,
+        l,
+        Rect { y, ..safe },
+        r,
+        g,
+    )?;
     let top = y + band + t.spacing;
     let area = Rect {
         y: top,
@@ -273,6 +281,7 @@ pub fn view(
     };
     let style = t.style(Screen::Menu, area, r)?;
     let padding = if t.touch != 0 { 8 } else { 4 };
+    let count = s.count() as u16;
     let mut content = Content::new(
         r,
         count,
@@ -282,7 +291,7 @@ pub fn view(
         t.small_font,
         padding,
     );
-    let mut nav = s.tabs[usize::from(s.tab)].0;
+    let mut nav = active.0;
     nav.selected -= 1;
     nav.active = -1;
     if nav.selected < 0 && nav.follow != 0 {
@@ -290,10 +299,9 @@ pub fn view(
     }
     let next = list::view_rows(arena, nav, style, count, g, t.touch != 0, &mut content)?;
     resource(arena, t.screen, FOOTER, g)?;
-    let mut result = s;
-    result.tabs[usize::from(s.tab)].0 = next;
-    result.tabs[usize::from(s.tab)].0.selected += 1;
-    Ok(result)
+    active.0 = next;
+    active.0.selected += 1;
+    Ok(())
 }
 // The shared compact hit sink stores row heights only when they differ.
 pub type HitLayout = Hits;
@@ -377,9 +385,10 @@ pub fn prepare(
     if !state.valid() || commands.len() > MAX_COMMAND_BYTES / 32 {
         return Err(Error::Invalid);
     }
-    let count = state.count() as u16;
     let generation = u32::from(state.tab) + 1;
-    let mut snapshot = *state;
+    // A retry follows the active list. The other three tabs stay unchanged.
+    let index = usize::from(state.tab);
+    let mut active = state.tabs[index];
     for pass in 0..9 {
         let mut routing = Hits::new(1, generation);
         let mut arena = Arena::with_hit_sink(commands, &mut routing).map_err(|_| Error::Invalid)?;
@@ -388,17 +397,23 @@ pub fn prepare(
             values,
             metrics,
         };
-        snapshot = view(
-            &mut arena, snapshot, *layout, &mut rows, count, 64, generation,
+        view(
+            &mut arena,
+            state,
+            *layout,
+            &mut rows,
+            &mut active,
+            64,
+            generation,
         )?;
-        if snapshot.tabs[usize::from(snapshot.tab)].0.follow != 0 && pass < 8 {
+        if active.0.follow != 0 && pass < 8 {
             continue;
         }
         let scene = arena
             .finish(Refresh::Fast, generation)
             .map_err(|_| Error::Invalid)?;
         let used = scene.commands.len() as u16;
-        next.write(snapshot);
+        next.write(*state).tabs[index] = active;
         hits.write(routing);
         return Ok(used);
     }

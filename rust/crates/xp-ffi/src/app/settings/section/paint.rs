@@ -61,7 +61,7 @@ impl Editor {
         if let Some(menu) = self.menu {
             self.sample_menu(menu, paint);
             (
-                menu as u8,
+                menu_id(menu),
                 if menu == Menu::Status {
                     STR_TOGGLE
                 } else {

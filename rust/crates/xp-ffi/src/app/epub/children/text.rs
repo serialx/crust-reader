@@ -16,14 +16,10 @@ use core::{
     ptr::{self, NonNull},
 };
 use xp_core::i18n::ids;
-use xp_ui::{
-    app::Services,
-    model::{EffectKind, Input, BACK, TOUCH_RELEASED},
-    reader_chrome::hits::Layout as Hits,
-    runtime::SceneGate,
-    text_settings::{self as policy, view::Layout, Edit, State, Values},
-};
+use xp_ui::{app::Services, model::Input, reader_chrome::hits::Layout as Hits};
+mod services;
 mod view;
+use services::InputVisit;
 
 fn app() -> &'static app::App {
     app::app().unwrap()
@@ -40,62 +36,18 @@ enum Operation {
     VectorFont = 5,
 }
 
-use crust_app::settings::{
-    store::values::{at, Field},
-    Settings,
+use crate::app::settings::save_edit;
+use crust_app::{
+    settings::{
+        store::values::at,
+        text::{self as policy, Edit, Fields, Values},
+    },
+    settings_widgets::{
+        text_view::Layout,
+        text_visit::{Model, Visit},
+        Text as State,
+    },
 };
-
-// In xp_ui::text_settings field order. The firmware checks these offsets
-// against CrossPointSettings in SettingsBoard.cpp.
-const TEXT_FIELDS: [Field; 11] = [
-    at::lineSpacing,
-    at::wordSpacing,
-    at::characterSpacing,
-    at::extraParagraphSpacing,
-    at::paragraphIndentSpaces,
-    at::paragraphAlignment,
-    at::screenMargin,
-    at::focusReadingEnabled,
-    at::hyphenationEnabled,
-    at::embeddedStyle,
-    at::textAntiAliasing,
-];
-
-struct Fields(Settings<'static>);
-impl Fields {
-    fn sample(&self) -> Values {
-        Values {
-            fields: TEXT_FIELDS.map(|at| self.0.get(at)),
-        }
-    }
-    fn family<'a>(&self, buf: &'a mut [u8; 32]) -> &'a [u8] {
-        self.0.copy_name(at::sdFontFamilyName, buf);
-        crust_app::settings::store::values::text(buf)
-    }
-    fn commit(&self, edit: Edit, selected: u8) {
-        match edit.kind {
-            policy::FAMILY | policy::SIZE => {}
-            policy::PUBLISHER => self.0.set(at::publisherFonts, selected),
-            policy::SAVE => self
-                .0
-                .set(TEXT_FIELDS[usize::from(edit.field)], edit.value as u8),
-            policy::OPTIONS => self.0.set(
-                TEXT_FIELDS[usize::from(edit.field)],
-                policy::choice(edit.field, selected),
-            ),
-            _ => return,
-        }
-        crate::settings::save::save();
-    }
-}
-
-#[derive(Default)]
-struct Model {
-    state: State,
-    hits: Hits,
-    ready: bool,
-    gate: SceneGate,
-}
 
 struct Frame {
     commands: Commands,
@@ -160,7 +112,7 @@ impl Owner {
     unsafe fn storage(&self, op: Operation, data: *mut c_void) {
         (app().epub.text_storage)(op as u8, self.native.get().cast(), data)
     }
-    fn fields(&self) -> Fields {
+    fn fields(&self) -> Fields<'static> {
         Fields(crate::settings::table::live())
     }
 
@@ -258,61 +210,11 @@ impl Owner {
     }
 
     #[inline(never)]
-    pub(in crate::app) unsafe fn input(&self, mut input: Input) -> bool {
+    pub(in crate::app) unsafe fn input(&self, input: Input) -> bool {
         let popup = app()
             .epub
             .popup_input(NonNull::new_unchecked(self.popup.get()));
-        if popup.changed != 0 {
-            app::request_update();
-        }
-        if popup.consumed != 0 {
-            return false;
-        }
-        let mut retry = false;
-        let mut cancel = false;
-        let effect = self.model.with(|m| {
-            if m.gate.needs_input() {
-                let admission = m.gate.input(&input);
-                retry = admission.retry;
-                cancel = m.gate.failed() && input.released & BACK != 0;
-                if admission.consume || m.gate.failed() {
-                    return None;
-                }
-            }
-            if !m.state.interest(input.now_ms).due(&input) {
-                return None;
-            }
-            if m.ready && m.hits.generation == u32::from(m.state.tab) + 1 && input.touch_flags != 0
-            {
-                if let Some(hit) = m.hits.hit(input.touch_x, input.touch_y) {
-                    input.action = hit.action;
-                    input.value = hit.value;
-                }
-            }
-            Some(m.state.update(input))
-        });
-        if retry {
-            app::request_update();
-        }
-        let Some(effect) = effect else { return cancel };
-        if self.model.with(|m| m.gate.failed()) {
-            app::request_update();
-            return false;
-        }
-        if effect.invalidate != 0 {
-            app::request_update();
-        }
-        let activate = effect.kind == EffectKind::Activate as u8;
-        if input.action != 0
-            && input.touch_flags & TOUCH_RELEASED != 0
-            && (activate || effect.invalidate != 0 || input.action == 2)
-        {
-            (app().runtime.touch_feedback)(0);
-        }
-        if activate {
-            self.activate(effect.value);
-        }
-        effect.kind == EffectKind::Cancel as u8
+        InputVisit(self).input(input, popup.consumed != 0, popup.changed != 0)
     }
 
     #[inline(never)]
@@ -339,7 +241,7 @@ impl Owner {
             }
             _ => return,
         }
-        fields.commit(edit, 0);
+        fields.commit(edit, 0, save_edit);
         app::request_update();
     }
 
@@ -411,7 +313,7 @@ impl Owner {
                 m.state.family = edit.value;
                 m.state.size = size;
                 m.state.size_count = count;
-                m.state.tabs[1].selected = size + 1;
+                m.state.tabs[1].0.selected = size + 1;
             });
         }
         true
@@ -482,5 +384,5 @@ unsafe extern "C" fn option(
 unsafe extern "C" fn choose(raw: *mut c_void, index: i32) {
     let owner = &*raw.cast::<Owner>();
     let edit = owner.edit.get();
-    owner.fields().commit(edit, index as u8);
+    owner.fields().commit(edit, index as u8, save_edit);
 }

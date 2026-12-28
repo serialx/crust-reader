@@ -2,7 +2,8 @@
 //! the next render or exit. Never resample the RTC during replay.
 use super::*;
 use crate::app::epub::manual_sync::paint::metrics;
-use xp_ui::{runtime::Publication, settings::clock::offset};
+use crust_app::{settings::clock::offset, settings_widgets::menu::clock_id};
+use xp_ui::runtime::Publication;
 
 pub(super) struct Paint {
     frame: Frame,
@@ -153,7 +154,7 @@ impl Clock {
             self.app,
             &mut paint.list,
             &mut paint.commands,
-            self.screen as u8,
+            clock_id(self.screen),
             STR_SELECT,
         ) else {
             return false;

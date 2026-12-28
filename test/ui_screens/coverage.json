@@ -10,6 +10,7 @@
         "rust/crates/xp-ffi/src/app/scene/*", "rust/crates/xp-ffi/src/app/presentation_source.rs",
         "rust/crates/xp-ffi/src/app/screenshot.rs", "rust/crates/xp-ffi/src/app/settings*",
         "rust/crates/xp-ui/src/settings/*", "src/activities/settings/*",
+        "rust/crates/crust-app/src/settings_widgets*", "rust/crates/crust-settings/src/*",
         "rust/crates/xp-ffi/src/app/home.rs", "rust/crates/xp-ffi/src/app/home/*"
       ],
       "cases": [
@@ -824,7 +825,7 @@
       "activity": "ClearCache"
     },
     {
-      "source": "rust/crates/xp-ui/src/settings/clock/zones.rs",
+      "source": "rust/crates/crust-settings/src/clock/zones.rs",
       "status": "shared-implementation",
       "groups": ["clock"],
       "reason": "The picker and boot clock share the zone table."
@@ -1488,7 +1489,7 @@
       "reason": "Installs the confirmed theme after rebuilding rows."
     },
     {
-      "source": "rust/crates/xp-ui/src/settings/section.rs",
+      "source": "rust/crates/crust-settings/src/section.rs",
       "status": "shared-implementation",
       "groups": [
         "display",
@@ -1505,7 +1506,7 @@
       "reason": "Applies accepted picker choices and resets navigation."
     },
     {
-      "source": "rust/crates/xp-ui/src/settings/root.rs",
+      "source": "rust/crates/crust-app/src/settings_widgets/root.rs",
       "status": "shared-implementation",
       "groups": [
         "display",
@@ -1910,7 +1911,7 @@
         "rust/crates/xp-ffi/src/app/catalog/plugins/binding/tests.rs",
         "rust/crates/xp-ffi/src/app/catalog/plugins/binding/tests/memory.rs",
         "rust/crates/xp-ffi/src/app/keyboard_tests.rs",
-        "rust/crates/xp-ffi/src/app/settings_tests.rs",
+        "rust/crates/xp-ffi/src/app/oracle.rs",
         "rust/crates/xp-ffi/src/app/wifi/tests.rs",
         "rust/crates/xp-ui/src/keyboard/owner/tests.rs",
         "rust/crates/xp-ui/src/network/modes_owner/tests.rs",
@@ -2085,13 +2086,43 @@
       "groups": ["indic-*"]
     },
     {
+      "module": "Settings visits, menus and shared actions",
+      "paths": [
+        "rust/crates/crust-app/src/settings_widgets.rs",
+        "rust/crates/crust-app/src/settings_widgets/root/rows.rs",
+        "rust/crates/crust-app/src/settings_widgets/buttons.rs",
+        "rust/crates/crust-app/src/settings_widgets/menu.rs",
+        "rust/crates/crust-app/src/settings_widgets/navigation.rs",
+        "rust/crates/crust-settings/src/section/rows.rs",
+        "rust/crates/crust-settings/src/buttons.rs",
+        "rust/crates/crust-settings/src/clock.rs",
+        "rust/crates/crust-settings/src/menu.rs",
+        "rust/crates/crust-settings/src/screen.rs",
+        "rust/crates/crust-settings/src/state.rs",
+        "rust/crates/crust-settings/src/ids.rs"
+      ],
+      "reason": "settings_widgets/root.rs:110 opens the editor. crust-settings/src/section.rs:231 applies the selected edit before the list resumes.",
+      "groups": [
+        "general", "controls", "clock", "status-cache", "fixture-settings-home-button",
+        "display", "theme-picker", "font-apply", "dictionary-order", "reader-settings",
+        "library-settings", "library-rebuild", "library-missing-meta", "library-bad-index",
+        "cache-remove", "koreader", "opds-legacy", "sync-legacy"
+      ]
+    },
+    {
       "module": "Reader text settings",
       "paths": [
+        "rust/crates/crust-settings/src/text.rs",
+        "rust/crates/crust-app/src/settings_widgets/text_visit.rs",
+        "rust/crates/crust-app/src/settings_widgets/text_view.rs",
+        "rust/crates/crust-app/src/settings_widgets/labels.rs",
+        "rust/crates/xp-ffi/src/app/epub/children/text.rs",
+        "rust/crates/xp-ffi/src/app/epub/children/text/services.rs",
         "rust/crates/xp-ffi/src/app/epub/children/text/view.rs",
         "rust/crates/xp-ffi/src/app/epub/children/text/view/replay.rs",
         "rust/crates/xp-ffi/src/app/epub/option_popup/text_settings.rs"
       ],
-      "reason": "app/mod.rs:1833 and epub/children/text/view.rs:224-254 present TextSettings from Settings or the reader. view/replay.rs records and replays its list, option_popup/text_settings.rs the preview under option popups.",
+      "reason": "app/mod.rs and epub/children/text/view.rs:164-195 present TextSettings from Settings or the reader. view/replay.rs records and replays its list, option_popup/text_settings.rs the preview under option popups.",
       "groups": [
         "launch/", "reader", "reader-popups", "reader-settings", "reader-text", "sleep/", "wake/",
         "font-apply",

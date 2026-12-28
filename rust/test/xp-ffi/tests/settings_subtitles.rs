@@ -1,8 +1,8 @@
 #![forbid(unsafe_code)]
 extern crate std;
 use self::std::vec::Vec;
-use super::view::{Content, Resources, Row};
-use crate::{
+use xp_ui::settings::view::{Content, Resources, Row};
+use xp_ui::{
     list::{Rows, Style},
     scene::{Arena, Command, Error, Kind, Rect, Refresh},
 };

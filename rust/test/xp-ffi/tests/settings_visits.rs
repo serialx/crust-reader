@@ -490,7 +490,7 @@ fn recorded_text_navigation() {
             for (p, r, h, t, d) in events {
                 let e = text_input(
                     &mut s,
-                    Input {
+                    &Input {
                         pressed: map(p),
                         released: map(r),
                         held: map(h),
@@ -556,7 +556,7 @@ fn publication_does_not_replace_new_input() {
     let mut rendered = live;
     text_input(
         &mut live,
-        Input {
+        &Input {
             pressed: NAV_NEXT,
             ..Input::default()
         },

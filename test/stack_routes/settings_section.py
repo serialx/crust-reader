@@ -88,7 +88,7 @@ def qualify(im, work, routes, names, linked, record):
     activation = dispatch(popup[:popup.index("<xp_ffi::app::App>::activity_loop") + 1], "input")
     activation.append(im.edge(activation[-1], poll))
     activate = EDITOR + ">::activate"
-    commit = im.one("<xp_ui::settings::section::Visit>::commit::")
+    commit = im.one("<crust_settings::section::Visit>::commit::")
     immediate = activation + linked(poll, activate, commit)[1:]
     slot, = [s for s in read("linked-epub-leaves.json")["leaves"] if s["field"] == "popup_input"]
     source = slot["function"]
@@ -111,7 +111,7 @@ def qualify(im, work, routes, names, linked, record):
     chosen = activation + [adapter] + linked(source, *via, buttons, confirm) + [invoke]
     chosen += linked(choice, EDITOR + ">::choose", commit)
     assert im.edge(handle, confirm) and popup[popup.index(source) + 1] == (buttons if im.gh_release else handle)
-    rebuild = im.one("<xp_ffi::app::settings::section::edits::Store as xp_ui::settings::section::Edits>::rebuild")
+    rebuild = im.one("<xp_ffi::app::settings::section::edits::Store as crust_settings::section::Edits>::rebuild")
     reserve = im.one("<alloc::raw_vec::RawVecInner>::try_reserve_exact")
     for name, path in (("immediate", immediate), ("popup", chosen)):
         record("settings-section/rebuild-" + name, "loop", path + linked(commit, rebuild, reserve)[1:])
@@ -126,7 +126,7 @@ def rebind(chain, label, one, bind, blocks):
     name = label.removeprefix("native-settingsui-")
     session = EDITOR + " as xp_ffi::app::Session>::"
     editor = EDITOR + ">::"
-    nav = "<xp_ui::settings::section::Navigation>::"
+    nav = "<crust_app::settings_widgets::navigation::Navigation>::"
     request = "xp_ffi::app::request_update"
     source = "rust/crates/xp-ffi/src/app/settings/section.rs: Editor Session"
     if name in ("admission", "failed-back", "retry-request"):
@@ -169,3 +169,38 @@ def rebind(chain, label, one, bind, blocks):
             "<xp_ffi::app::abi::Resources>::text_width"]
     else:
         return first, frame + [SHOW]
+
+
+ROOT_OLD = "<xp_ui::settings::root::Root<xp_ffi::app::settings::NativeHost>>::"
+ROOT = "<xp_ffi::app::settings::Settings as crust_app::settings_widgets::root::Root>::"
+RENDER = "xp_ffi::app::settings::render"
+
+
+def root_visits(routes, edges, edge, proof):
+    """Follow the two disjoint command loans from the same render entry."""
+    def moved(name):
+        return name.replace(ROOT_OLD, ROOT).replace(
+            "xp_ui::settings::root::rows::Rows<", "crust_app::settings_widgets::root::rows::Rows<")
+
+    # Preparation and presentation can both reject. The preparation path
+    # includes one more frame. Require both instructions and charge the longer.
+    log = "<xp_ffi::app::settings::NativeHost as xp_ui::settings::root::Host>::log"
+    prepare = ROOT + "prepare"
+    proof["root draw"] = [edge(RENDER, prepare), edge(prepare, log), edge(RENDER, log)]
+    for route in routes.values():
+        chain = route["segments"]
+        if ROOT_OLD + "render" in chain:
+            i = chain.index(ROOT_OLD + "render")
+            assert chain[i-1] == RENDER
+            target = chain[i+1]
+            if target in (log, ROOT_OLD + "reserve", "xp_ui::settings::view::prepare") or target.startswith("ActivityManager::begin("):
+                chain[i] = prepare
+            else:
+                assert target.startswith(("<xp_ffi::app::settings::NativeHost as ", "rustAppResources(")), target
+                del chain[i]  # present inlined into the adapter
+        chain[:] = [moved(name) for name in chain]
+    for item in edges:
+        if item["caller"] == ROOT_OLD + "render":
+            item["caller"] = prepare if item["callee"].startswith("ActivityManager::begin(") else RENDER
+        for key in ("caller", "callee"):
+            item[key] = moved(item[key])

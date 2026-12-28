@@ -1,4 +1,9 @@
+// SAFETY(unsafe_code): The synchronous host lends its own model and command memory and frees every successful allocation with its original layout.
 use core::ffi::CStr;
+use crust_app::{
+    settings::section::Section,
+    settings_widgets::root::{Frame, Model, Root},
+};
 use std::{
     alloc::{alloc_zeroed, dealloc, Layout as Allocation},
     cell::{Cell, RefCell},
@@ -36,8 +41,8 @@ struct Facts {
     reload: Cell<u32>,
     updates: Cell<u32>,
     haptics: Cell<u32>,
+    refreshes: Cell<u32>,
     fail_paint: Cell<bool>,
-    fail_child: Cell<bool>,
     language: Cell<bool>,
     touch: Cell<bool>,
     sections: RefCell<Vec<Section>>,
@@ -118,7 +123,9 @@ unsafe impl Host for Platform {
     }
     fn chrome(&self, _: &Command, _: Rect, _: &CStr, _: u8) {}
     fn footer(&self) {}
-    fn refresh(&self, _: Refresh) {}
+    fn refresh(&self, _: Refresh) {
+        self.0.refreshes.set(self.0.refreshes.get() + 1);
+    }
     fn request_update(&self) {
         self.0.updates.set(self.0.updates.get() + 1);
     }
@@ -128,10 +135,6 @@ unsafe impl Host for Platform {
     fn home(&self) {
         self.0.home.set(self.0.home.get() + 1);
     }
-    fn open_section(&self, section: Section) {
-        self.0.sections.borrow_mut().push(section);
-        // The physical child factory owns its allocation-stage diagnostic.
-    }
     fn theme_reload(&self) {
         self.0.reload.set(self.0.reload.get() + 1);
     }
@@ -139,17 +142,62 @@ unsafe impl Host for Platform {
         self.0.logs.borrow_mut().push(log);
     }
 }
-fn setup(section: u8) -> (Box<Root<Platform>>, Rc<Facts>) {
-    FAIL.with(|v| v.set(false));
+
+struct Shell {
+    platform: Platform,
+    model: RefCell<Model>,
+    commands: RefCell<Commands<Heap>>,
+}
+impl Root for Shell {
+    type Services = Platform;
+    fn host(&self) -> &Platform {
+        &self.platform
+    }
+    fn model<R>(&self, f: impl FnOnce(&mut Model) -> R) -> R {
+        let _guard = self.platform.lock();
+        f(&mut self.model.borrow_mut())
+    }
+    fn open_section(&self, section: Section) {
+        // A rejected child is never adopted.
+        self.platform.0.sections.borrow_mut().push(section);
+    }
+}
+impl Shell {
+    fn enter(&self) -> bool {
+        Root::enter(self, &mut self.commands.borrow_mut())
+    }
+    fn exit(&self) {
+        Root::exit(self, &mut self.commands.borrow_mut())
+    }
+    fn render(&self) -> bool {
+        let mut commands = self.commands.borrow_mut();
+        let mut frame = Frame {
+            snapshot: Default::default(),
+            next: Default::default(),
+            hits: Default::default(),
+            layout: Default::default(),
+            labels: [c""; 6],
+        };
+        let Some(out) = self.prepare(&mut frame, &mut commands) else {
+            return false;
+        };
+        self.present(&frame, &commands, out)
+    }
+}
+fn setup(section: u8) -> (Rc<Shell>, Rc<Facts>) {
+    FAIL.set(false);
     ALLOCATIONS.with(|v| v.borrow_mut().clear());
     let facts = Rc::new(Facts::default());
-    let owner = Root::try_new(Platform(facts.clone()), section).unwrap();
+    let owner = Rc::new(Shell {
+        platform: Platform(facts.clone()),
+        model: RefCell::new(Model::new(section).unwrap()),
+        commands: RefCell::new(Commands::new()),
+    });
     (owner, facts)
 }
 #[test]
 fn pending_network_is_deferred_and_failed_child_keeps_selection() {
     let (root, f) = setup(5);
-    f.fail_child.set(true);
     assert!(root.enter());
     assert!(f.sections.borrow().is_empty());
     root.input(Input::default());
@@ -166,9 +214,21 @@ fn all_six_initial_sections_and_end_have_native_meaning() {
         root.enter();
         root.input(Input::default());
         assert_eq!(f.sections.borrow().len(), usize::from(section < 6));
+        if let Some(which) = Section::from_byte(section) {
+            assert_eq!(*f.sections.borrow(), [which]);
+            root.input(Input {
+                released: model::CONFIRM,
+                ..Input::default()
+            });
+            assert_eq!(*f.sections.borrow(), [which, which]);
+            root.returned();
+            assert!(!root.ready());
+            assert!(root.render());
+            assert_eq!(root.selected(), i32::from(section));
+        }
         root.exit();
     }
-    assert!(Root::try_new(Platform(Rc::new(Facts::default())), 7).is_none());
+    assert!(Model::new(7).is_none());
 }
 #[test]
 fn entry_allocation_failure_goes_home_then_exit_reloads_once() {
@@ -203,6 +263,9 @@ fn failed_paint_suppresses_held_release_until_new_gesture() {
     root.enter();
     f.fail_paint.set(true);
     assert!(!root.render());
+    assert!(!root.ready());
+    assert_eq!(f.refreshes.get(), 0);
+    assert_eq!(*f.logs.borrow(), [Log::Enter, Log::Paint]);
     root.input(Input {
         held: model::CONFIRM,
         ..Input::default()
@@ -230,9 +293,8 @@ fn stale_paint_does_not_publish_and_touch_has_one_haptic() {
     let (root, f) = setup(6);
     root.enter();
     f.touch.set(true);
-    // Box stays in place for this synchronous callback; App move coverage uses StableOwner.
-    let pointer = &*root as *const Root<Platform>;
-    *f.during_paint.borrow_mut() = Some(Box::new(move || unsafe { (*pointer).returned() }));
+    let during = Rc::downgrade(&root);
+    *f.during_paint.borrow_mut() = Some(Box::new(move || during.upgrade().unwrap().returned()));
     assert!(root.render());
     assert!(!root.ready());
     assert!(root.render());

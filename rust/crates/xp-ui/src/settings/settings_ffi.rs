@@ -1,7 +1,6 @@
 #![allow(unsafe_code)]
 use super::{
     hits::Layout as Hits,
-    state::{LayoutSelection, QuickResume},
     view::{self, Layout, Resources, Row},
 };
 use crate::{
@@ -251,71 +250,4 @@ pub unsafe fn view(
         });
     }
     1
-}
-/// # Safety
-/// Non-null pointers must be aligned and live for the call; mutable descriptors
-/// must be exclusively borrowed and disjoint from the other arguments.
-pub unsafe fn quick_resume(
-    state: *mut QuickResume,
-    timeout: u8,
-    quick: u8,
-    screen_changed: u8,
-    timeout_changed: u8,
-) -> u8 {
-    unsafe { state.as_mut() }.map_or(timeout, |s| {
-        s.sync(
-            timeout,
-            quick != 0,
-            screen_changed != 0,
-            timeout_changed != 0,
-        )
-    })
-}
-/// # Safety
-/// Non-null pointers must be aligned and live for the call; mutable descriptors
-/// must be exclusively borrowed and disjoint from the other arguments.
-pub unsafe fn layout_locked(state: *const LayoutSelection, index: u8) -> u8 {
-    unsafe { state.as_ref() }.map_or(0, |s| u8::from(s.locked(index)))
-}
-/// # Safety
-/// Non-null pointers must be aligned and live for the call; mutable descriptors
-/// must be exclusively borrowed and disjoint from the other arguments.
-pub unsafe fn layout_toggle(state: *mut LayoutSelection, index: u8) {
-    if let Some(s) = unsafe { state.as_mut() } {
-        s.toggle(index);
-    }
-}
-
-/// # Safety
-/// Non-null pointers must be aligned and live for the call; mutable descriptors
-/// must be exclusively borrowed and disjoint from the other arguments.
-pub unsafe fn remap_init(state: *mut super::state::Remap) {
-    if let Some(s) = unsafe { state.as_mut() } {
-        *s = super::state::Remap::default();
-    }
-}
-/// # Safety
-/// Non-null pointers must be aligned and live for the call; mutable descriptors
-/// must be exclusively borrowed and disjoint from the other arguments.
-pub unsafe fn remap_update(
-    state: *mut super::state::Remap,
-    input: *const Input,
-    front: i32,
-) -> Effect {
-    match (unsafe { state.as_mut() }, unsafe { input.as_ref() }) {
-        (Some(s), Some(i)) => s.update(*i, front),
-        _ => Effect::default(),
-    }
-}
-
-pub fn section(category: u8, field: u8) -> u8 {
-    super::state::section(category, field)
-}
-pub fn visible(category: u8, field: u8, text: u8, caps: u8, footnotes: u8) -> u8 {
-    u8::from(super::state::visible(
-        category, field, text, caps, footnotes,
-    ))
-}
-pub fn extra(section: u8, caps: u8, index: u8) -> u8 {
-    super::state::extra(section, caps, index)
 }

@@ -19,8 +19,8 @@ ROUTES = {
 def omissions(image):
     """One required call, callback or slot load for each step of the section paths."""
     build, clock = section.EDITOR + ">::build", section.CLOCK + ">::build"
-    commit = image.one("<xp_ui::settings::section::Visit>::commit::")
-    rebuild = image.one("<xp_ffi::app::settings::section::edits::Store as xp_ui::settings::section::Edits>::rebuild")
+    commit = image.one("<crust_settings::section::Visit>::commit::")
+    rebuild = image.one("<xp_ffi::app::settings::section::edits::Store as crust_settings::section::Edits>::rebuild")
     reserve = image.one("<alloc::raw_vec::RawVecInner>::try_reserve_exact")
     rows = section.ROWS if section.ROWS in image.frame else PREPARE
     height = section.height_callback(image.blocks, rows)

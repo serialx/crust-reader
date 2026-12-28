@@ -49,26 +49,6 @@ static_assert(offsetof(XpUiSettingsHits, heights) == 16);
 static_assert(offsetof(XpUiSettingsHits, gap) == 80);
 static_assert(offsetof(XpUiSettingsHits, count) == 82);
 static_assert(offsetof(XpUiSettingsHits, uniform) == 83);
-static_assert(sizeof(XpUiSettingsQuickResume) == 2);
-static_assert(alignof(XpUiSettingsQuickResume) == 1);
-static_assert(offsetof(XpUiSettingsQuickResume, preserve) == 0);
-static_assert(offsetof(XpUiSettingsQuickResume, automatic) == 1);
-static_assert(sizeof(XpUiSettingsLayouts) == 4);
-static_assert(alignof(XpUiSettingsLayouts) == 2);
-static_assert(offsetof(XpUiSettingsLayouts, mask) == 0);
-static_assert(offsetof(XpUiSettingsLayouts, edited) == 2);
-static_assert(offsetof(XpUiSettingsLayouts, reserved) == 3);
-static_assert(sizeof(XpUiSettingsRemap) == 12);
-static_assert(alignof(XpUiSettingsRemap) == 4);
-static_assert(offsetof(XpUiSettingsRemap, error_until) == 0);
-static_assert(offsetof(XpUiSettingsRemap, mapping) == 4);
-static_assert(offsetof(XpUiSettingsRemap, step) == 8);
-static_assert(offsetof(XpUiSettingsRemap, error) == 9);
-static_assert(offsetof(XpUiSettingsRemap, exit_action) == 10);
-static_assert(offsetof(XpUiSettingsRemap, reserved) == 11);
-static_assert(static_cast<int>(XP_UI_SCROLL) < XP_UI_SETTINGS_RESET);
-static_assert(XP_UI_SETTINGS_RESET == 4 && XP_UI_SETTINGS_COMMIT == 5 && XP_UI_SETTINGS_SAVE_VALUE == 6 &&
-              XP_UI_SETTINGS_POPUP == 7 && XP_UI_SETTINGS_OPEN == 8);
 }  // namespace
 
 static_assert(XP_UI_SETTINGS_SMALL_LABELS_ON_TOUCH == 4);

@@ -86,6 +86,8 @@ mod library_list;
 #[path = "library_list/tests.rs"]
 mod library_list;
 mod network_modes;
+#[cfg(feature = "ui-oracle")]
+mod oracle;
 mod popup;
 #[allow(dead_code)]
 mod presentation_source;
@@ -178,8 +180,6 @@ enum Target {
     #[cfg(not(feature = "app-test"))]
     TextSettings(NonNull<TextSettings>),
     Settings(NonNull<settings::Settings>),
-    #[cfg(any(feature = "app-test", test))]
-    SettingsSection(NonNull<c_void>),
 }
 
 enum ActivityResult {
@@ -290,7 +290,6 @@ enum Owner {
         object: NonNull<c_void>,
         services: &'static abi::Legacy,
         reader: bool,
-        section: bool,
     },
     #[cfg(not(feature = "app-test"))]
     TextSettings(StableOwner<TextSettings>),
@@ -325,15 +324,7 @@ impl Activity for Owner {
             Self::Sleep(s) => Target::Sleep(s.pointer()),
             Self::Dialog(dialog) => Target::Dialog(dialog.target()),
             #[cfg(any(feature = "app-test", test))]
-            Self::Legacy {
-                object, section, ..
-            } => {
-                if *section {
-                    Target::SettingsSection(*object)
-                } else {
-                    Target::Legacy(*object)
-                }
-            }
+            Self::Legacy { object, .. } => Target::Legacy(*object),
             #[cfg(not(feature = "app-test"))]
             Self::TextSettings(owner) => Target::TextSettings(owner.pointer()),
             Self::Settings(root) => Target::Settings(root.pointer()),
@@ -515,7 +506,7 @@ impl App {
             Some(Target::Session(session)) => unsafe { session.as_ref() }.facts().skip_delay != 0,
             Some(Target::Epub(epub)) => unsafe { epub.as_ref() }.skip_loop_delay(),
             #[cfg(any(feature = "app-test", test))]
-            Some(Target::Legacy(target) | Target::SettingsSection(target)) => unsafe {
+            Some(Target::Legacy(target)) => unsafe {
                 (self.legacy.facts)(target.as_ptr(), 1, 0).skip_delay != 0
             },
             _ => false,
@@ -525,9 +516,7 @@ impl App {
     fn target_facts(&self) -> Option<abi::LegacyFacts> {
         match self.navigation.current()? {
             #[cfg(any(feature = "app-test", test))]
-            Target::Legacy(target) | Target::SettingsSection(target) => {
-                Some(self.legacy_facts(target))
-            }
+            Target::Legacy(target) => Some(self.legacy_facts(target)),
             Target::DefinitionClip(p) => Some(unsafe { ChildTarget::Clip(p).facts() }),
             Target::Definition(_) => Some(definition::facts()),
             #[cfg(not(feature = "app-test"))]
@@ -618,7 +607,6 @@ impl App {
             object,
             services: self.legacy,
             reader,
-            section: false,
         })
     }
 
@@ -673,16 +661,19 @@ impl App {
             return self.adopt_fixture(unsafe { (self.legacy.create)(launch) });
         }
         if launch.kind == abi::SETTINGS {
+            #[cfg(feature = "app-test")]
+            return None;
+            #[cfg(not(feature = "app-test"))]
             return settings::create(app()?, unsafe { launch.value.settings_section });
         }
         if launch.kind == abi::SETTINGS_SECTION {
             #[cfg(feature = "app-test")]
-            return settings::create_section(self, launch);
+            return None;
             #[cfg(not(feature = "app-test"))]
             return settings::section::create(
                 app()?,
                 unsafe { launch.value.settings_section },
-                xp_ui::settings::section::rows::Group::Root,
+                crust_app::settings::section::rows::Group::Root,
                 None,
             );
         }
@@ -823,9 +814,7 @@ impl App {
         if let Some(target) = self.navigation.current() {
             let facts = match target {
                 #[cfg(any(feature = "app-test", test))]
-                Target::Legacy(target) | Target::SettingsSection(target) => {
-                    Some(self.legacy_facts(target))
-                }
+                Target::Legacy(target) => Some(self.legacy_facts(target)),
                 Target::DefinitionClip(p) => Some(unsafe { ChildTarget::Clip(p).facts() }),
                 Target::Definition(target) => {
                     self.definition_input(
@@ -861,7 +850,7 @@ impl App {
             };
             if facts.is_some_and(|f| f.exclusive_storage != 0) {
                 #[cfg(any(feature = "app-test", test))]
-                if let Target::Legacy(target) | Target::SettingsSection(target) = target {
+                if let Target::Legacy(target) = target {
                     unsafe { (self.legacy.r#loop)(target.as_ptr()) };
                 }
                 #[cfg(feature = "usb-msc")]
@@ -884,7 +873,7 @@ impl App {
                         return;
                     }
                     #[cfg(any(feature = "app-test", test))]
-                    Target::Legacy(target) | Target::SettingsSection(target) => {
+                    Target::Legacy(target) => {
                         if unsafe { (self.legacy.home_gesture)(target.as_ptr()) } == 0 {
                             self.go_home(0, false);
                         }
@@ -949,9 +938,7 @@ impl App {
             }
             match target {
                 #[cfg(any(feature = "app-test", test))]
-                Target::Legacy(target) | Target::SettingsSection(target) => unsafe {
-                    (self.legacy.r#loop)(target.as_ptr())
-                },
+                Target::Legacy(target) => unsafe { (self.legacy.r#loop)(target.as_ptr()) },
                 Target::DefinitionClip(p) => self.definition_clip_input(p, frame.input, false),
                 Target::Definition(_) => unreachable!("Definition input already dispatched"),
                 #[cfg(not(feature = "app-test"))]
@@ -1077,7 +1064,7 @@ impl App {
             Some(Target::Xtc(s)) => unsafe { s.as_ref() }.force_refresh(),
             Some(Target::Epub(epub)) => unsafe { epub.as_ref() }.force_refresh(),
             #[cfg(any(feature = "app-test", test))]
-            Some(Target::Legacy(target) | Target::SettingsSection(target)) => unsafe {
+            Some(Target::Legacy(target)) => unsafe {
                 (self.legacy.forced_refresh)(target.as_ptr()) != 0
             },
             _ => false,
@@ -1243,9 +1230,7 @@ impl Services<Owner> for App {
             Target::XtcChapters(s) => unsafe { s.as_ref() }.enter(self),
             Target::Epub(epub) => unsafe { epub.as_ref() }.enter(),
             #[cfg(any(feature = "app-test", test))]
-            Target::Legacy(target) | Target::SettingsSection(target) => unsafe {
-                (self.legacy.enter)(target.as_ptr())
-            },
+            Target::Legacy(target) => unsafe { (self.legacy.enter)(target.as_ptr()) },
             Target::ReaderChild { child, parent } => {
                 let ready = unsafe {
                     child.enter(
@@ -1304,9 +1289,7 @@ impl Services<Owner> for App {
             Target::XtcChapters(s) => unsafe { s.as_ref() }.exit(self),
             Target::Epub(epub) => unsafe { epub.as_ref().exit_owned() },
             #[cfg(any(feature = "app-test", test))]
-            Target::Legacy(target) | Target::SettingsSection(target) => unsafe {
-                (self.legacy.exit)(target.as_ptr())
-            },
+            Target::Legacy(target) => unsafe { (self.legacy.exit)(target.as_ptr()) },
             Target::ReaderChild { child, parent } => unsafe { child.exit(parent.as_ref()) },
         }
     }
@@ -1399,10 +1382,6 @@ impl Services<Owner> for App {
             }),
             #[cfg(not(feature = "app-test"))]
             Target::TextSettings(_) => consume(ActivityResult::TextClosed),
-            #[cfg(any(feature = "app-test", test))]
-            Target::SettingsSection(target) => {
-                invoke(self, target, |_| consume(ActivityResult::SectionComplete))
-            }
             Target::DefinitionClip(p) => unsafe {
                 receive_child_result(ChildTarget::Clip(p), consume)
             },
@@ -1430,7 +1409,7 @@ impl Services<Owner> for App {
                 | ActivityResult::SectionComplete),
             ) => unsafe { session.as_ref() }.returned(self, result),
             (Target::Settings(root), ActivityResult::SectionComplete) => {
-                unsafe { root.as_ref() }.returned()
+                crust_app::settings_widgets::root::Root::returned(unsafe { root.as_ref() })
             }
             #[cfg(not(feature = "app-test"))]
             (parent, ActivityResult::Panel(cancelled)) => frontlight::deliver(parent, cancelled),
@@ -1494,15 +1473,11 @@ impl Services<Owner> for App {
                 self.deliver_child_result(parent, result)
             },
             #[cfg(any(feature = "app-test", test))]
-            (
-                Target::Legacy(parent) | Target::SettingsSection(parent),
-                ActivityResult::Dismissed,
-            ) => unsafe { (self.legacy.deliver_result)(parent.as_ptr(), core::ptr::null()) },
+            (Target::Legacy(parent), ActivityResult::Dismissed) => unsafe {
+                (self.legacy.deliver_result)(parent.as_ptr(), core::ptr::null())
+            },
             #[cfg(any(feature = "app-test", test))]
-            (
-                Target::Legacy(parent) | Target::SettingsSection(parent),
-                ActivityResult::Legacy(result),
-            ) => {
+            (Target::Legacy(parent), ActivityResult::Legacy(result)) => {
                 let original =
                     unsafe { result.as_ref() }.map_or(core::ptr::null(), |view| view.original);
                 unsafe { (self.legacy.deliver_result)(parent.as_ptr(), original) };
@@ -1562,7 +1537,7 @@ impl Services<Owner> for App {
             Target::XtcChapters(_) => {}
             Target::Epub(epub) => unsafe { epub.as_ref() }.prepare_sleep(),
             #[cfg(any(feature = "app-test", test))]
-            Target::Legacy(_) | Target::SettingsSection(_) => {}
+            Target::Legacy(_) => {}
             #[cfg(not(feature = "app-test"))]
             Target::Panel(_) => {}
             #[cfg(not(feature = "app-test"))]
@@ -1653,7 +1628,7 @@ unsafe extern "C" fn screenshot_info(sink: abi::ScreenshotSink, context: *mut c_
     if let Some(app) = app() {
         match app.navigation.current() {
             #[cfg(any(feature = "app-test", test))]
-            Some(Target::Legacy(target) | Target::SettingsSection(target)) => {
+            Some(Target::Legacy(target)) => {
                 unsafe { (app.legacy.screenshot_info)(target.as_ptr(), sink, context) };
                 return;
             }
@@ -1817,7 +1792,7 @@ pub unsafe extern "C" fn xp_app_render(token: *mut abi::RenderToken) {
             unsafe { home.as_ref().render(&mut *app.home_cache.get()) }.is_some()
         }
         #[cfg(any(feature = "app-test", test))]
-        Some(Target::Legacy(target) | Target::SettingsSection(target)) => {
+        Some(Target::Legacy(target)) => {
             unsafe { (app.legacy.render)(target.as_ptr(), token) };
             true
         }
@@ -1951,9 +1926,7 @@ pub unsafe extern "C" fn xp_app_event(event: *const abi::Event) -> abi::EventRes
             };
             let facts = match target {
                 #[cfg(any(feature = "app-test", test))]
-                Target::Legacy(target) | Target::SettingsSection(target) => unsafe {
-                    (app.legacy.facts)(target.as_ptr(), 0, 1)
-                },
+                Target::Legacy(target) => unsafe { (app.legacy.facts)(target.as_ptr(), 0, 1) },
                 #[cfg(not(feature = "app-test"))]
                 Target::Panel(_) => return abi::REJECTED,
                 #[cfg(not(feature = "app-test"))]
@@ -2001,7 +1974,7 @@ pub unsafe extern "C" fn xp_app_event(event: *const abi::Event) -> abi::EventRes
                     Target::TextSettings(_) | Target::Startup(_) | Target::Sleep(_) => false,
                     Target::Session(_) => false,
                     #[cfg(any(feature = "app-test", test))]
-                    Target::Legacy(_) | Target::SettingsSection(_) => false,
+                    Target::Legacy(_) => false,
                     Target::DefinitionClip(_) | Target::Definition(_) => false,
                     Target::Epub(epub) => unsafe { epub.as_ref() }
                         .dispatch_remote_shortcut(unsafe { event.value.reader_menu } != 0),
@@ -2031,7 +2004,7 @@ pub unsafe extern "C" fn xp_app_event(event: *const abi::Event) -> abi::EventRes
                     });
                     let turned = match target {
                         #[cfg(any(feature = "app-test", test))]
-                        Target::Legacy(target) | Target::SettingsSection(target) => unsafe {
+                        Target::Legacy(target) => unsafe {
                             (app.legacy.reader_turn)(target.as_ptr(), turn.forward, turn.chapter)
                                 != 0
                         },
@@ -2242,7 +2215,7 @@ mod probe {
     #[no_mangle]
     pub extern "C" fn xp_app_test_current_legacy() -> *mut c_void {
         match app().and_then(|app| app.navigation.current()) {
-            Some(Target::Legacy(target) | Target::SettingsSection(target)) => target.as_ptr(),
+            Some(Target::Legacy(target)) => target.as_ptr(),
             _ => core::ptr::null_mut(),
         }
     }
@@ -2274,9 +2247,6 @@ mod keyboard_tests;
 
 #[cfg(test)]
 mod dialog_tests;
-
-#[cfg(test)]
-mod settings_tests;
 
 #[cfg(test)]
 mod home_tests;

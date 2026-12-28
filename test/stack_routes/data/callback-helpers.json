@@ -159,7 +159,7 @@
     ]
   ],
   [
-    "<xp_ui::settings::root::Root<xp_ffi::app::settings::NativeHost>>::reserve",
+    "<xp_ffi::app::settings::Settings as crust_app::settings_widgets::root::Root>::reserve",
     "rustAppResources(GfxRenderer&, MappedInputManager&)::{lambda(unsigned char, unsigned char*)#1}::_FUN(unsigned char, unsigned char*)",
     [
       "<xp_ui::settings::root::storage::Commands<xp_ffi::app::settings::NativeMemory>>::reserve",
@@ -167,7 +167,7 @@
     ]
   ],
   [
-    "<xp_ui::settings::root::Root<xp_ffi::app::settings::NativeHost>>::reserve",
+    "<xp_ffi::app::settings::Settings as crust_app::settings_widgets::root::Root>::reserve",
     "rustAppResources(GfxRenderer&, MappedInputManager&)::{lambda(unsigned char, unsigned int)#1}::_FUN(unsigned char, unsigned int)",
     [
       "<xp_ui::settings::root::storage::Commands<xp_ffi::app::settings::NativeMemory>>::reserve"

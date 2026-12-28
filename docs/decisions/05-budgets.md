@@ -4,8 +4,10 @@
 
 During the redesign every unit reports image size, routes, slots, `unsafe`,
 exports, raw fields and Clippy counts. The coordinator judges them once per
-integration step, using the raw `gh_release` image for size. A rise expected
-by the task card does not hold the unit.
+integration step. A rise expected by the task card does not hold the unit.
+At each step the coordinator compares the raw local `gh_release` image with
+the ceiling, and the release workflow may produce a file that differs by
+a few hundred bytes (320 B larger for X3/X4 at crust.9).
 
 **Replaces** the [flash rule](../../.agents/rules/hardware-resources.md#flash-size)
 at `f42fdfbb4`, lines 39–41. It capped X3/X4 at 5,147,424 B and lowered
@@ -16,11 +18,13 @@ is 6,553,600 B (lines 4–5).
 
 X3/X4 may use at most 5,446,960 B, the size of the published `crosspoint-2.1.0-x3-x4.bin`
 (SHA-256 `84a98c7ec30b6577f15c9fa8dd83304b46952bff47e941ff794d428dc3021cb0`).
-Each ceiling is 299,536 B above the corresponding published Crust release file.
+That is 299,536 B above the raw crust.9 X3/X4 image (5,147,424 B) used
+by the old rule. For each of the other nine boards, add 299,536 B to the
+size of its published crust.9 file to get its ceiling.
 
 | Board | 2.1.0-crust.9 release file | Published B | Ceiling B |
 | --- | --- | ---: | ---: |
-| Xteink X3 and X4 | `crust-2.1.0-crust.9-x3-x4.bin` | 5,147,424 | 5,446,960 |
+| Xteink X3 and X4 | `crust-2.1.0-crust.9-x3-x4.bin` | 5,147,744 | 5,446,960 |
 | OnePage Reader | `crust-2.1.0-crust.9-onepage.bin` | 5,336,912 | 5,636,448 |
 | Xteink X4 Pro | `crust-2.1.0-crust.9-x4pro.bin` | 5,279,424 | 5,578,960 |
 | Onyx Picco / BOOX Tiles | `crust-2.1.0-crust.9-picco.bin` | 5,275,936 | 5,575,472 |

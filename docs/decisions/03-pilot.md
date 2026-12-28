@@ -5,11 +5,10 @@
 Run the Settings pilot before porting CrossPoint 2.2.0. If 2.2.0 ships
 before the maintainer judges the pilot, port it first on the present
 structure. Wait until the maintainer has seen the results before moving
-other screen families.
+other screen families. If the pilot costs memory or speed that cannot be
+won back, keep the platform layer and leave the screens as they are.
 
-**Replaces** no earlier record. If the pilot costs memory
-or speed that cannot be won back, keep the platform layer and leave the
-screens as they are.
+**Replaces** no earlier record.
 
 **Unchanged.** All release budgets and the compatibility goal still apply.
 

@@ -427,6 +427,11 @@ add_test(NAME replay_ownership_viewer_passes COMMAND ${Python3_EXECUTABLE} ${CMA
 add_test(NAME replay_ownership_layers COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/replay_ownership/p33/check.py --faults)
 add_test(NAME replay_ownership_xtc COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/replay_ownership/p20/check.py)
 
+if(APPLE)
+  add_test(NAME shipping_x3_probes COMMAND ${Python3_EXECUTABLE}
+    ${CMAKE_CURRENT_SOURCE_DIR}/../rust/crates/crust-sim/run.py ${CMAKE_CURRENT_BINARY_DIR}/shipping-x3)
+endif()
+
 xp_test_lanes()
 get_property(suite_dirs DIRECTORY PROPERTY SUBDIRECTORIES)
 foreach(dir IN LISTS suite_dirs)
@@ -435,8 +440,3 @@ foreach(dir IN LISTS suite_dirs)
     set_property(DIRECTORY "${dir}" APPEND PROPERTY LABELS default)
   endif()
 endforeach()
-
-if(APPLE)
-  add_test(NAME shipping_x3_probes COMMAND ${Python3_EXECUTABLE}
-    ${CMAKE_CURRENT_SOURCE_DIR}/../rust/crates/crust-sim/run.py ${CMAKE_CURRENT_BINARY_DIR}/shipping-x3)
-endif()

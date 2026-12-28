@@ -314,11 +314,13 @@
     },
     "crates": {
       "crust-app": [
+        "crust-settings",
         "xp-ui"
       ],
       "crust-platform": [
         "crust-sys"
       ],
+      "crust-settings": [],
       "crust-sim": [],
       "crust-sys": [],
       "miniz_oxide": [],
@@ -356,6 +358,13 @@
       "rust/crates/crust-platform/src/device.rs": {"largest_block": 6, "reason": "mirror the malloc and PSRAM domain pairs in RustAppResources.cpp.", "unsafe": 2, "unsafe_blocks": 1, "unsafe_functions": 1, "unsafe_lines": 1},
       "rust/crates/crust-platform/src/display_storage.rs": {"forbid": 1},
       "rust/crates/crust-platform/src/lib.rs": {"largest_block": 20, "raw_fields": 1, "reason": "each Buffer has one owner and returns to its original allocation domain.", "unsafe": 4, "unsafe_blocks": 3, "unsafe_functions": 1, "unsafe_lines": 3},
+      "rust/crates/crust-settings/src/lib.rs": {"forbid": 1},
+      "rust/crates/crust-settings/src/store/codec.rs": {"forbid": 1},
+      "rust/crates/crust-settings/src/store/files.rs": {"forbid": 1},
+      "rust/crates/crust-settings/src/store/labels.rs": {"forbid": 1},
+      "rust/crates/crust-settings/src/store/mod.rs": {"forbid": 1},
+      "rust/crates/crust-settings/src/store/schema.rs": {"forbid": 1},
+      "rust/crates/crust-settings/src/store/values.rs": {"forbid": 1},
       "rust/crates/crust-sys/src/lib.rs": {"largest_block": 22, "reason": "owns SDK heap imports and the capability allocator shared by native ABI fixtures.", "unsafe": 13, "unsafe_blocks": 2, "unsafe_extern_blocks": 6, "unsafe_functions": 4, "unsafe_impls": 1, "unsafe_lines": 2, "unsafe_statements": 1},
       "rust/crates/xp-core/build.rs": {"forbid": 1},
       "rust/crates/xp-core/src/assets/image.rs": {"largest_block": 37, "raw_fields": 3, "unsafe": 23, "unsafe_blocks": 20, "unsafe_functions": 1, "unsafe_impls": 1, "unsafe_lines": 34, "unsafe_traits": 1},
@@ -1696,6 +1705,8 @@
       "rust/test/reader_leaves.rs": {"reason": "The type assertions match the host reader callback signatures without invoking them.", "unsafe": 3, "unsafe_fn_types": 3},
       "rust/test/viewer_page.rs": {"exports": 2, "extern_c_fns": 4, "fn_fields": 2, "reason": "the image and retained glyph fixtures lend a valid page and target.", "test_lines": 53, "unsafe": 3, "unsafe_fn_types": 1, "unsafe_functions": 2},
       "rust/test/web_crypto_legacy.rs": {"exports": 1, "extern_c_fns": 1, "fn_fields": 10, "largest_block": 72, "raw_fields": 1, "reason": "Only the frozen web-wire server supplies this synchronous NETD callback table.", "test_lines": 366, "unsafe": 30, "unsafe_blocks": 18, "unsafe_fn_types": 10, "unsafe_functions": 1, "unsafe_lines": 28, "unsafe_other": 1, "unsafe_statements": 8},
+      "rust/test/xp-ffi/tests/settings_codec.rs": {"forbid": 1},
+      "rust/test/xp-ffi/tests/settings_schema.rs": {"forbid": 1},
       "rust/vendor/az-1.2.1/src/tests/float_to_int.rs": {},
       "rust/vendor/az-1.2.1/src/tests/int_to_int.rs": {},
       "rust/vendor/az-1.2.1/src/tests/mod.rs": {},

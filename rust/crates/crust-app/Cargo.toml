@@ -5,6 +5,7 @@ edition = "2021"
 publish = false
 
 [dependencies]
+crust-settings = { path = "../crust-settings" }
 xp-ui = { path = "../xp-ui" }
 
 [lints]

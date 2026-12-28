@@ -71,6 +71,7 @@ checksum = "790eea4361631c5e7d22598ecd5723ff611904e3344ce8720784c93e3d83d40b"
 name = "crust-app"
 version = "0.1.0"
 dependencies = [
+ "crust-settings",
  "xp-ui",
 ]
 
@@ -80,6 +81,10 @@ version = "0.1.0"
 dependencies = [
  "crust-sys",
 ]
+
+[[package]]
+name = "crust-settings"
+version = "0.1.0"
 
 [[package]]
 name = "crust-sim"

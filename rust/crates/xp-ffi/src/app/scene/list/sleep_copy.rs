@@ -84,6 +84,7 @@ pub(in crate::app) struct Copy {
     pixels: Option<NonNull<Frozen>>,
     below: Detached,
     orientation: u8,
+    keep_for_artwork: bool,
 }
 #[repr(C)]
 struct Stored<T> {
@@ -139,6 +140,8 @@ impl Drop for Copy {
 #[derive(Clone, core::marker::Copy, PartialEq, Eq)]
 pub(in crate::app) enum First {
     Now,
+    /// Freeze now, before the reader releases the SD fonts on exit.
+    Reader,
     /// Sleep asks for the pixels later, when other memory is free again.
     Later,
 }
@@ -194,22 +197,32 @@ unsafe fn head(
         pixels: None,
         below,
         orientation: target().glyphs.orientation,
+        keep_for_artwork: false,
     })
 }
 
-// Each caller names a constant `First`, so a later copy does not reach the recorder here.
+// A later copy does not reach the recorder here.
 #[inline(always)]
 unsafe fn finish(copy: *mut Copy, first: First, out: Raw) -> bool {
-    if first == First::Now && !xp_list_copy_prepare(copy.cast()) {
+    if first != First::Later && !xp_list_copy_prepare(copy.cast()) {
         xp_list_copy_release(copy.cast());
         return false;
     }
-    adopt(copy, out);
+    adopt(copy, first, out);
     true
 }
 
 #[inline(never)]
-unsafe fn adopt(copy: *mut Copy, out: Raw) {
+unsafe fn adopt(copy: *mut Copy, _first: First, out: Raw) {
+    #[cfg(feature = "sd-font-catalog")]
+    if _first == First::Reader {
+        // Reader exit clears kerning and ligatures. Binding the pixels
+        // again need not restore either table used by the verified picture.
+        let fonts = target().fonts;
+        let tables =
+            super::record::menu_tables(crate::font_sd::control(fonts), &(*fonts).builtin_ui);
+        (*copy).keep_for_artwork = tables != 0;
+    }
     // Pixels that the rows below keep cannot be recorded again either.
     let repeat = (*copy)
         .below()
@@ -251,7 +264,11 @@ unsafe extern "C" fn xp_list_copy_release(raw: Raw) {
 #[no_mangle]
 unsafe extern "C" fn xp_list_copy_drop_pixels(raw: Raw) {
     let copy = &mut *raw.cast::<Copy>();
-    copy.drop_pixels();
+    // Carry the message background into the artwork once. Parking the
+    // background after copying it can then free the plan before decoding.
+    if !core::mem::take(&mut copy.keep_for_artwork) {
+        copy.drop_pixels();
+    }
     if let Some(below) = copy.below() {
         let (owner, operations) = below.rows();
         if let Some(release) = operations.release_pixels {

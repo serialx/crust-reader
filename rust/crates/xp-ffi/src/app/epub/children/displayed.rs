@@ -834,7 +834,10 @@ impl Delivery {
             &record.receipt,
             record.status,
             Underlay::Standard,
-            First::Now,
+            match labels.kind {
+                FILES | LIBRARY => First::Now,
+                _ => First::Reader,
+            },
             self.out,
             &mut |c| {
                 if labels.kind == LIBRARY && c.resource == library_view::HEADER {

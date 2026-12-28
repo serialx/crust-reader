@@ -9,6 +9,7 @@ before reporting a change from CrossPoint.
 - [Rust setup](./rust.md): C3 needs the pinned Rust toolchain and target; S3 needs the Espressif toolchain.
 - [Architecture Overview](./architecture.md)
 - [Development and release workflow](./development-workflow.md)
+- [CrossPoint changes after 2.1.0 and their Crust locations](upstream/after-2.1.0.md)
 - [Testing and Debugging](./testing-debugging.md)
 - [Touch and UI Development](./touch-and-ui.md)
 - [Rust UI](rust-ui.md)

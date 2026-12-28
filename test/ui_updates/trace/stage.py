@@ -124,6 +124,7 @@ def driver(work):
     fonts = read('fonts')
     parts += [between(fonts, 'use manifest::', 'use xp_ui::'), definition(fonts, 'extern "C"'), 'impl Screen {']
     for method in (
+        'fn pump',  # All callback leaves including the fake clock are safe here.
         'fn fail',
         'fn load_fonts',
         'unsafe fn fetch',

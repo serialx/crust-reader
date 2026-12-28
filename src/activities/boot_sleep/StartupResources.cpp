@@ -49,7 +49,6 @@ extern "C" void xp_boot_failed() {
 
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
 #include "images/Logo120.h"
-
 #if UINTPTR_MAX == UINT32_MAX
 using Ops = DetachedRows::Operations;
 static_assert(sizeof(PresentationSource) == 8 && alignof(PresentationSource) == 4 &&
@@ -66,7 +65,6 @@ static_assert(sizeof(XpDisplaySource) == 24 && alignof(XpDisplaySource) == 4 &&
               offsetof(XpDisplaySource, rows) == 16 && offsetof(XpDisplaySource, width) == 18 &&
               offsetof(XpDisplaySource, paint) == 20);
 #endif
-
 extern "C" const uint8_t* xp_native_splash_logo() { return Logo120; }
 
 extern "C" void xp_native_splash_publish(PresentationSource::Replay replay) {

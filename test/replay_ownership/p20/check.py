@@ -92,7 +92,8 @@ def extract(work, edits):
     listing = list_source()
     listing = listing[:listing.index("#[allow(dead_code)]\npub(in crate::app) mod layered;")]
     # The C3 fixes the block sizes. A host block has the 512 B of the list frame in World.h.
-    listing = replace_once(listing, "const _: () = {", '#[cfg(target_pointer_width = "32")]\nconst _: () = {')
+    listing = replace_once(listing, '#[cfg(any(not(crust_shipping), target_pointer_width = "32"))]',
+                           '#[cfg(target_pointer_width = "32")]')
     (work / "list.rs").write_text(replace_once(listing, "Storage<{ 248 -", "Storage<{ 512 -"))
     boot = (RUST / "xp-ui/src/boot/mod.rs").read_text()
     (work / "overlay.inc").write_text("#[repr(C)]\n#[derive(Clone, Copy, Default)]\n" + definition(boot, "pub struct XtcOverlay {"))

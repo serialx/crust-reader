@@ -1,0 +1,6 @@
+{
+  "unit": "SPINE1A",
+  "counter": "exports",
+  "amount": 2,
+  "reason": "Exercise the two wide record checks through the native probe before a loan. Neither check is exported on device."
+}

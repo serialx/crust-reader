@@ -16,6 +16,8 @@ extern "C" [[noreturn]] void unserved(const char* name) {
 }
 
 extern "C" void crust_sim_turn();
+extern "C" void crust_sim_home_slot();
+extern "C" void crust_sim_settings_slot();
 
 namespace {
 void check(bool ok, const char* name) {
@@ -139,6 +141,8 @@ int main(int argc, char** argv) {
   protect_data();
 #include "callbacks.inc"
   check(argc == 2, "choose a probe");
+  if (std::strcmp(argv[1], "home-slot-test") == 0) crust_sim_home_slot();
+  if (std::strcmp(argv[1], "settings-slot-test") == 0) crust_sim_settings_slot();
   if (std::strcmp(argv[1], "setup-probe") == 0) setupProbe();
   if (std::strcmp(argv[1], "boot-probe") == 0) bootProbe();
   return 1;  // Neither probe should run beyond its named stop.

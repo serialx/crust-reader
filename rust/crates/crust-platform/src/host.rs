@@ -32,15 +32,22 @@ pub fn configure_heap(budget: usize, refuse: Option<usize>) {
     });
 }
 
-pub fn free_bytes(_caps: u32) -> usize {
+fn remaining(service: &str) -> usize {
     let h = heap();
     h.budget
-        .expect("free_bytes requires a host heap budget")
+        .unwrap_or_else(|| {
+            eprintln!("unserved {service}: no host heap budget");
+            std::process::exit(86)
+        })
         .saturating_sub(h.bytes)
 }
 
-pub fn largest_block(caps: u32) -> usize {
-    free_bytes(caps)
+pub fn free_bytes(_caps: u32) -> usize {
+    remaining("heap_caps_get_free_size")
+}
+
+pub fn largest_block(_caps: u32) -> usize {
+    remaining("heap_caps_get_largest_free_block")
 }
 
 fn reserve(old: usize, bytes: usize) -> Option<Heap> {

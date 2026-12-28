@@ -74,7 +74,7 @@ def driver(work):
     (work / 'locks.rs').write_text(
         between(app, 'struct RenderGuard {', 'fn request_update()')
         + 'impl App {'
-        + definition(app, 'fn render_lock(&self)')
+        + definition(app, 'fn render_lock(&self)').replace('Self::RenderGuard', 'RenderGuard')
         + '}'
     )
     manifest = read('manifest')

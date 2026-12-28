@@ -59,6 +59,23 @@ fn main() {
     let binary = std::env::args_os()
         .nth(1)
         .expect("pass the native probe binary");
+    for (mode, name) in [
+        ("home-slot-test", "Home.receipt"),
+        ("settings-slot-test", "Settings.recorded"),
+    ] {
+        let result = Command::new(&binary)
+            .arg(mode)
+            .output()
+            .expect("run slot check");
+        assert_eq!(result.status.code(), Some(86), "{result:?}");
+        let reason = String::from_utf8(result.stderr).unwrap();
+        assert!(
+            reason.starts_with(&format!("unserved {name}: record ")),
+            "{reason}"
+        );
+        assert!(reason.contains(" exceeds slot "), "{reason}");
+        print!("{reason}");
+    }
     probe(
         Path::new(&binary),
         "setup-probe",

@@ -559,10 +559,10 @@ xp_screen_redraw(shown: *const Source)
 xp_screen_redraw(slot.as_ptr().cast())
 withdraw(home.receipt.get())
 replay: xp_home_replay,
-layered::prepare( crate::app::app()?, &scene(commands), &recording.recorder(), Style::PLAIN, Window::ListOnly, history, )
+layered::prepare( app, scene, &recording.recorder(), Style::PLAIN, Window::ListOnly, history, )
 fn xp_home_replay( owner: Raw, visit: Use, context: Raw, out: Raw, repeat: bool, )
 sleep_copy::described( app, commands, &memo.receipt, memo.sample, Underlay::Standard, First::Now, out, &mut |c| art::leaf(&mut frame, c.resource, ptr::null_mut()), )
-layered::replay( app, &scene(commands), &recording.recorder(), Style::PLAIN, published, visit, context, out, )
+layered::replay( app, scene, &recording.recorder(), Style::PLAIN, published, visit, context, out, )
 [rust/crates/xp-ffi/src/app/keyboard/replay.rs]
 replay: xp_keyboard_replay,
 fn xp_keyboard_valid(context: Raw, handle: u32, generation: u32)

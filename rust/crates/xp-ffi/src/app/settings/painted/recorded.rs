@@ -63,10 +63,7 @@ const _: () = {
 
 fn slot(commands: *mut Command, capacity: u16) -> Option<*mut Recorded> {
     #[cfg(all(crust_shipping, target_pointer_width = "64"))]
-    {
-        const _: () = assert!(!crate::fits::<Recorded, [Command; SLOTS]>());
-        crate::require_slot::<Recorded, [Command; SLOTS]>("Settings.recorded");
-    }
+    crust_sim_settings_slot();
     if commands.is_null() || capacity as usize <= SLOTS {
         return None;
     }
@@ -449,4 +446,12 @@ unsafe fn again(app: &'static App, record: *mut Recorded) -> Result<Again, Refus
         &memo.receipt,
         memo.signature,
     )
+}
+
+/// The native probe exercises this same check before any pointer cast or write.
+#[cfg(all(crust_shipping, target_pointer_width = "64"))]
+#[no_mangle]
+pub extern "C" fn crust_sim_settings_slot() {
+    const _: () = assert!(!crate::fits::<Recorded, [Command; SLOTS]>());
+    crate::require_slot::<Recorded, [Command; SLOTS]>("Settings.recorded");
 }

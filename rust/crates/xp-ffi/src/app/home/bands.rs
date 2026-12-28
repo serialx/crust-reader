@@ -182,10 +182,7 @@ pub(super) unsafe fn prepare(
     cut: Option<(&mut Command, &Metrics)>,
 ) -> Option<Presentation> {
     #[cfg(all(crust_shipping, target_pointer_width = "64"))]
-    {
-        const _: () = assert!(!crate::fits::<Slot, [Command; 2]>());
-        crate::require_slot::<Slot, [Command; 2]>("Home.receipt");
-    }
+    crust_sim_home_slot();
     let slot = home.receipt.get().cast::<Slot>();
     slot.write(Slot {
         source: Source {
@@ -323,4 +320,12 @@ unsafe fn replay(
         )
     })
     .is_ok()
+}
+
+/// The native probe exercises this same check before any pointer cast or write.
+#[cfg(all(crust_shipping, target_pointer_width = "64"))]
+#[no_mangle]
+pub extern "C" fn crust_sim_home_slot() {
+    const _: () = assert!(!crate::fits::<Slot, [Command; 2]>());
+    crate::require_slot::<Slot, [Command; 2]>("Home.receipt");
 }

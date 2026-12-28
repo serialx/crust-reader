@@ -104,6 +104,35 @@ can make the same picture appear twice. Crust requests one redraw when
 the whole batch is ready. A button press or a power event during loading
 can still cause another refresh.
 
+## Joined letters in the book title
+
+Since 2.1.0-crust.1, Crust can join “f” and “i” into one glyph (ﬁ) in
+the reader’s status line when you use a font from the SD card.
+CrossPoint 2.1.0 drew two letters in our landscape test. In the word
+“fit” in the book title, the joined letters added one dark pixel.
+The text on the page looked the same.
+
+Crust prepares the title separately and uses the font’s ligature table
+(`rust/crates/xp-ffi/src/app/epub/status_paint/prepared.rs:251–274`,
+`rust/crates/xp-core/src/sdfont/pool.rs:1495–1505` and
+`rust/crates/xp-core/src/textm/draw.rs:141`). CrossPoint 2.1.0 draws
+the title with the small font and checks glyph coverage when a fallback
+font is available (`src/components/themes/BaseTheme.cpp:1025–1030`,
+`lib/GfxRenderer/GfxRenderer.cpp:860` and
+`lib/EpdFont/EpdFontFamily.cpp:45–48`).
+
+## Cached EPUB pictures
+
+Since 2.1.0-crust.1, Crust saves decoded EPUB pictures in files ending
+in `.px2`. CrossPoint 2.1.0 uses `.pxc`. The files in our test held
+the same bytes. After you switch firmware, the reader cannot
+reuse the other firmware’s copy. It decodes each picture once more
+when you reach it. Both files stay on the SD card and take up space.
+
+Crust changed the ending in `29d0100ee` to avoid reusing old PNG output.
+See `rust/crates/xp-core/src/assets/image.rs:67–73,603` in Crust and
+`lib/Epub/Epub/blocks/ImageBlock.cpp:43–48` in CrossPoint 2.1.0.
+
 ## TrueType fonts on the SD card
 
 From 2.1.0-crust.1rc through 2.1.0-crust.8, readers with PSRAM, including

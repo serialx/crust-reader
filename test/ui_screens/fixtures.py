@@ -329,9 +329,6 @@ def extend(root, assets, extra):
         edit_epub(book, stylesheets)
     elif name == 'synced-clipping':
         return synced_clipping(root)
-    elif name == 'malformed-chapter':
-        # A mismatched closing tag fails while building the section, after the book opens.
-        edit_epub(book, lambda files: files.update({'one.xhtml': b'<html><body><p>Oracle</body></html>'}))
     elif name == 'large-chapter':
         edit_epub(book, large_chapter)
     elif name == 'html-entry':

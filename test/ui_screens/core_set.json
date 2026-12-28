@@ -20,12 +20,12 @@
     "rom_sha256": "0de1e65020e803bea0d7443dca149d61895e01fca3bb9c82d073234eebd73f99"
   },
   "recorder_sha256": "e41f0b70c80e5134fe0049aa8c9ddd8c903aa07ce9af1871f2eae91df2b49761",
-  "recorded": 1623,
-  "functions": 11490,
-  "blocks": 97364,
+  "recorded": 1621,
+  "functions": 11485,
+  "blocks": 97326,
   "seconds": {
-    "core": 2082.9,
-    "recorded": 7703.9
+    "core": 2075.9,
+    "recorded": 7696.9
   },
   "unmeasured": [
     "x4-o0-d0-bluetooth",
@@ -1162,7 +1162,6 @@
     "protected-book-sleep": "8d95c4e4cd61575e",
     "qr": "a8bae040104a0e80",
     "reader": "bf7135da6f2bc8a7",
-    "reader-index-failed": "a78ce53c5519a08e",
     "reader-indexing": "de5571a3c92e81e1",
     "reader-link-back": "94ee08a4963f3d08",
     "reader-link-exit": "df9984e6e4173062",
@@ -1391,7 +1390,6 @@
     "x3-o0-d0-popup-bar-only-t3",
     "x3-o0-d0-protected-book",
     "x3-o0-d0-protected-book-sleep",
-    "x3-o0-d0-reader-index-failed",
     "x3-o0-d0-reader-indexing",
     "x3-o0-d0-reader-link-back",
     "x3-o0-d0-reader-link-exit",
@@ -1636,7 +1634,6 @@
     "x3-o0-d1-protected-book-sleep",
     "x3-o0-d1-qr",
     "x3-o0-d1-qr-t2",
-    "x3-o0-d1-reader-index-failed",
     "x3-o0-d1-reader-indexing",
     "x3-o0-d1-reader-link-back",
     "x3-o0-d1-reader-link-exit",

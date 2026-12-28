@@ -154,40 +154,8 @@ const _: () = {
     assert!(core::mem::align_of::<Recorded>() == 4);
 };
 
-pub(in crate::app) enum Notice<'a> {
-    Plain(&'a [u8]),
-    ChapterError { label: u16, clip: Rect },
-}
-
-impl<'a> From<&'a [u8]> for Notice<'a> {
-    fn from(text: &'a [u8]) -> Self {
-        Self::Plain(text)
-    }
-}
-
 #[inline(never)]
-unsafe fn record_notice(
-    app: &crate::app::App,
-    text: &[u8],
-    back: Option<Rect>,
-    mut captured: u32,
-) -> Option<Recorded> {
-    let draw = |plan: &mut Plan| {
-        if let Some(clip) = back {
-            let mut slot = MaybeUninit::uninit();
-            let footer = crate::app::hints::Recording::sample(&mut slot, clip, || {
-                let empty = Text::from_bytes(b"");
-                [
-                    app.resources.translate(xp_core::i18n::ids::STR_BACK),
-                    empty,
-                    empty,
-                    empty,
-                ]
-            });
-            footer.paint(app.resources, ptr::from_mut(plan).cast());
-        }
-        crate::app::popup::measure_notice(app.resources, text, Some(plan));
-    };
+unsafe fn record_notice(app: &crate::app::App, text: &[u8], mut captured: u32) -> Option<Recorded> {
     let g = BandGeometry::current();
     let raw = xp_ui_plan_create(g.width as u16, g.height as u16, BUDGET);
     let plan = NonNull::new(raw).map(|p| Box::from_raw(p.as_ptr()));
@@ -210,7 +178,7 @@ unsafe fn record_notice(
             return None;
         };
         let scanned = generation.load(Ordering::Acquire);
-        draw(&mut plan);
+        crate::app::popup::measure_notice(app.resources, text, Some(&mut plan));
         let stable = scanned == captured && scanned == generation.load(Ordering::Acquire);
         let pixels = if stable {
             ptr::from_mut(&mut *plan).cast()
@@ -242,7 +210,7 @@ unsafe fn record_notice(
         let mut plan = plan?;
         let pin = PixelCheck::begin(fonts)?;
         let scanned = generation.load(Ordering::Acquire);
-        draw(&mut plan);
+        crate::app::popup::measure_notice(app.resources, text, Some(&mut plan));
         pin.finish()?;
         (scanned == generation.load(Ordering::Acquire) && xp_ui_plan_ready(&plan)).then_some(
             Recorded {
@@ -254,32 +222,8 @@ unsafe fn record_notice(
 }
 
 #[inline(never)]
-pub(in crate::app) unsafe fn notice<'a>(
-    app: &crate::app::App,
-    notice: impl Into<Notice<'a>>,
-) -> Option<()> {
-    let (text, back) = match notice.into() {
-        Notice::Plain(text) => (text, None),
-        Notice::ChapterError { label, clip } => {
-            let text = app.resources.translate(label).bytes()?;
-            crate::app::popup::measure_notice(app.resources, text, None);
-            if (app.runtime.render_owned_by_current_task_retire_p18)() == 0 {
-                return None;
-            }
-            (text, Some(clip))
-        }
-    };
-    // Chapter errors have no retained dialog. The panel borrows the frame
-    // only through the synchronous refresh and detach below. Clippings
-    // keeps its original allocation and failure order.
-    let mut local = MaybeUninit::<Frame>::uninit();
-    let owner;
-    let frame = if back.is_some() {
-        local.as_mut_ptr()
-    } else {
-        owner = Buffer::allocate(app.resources, abi::MEMORY_DEFAULT, NOTICE_BYTES)?;
-        owner.as_ptr().cast::<Frame>()
-    };
+pub(in crate::app) unsafe fn notice(app: &crate::app::App, text: &[u8]) -> Option<()> {
+    let owner = Buffer::allocate(app.resources, abi::MEMORY_DEFAULT, NOTICE_BYTES)?;
     let page = Frame::target()?;
     let generation = (*(*page.fonts).registry.generation).load(Ordering::Acquire);
     let strip = Buffer::allocate(
@@ -292,11 +236,12 @@ pub(in crate::app) unsafe fn notice<'a>(
         abi::MEMORY_DEFAULT,
         core::mem::size_of::<Recorded>(),
     )?;
-    let recorded = record_notice(app, text, back, generation)?;
-    // Both frame locations are word-aligned. Initialize only after
+    let recorded = record_notice(app, text, generation)?;
+    // Both buffers are word-aligned malloc blocks. Initialize only after
     // admission and keep them stable until the display releases the feed.
     let entry = slot.as_ptr().cast::<Recorded>();
     entry.write(recorded);
+    let frame = owner.as_ptr().cast::<Frame>();
     frame.write(Frame {
         recorded: NonNull::new_unchecked(entry),
         strip,

@@ -70,20 +70,9 @@ def check_notice(work, target, expected):
     white = (app / "epub/option_popup/white.rs").read_text()
     (work / "popup_notice.inc").write_text("\n".join(definition(popup, sig) for sig in (
         "pub(super) unsafe fn white_popup(", "pub(super) unsafe fn measure_notice(")))
-    reader = (app / "epub/book_render.rs").read_text()
-    error = definition(reader, "fn book_error(")
-    body = error[error.index("self.book_clear(access);"):error.index("self.model(|state| state.auto_turn")]
-    # Compile the shipping branch with the same physical mocks as Clippings.
-    methods, draw = [], ""
-    if "fn draw_chapter_error(" in reader:
-        start = white.index("pub(in crate::app) enum Notice")
-        methods.append(white[start:white.index("#[inline(never)]", start)])
-        draw = definition(reader, "fn draw_chapter_error(").replace('target_os = "none", ', '')
-    (work / "chapter.inc").write_text("impl Reader { fn error(&self, radio: bool, access: ()) {"
-                                      + body + "} " + draw + "}")
-    methods += [definition(white, sig) for sig in (
+    methods = [definition(white, sig) for sig in (
         "struct Recorded {", "struct Frame {", "unsafe fn record_notice(",
-        "pub(in crate::app) unsafe fn notice", 'unsafe extern "C" fn feed(',
+        "pub(in crate::app) unsafe fn notice(", 'unsafe extern "C" fn feed(',
         "unsafe fn refresh(", "fn detach(")]
     methods.extend(["impl Frame {", *[definition(white, "unsafe fn " + name + "(")
                                       for name in ("target", "paint", "paint_over", "install")], "}"])

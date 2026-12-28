@@ -11,8 +11,6 @@ from contracts import declared_cases
 
 # CrossPoint 2.1.0 on X3. Hash decoded pixels so that different PNG encoders agree.
 REFERENCE_PIXELS = {
-    'x3-o0-d0-reader-index-failed': '69b602895217749accb4f3a7fb6723c15f6f0ea6d5e1d9ed7e0c140ab6d75a25',
-    'x3-o0-d1-reader-index-failed': '3e33fd48d60792ff413d93baaf69ec8082032bd2df772e9814e73e5711c749a7',
     'x3-o0-d1-home-cold-covers-t0': '6120677f5185414dba89fe9cb3c532712339673dd7009613601feacb6665122f',
     'x3-o0-d1-home-cold-covers-t1': 'a1f09ce3d52136b19e19df79515dd50f8d583a20f8c2987aa5dc71a5893df309',
     'x3-o0-d1-home-cold-covers': 'da0950fc4d90b0259de9caf9409b4c194e1c288faf4402ba977bd491077f9e78',

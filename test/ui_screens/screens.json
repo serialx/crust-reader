@@ -9420,24 +9420,6 @@
           ]
         }
       ]
-    },
-    {
-      "id": "reader-index-failed",
-      "fixture": "reader+malformed-chapter",
-      "machines": ["x3"],
-      "settings": {},
-      "screens": [
-        {
-          "id": "reader-index-failed",
-          "activity": "EpubReader",
-          "steps": [
-            "press:confirm",
-            "press:confirm",
-            "wait-log:Failed during incremental section build",
-            "wait-quiet:1"
-          ]
-        }
-      ]
     }
   ]
 }

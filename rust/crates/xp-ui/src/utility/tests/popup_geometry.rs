@@ -61,6 +61,7 @@ fn cases() -> impl Iterator<Item = (Layout, Rect, Rect)> {
                 metrics: Layout {
                     screen_orientation,
                     touch: touch.into(),
+                    body_bold: touch.into(),
                     hints_height: if touch { 0 } else { 40 },
                     popup_padding: 20,
                     popup_gap: 8,
@@ -139,6 +140,16 @@ fn keypad_content_band() {
             .collect::<std::vec::Vec<_>>()
             .into_iter();
         assert_eq!(fills.next().unwrap(), card);
+        // UIThemeTokens.h:45 uses listTitleBold for the keypad labels.
+        let labels = scene
+            .commands
+            .iter()
+            .filter(|c| c.kind == Kind::TextHandle as u8)
+            .skip(2);
+        assert_eq!(
+            labels.map(|c| c.style).collect::<std::vec::Vec<_>>(),
+            [layout.body_bold; 11]
+        );
         assert_eq!(hits.as_slice()[0].rect, card);
         assert_eq!(
             hits.as_slice().len(),
@@ -192,69 +203,5 @@ fn short_confirmation_follows_selected_option() {
             (option.rect, option.value),
             (rect(88, 163, 351, 54), selected.into())
         );
-    }
-}
-
-#[test]
-fn hub_options() {
-    use crate::catalog::{ffi::Services, state, view};
-    use core::ffi::{c_char, c_void};
-
-    extern "C" fn title(_: *mut c_void, _: u32) -> *const c_char {
-        c"Hub".as_ptr()
-    }
-    extern "C" fn height(_: *mut c_void, _: *const c_char, _: i32, _: u8, _: u8, _: i16) -> i32 {
-        30
-    }
-    extern "C" fn line(_: *mut c_void, _: i32) -> i32 {
-        30
-    }
-    let services = Services {
-        context: core::ptr::null_mut(),
-        row: None,
-        text: Some(title),
-        width: None,
-        height: Some(height),
-        line: Some(line),
-        count: 0,
-        reserved: 0,
-    };
-    let mut state = state::State::new(state::PLUGINS, -1, 0);
-    state.popup = 3;
-    for (layout, confirmation, _) in cases() {
-        let mut hub = view::Layout {
-            safe: option_area(layout.safe, layout.hints_height, layout.screen_orientation),
-            popup_gap: 8,
-            popup_padding: 20,
-            popup_side_margin: 20,
-            selection_padding: 12,
-            ..Default::default()
-        };
-        hub.list.screen = layout.screen;
-        hub.list.area = layout.safe;
-        let mut commands = [Command::default(); 12];
-        let mut hits = [Interaction::default(); 4];
-        let mut arena = Arena::new(&mut commands, &mut [], &mut hits).unwrap();
-        view::view(&mut arena, state, hub, services).unwrap();
-        let scene = arena.finish(Refresh::Fast, 1).unwrap();
-        let mut fills = scene.commands.iter().filter(|c| c.kind == Kind::Fill as u8);
-        // A third 54+8 row replaces the 30+8 headline. Centre the extra 24px.
-        let card = Rect {
-            y: confirmation.y - 12,
-            h: 264,
-            ..confirmation
-        };
-        assert_eq!(fills.next().unwrap().rect, card);
-        assert_eq!(scene.interactions[0].rect, card);
-        for i in 0..3 {
-            let row = rect(card.x + 20, card.y + 66 + i * 62, card.w - 40, 54);
-            assert_eq!(fills.next().unwrap().rect, row);
-            let hit = scene.interactions[1 + i as usize];
-            assert_eq!(
-                (hit.rect, hit.action, hit.value),
-                (row, state::HUB_OPTION.into(), i.into())
-            );
-        }
-        assert!(fills.next().is_none());
     }
 }

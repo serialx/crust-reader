@@ -378,7 +378,15 @@ impl<S: SceneSink> Widgets<'_, S> {
                     } else {
                         KEY_ZERO + value as u32
                     };
-                    self.text(handle, inset(key, 4, 2), l.body_font, 0, 1, 1, paint)?;
+                    self.text(
+                        handle,
+                        inset(key, 4, 2),
+                        l.body_font,
+                        l.body_bold,
+                        1,
+                        1,
+                        paint,
+                    )?;
                 }
             }
             return Ok(());

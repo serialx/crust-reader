@@ -15,7 +15,11 @@ stream. The allocation counter is global to the process.
   The current-source check, bank validation, progress calculation and
   decision to publish are production code. Pixel and panel comparisons
   belong to the emulator. The separate canvas loan test covers contention.
-- `j5h.golden` freezes J5H e59db9b66. The columns give the case, SHA-256
+- `j5h.golden` freezes J5H e59db9b66 with the FIX59B popup geometry.
+  For the 528 × 792 fixture the card moved from (66, 342) to (67, 327)
+  for OTA and from (66, 331) to (67, 316) for cache. Its width went
+  from 396 to 393. The inner measurement went from 376 to 373.
+  The columns give the case, SHA-256
   of the ordered normal events, and SHA-256 over the ordered hex digests
   of all checked refusals. Compare the raw events before changing a test.
   The runner does not update this file.

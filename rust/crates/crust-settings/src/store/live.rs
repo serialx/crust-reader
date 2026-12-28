@@ -26,7 +26,6 @@ impl<'a> Settings<'a> {
         }
     }
 
-    #[inline(always)]
     fn scalar(&self, field: Field) -> &AtomicU8 {
         if field == at::quickResumeSleepScreen {
             self.resume

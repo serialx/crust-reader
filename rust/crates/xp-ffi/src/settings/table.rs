@@ -34,6 +34,14 @@ pub(crate) fn record() -> Record {
     // offsets of the record against xp_settings_table.h.
     unsafe { Record::new(xp_settings_record()) }
 }
+
+#[inline(never)]
+fn checked_fields() -> *mut u8 {
+    let p = xp_settings_record();
+    assert!(p.addr() % 4 == 1, "misaligned settings");
+    p
+}
+
 /// Lend the published fields without creating a reference to the complete
 /// object. Padding and the radio region belong to the native owner.
 #[inline(always)]
@@ -47,8 +55,7 @@ fn published() -> (
     *const crust_app::settings::store::radio::Radio,
 ) {
     use crust_app::settings::{store::values::at, Settings};
-    let p = xp_settings_record();
-    assert!(p.addr() % 4 == 1, "misaligned settings");
+    let p = checked_fields();
     // SAFETY: the shells supply the permanent object. The header checks
     // every span. No radio reference is formed outside its save operation.
     unsafe {

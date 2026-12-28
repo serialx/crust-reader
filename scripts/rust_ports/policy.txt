@@ -1011,3 +1011,6 @@ import xp_end_unlock # End-page string storage, lock and display services.
 import xp_end_keys # End-page string storage, lock and display services.
 import xp_end_target # End-page string storage, lock and display services.
 import xp_end_release # End-page string storage, lock and display services.
+import millis # Arduino monotonic milliseconds, no caller storage or callbacks.
+import delay # Arduino loop task delay, no caller storage or callbacks.
+import yield # Arduino scheduler yield, no caller storage or callbacks.

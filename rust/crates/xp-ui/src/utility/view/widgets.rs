@@ -206,15 +206,27 @@ impl<S: SceneSink> Widgets<'_, S> {
         let l = *self.layout;
         let line = self.line(l.body_font)?;
         let small = self.line(l.small_font)?;
-        let mut bounds = l.screen;
-        if pad.is_some() && l.safe.h > 0 {
-            bounds.y = l.safe.y;
-            bounds.h = l.safe.h;
-            if l.touch != 0 {
-                bounds = l.safe;
+        let bounds = if interval && pad.is_none() {
+            l.screen
+        } else if pad.is_some() && l.touch != 0 {
+            l.safe
+        } else {
+            let safe = option_area(l.safe, l.hints_height, l.screen_orientation);
+            if interval {
+                // Button keypads cover the slider horizontally in every rotation.
+                Rect {
+                    y: safe.y,
+                    h: safe.h,
+                    ..l.screen
+                }
+            } else {
+                safe
             }
+        };
+        if bounds.h <= 0 {
+            return Err(Error::Invalid);
         }
-        let width = (bounds.w * 3 / 4).min(bounds.w - 2 * l.popup_side_margin);
+        let width = dialog_width(bounds, l.popup_side_margin);
         let inner = width - 2 * l.popup_padding;
         if inner <= 0 {
             return Err(Error::Invalid);
@@ -260,22 +272,31 @@ impl<S: SceneSink> Widgets<'_, S> {
         } else {
             0
         };
-        let buttons_h = if pad.is_some() {
-            0
-        } else if !interval {
-            2 * button_h + l.popup_gap
-        } else if touch {
-            button_h
-        } else {
-            0
-        };
-        let height = (2 * l.popup_padding
+        let chrome = 2 * l.popup_padding
             + if title_h > 0 {
                 title_h + l.popup_gap
             } else {
                 0
             }
-            + if body_h > 0 { body_h + l.popup_gap } else { 0 }
+            + if body_h > 0 { body_h + l.popup_gap } else { 0 };
+        let rows = if interval {
+            0..0
+        } else {
+            option_rows(
+                bounds.h - 2 * l.popup_side_margin - chrome,
+                button_h + l.popup_gap,
+                2,
+                self.state.selected.into(),
+            )
+        };
+        let buttons_h = if !interval {
+            rows.len() as i16 * (button_h + l.popup_gap) - l.popup_gap
+        } else if pad.is_none() && touch {
+            button_h
+        } else {
+            0
+        };
+        let height = (chrome
             + if content_h > 0 {
                 l.popup_gap + content_h
             } else {
@@ -292,12 +313,7 @@ impl<S: SceneSink> Widgets<'_, S> {
                 0
             })
         .clamp(0, bounds.h);
-        let card = rect(
-            bounds.x + (bounds.w - width) / 2,
-            bounds.y + (bounds.h - height) / 2,
-            width,
-            height,
-        );
+        let card = centered(bounds, width, height);
         self.hit(card, CHROME, 0, 1)?;
         self.fill(card, 1, l.popup_radius, 0)?;
         self.stroke(card, l.popup_border, l.popup_radius)?;
@@ -327,10 +343,12 @@ impl<S: SceneSink> Widgets<'_, S> {
             )?;
         }
         if let Some(pad) = pad {
-            y += body_h + l.popup_gap;
+            // optionDialog reserves the gap above the band, outside the four rows.
+            let band = (height - chrome - l.popup_gap).max(0);
+            let y = area.y + area.h - band;
             let gap = l.space_sm;
             let w = (area.w - 2 * gap) / 3;
-            let h = (area.y + area.h - y - 3 * gap) / 4;
+            let h = (band - 3 * gap) / 4;
             if w <= 0 || h <= 0 {
                 return Ok(());
             }
@@ -360,22 +378,30 @@ impl<S: SceneSink> Widgets<'_, S> {
                     } else {
                         KEY_ZERO + value as u32
                     };
-                    self.text(handle, inset(key, 4, 2), l.body_font, 0, 1, 1, paint)?;
+                    self.text(
+                        handle,
+                        inset(key, 4, 2),
+                        l.body_font,
+                        l.body_bold,
+                        1,
+                        1,
+                        paint,
+                    )?;
                 }
             }
             return Ok(());
         }
         let buttons_y = area.y + area.h - buttons_h;
         if !interval {
-            for (i, label) in [CANCEL, CONFIRM].into_iter().enumerate() {
+            for (row, i) in rows.enumerate() {
                 self.button(
                     rect(
                         area.x,
-                        buttons_y + i as i16 * (button_h + l.popup_gap),
+                        buttons_y + row as i16 * (button_h + l.popup_gap),
                         area.w,
                         button_h,
                     ),
-                    label,
+                    [CANCEL, CONFIRM][i as usize],
                     OPTION,
                     i as i32,
                     l.body_font,

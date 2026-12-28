@@ -250,3 +250,59 @@ fn dense_font_catalog_command_bound() {
     std::println!("dense catalog maximum commands: {maximum}");
     assert!(maximum <= 72);
 }
+
+#[test]
+fn popup_geometry_cache_and_ota() {
+    use crate::scene::{Arena, Kind as Draw};
+    // OptionPopup.h:246-272. A 24px line and 8px padding give 40px
+    // buttons. Cache also has a 24px message, without a headline gap.
+    for (kind, phase, height) in [(CACHE, cache::WARNING, 184), (OTA, ota::CONFIRM, 160)] {
+        let mut state = State::new(kind, 0);
+        state.phase = phase;
+        state.popup_active = 1;
+        for (width, screen_h, x, y, w, h) in [
+            (528, 792, 3, 9, 522, 740),
+            (792, 528, 43, 3, 740, 522),
+            (528, 792, 3, 43, 522, 740),
+            (792, 528, 9, 3, 740, 522),
+            (480, 800, 8, 24, 464, 760),
+        ] {
+            let mut l = layout(width, screen_h);
+            l.list.safe = Rect { x, y, w, h };
+            let mut commands = [Command::default(); 20];
+            let mut arena = Arena::new(&mut commands, &mut [], &mut []).unwrap();
+            let mut feedback = Feedback::default();
+            let refresh =
+                super::view::view(&mut arena, &state, &l, &resources(0), &mut feedback).unwrap();
+            let scene = arena.finish(refresh, 1).unwrap();
+            let mut fills = scene.commands.iter().filter(|c| c.kind == Draw::Fill as u8);
+            let width = w * 3 / 4;
+            let card = Rect {
+                x: x + (w - width) / 2,
+                y: y + (h - height) / 2,
+                w: width,
+                h: height,
+            };
+            assert_eq!(feedback.popup, card);
+            assert_eq!(fills.next().unwrap().rect, card);
+            for (i, hit) in feedback.options.into_iter().enumerate() {
+                let row = Rect {
+                    x: card.x + 16,
+                    y: card.y + height - 104 + 48 * i as i16,
+                    w: width - 32,
+                    h: 40,
+                };
+                assert_eq!(fills.next().unwrap().rect, row);
+                assert_eq!(
+                    hit,
+                    Rect {
+                        y: row.y - 2,
+                        h: 44,
+                        ..row
+                    }
+                );
+            }
+            assert!(fills.next().is_none());
+        }
+    }
+}

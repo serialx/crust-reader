@@ -202,7 +202,7 @@ static void baselineLight(ui::GfxRendererTarget& target, int variant, int radius
     }
   }
 }
-static void baselinePopup(ui::GfxRendererTarget& target, bool interval, bool touch, int radius) {
+static void baselinePopup(ui::GfxRendererTarget& target, bool interval, bool touch, int radius, ui::Rect scr) {
   const auto device = target.deviceContext();
   ui::InteractionBuffer<24> hits;
   ui::Frame<24> frame(target, device, {}, hits);
@@ -250,7 +250,6 @@ static void baselinePopup(ui::GfxRendererTarget& target, bool interval, bool tou
   }
   const int line = target.lineHeight(0), sliderH = line + t.spaceMd + (touch ? 56 : 24);
   if (interval) p.contentHeight = sliderH + (touch ? 0 : line * 2 + t.spaceSm + t.spaceMd);
-  const auto scr = device.screen();
   const int16_t width = std::min<int>(scr.width * 3 / 4, scr.width - 40);
   const int16_t height =
       ui::clampI16(ui::optionDialogHeight(target, p, width) - (interval ? t.spaceMd : 0), 0, scr.height);
@@ -309,7 +308,7 @@ static void candidate(HalDisplay& display, GfxRenderer& r, ui::GfxRendererTarget
   l.top_padding = 10;
   l.header_height = 50;
   l.spacing = 20;
-  // The native popup centers on the whole screen even when hints are hidden.
+  if (kind == XP_UI_UTILITY_CONFIRMATION) l.screen_orientation = r.getOrientation();
   const bool popup = kind == XP_UI_UTILITY_CONFIRMATION || kind == XP_UI_UTILITY_INTERVAL;
   l.hints_height = popup && (variant & 4) ? 0 : 40;
   l.battery_height = 0;
@@ -400,9 +399,22 @@ int main(int argc, char** argv) {
           target.setFont(1, UI_12_FONT_ID);
           target.setFont(2, UI_12_FONT_ID);
           if (std::strcmp(argv[1], "rust") != 0) {
-            if (kind < 2)
-              baselinePopup(target, kind == 1, variant, radius);
-            else if (kind == 2)
+            if (kind < 2) {
+              const auto device = target.deviceContext();
+              auto bounds = device.screen();
+              if (kind == 0 && std::strcmp(argv[1], "upstream") == 0) {
+                // CrossPoint 2.1.0 UITheme::getScreenSafeArea and OptionPopup::render.
+                bounds = device.safeRect();
+                const int hints = (variant & 4) ? 0 : 40;
+                if (orientation == 1) bounds.x += hints;
+                if (orientation == 2) bounds.y += hints;
+                if (orientation % 2)
+                  bounds.width -= hints;
+                else
+                  bounds.height -= hints;
+              }
+              baselinePopup(target, kind == 1, variant, radius, bounds);
+            } else if (kind == 2)
               baselineDetails(target, variant, radius);
             else
               baselineLight(target, variant, radius, std::strcmp(argv[1], "upstream") == 0);

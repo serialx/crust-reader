@@ -10,7 +10,7 @@ use crate::app::{
     self, abi,
     epub::{
         abi::{XpEpubLeaves, XpEpubSelectionArgs},
-        child::{SelectionPages, PAGE_WINDOW, SELECTION_DEFINITION},
+        child::{SelectionPages, PAGE_WINDOW, SELECTION_DEFINITION, SELECTION_LOOKUP},
         page_view::View,
     },
     stable_owner::{allocate, StableOwner},
@@ -243,7 +243,12 @@ impl Clip {
             words,
             self.args.mode,
             frame.layout.screen.w.into(),
-            first,
+            // A book lookup returns to the cursor so Confirm can start a new range.
+            if self.args.mode == SELECTION_LOOKUP {
+                -1
+            } else {
+                first
+            },
             last,
         );
         if self.args.x >= 0 {

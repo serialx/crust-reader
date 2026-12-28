@@ -11,7 +11,7 @@ use super::{
 use super::page::{Factory, Pending};
 
 pub(super) const SELECTION_CLIP: u8 = 0;
-const SELECTION_LOOKUP: u8 = 1;
+pub(super) const SELECTION_LOOKUP: u8 = 1;
 pub(super) const SELECTION_DEFINITION: u8 = 2;
 pub(super) const PAGE_WINDOW: usize = 3;
 

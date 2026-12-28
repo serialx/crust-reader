@@ -127,7 +127,8 @@ pub(in crate::app) unsafe fn list(
     let t = &page.glyphs;
     let fonts = page.fonts;
     let mut pin = false;
-    for _ in 0..2 {
+    // Two binds at most. Either can request a final pinned recording.
+    for _pass in 0..3 {
         let _files = (!pin).then(|| Files::begin(fonts));
         let mut plan = create(&page.glyphs, budget).ok_or(Refusal::Memory)?;
         let raw = ptr::from_mut(&mut *plan);
@@ -163,7 +164,7 @@ pub(in crate::app) unsafe fn list(
             #[cfg(feature = "sd-font-catalog")]
             let tables = || menu_tables(crate::font_sd::control(fonts), &(*fonts).builtin_ui);
             #[cfg(feature = "sd-font-catalog")]
-            let measured = tables();
+            let measured = if _pass == 0 { tables() } else { 0 };
             match xp_font_screen_load_pixels(fonts, KERNING, bound) {
                 ScreenPixels::Reloaded => {
                     pin = true;
@@ -175,8 +176,8 @@ pub(in crate::app) unsafe fn list(
                         log(b"List used built-in glyphs for unavailable SD characters");
                         partial = true;
                     }
-                    // Replay will measure with the new tables. Drop this plan
-                    // and repeat with fresh file metrics before any transfer.
+                    // Retry once with fresh metrics. A second bound plan is
+                    // usable even if another table was lost.
                     #[cfg(feature = "sd-font-catalog")]
                     if !partial && measured != 0 && measured != tables() {
                         continue;

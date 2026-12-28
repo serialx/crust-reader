@@ -3,7 +3,7 @@
 // borrowed by the in-memory store after Clip is dropped.
 use super::*;
 use crate::app::epub::{
-    child::SelectionPages,
+    child::{SelectionPages, SELECTION_LOOKUP},
     children::{clip::Clip, ChildTarget, ReaderChildResult},
     page::Page as PendingPage,
     EpubSession,
@@ -128,11 +128,11 @@ fn source(page: &PendingPage, element: u16, start: usize, text: &[u8]) -> usize 
     span.as_ptr().addr()
 }
 
-#[test]
-fn page_edge_result_survives_exit_and_cancel_does_not_reuse_it() {
+extern "C" fn unlock(_: *mut c_void) {}
+
+fn clip_context() -> (&'static app_abi::Runtime, &'static app_abi::Resources) {
     static RT: OnceLock<app_abi::Runtime> = OnceLock::new();
     static RES: OnceLock<app_abi::Resources> = OnceLock::new();
-    unsafe extern "C" fn unlock(_: *mut c_void) {}
     let rt = RT.get_or_init(|| app_abi::Runtime {
         model_lock: lock,
         model_unlock: lock,
@@ -144,6 +144,82 @@ fn page_edge_result_survives_exit_and_cancel_does_not_reuse_it() {
         line_height: height,
         ..test_resources::resources()
     });
+    (rt, res)
+}
+
+#[test]
+fn lookup_returns_to_cursor_without_an_anchor() {
+    let (rt, res) = clip_context();
+    for (anchor, cursor) in [(0, 1), (1, 0)] {
+        for confirm in [false, true] {
+            let mut pages = SelectionPages([Some(packed(false)), None, None]);
+            let args = abi::XpEpubSelectionArgs {
+                mode: SELECTION_LOOKUP,
+                restore: 1,
+                anchor,
+                cursor,
+                ..ARGS
+            };
+            let owner = Clip::try_new(rt, &LEAVES, &mut pages, args).unwrap();
+            let target = ChildTarget::Clip(owner.pointer());
+            unsafe {
+                assert!(owner.enter(res));
+                let release = |released| {
+                    owner.input(
+                        rt,
+                        res,
+                        Input {
+                            released,
+                            ..Default::default()
+                        },
+                        false,
+                    )
+                };
+                if confirm {
+                    // A fresh Confirm anchors the cursor. The next confirms just that word.
+                    assert!(!release(CONFIRM));
+                    assert!(target.take_result().is_none());
+                    assert!(release(CONFIRM));
+                    let Some(ReaderChildResult::Clip(Some(selected))) = target.take_result() else {
+                        panic!("missing lookup");
+                    };
+                    let word = selected.wire();
+                    assert_eq!(
+                        (word.action, word.start_word, word.end_word),
+                        (1, cursor, cursor)
+                    );
+                } else {
+                    assert!(release(BACK));
+                    assert!(matches!(
+                        target.take_result(),
+                        Some(ReaderChildResult::Clip(None))
+                    ));
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn touch_does_not_reopen_the_book_selection_after_lookup() {
+    unsafe extern "C" fn touch(out: *mut abi::XpEpubInputFacts) {
+        out.write(core::mem::zeroed());
+        (*out).touch = 1;
+    }
+    const TOUCH: abi::XpEpubLeaves = abi::XpEpubLeaves {
+        input_facts: touch,
+        ..LEAVES
+    };
+    let (rt, res) = clip_context();
+    let parent = EpubSession::try_new(b"", false, 0, &TOUCH, rt, res).unwrap();
+    // These settings have no dictionary. Trying to reopen would post a notice.
+    parent.dictionary_result(false, Some([0, 1]));
+    assert!(parent.model(|s| s.dictionary_notice.is_none()));
+}
+
+#[test]
+fn page_edge_result_survives_exit_and_cancel_does_not_reuse_it() {
+    let (rt, res) = clip_context();
     let parent = EpubSession::try_new(b"", false, 0, &LEAVES, rt, res).unwrap();
     for cancel in [false, true, false] {
         let left = packed(false);
@@ -419,7 +495,6 @@ fn definition_borrows_three_pages_restores_both_handles_and_releases_before_look
     unsafe extern "C" fn fill(_: *mut c_void, _: *mut u8, _: u32) -> u8 {
         1
     }
-    unsafe extern "C" fn unlock(_: *mut c_void) {}
     static RT: OnceLock<app_abi::Runtime> = OnceLock::new();
     let rt = RT.get_or_init(|| app_abi::Runtime {
         now_ms: now,

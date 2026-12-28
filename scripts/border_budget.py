@@ -5,7 +5,10 @@ from pathlib import Path
 import subprocess
 from typing import NamedTuple
 
-from check_rust_ports import contracts
+if __package__:
+    from .check_rust_ports import contracts
+else:
+    from check_rust_ports import contracts
 
 LAYERS = Path("scripts/rust_ports/layers.json")
 ALLOWANCES = "scripts/rust_ports/allowances/"

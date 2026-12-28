@@ -15,7 +15,10 @@ import subprocess
 import sys
 import tomllib
 
-import border_budget as budget
+if __package__:
+    from . import border_budget as budget
+else:
+    import border_budget as budget
 
 LOCK = Path("scripts/idiom.lock")
 TARGET = "riscv32imc-unknown-none-elf"

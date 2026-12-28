@@ -8,7 +8,16 @@ use std::{
     ptr::{self, NonNull},
     sync::atomic::{AtomicU32, Ordering},
 };
-use xp_ui::dictionary::popup::Layout;
+use xp_ui::{dictionary::popup::Layout, scene::Rect};
+
+extern crate self as xp_core;
+mod i18n {
+    pub mod ids {
+        pub const STR_BACK: u16 = 1;
+        pub const STR_INDEX_FAILED: u16 = 2;
+        pub const STR_BT_BUILD_REFUSED: u16 = 3;
+    }
+}
 
 #[derive(Debug, Default, Copy, Clone, PartialEq, Eq)]
 enum Case {
@@ -42,6 +51,7 @@ struct Trace {
     fault: Case,
     layout: Layout,
     events: String,
+    chapter: Vec<&'static str>,
     paint: String,
     active: *mut DisplaySource,
     acquired: Vec<char>,
@@ -57,7 +67,12 @@ fn fault() -> Case {
     state(|s| s.fault)
 }
 fn event(c: char) {
-    state(|s| s.events.push(c));
+    state(|s| {
+        if c == 'F' {
+            s.chapter.push("fast");
+        }
+        s.events.push(c);
+    });
 }
 fn take(c: char) -> bool {
     event(c);
@@ -176,7 +191,12 @@ impl Run {
         black: bool,
         raw: Raw,
     ) {
-        assert_eq!(text, b"first");
+        match text {
+            b"first" => (),
+            b"invalid" => state(|s| s.chapter.push("invalid")),
+            b"radio" => state(|s| s.chapter.push("radio")),
+            _ => panic!("unexpected popup"),
+        }
         (*raw.cast::<Plan>()).0 += &format!(" T {x} {y} first {bold} {}", black as u8);
         if matches!(fault(), StaleSd | StaleResident) {
             GEN.fetch_add(1, Ordering::Release);
@@ -187,8 +207,12 @@ impl Run {
 struct Facts {
     layout: Layout,
 }
+#[derive(Clone, Copy)]
 struct Text(&'static [u8]);
 impl Text {
+    fn from_cstr(value: &'static std::ffi::CStr) -> Self {
+        Self(value.to_bytes())
+    }
     fn from_bytes(b: &'static [u8]) -> Self {
         Self(b)
     }
@@ -406,6 +430,22 @@ struct Resources {
     refresh: fn(u8),
     popup_facts: fn(&mut Facts),
 }
+impl Resources {
+    fn translate(&self, id: u16) -> Text {
+        use i18n::ids::*;
+        Text(match id {
+            STR_BACK => b"Back",
+            STR_INDEX_FAILED => b"invalid",
+            STR_BT_BUILD_REFUSED => b"radio",
+            _ => panic!("unexpected label"),
+        })
+    }
+    fn translate_terminated(&self, id: u16) -> Text {
+        self.translate(id)
+    }
+    // There is no active target for a direct footer on a band-only panel.
+    fn draw_footer(&self, _: &[Text; 4]) {}
+}
 struct Runtime {
     render_owned_by_current_task_retire_p18: fn() -> u8,
 }
@@ -472,11 +512,68 @@ mod app {
         };
         Some(&APP)
     }
+    pub mod hints {
+        use super::*;
+        pub struct Recording;
+        impl Recording {
+            pub fn sample(
+                slot: &mut MaybeUninit<Self>,
+                clip: Rect,
+                labels: impl FnOnce() -> [Text; 4],
+            ) -> &mut Self {
+                assert_eq!((clip.x, clip.y, clip.w, clip.h), (0, 0, 528, 792));
+                assert_eq!(labels().map(|t| t.0), [&b"Back"[..], b"", b"", b""]);
+                slot.write(Self)
+            }
+            pub fn paint(&mut self, _: &Resources, plan: Raw) {
+                assert!(!plan.is_null());
+                state(|s| s.chapter.push("Back"));
+            }
+        }
+    }
     pub mod popup {
         use super::*;
         include!("popup_notice.inc");
     }
     pub mod epub {
+        pub mod chapter {
+            use crate::{i18n::ids, *};
+            mod app_abi {
+                pub(super) type TerminatedText = crate::Text;
+            }
+            pub struct Reader {
+                pub resources: &'static Resources,
+            }
+            struct Geometry {
+                width: i32,
+                height: i32,
+            }
+            impl Reader {
+                fn overlay_geometry(&self) -> Geometry {
+                    Geometry {
+                        width: 528,
+                        height: 792,
+                    }
+                }
+                fn book_clear(&self, _: ()) {
+                    state(|s| s.chapter.push("clear"));
+                }
+                fn book_popup(&self, id: u16) {
+                    let text = self.resources.translate(id);
+                    state(|s| {
+                        s.chapter
+                            .extend([std::str::from_utf8(text.0).unwrap(), "fast"])
+                    });
+                }
+            }
+            include!("chapter.inc");
+            pub fn draw(radio: bool) {
+                Reader {
+                    resources: super::super::app().unwrap().resources,
+                }
+                .error(radio, ());
+            }
+        }
         pub mod book_owner {
             pub mod log {
                 pub fn message(_: &crate::Leaves, _: u8, _: &[u8], _: std::fmt::Arguments) {}
@@ -575,6 +672,27 @@ fn main() {
                 assert!(s.active.is_null() && s.acquired.is_empty() && !s.metrics);
                 println!("{}{}", s.events, if index < 7 { "" } else { &s.paint });
             });
+        }
+        for (radio, text) in [(false, "invalid"), (true, "radio")] {
+            for fault in [Normal, Bound, DenyPlan] {
+                state(|s| {
+                    *s = Trace {
+                        layout: s.layout,
+                        sd: fault == Bound,
+                        fault,
+                        ..Default::default()
+                    }
+                });
+                app::epub::chapter::draw(radio);
+                state(|s| {
+                    assert!(s.active.is_null() && s.acquired.is_empty() && !s.metrics);
+                    if fault == DenyPlan {
+                        assert_eq!(s.chapter, ["clear"]);
+                    } else {
+                        assert_eq!(s.chapter, ["clear", "Back", text, "fast"]);
+                    }
+                });
+            }
         }
     }
 }

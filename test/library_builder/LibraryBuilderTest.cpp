@@ -447,6 +447,23 @@ TEST_F(LibraryBuilderTest, ReadWriteCloseAndAllocationFailuresRetainPreviousInde
   EXPECT_EQ(fake::files[INDEX]->bytes, old);
 }
 
+TEST_F(LibraryBuilderTest, UnreadableFolderStageAbortsFirstInstallAndAllowsRetry) {
+  // One book, no prior index. Read its firstSeen record, then fail the folder copy during emit.
+  fake::files.erase("/b.epub");
+  fake::failRead = 1;
+  EXPECT_FALSE(buildLibraryIndex("/", stats, true));
+  ASSERT_TRUE(fake::failureTriggered);
+  EXPECT_FALSE(Storage.exists(INDEX));
+  EXPECT_FALSE(Storage.exists("/.crosspoint/library.new"));
+  EXPECT_FALSE(Storage.exists("/.crosspoint/library.stage"));
+  EXPECT_FALSE(Storage.exists("/.crosspoint/library.stage.f"));
+
+  ASSERT_TRUE(buildLibraryIndex("/", stats, true));
+  LibraryIndexFile rebuilt;
+  ASSERT_TRUE(rebuilt.open(INDEX));
+  EXPECT_EQ(pathAt(rebuilt, SortOrder::RecentAsc, 0), "/a.epub");
+}
+
 TEST_F(LibraryBuilderTest, TruncatedPersistedPathHashAbortsAndRetainsTheLiveIndex) {
   initial();
   auto& bytes = fake::files[INDEX]->bytes;

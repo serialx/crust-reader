@@ -58,13 +58,13 @@ Every tool here with a `--machines` option takes the X3 cases by default. The em
 on X3 only. `--machines x3 x4` adds the X4 cases, under the same names as before,
 and `--machines x4` takes them alone. Use the same option on both sides.
 
-The current suite has 292 groups, and 290 of them have an X3 case. Clock runs only
+The current suite has 332 groups, and 330 of them have an X3 case. Clock runs only
 on X3 because X4 lacks the RTC settings entry. With orientation variants the matrix has:
 
 | Machines | Portrait cases with both polarities | Runs | Screenshots |
 | --- | --- | --- | --- |
-| X3 (default) | 894 | 1,368 | 3,106 |
-| X3 and X4 | 1,400 | 2,072 | 4,582 |
+| X3 (default) | 974 | 1,448 | 3,198 |
+| X3 and X4 | 1,480 | 2,152 | 4,674 |
 
 Historical counts below describe archived generations.
 
@@ -423,10 +423,10 @@ Each section of an X3 plan is the X3 part of the same section with both machines
 
 | Planned from | X3 (default) | X3 and X4 |
 | --- | --- | --- |
-| Inventory, all of it under `--full` | 2,076 | 3,451 |
+| Inventory, all of it under `--full` | 2,156 | 3,531 |
 | Guards, in every plan | 66 | 85 |
-| Core set | 433 | 1,301 |
-| Lane set | 61 | 61 |
+| Core set | 497 | 1,365 |
+| Lane set | 59 | 59 |
 
 A line `# changed file, no case on x3` names a mapped group that has only X4 cases.
 Naming such a group with `--review` or `--include` fails without `--machines x3 x4`.
@@ -536,10 +536,17 @@ in an X3 plan. A recording of X3 alone is enough: the X4 cases are then `unmeasu
 plan does not have them and a plan with X4 has them all.
 
 The step 55 set uses the REL9 X3 recordings of release candidate `9af93919f`.
-The image hashes identify the heap-trace BIN and its matching ELF. The 433
-chosen cases cover all 94,049 blocks and 11,190 functions executed by the
-1,541 X3 cases in that recording. They took 24.1 % of the recorded time.
+The image hashes identify the heap-trace BIN and its matching ELF. The 497
+chosen cases cover all 97,326 blocks and 11,485 functions executed by the
+1,621 X3 cases in that recording. They took 27.0 % of the recorded time.
 All 868 X4 cases are `unmeasured` and run when X4 is requested.
+
+The original 1,541 X3 runs and 20 additions used the emulator identity in
+[core_set.json](core_set.json). Another 60 used the same emulator, ROM, heap
+plugin and block recorder on a second Mac. Its panel recorder had SHA-256
+`6373374ee2a242fdca30415c380f2f6c3b3f4835ee3b82ab0dfb4695be4b3651`.
+All 80 additions used the same REL9 BIN and ELF for coverage. The separate
+comparison runs on `fad857f3b` supplied the repeatability checks only.
 
 The file keeps the step, revision, image hashes and emulator identity of the
 recording, a digest of each group and the counts.
@@ -625,14 +632,36 @@ or out-of-range `settings.json` and walks through the settings. It also runs
 groups of `screens.json`. For each case it keeps the pictures, the panel bytes,
 `settings.json` from the card and heap marks, and compares two such runs.
 
+### Remaining X3 coverage gaps
+
+[unreached.tsv](unreached.tsv) keeps the 308 original REL9 entries in report
+order. Filter the last column for `open,` to get the 143 remaining test gaps.
+A lists 201 input paths. B lists 62 faults. C lists 35 paths outside X3.
+D lists 10 candidates for removal review. Their 408 bytes are symbol sizes in
+`default`. Any saving needs a separate build and measurement.
+
+The new cases reached 96 entries. Of the 29 B entries with a named host test,
+five also ran on X3 and 24 have host evidence alone. A hit requires an executed
+block in the relevant function body. For paired theme destructors the missing
+body is the two-byte non-deleting copy. Running the deleting copy earns no
+credit. For `__tcf_0` only the credential store copy belongs to the source row.
+The source locations refer to the REL9 image.
+
+For `sleep-compact`, GDB refuses one 32 KiB PNG window to exercise recovery.
+For `sleep-copy-refused` it keeps refusing those requests until the guest
+reports that it omitted the overlay. Capture requires the memory refusal
+message within the shot interval and the exact X3 default sleep picture in
+both polarities. The separate `sl3-oom` supplement still checks a successful
+retry. Use a Python-enabled RISC-V GDB for these cases.
+
 ### Lane cases
 
 The prefixed supplement families (launch, update, sleep, wake, web and the
 others) are captured by other runners, so the core set cannot hold them.
-[lane_set.json](lane_set.json) lists the 61 supplement cases that a `core` plan
+[lane_set.json](lane_set.json) lists the 59 supplement cases that a `core` plan
 runs as its `lane` section. The step 55 list uses the same REL9 candidate
-`9af93919f` and its sleep and loopback variants. The 61 cases reach all
-2,109 additional functions in the main image that the 535 X3 supplement
+`9af93919f` and its sleep and loopback variants. The 59 cases reach all
+2,034 additional functions in the main image that the 535 X3 supplement
 cases reached beyond the capture.py matrix.
 The file keeps the functions that each case adds and a digest of each family.
 
@@ -742,7 +771,7 @@ additional local scripts, includes and external runner fixtures separately.
 - The oracle includes UiUpdateOracle.cpp and oracle_flags.py from
   test/ui_updates. Keep both, all of test/ui_screens and test/panel_reference,
   the capture driver, and [card fixture inputs](fixtures.py#L164) at lines
-  164, 415, 432 and 439 in scope. This includes the generated device fixtures,
+  164, 591, 608 and 615 in scope. This includes the generated device fixtures,
   image corpus and XTC generator.
 - [gate.py](../../scripts/gate.py#L213) invokes PlatformIO and
   [runs captures](../../scripts/gate.py#L350) on a snapshot. The source
@@ -988,8 +1017,8 @@ steps, board restrictions, polarities and orientations as their source groups.
 Use the same selection on both captures and on comparison. For example,
 append `--groups theme-picker files reader --themes 0 1 2 3 4` to all three
 commands. The explicit `--themes` option replaces the default sample and
-expands each selected group. Without a group filter it requests 3,910 runs,
-or 7,140 with both machines.
+expands each selected group. Without a group filter it requests 4,310 runs,
+or 7,540 with both machines.
 `matrix.py` and `assemble.py` also accept `--themes` and `--machines`. Use `--gdb PATH` on
 capture or matrix for a Python-enabled RISC-V GDB.
 

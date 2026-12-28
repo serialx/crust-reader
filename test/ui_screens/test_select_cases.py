@@ -16,8 +16,6 @@ import select_cases as plan
 import themes
 
 
-# 226 theme cases stage the same card as another planned case; 88 more inject Grid where it acts as Lyra.
-REPEATS = 226 + 88
 # The rules of a plan do not depend on the machines. These tests take every case.
 select_both = partial(plan.select, machines=plan.MACHINES)
 
@@ -39,7 +37,8 @@ class SelectionTests(unittest.TestCase):
             self.assertIn(name, self.guards)
             self.assertEqual(plan.runner(name), 'sync_lane.py')
         self.assertTrue(self.guards.keys() <= self.all)
-        self.assertEqual(len([n for n in self.all if '/' not in n]), 1892 + 90 + 1 + 4 + 4 + 4 + 32 + 4 + 4 + 20 + 8 + 2 + 2 + 8 - REPEATS + 648)
+        # The 2,409 distinct stock cases plus 40 X3 groups in both polarities.
+        self.assertEqual(len([n for n in self.all if '/' not in n]), 2409 + 2 * 40)
         for family, count in [('launch/', 150), ('complete/', 4), ('update/', 312), ('sleep/', 152), ('wake/', 216)]:
             self.assertEqual(len(self.index[family]), count)
         self.assertIn('x3-o0-d0-fixture-upd-ota-2-theme2', self.all)

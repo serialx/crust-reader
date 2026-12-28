@@ -1,7 +1,8 @@
 #![feature(allocator_api, optimize_attribute, stmt_expr_attributes)]
 #![no_std]
 
-#[cfg(all(crust_shipping, target_pointer_width = "64"))]
+// Non-device archives link the platform host body, which supplies std and its panic runtime.
+#[cfg(not(target_os = "none"))]
 extern crate std;
 
 #[cfg(all(crust_shipping, target_pointer_width = "64"))]
@@ -115,7 +116,7 @@ mod zip;
 pub use xp_ui::ffi;
 mod ui_home;
 
-#[cfg(any(not(crust_shipping), target_os = "none"))]
+#[cfg(target_os = "none")]
 use core::panic::PanicInfo;
 #[cfg(crust_shipping)]
 use crust_platform::InternalHeap;
@@ -130,7 +131,7 @@ unsafe extern "C" {
 #[global_allocator]
 static ALLOCATOR: InternalHeap = InternalHeap;
 
-#[cfg(any(not(crust_shipping), target_os = "none"))]
+#[cfg(target_os = "none")]
 #[panic_handler]
 fn panic(_info: &PanicInfo<'_>) -> ! {
     abort()

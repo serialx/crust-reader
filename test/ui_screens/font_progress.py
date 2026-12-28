@@ -28,7 +28,7 @@ PERIOD_NS = 520_000_000
 
 
 def fixture():
-    return gzip.decompress((capture.HERE.parent / 'text_golden/fonts' / (FONT + '.gz')).read_bytes())
+    return gzip.decompress((capture.HERE.parent / 'text_golden/fonts/NotoSansHebrew_14.cpfont.gz').read_bytes())
 
 
 def redirect(image, root, port, gdb):

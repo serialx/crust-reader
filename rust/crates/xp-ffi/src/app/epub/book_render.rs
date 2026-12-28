@@ -719,20 +719,28 @@ impl EpubSession {
             }
         }
         self.book_clear(access);
-        let empty = app_abi::TerminatedText::from_cstr(c"");
-        let hints = [
-            unsafe { self.resources.translate_terminated(ids::STR_BACK) },
-            empty,
-            empty,
-            empty,
-        ];
-        unsafe { self.resources.draw_footer(&hints) };
-        self.book_popup(if radio {
+        let label = if radio {
             ids::STR_BT_BUILD_REFUSED
         } else {
             ids::STR_INDEX_FAILED
-        });
+        };
+        self.draw_chapter_error(label);
         self.model(|state| state.auto_turn = false);
+    }
+
+    fn draw_chapter_error(&self, label: u16) {
+        // A direct footer has no pixels between strips. Record it in the same
+        // replayable layer as the message, before the single FAST refresh.
+        #[cfg(all(feature = "band-only", target_os = "none", not(feature = "app-test")))]
+        if let Some(app) = crate::app::app() {
+            unsafe { crate::app::scene::overlay::chapter_error(app, label) };
+            return;
+        }
+        let empty = app_abi::TerminatedText::from_cstr(c"");
+        let r = self.resources;
+        let back = ids::STR_BACK;
+        unsafe { r.draw_footer(&[r.translate_terminated(back), empty, empty, empty]) };
+        self.book_popup(label);
     }
 
     #[inline(never)]

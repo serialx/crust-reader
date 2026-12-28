@@ -62,5 +62,5 @@ fe5dd4e06418c08c1cee34c94c186709a19f29faa81e1166046c1db7f7e065a5  rust/crates/xp
 277726ecafac2cfe9d6b651b49cc91bcacc44e2892fb7ce12e7e3e19bb7a505a  rust/crates/xp-ui/src/utility/owner.rs
 ee9442443c2b9fddeebecb53f56115b789ae0a22b8e7decbbc5bf5852754048f  rust/crates/xp-ffi/src/app/viewer/device/rows.rs
 3fbd709a4dcb45058ff7b7d1fe4fbecb110a0e8e1b12e7bacc0ff96ea51ba4f9  rust/crates/xp-ffi/src/app/viewer/device/diagnostic.rs
-8b6fa4269556f35ec783d819b69b5accafa4496a3d83c0dadf2823da93365430  rust/crates/xp-ffi/src/app/scene/overlay.rs
+ce58290d96671ea68bee52db932da85838995e29c8168ff580e2b6a3ca44f905  rust/crates/xp-ffi/src/app/scene/overlay.rs
 af98fd90fbcef693a1bed8852217f47ccccbc80bf54d2718eeeda3804f516bd9  rust/crates/xp-ffi/src/app/home/bands.rs

@@ -1,0 +1,160 @@
+// Native sector adapter for the same patched SdFat as the firmware. All paths
+// supplied by the application are resolved by FsVolume inside the test image.
+#include <FsLib/FsLib.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#include <xp_sd_physical.h>
+#include <xp_settings.h>
+
+#include "boot.h"
+
+namespace {
+struct Image final : FsBlockDeviceInterface {
+  int fd = -1;
+  FILE* file = nullptr;
+  Sector_t sectors{};
+  bool refuse = false;
+  bool isBusy() override { return false; }
+  bool syncDevice() override { return fsync(fd) == 0; }
+  Sector_t sectorCount() override { return sectors; }
+  bool readSector(Sector_t s, uint8_t* out) override { return readSectors(s, out, 1); }
+  bool writeSector(Sector_t s, const uint8_t* in) override { return writeSectors(s, in, 1); }
+  bool readSectors(Sector_t s, uint8_t* out, size_t n) override {
+    check(s <= sectors && n <= sectors - s, "card read range");
+    return pread(fd, out, n * 512, off_t(s) * 512) == ssize_t(n * 512);
+  }
+  bool writeSectors(Sector_t s, const uint8_t* in, size_t n) override {
+    check(s <= sectors && n <= sectors - s, "card write range");
+    if (refuse) {
+      std::puts("card refused sector write");
+      return false;
+    }
+    return pwrite(fd, in, n * 512, off_t(s) * 512) == ssize_t(n * 512);
+  }
+  ~Image() {
+    if (file) fclose(file);
+  }
+};
+Image image;
+FsVolume volume;
+
+// Mirror the .bak recovery, .tmp close and publish order of
+// freeink-sdk/libs/hardware/SDCardManager/src/SDCardManager.cpp:560-614.
+bool recover(const char* path, const char* backup) {
+  return !volume.exists(backup) || ((!volume.exists(path) || volume.remove(path)) && volume.rename(backup, path));
+}
+
+bool publish(const char* path, const char* tmp, const char* backup) {
+  if (!recover(path, backup)) return false;
+  const bool previous = volume.exists(path);
+  if (previous && !volume.rename(path, backup)) return false;
+  if (!volume.rename(tmp, path) || (previous && !volume.remove(backup))) {
+    if (previous) recover(path, backup);
+    return false;
+  }
+  return true;
+}
+
+std::string readFile(const char* path) {
+  auto file = volume.open(path, O_RDONLY);
+  if (!file && !volume.exists(path)) file = volume.open((std::string(path) + ".bak").c_str(), O_RDONLY);
+  if (!file || file.size() > 50000) return {};
+  std::string contents(file.size(), '\0');
+  if (file.read(contents.data(), contents.size()) != int(contents.size())) return {};
+  return contents;
+}
+
+static_assert(sizeof(FsFile*) <= sizeof(XpSdFileSlot) && alignof(FsFile*) <= alignof(XpSdFileSlot));
+FsFile*& handle(XpSdFileSlot* slot) { return *std::launder(reinterpret_cast<FsFile**>(slot)); }
+
+void list(FsFile& dir, const std::string& prefix) {
+  FsFile entry;
+  while (entry.openNext(&dir, O_RDONLY)) {
+    char name[256];
+    uint16_t date, time;
+    check(entry.getName(name, sizeof(name)) && entry.getModifyDateTime(&date, &time), "card entry");
+    const auto path = prefix + "/" + name;
+    std::printf("entry %s %u %u %u\n", path.c_str(), unsigned(entry.size()), date, time);
+    if (entry.isDirectory()) list(entry, path);
+    entry.close();
+  }
+}
+}  // namespace
+
+extern "C" uint32_t millis() { return tick(); }
+
+void mountCard(const char* path, bool refuse) {
+  image.file = std::fopen(path, "r+b");
+  if (image.file) image.fd = fileno(image.file);
+  struct stat st{};
+  check(image.fd >= 0 && !fstat(image.fd, &st) && st.st_size % 512 == 0, "image");
+  image.sectors = st.st_size / 512;
+  image.refuse = refuse;
+  check(volume.begin(&image, true, 1), "mount partition");
+  std::printf("free clusters %d\n", volume.freeClusterCount());
+  auto root = volume.open("/");
+  check(bool(root), "card root");
+  list(root, "");
+}
+
+extern "C" {
+void xp_store_init(void* p) {
+  call(__func__);
+  static_assert(sizeof(std::string) <= sizeof(XpStoreLoad::text) && alignof(std::string) <= alignof(uintptr_t));
+  new (p) std::string();
+}
+void xp_store_destroy(std::string* p) {
+  call(__func__);
+  std::destroy_at(p);
+}
+bool xp_store_exists(const char* path) {
+  call(__func__);
+  std::printf("exists %s\n", path);
+  return volume.exists(path);
+}
+XpStoreBytes xp_store_read(const char* path, std::string* text) {
+  call(__func__);
+  *text = readFile(path);
+  return {reinterpret_cast<const uint8_t*>(text->c_str()), text->size()};
+}
+void xp_store_mkdir() {
+  call(__func__);
+  std::printf("mkdir existing %d\n", volume.mkdir("/.crosspoint"));
+}
+bool xp_store_write(const char* path, std::string* data) {
+  call(__func__);
+  const auto backup = std::string(path) + ".bak";
+  const auto tmp = std::string(path) + ".tmp";
+  if (!recover(path, backup.c_str())) return false;
+  auto file = volume.open(tmp.c_str(), O_RDWR | O_CREAT | O_TRUNC);
+  if (!file) return false;
+  const bool synced = file.write(data->data(), data->size()) == data->size() && file.sync();
+  const bool closed = file.close();
+  if (!synced || !closed || !publish(path, tmp.c_str(), backup.c_str())) {
+    volume.remove(tmp.c_str());
+    return false;
+  }
+  check(readFile(path) == *data, "reopen published document");
+  return true;
+}
+
+void xp_native_sd_handle_init(XpSdFileSlot* slot) {
+  call(__func__);
+  new (slot) FsFile*(new FsFile);
+}
+void xp_native_sd_handle_destroy(XpSdFileSlot* slot) {
+  call(__func__);
+  delete handle(slot);
+}
+int32_t xp_native_sd_directory_open(XpSdFileSlot* slot, const char* path) {
+  call(__func__);
+  auto& dir = *handle(slot);
+  dir = volume.open(path);
+  return !dir ? 0 : dir.isDirectory() ? 1 : -1;
+}
+bool xp_web_sd_open(XpSdFileSlot* slot, const char* path) {
+  call(__func__);
+  *handle(slot) = volume.open(path);
+  return bool(*handle(slot));
+}
+}

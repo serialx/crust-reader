@@ -192,17 +192,21 @@ coordinator [judges the counters once per step](../decisions/05-budgets.md).
 A rise expected by the task card does not hold the unit.
 
 Use `check` for the worktree. It requires an exact count lock for each file.
-For an integration step, run `step BASE HEAD`. It matches each counter
-separately for shipping and host-only code. After setting aside unchanged
-items, it matches identical moves first, then edits in the same file,
+Once the worktree matches HEAD, `check` sees no source changes, so use
+`step BASE HEAD` to review committed changes against the previous step.
+`check`, `update`, `compare` and `step` match each counter separately
+for shipping and host-only code. After setting aside unchanged
+items, they match identical moves first, then edits in the same file,
 then replacements in another file of the same crate. Each deletion counts
 once. Only identical moves can cross crates.
 
-New allowance cards must cover exactly the unmatched additions per counter,
-even when the total falls. A new port contract pair always counts as new.
+`check` rejects unmatched additions. For `update`, stage new allowance cards
+covering exactly those additions per counter, even when the total falls.
+`step` reads committed cards. A new port contract pair always counts as new.
 Verify the port inventory on the linked image.
 
-The strict check rejects increases in existing production files. New
+Both `check` and `update` credit each identical move only to its destination
+file and counter. Otherwise, existing production file counts cannot rise. New
 production files start at zero exports, named C functions and function-pointer
 fields. They can take other counts from a split within the old totals. Put
 `#![forbid(unsafe_code)]` at file scope or explain the exception on the first

@@ -960,10 +960,22 @@ def totals(tree):
     return dict(sorted(total.items()))
 
 
+def with_import_counts(production, inventory):
+    # Imports are source sites but have no column in the version 2 lock.
+    files = production["files"].copy()
+    for path, row in files.items():
+        count = sum(kind == "imports" for kind, _, _ in inventory[path].sites)
+        if count:
+            files[path] = dict(row, imports=count)
+    return dict(production, files=files)
+
+
 def violations(old, new, *, result=None, layers=None, renamed=None, step=False):
     # Without source evidence (count-only callers) no move is credited.
     before_total, after_total = totals(old), totals(new)
-    moved = {m["to"] for m in result["moves"]} if result else set()
+    moves = result["moves"] if result else []
+    moved = {m["to"] for m in moves}
+    credits = Counter((m["to"], m["counter"]) for m in moves)
     allowed = {a["counter"] for a in result["allowances"]} if result else set()
     reported = set()
     for path, row in new["files"].items():
@@ -979,13 +991,17 @@ def violations(old, new, *, result=None, layers=None, renamed=None, step=False):
                 continue
             if "unsafe" in allowed and (key.startswith("unsafe_") or key == "largest_block"):
                 continue
-            if step or path in moved or (before is None and key not in ("exports", "extern_c_fns", "fn_fields")):
-                # Exact identity and multiplicity were checked independently.
+            # A split can take some counts from the total. Derived measures
+            # such as unsafe lines have no individual sites to credit.
+            split = before is None and key not in ("exports", "extern_c_fns", "fn_fields")
+            if step or split or (path in moved and key not in budget.KINDS):
                 if key not in reported and after_total[key] > before_total.get(key, 0):
                     reported.add(key)
                     yield f"{path}: total {key} {before_total.get(key, 0)} -> {after_total[key]}"
-            elif value > (before or {}).get(key, 0):
-                yield f"{path}: {key} {(before or {}).get(key, 0)} -> {value}"
+                continue
+            limit = (before or {}).get(key, 0) + credits[path, key]
+            if value > limit:
+                yield f"{path}: {key} {limit} -> {value}"
     yield from budget.edge_errors(old["crates"], new["crates"], layers or budget.default_layers())
     for lint, count in new.get("clippy", {}).items():
         limit = old["clippy"].get(lint, 0)
@@ -1140,7 +1156,8 @@ def main():
             baseline["clippy"] = fixture_base["production"]["clippy"]
     new["grandfathered"] = [p for p in unreasoned(new["fixtures"])
                              if renamed.get(p, p) in fixture_base["grandfathered"]]
-    errors.extend(violations(baseline, new["production"], result=result, layers=layers,
+    errors.extend(violations(with_import_counts(baseline, before), with_import_counts(new["production"], after),
+                             result=result, layers=layers,
                              renamed=renamed, step=args.action == "step"))
     errors.extend(fixture_violations(fixture_base, new, renamed))
     if args.action == "check" and not errors and old != new:

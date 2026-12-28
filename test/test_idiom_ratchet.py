@@ -29,7 +29,7 @@ class SourceTests(unittest.TestCase):
             with self.subTest(target=target):
                 after = {"a.rs": target}
                 _, destinations = ratchet.budget.inventory(after)
-                groups = ratchet.budget.compare_sites(sources, destinations, before, after, step=True)
+                groups = ratchet.budget.compare_sites(sources, destinations, before, after)
                 self.assertEqual(tuple(map(len, groups)), expected)
 
     def test_each_increase_is_named(self):
@@ -182,15 +182,10 @@ struct Row { callback: fn(), data: *const u8 }
         self.assertCountEqual([m["counter"] for m in data["moves"]], ratchet.budget.KINDS)
         self.assertTrue(all(m["from"].endswith("leaf.rs") and m["to"].endswith("moved.rs")
                             for m in data["moves"]))
-        for match, replacement, counter in [
-                ("send", "renamed", "exports"), ("read", "other", "imports"),
-                ("callback", "changed", "fn_fields"), ("*const", "*mut", "raw_fields"),
-                ("read(); } }", "other(); } }", "unsafe"),
-                ("read(); } }", "read(); } unsafe { read(); } }", "unsafe")]:
-            with self.subTest(counter=counter):
-                moved.write_text(self.reason + original.replace(match, replacement))
-                result = self.run_tool("update", "--clippy", self.report, status=1)
-                self.assertIn("new " + counter, result.stderr)
+        moved.write_text(self.reason + original + original)
+        result = self.run_tool("update", "--clippy", self.report, status=1)
+        for counter in ratchet.budget.KINDS:
+            self.assertIn("new " + counter, result.stderr)
 
     def test_step_uses_committed_sources_and_ignores_forged_lock(self):
         self.source.write_text(self.unsafe * 2)
@@ -221,15 +216,20 @@ struct Row { callback: fn(), data: *const u8 }
         self.run_tool("step", "HEAD^", status=1)
 
     def test_step_edit_and_strict_check(self):
-        self.source.write_text("unsafe fn renamed() {}")
-        self.assertIn("new unsafe", self.run_tool("check", status=1).stderr)
+        self.source.write_text("unsafe fn renamed() { let _ = 1; }")
+        self.run_tool("check")
+        self.run_tool("update", "--clippy", self.report)
         self.commit()
+        self.run_tool("check")
         result = self.run_tool("step", "HEAD^")
         edit, = [line for line in result.stdout.splitlines() if line.startswith("edit unsafe ")]
         self.assertEqual(edit.count("rust/crates/x/src/lib.rs"), 2)
         self.assertIn("fn f", edit)
         self.assertIn("fn renamed", edit)
         self.source.write_text("unsafe fn a() {} unsafe fn b() {}")
+        for action in ("check", "update"):
+            result = self.run_tool(action, "--clippy", self.report, status=1)
+            self.assertEqual(result.stderr.count("new unsafe"), 1)
         self.commit()
         result = self.run_tool("step", "HEAD^", status=1)
         self.assertEqual(result.stderr.count("new unsafe"), 1)
@@ -244,6 +244,74 @@ struct Row { callback: fn(), data: *const u8 }
         self.source.write_text("mod leaf;")
         leaf.write_text(self.reason + "unsafe fn f() {}")
         self.assertIn("counts changed", self.run_tool("check", status=1).stderr)
+        self.run_tool("update", "--clippy", self.report)
+        self.run_tool("check")
+
+    def test_move_does_not_cover_renamed_export(self):
+        self.source.write_text(self.unsafe + self.export)
+        self.commit()
+        self.source.write_text("mod leaf;")
+        leaf = self.source.with_name("leaf.rs")
+        leaf.write_text(self.reason + self.unsafe)
+        self.run_tool("update", "--clippy", self.report)
+        self.run_tool("check")
+        leaf.write_text(self.reason + self.unsafe + self.export.replace("callback", "other"))
+        for action in ("check", "update"):
+            result = self.run_tool(action, "--clippy", self.report, status=1)
+            for counter in ("exports", "extern_c_fns"):
+                self.assertIn(f"leaf.rs: {counter} 0 -> 1", result.stderr)
+        self.commit()
+        result = self.run_tool("step", "HEAD^")
+        for match in ("move unsafe", "replacement exports", "replacement extern_c_fns"):
+            self.assertIn(match, result.stdout)
+
+    def test_existing_file_gets_only_two_move_credits(self):
+        leaf = self.source.with_name("leaf.rs")
+        leaf.write_text(self.reason)
+        moved = "unsafe fn f() {} unsafe fn g() {}"
+        self.source.write_text("mod leaf; " + moved + " unsafe fn h() {}")
+        self.commit()
+        self.source.write_text("mod leaf;")
+        leaf.write_text(self.reason + moved + " unsafe fn renamed() {}")
+        for action in ("check", "update"):
+            result = self.run_tool(action, "--clippy", self.report, status=1)
+            self.assertIn("leaf.rs: unsafe 2 -> 3", result.stderr)
+        leaf.write_text(self.reason + moved)
+        self.run_tool("update", "--clippy", self.report)
+        self.run_tool("check")
+
+    def test_import_rise_in_existing_file_uses_source_counts(self):
+        leaf = self.source.with_name("leaf.rs")
+        leaf.write_text(self.reason + 'extern "C" { fn original(); }')
+        self.source.write_text('mod leaf; extern "C" { fn read(); }')
+        self.commit()
+        self.source.write_text("mod leaf;")
+        leaf.write_text(self.reason + 'extern "C" { fn original(); fn renamed(); }')
+        for action in ("check", "update"):
+            result = self.run_tool(action, "--clippy", self.report, status=1)
+            self.assertIn("leaf.rs: imports 1 -> 2", result.stderr)
+        leaf.write_text(self.reason + 'extern "C" { fn original(); fn read(); }')
+        self.run_tool("update", "--clippy", self.report)
+        self.run_tool("check")
+
+    def test_stale_lock_with_unchanged_sources(self):
+        lock = ratchet.read_lock(self.lock)
+        lock["production"]["files"]["rust/crates/x/src/lib.rs"]["unsafe"] = 2
+        ratchet.write_lock(self.lock, lock)
+        self.assertIn("counts changed", self.run_tool("check", status=1).stderr)
+
+    def test_replacement_can_split_into_new_file_only(self):
+        self.source.write_text("mod leaf;")
+        leaf = self.source.with_name("leaf.rs")
+        leaf.write_text(self.reason + self.unsafe)
+        self.run_tool("update", "--clippy", self.report)
+        self.assertIn("replacement unsafe", self.run_tool("check").stdout)
+        self.commit()
+        self.source.write_text("mod leaf; unsafe fn other() {}")
+        leaf.write_text(self.reason)
+        for action in ("check", "update"):
+            result = self.run_tool(action, "--clippy", self.report, status=1)
+            self.assertIn("lib.rs: unsafe 0 -> 1", result.stderr)
 
     def test_step_move_then_edit_then_replacement(self):
         leaf = self.source.with_name("leaf.rs")
@@ -254,6 +322,9 @@ struct Row { callback: fn(), data: *const u8 }
         leaf.write_text(self.reason + "unsafe fn f() {} unsafe fn a() {}")
         self.commit()
         data = json.loads(self.run_tool("step", "HEAD^", "--json").stdout)
+        compared = json.loads(self.run_tool("compare", "HEAD^", "HEAD", "--json", status=1).stdout)
+        for group in ("moves", "edits", "replacements"):
+            self.assertEqual(compared[group], data[group])
         move, = data["moves"]
         edit, = data["edits"]
         replacement, = data["replacements"]

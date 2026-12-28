@@ -102,7 +102,7 @@ def inventory(files):
     return counts, occurrences
 
 
-def compare_sites(sources, destinations, before, after, *, step):
+def compare_sites(sources, destinations, before, after):
     # Cancel unchanged occurrences first. Each pass consumes both sides of
     # every match before the next, less restrictive pass sees the remainder.
     removed = sorted((sources - destinations).elements())
@@ -126,10 +126,8 @@ def compare_sites(sources, destinations, before, after, *, step):
         return matches, unused, unmatched
 
     moves, removed, added = pair(removed, added, lambda site, files: (site.label, site.digest))
-    edits, replacements = [], []
-    if step:
-        edits, removed, added = pair(removed, added, lambda site, files: (files[site.path].crate, site.path))
-        replacements, _, added = pair(removed, added, lambda site, files: files[site.path].crate)
+    edits, removed, added = pair(removed, added, lambda site, files: (files[site.path].crate, site.path))
+    replacements, _, added = pair(removed, added, lambda site, files: files[site.path].crate)
     additions = [dict(counter=s.counter, item=s.label, id=s.digest, to=s.path) for s in added]
     return moves, edits, replacements, additions
 
@@ -157,8 +155,7 @@ def allowances(old, new):
 def evaluate(before, after, base, tip, *, action="check"):
     old, sources = inventory(before)
     new, destinations = inventory(after)
-    moves, edits, replacements, additions = compare_sites(sources, destinations, before, after,
-                                                         step=action == "step")
+    moves, edits, replacements, additions = compare_sites(sources, destinations, before, after)
     _, previous, prior = inputs(base)
     layers, current, cards = inputs(tip)
     errors = []

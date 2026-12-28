@@ -534,6 +534,29 @@ class AllocationEvidence(unittest.TestCase):
         self.assertFalse(heap.requests(old, new, 'before', 'after')['new'])
         self.assertTrue(heap.requests(old, other, 'before', 'after')['new'])
 
+    def test_open_log_length_collision_needs_an_ordered_match(self):
+        def capture(tick, suffix='', adjacent=False):
+            book = f'[{tick}] [BMC] Failed to open file for reading: /' + 'b' * 50
+            progress = f'[{tick}] [ERS] Failed to open file for reading: /' + 'p' * 54 + suffix
+            image = book.replace('[BMC]', '[IMG]')
+            sizes = [len(line.encode()) + 2 for line in (book, progress)]
+            run = self.capture([(size, size + 16, heap.PRINT, 200) for size in sizes])
+            # The IMG line came from openForPaint, with no Print request.
+            lines = [book, image, progress] if adjacent else [book, progress, image]
+            (run / 'console.jsonl').write_text('\n'.join(json.dumps(dict(line=line)) for line in lines))
+            return run, sizes
+
+        old, _ = capture(10001)
+        new, sizes = capture(9999)
+        result = heap.requests(old, new, 'before', 'after')
+        self.assertEqual(result['new'], [])
+        self.assertEqual([e['event'] for e in result['omitted']], [1, 1, 2, 2])
+        # An extra byte count at the same Print and open sites is still a finding.
+        changed, other = capture(9999, suffix='more')
+        self.assertEqual(heap.requests(old, changed, 'before', 'after')['new'], [[1, other[1], 1]])
+        ambiguous, _ = capture(9999, adjacent=True)
+        self.assertEqual(heap.requests(old, ambiguous, 'before', 'after')['new'], [[1, sizes[0], 1]])
+
     def test_command_options_and_findings(self):
         def run(old, new, *flags):
             args = ['network_heap.py', 'x3-o0-d0-general', '--parent', str(old), '--candidate', str(new), *flags]

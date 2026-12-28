@@ -82,11 +82,17 @@ class InventoryTest(unittest.TestCase):
                     package_names.add(package.removesuffix(".git"))
                 self.assertEqual(package_names, set(release_license.LIBRARY_NOTICES))
         for filename in release_license.SDK_NOTICES:
-            self.assertTrue(
-                (ROOT / "freeink-sdk" / filename).is_file(),
-                f"Missing freeink-sdk/{filename}. Initialize the SDK and icons with "
-                "git submodule update --init --recursive freeink-sdk",
-            )
+            if (ROOT / "freeink-sdk" / filename).is_file():
+                continue
+            if filename == "libs/assets/Icons/lucide/LICENSE":
+                self.fail(
+                    "Missing the SDK's Lucide submodule (freeink-sdk/libs/assets/Icons/lucide/LICENSE). "
+                    "Use a local Lucide checkout containing the pinned commit. From the repository root run "
+                    "GIT_ALLOW_PROTOCOL=file git -C freeink-sdk "
+                    "-c submodule.libs/assets/Icons/lucide.url=/absolute/path/to/lucide "
+                    "submodule update --init --no-fetch -- libs/assets/Icons/lucide",
+                )
+            self.fail(f"Missing freeink-sdk/{filename}. Check the pinned SDK checkout.")
 
     def test_every_local_library_has_a_reviewed_classification(self):
         libraries = {path.name for path in (ROOT / "lib").iterdir() if path.is_dir() and not path.name.startswith(".")}

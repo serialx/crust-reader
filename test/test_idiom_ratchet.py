@@ -17,6 +17,21 @@ def tree(source):
 
 
 class SourceTests(unittest.TestCase):
+    def test_step_label_only_change_obeys_crate_and_scope(self):
+        def source(label, crate="x", shipping=True):
+            return ratchet.budget.Source(b"", [("unsafe", label, "same digest")], crate, shipping)
+
+        before = {"a.rs": source("old")}
+        _, sources = ratchet.budget.inventory(before)
+        for target, expected in [(source("new"), (0, 1, 0, 0)),
+                                 (source("new", crate="y"), (0, 0, 0, 1)),
+                                 (source("old", shipping=False), (0, 0, 0, 1))]:
+            with self.subTest(target=target):
+                after = {"a.rs": target}
+                _, destinations = ratchet.budget.inventory(after)
+                groups = ratchet.budget.compare_sites(sources, destinations, before, after, step=True)
+                self.assertEqual(tuple(map(len, groups)), expected)
+
     def test_each_increase_is_named(self):
         for key, source in {
             "unsafe": "unsafe fn f() {}",
@@ -204,6 +219,99 @@ struct Row { callback: fn(), data: *const u8 }
         self.source.write_text(self.source.read_text() + " unsafe fn h() {}")
         self.commit()
         self.run_tool("step", "HEAD^", status=1)
+
+    def test_step_edit_and_strict_check(self):
+        self.source.write_text("unsafe fn renamed() {}")
+        self.assertIn("new unsafe", self.run_tool("check", status=1).stderr)
+        self.commit()
+        result = self.run_tool("step", "HEAD^")
+        edit, = [line for line in result.stdout.splitlines() if line.startswith("edit unsafe ")]
+        self.assertEqual(edit.count("rust/crates/x/src/lib.rs"), 2)
+        self.assertIn("fn f", edit)
+        self.assertIn("fn renamed", edit)
+        self.source.write_text("unsafe fn a() {} unsafe fn b() {}")
+        self.commit()
+        result = self.run_tool("step", "HEAD^", status=1)
+        self.assertEqual(result.stderr.count("new unsafe"), 1)
+        self.assertEqual(result.stdout.count("edit unsafe "), 1)
+
+    def test_strict_lock_detects_redistribution_with_unchanged_totals(self):
+        leaf = self.source.with_name("leaf.rs")
+        self.source.write_text("mod leaf; unsafe fn f() {}")
+        leaf.write_text(self.reason)
+        self.run_tool("update", "--clippy", self.report)
+        self.commit()
+        self.source.write_text("mod leaf;")
+        leaf.write_text(self.reason + "unsafe fn f() {}")
+        self.assertIn("counts changed", self.run_tool("check", status=1).stderr)
+
+    def test_step_move_then_edit_then_replacement(self):
+        leaf = self.source.with_name("leaf.rs")
+        self.source.write_text("mod leaf; unsafe fn f() {} unsafe fn g() {} unsafe fn h() {}")
+        leaf.write_text(self.reason)
+        self.commit()
+        self.source.write_text("mod leaf; unsafe fn z() {}")
+        leaf.write_text(self.reason + "unsafe fn f() {} unsafe fn a() {}")
+        self.commit()
+        data = json.loads(self.run_tool("step", "HEAD^", "--json").stdout)
+        move, = data["moves"]
+        edit, = data["edits"]
+        replacement, = data["replacements"]
+        self.assertIn("fn f", move["item"])
+        self.assertIn("fn z", edit["item"])
+        self.assertIn("fn a", replacement["item"])
+        self.assertTrue(replacement["from"].endswith("lib.rs"))
+        self.assertTrue(replacement["to"].endswith("leaf.rs"))
+        self.assertCountEqual([edit["old_item"], replacement["old_item"]],
+                              ["unsafe fn g ( ) { }", "unsafe fn h ( ) { }"])
+
+    def test_step_cross_crate_allowances_with_falling_total(self):
+        other = self.root / "rust/crates/crust-app"
+        (other / "src").mkdir(parents=True)
+        (other / "Cargo.toml").write_text('[package]\nname="crust-app"\n')
+        target = other / "src/lib.rs"
+        target.write_text(self.reason)
+        self.source.write_text("unsafe fn f() {} unsafe fn g() {} unsafe fn h() {}")
+        self.commit()
+        base = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=self.root, text=True).strip()
+        self.source.write_text("")
+        target.write_text(self.reason + "unsafe fn a() {} unsafe fn b() {}")
+        self.commit()
+        self.assertEqual(self.run_tool("step", base, status=1).stderr.count("new unsafe"), 2)
+        path = self.root / ratchet.budget.ALLOWANCES / "P1.json"
+        path.parent.mkdir(parents=True)
+        for amount, status, message in [(1, 1, "new unsafe"), (3, 1, "exceeds"), (2, 0, "")]:
+            path.write_text(json.dumps(dict(reason="adapter", unit="P1", counter="unsafe", amount=amount)))
+            self.commit()
+            result = self.run_tool("step", base, status=status)
+            if status:
+                self.assertIn(message, result.stderr)
+            else:
+                self.assertEqual(result.stderr, "")
+        self.assertIn("workspace unsafe 3 2 -1 0 2", result.stdout)
+
+    def test_step_fixture_cannot_fund_production(self):
+        fixture = self.source.parents[1] / "tests/host.rs"
+        fixture.parent.mkdir()
+        fixture.write_text(self.reason + self.unsafe)
+        self.commit()
+        fixture.write_text(self.reason)
+        self.source.write_text("unsafe fn f() {}" + self.unsafe)
+        self.commit()
+        self.assertIn("new unsafe", self.run_tool("step", "HEAD^", status=1).stderr)
+        self.assertIn("new unsafe", self.run_tool("step", "HEAD", "HEAD^", status=1).stderr)
+
+    def test_step_changed_contract_pair_is_new(self):
+        folder = self.root / "scripts/rust_ports"
+        folder.mkdir()
+        for name in ports.CONTRACTS.values():
+            (folder / name).write_text("")
+        path = folder / "ports.lock"
+        path.write_text("A f")
+        self.commit()
+        path.write_text("A g")
+        self.commit()
+        self.assertIn("new routes A g", self.run_tool("step", "HEAD^", status=1).stderr)
 
     def test_allowance_must_be_staged_for_lock_preparation(self):
         self.source.write_text("unsafe fn f() {} unsafe fn g() {}")

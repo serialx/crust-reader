@@ -53,7 +53,14 @@ void SettingsActivity::applyUiSettingChange(uint8_t CrossPointSettings::*) {
             limit = next(line for line in buttons.splitlines() if "static constexpr int MAX_OPTIONS =" in line)
             handle = limit + "\n" + handle
         write("buttons.inc", handle)
-        write("lock.inc", definition(manager, "runtime.render_lock = []() -> void*") + ";")
+        if "void* xp_platform_render_lock(" in manager:
+            write("lock_function.inc", definition(manager, 'extern "C" void* xp_platform_render_lock('))
+            begin = definition(manager, "void ActivityManager::begin(")
+            write("lock.inc", next(line for line in begin.splitlines() if "runtime.render_lock =" in line))
+        else:
+            # Historical snapshots installed the blocking acquisition inline.
+            write("lock_function.inc", "")
+            write("lock.inc", definition(manager, "runtime.render_lock = []() -> void*") + ";")
         write("frame.inc", definition(manager, "void ActivityManager::renderTaskLoop("))
         if "void UITheme::changeTheme(" in theme:
             write("pending.inc", definition(header, "bool themeChangePending("))

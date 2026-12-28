@@ -661,9 +661,9 @@ impl App {
             return self.adopt_fixture(unsafe { (self.legacy.create)(launch) });
         }
         if launch.kind == abi::SETTINGS {
-            #[cfg(feature = "app-test")]
-            return None;
-            #[cfg(not(feature = "app-test"))]
+            // The comparison shell enters the real root for Home navigation
+            // and pixel checks. It has no section services, so it cannot
+            // push a child through the section arm below.
             return settings::create(app()?, unsafe { launch.value.settings_section });
         }
         if launch.kind == abi::SETTINGS_SECTION {

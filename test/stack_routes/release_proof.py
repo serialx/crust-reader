@@ -158,6 +158,17 @@ def loading_lock(body, calls, call_edge):
     return dict(sites=sites, bindings=bindings)
 
 
+def model_sites(owner, block, call_edge, locks, unlocks):
+    # ModelCell::with now uses crust_platform::model_lock and ModelGuard::drop.
+    # Count the direct sites too, including the shared tail unlock in exit.
+    for name, count in [(platform_names.MODEL_LOCK, locks), (platform_names.MODEL_UNLOCK, unlocks)]:
+        edge = call_edge(owner, name)["callee"]
+        assert edge["frame"] == 0
+        target = int(edge["target"], 16)
+        sites = re.findall(rf"\b(?:jalr?|jr?)\s+[^\n]*?\b{target:x} <{name}>$", block, re.M)
+        assert len(sites) == count, (owner, name, sites)
+
+
 def logs(spec, functions, blocks, call_edge):
     # epub/logging.rs:6–15 and net_log.rs:903. Only severity 0 is removed
     # at level 1. Verify each surviving owner and the absence of the debug
@@ -165,15 +176,16 @@ def logs(spec, functions, blocks, call_edge):
     debug = {
         SESSION + "book_format_log": {SESSION + "book_loading_log::receive": (16, None)},
         CHILD + "activity_log": {
-            CHILD + "enter": (32, SESSION + "lock_resources"),
+            CHILD + "enter": (48, SESSION + "lock_resources"),
             CHILD + "exit": (368, SESSION + "check_resources"),
         },
         DEFINITION + "log_heap": {DEFINITION + "navigate": (96, "<xp_ffi::app::epub::abi::XpEpubLeaves>::font_release")},
         "xp_mode_scroll": {"xp_ffi::app::network_modes::input": (96, "<xp_ui::runtime::SceneGate>::input")},
     }
     removed = {}
-    indirect_counts = {CHILD + "enter": 6, CHILD + "exit": 20,
-                       DEFINITION + "navigate": 11, "xp_ffi::app::network_modes::input": 11}
+    indirect_counts = {CHILD + "enter": 3, CHILD + "exit": 4,
+                       DEFINITION + "navigate": 7, "xp_ffi::app::network_modes::input": 11}
+    guards = {CHILD + "enter": (1, 1), CHILD + "exit": (8, 7), DEFINITION + "navigate": (2, 2)}
     formatted = LOG + "formatted"
     for label, row in spec["routes"].items():
         path = row["segments"]
@@ -196,6 +208,15 @@ def logs(spec, functions, blocks, call_edge):
                     if child:
                         sites = re.findall(r"\b(?:jalr|jr)\s+\w+$", blocks[a], re.M)
                         assert len(sites) == indirect_counts[a]
+                        if a in guards:
+                            model_sites(a, blocks[a], call_edge, *guards[a])
+                        if a == CHILD + "enter":
+                            assert call_edge(a, platform_names.BUFFER_ALLOCATE)["callee"]["frame"] == 16
+                        if a == CHILD + "exit":
+                            # Option<Buffer> shares the GrayPlan drop glue on this link.
+                            drop = "core::ptr::drop_glue::<core::option::Option<xp_ffi::page_render::gray::GrayPlan>>"
+                            assert call_edge(a, drop)["callee"]["op"] == "tail"
+                            assert call_edge(drop, platform_names.BUFFER_DROP)["callee"]["op"] == "tail"
                 if child:
                     site = call_edge(a, child)
                 else:
@@ -312,7 +333,9 @@ def release_edges(spec, functions, blocks, leaves, att, call_edge, work):
     expand([string + "_M_dispose()", string + "_M_destroy(unsigned int)", "operator delete(void*, unsigned int)"],
            [16, 0, 0])
     stream = "<xp_ffi::app::epub::book_owner::items::Items>::stream"
-    expand([stream, stream + "_reserved", LOG + "formatted"], [0, 160, 304])
+    # book_owner/txt.rs keeps the conversion buffers in a separate frame.
+    txt = "xp_ffi::app::epub::book_owner::txt::stream"
+    expand([stream, stream + "_reserved", txt, LOG + "formatted"], [0, 144, 128, 304])
     # KeyboardEntryActivity.cpp:21. Follow both renderer calls on refusal.
     expand(["KeyboardHardware::~KeyboardHardware()", "GfxRenderer::forgetPresentation(PresentationSource const*) const",
             "GfxRenderer::publishPresentation(PresentationSource const*) const", "OwnedPresentation::release()"],
@@ -412,7 +435,9 @@ def release_edges(spec, functions, blocks, leaves, att, call_edge, work):
                 else:
                     assert i == len(path)-1
                     sites = re.findall(r"\b(?:jalr|jr)\s+\w+$", blocks[a], re.M)
-                    assert len(sites) == (1 if a == progress else 13)
+                    assert len(sites) == (1 if a == progress else 3)
+                    if a == bookmarks + "input_bookmarks":
+                        model_sites(a, blocks[a], call_edge, 5, 5)
                 evidence[label] = dict(removed=path[i:], retained=call_edge(a, target))
                 path[i:] = [target]
     assert seen == inserts.keys() | debug.keys(), (inserts.keys() | debug.keys()) - seen

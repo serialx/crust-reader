@@ -108,6 +108,15 @@ mod app {
     }
     pub mod scene {
         pub mod shown_list {
+            // This stand-in compares addresses directly, so require the
+            // published source to start at the address of the record.
+            macro_rules! starts_with_source {
+                ($record:ty: $first:ident) => {
+                    const _: () = assert!(core::mem::offset_of!($record, $first) == 0);
+                };
+            }
+            pub(crate) use starts_with_source;
+
             /// p36 runs the shipping function.
             pub fn withdraw<T>(record: *const T) {
                 if super::super::super::SHOWN.get().cast() == record {
@@ -310,7 +319,7 @@ mod home {
         pub paint: PaintState,
     }
     pub struct Home {
-        pub receipt: UnsafeCell<MaybeUninit<[u64; 10]>>,
+        pub receipt: UnsafeCell<MaybeUninit<bands::Receipt>>,
         pub render: UnsafeCell<Frame>,
         pub identities: UnsafeCell<Vec<u8>>,
         pub services: &'static Services,

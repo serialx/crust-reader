@@ -34,9 +34,8 @@ FAULTS = (
 
 def run(library, work, fault=None):
     text = replace_once(BANDS.read_text(), MODULES, "use crate::art;\n")
-    # The host has 64-bit pointers.
-    text = replace_once(text, "size_of::<[Command; 2]>()", "size_of::<[u64; 10]>()")
-    text = replace_once(text, "align_of::<Command>()", "align_of::<u64>()")
+    # The probe inspects the typed receipt from main, outside the Home module.
+    text = replace_once(text, "pub(super) struct Slot {", "pub(crate) struct Slot {")
     if fault:
         text = replace_once(text, *fault)
     # Use the actual post-paint writes, including the fitted-title mask.
@@ -48,7 +47,7 @@ def run(library, work, fault=None):
     scene = ROOT / "rust/crates/crust-app/src/scene.rs"
     text = replace_once(text, "use crust_app::scene::with_scene;", f'#[path = "{scene}"] mod draw; use draw::with_scene;')
     (work / "bands.rs").write_text(text)
-    rustc = ["rustc", "--edition=2021", "-Awarnings", "-Copt-level=0"]
+    rustc = ["rustc", "--edition=2021", "--cfg", "crust_shipping", "-Awarnings", "-Copt-level=0"]
     (work / "probe.rs").write_text((HERE / "probe.rs").read_text().replace("/bands.rs", str(work / "bands.rs")))
     subprocess.run([*rustc, work / "probe.rs", "--extern", f"xp_ui={library}", "-o", work / "probe"],
                    check=True, cwd=ROOT / "rust")
@@ -72,7 +71,7 @@ if __name__ == "__main__":
         if run(library, work):
             raise SystemExit("Home failed")
         faults = range(len(FAULTS)) if "--faults" in sys.argv else ()
-        with ThreadPoolExecutor(4) as pool:
+        with ThreadPoolExecutor(3) as pool:
             missed = [name for name in pool.map(lambda index: detects(library, directory, index), faults) if name]
         if missed:
             raise SystemExit(f"Undetected: {missed}")

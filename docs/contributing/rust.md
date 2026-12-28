@@ -179,8 +179,12 @@ check. Missing counters mean zero.
   profile. A module used by the firmware from one of these directories
   still counts as production.
 
-Production counts can only fall in existing files. New production files
-start at zero exports, named C functions and function-pointer fields.
+During the redesign, report the ratchet results for each unit. The
+coordinator [judges the counters once per step](../decisions/05-budgets.md).
+A rise expected by the task card does not hold the unit.
+
+The ratchet rejects increases in existing production files. New production
+files start at zero exports, named C functions and function-pointer fields.
 They can take other counts from a split within the old totals. Put
 `#![forbid(unsafe_code)]` at file scope or explain the exception on the first
 line with `// SAFETY(unsafe_code): This module owns the native allocation boundary.`

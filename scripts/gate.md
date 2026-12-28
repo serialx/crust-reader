@@ -20,12 +20,12 @@ python3 scripts/firmware_size.py compare base/firmware.elf head/firmware.elf --j
 python3 scripts/firmware_size.py budget /tmp/crust/my-unit/release/firmware.bin
 ```
 
-Judge one unit by the source column. Report raw bytes and static RAM too.
+Report the source column for each unit. Report raw bytes and static RAM too.
 At integration, run `budget` on the raw full `gh_release` image. The example
 uses the [Mac release slot](#repeat-less-work) output below. Exit 1 means
 it exceeds the [flash budget](../.agents/rules/hardware-resources.md#flash-size).
-Exit 2 signals an input or tool error. Lower the budget in that paragraph
-when an integration step reduces the image.
+Exit 2 signals an input or tool error. A smaller image does not lower the
+[ceiling](../docs/decisions/05-budgets.md).
 
 The meter partitions loadable ELF sections. It counts aliases once and
 groups unnamed bytes by section and owner. For the same caller and target,
@@ -352,7 +352,8 @@ lines and lock updates.
 
 A compiler failure, incomplete diagnostic stream, unclassified Rust source,
 rule violation or stale lock stops the stage. In `idiom-counts.json` read
-`before.production.total` and `after.production.total` for the unit budgets.
+`before.production.total` and `after.production.total` for each unit. The coordinator
+[judges the counters once per step](../docs/decisions/05-budgets.md).
 The shorter `before.total` and `after.total` refer to the same numbers.
 Use `after.fixtures.total`, `fixture_changes` and `after.grandfathered_count`
 to see fixture costs, signed changes and remaining exceptions. A source

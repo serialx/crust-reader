@@ -33,12 +33,13 @@ change. Explain each increase in one line. The image must fit its partition.
 Inspect the map and compare symbols with `nm -S --size-sort` and `size`
 (see `scripts/rust_size.py:69`).
 
-Judge one unit by its own code: the functions and data that it adds, changes
+Report each unit's own code: the functions and data that it adds, changes
 or removes. The raw image also moves by 1 to 3 KB in code that a unit did not
-touch, because call lengths and inlining choices change. Compare the raw
-`gh_release` image once per integration step. It must not be above the
-budget, which is 5,147,424 bytes (2.1.0-crust.9). When a step makes the
-image smaller, lower the number in this paragraph in the same step.
+touch, because call lengths and inlining choices change. Once per integration
+step the coordinator judges the border counters and compares each raw
+`gh_release` image with its ceiling. X3/X4 must stay within the
+budget, which is 5,446,960 bytes. See [decision 5](../../docs/decisions/05-budgets.md)
+for all boards and how to report temporary and lasting growth.
 
 Keep shared code small. Move common work out of templates, measure fields
 multiplied across item arrays and check for duplicate inline bodies.

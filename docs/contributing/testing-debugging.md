@@ -3,6 +3,8 @@
 Use the [verification commands](../../.agents/rules/testing-debugging.md)
 for the kind of change you made. Start with the smallest reproducer, then
 compare with the parent using the same board profile, settings and input.
+For a screen family that runs on the host, a unit may instead compare
+against its [reference recordings](../decisions/04-recordings.md) once they exist.
 Record what you could check and what still needs hardware.
 
 For byte comparisons across branches, run this in each clean checkout

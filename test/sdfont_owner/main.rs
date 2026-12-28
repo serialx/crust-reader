@@ -57,24 +57,32 @@ const ALLOCATOR: Allocator = Allocator {
     free_styles,
     free_resident: free,
 };
+#[derive(Debug, PartialEq)]
+enum Call {
+    Seek(u32),
+    Read(usize),
+}
 struct Input<'a> {
     bytes: &'a [u8],
     position: usize,
-    calls: usize,
+    calls: Vec<Call>,
     fail_at: usize,
 }
 impl Reader for Input<'_> {
+    fn size(&self) -> u32 {
+        self.bytes.len() as u32
+    }
     fn seek(&mut self, offset: u32) -> bool {
-        self.calls += 1;
-        if self.calls == self.fail_at {
+        self.calls.push(Call::Seek(offset));
+        if self.calls.len() == self.fail_at {
             return false;
         }
         self.position = offset as usize;
         self.position <= self.bytes.len()
     }
     fn read(&mut self, bytes: &mut [u8]) -> usize {
-        self.calls += 1;
-        if self.calls == self.fail_at {
+        self.calls.push(Call::Read(bytes.len()));
+        if self.calls.len() == self.fail_at {
             return 0;
         }
         let count = bytes
@@ -89,15 +97,18 @@ fn input(bytes: &[u8], fail_at: usize) -> Input<'_> {
     Input {
         bytes,
         position: 0,
-        calls: 0,
+        calls: Vec::new(),
         fail_at,
     }
 }
 fn record(bytes: &[u8]) -> Vec<u8> {
+    read_font(&mut input(bytes, 0))
+}
+fn read_font(reader: &mut Input<'_>) -> Vec<u8> {
     let shared = IntervalRegistry::new();
     let mut output = Vec::new();
     let mut value = |v: u32| output.extend_from_slice(&v.to_le_bytes());
-    let font = unsafe { ParsedFont::load(&mut input(bytes, 0), ALLOCATOR, &shared) };
+    let font = unsafe { ParsedFont::load(reader, ALLOCATOR, &shared) };
     value(u32::from(font.is_some()));
     if let Some(f) = font {
         value(f.content_hash());
@@ -195,6 +206,101 @@ mod tests {
         bytes[100..104].copy_from_slice(&66u32.to_le_bytes());
         bytes
     }
+    fn font_id(bytes: &[u8]) -> u32 {
+        parsed_id(&record(bytes))
+    }
+
+    fn parsed_id(parsed: &[u8]) -> u32 {
+        assert_eq!(&parsed[..4], &1u32.to_le_bytes());
+        let hash = u32::from_le_bytes(parsed[4..8].try_into().unwrap());
+        font::registry::font_id(hash, b"IndicTest", 14) as u32
+    }
+
+    fn add_table(bytes: &mut Vec<u8>, toc: usize, checksum: u32, blob: &[u8; 4]) {
+        let offset = bytes.len() as u32;
+        bytes[toc + 28..toc + 32].copy_from_slice(&offset.to_le_bytes());
+        bytes.extend(b"CPSH\x02\0\0\0");
+        bytes.extend(896u32.to_le_bytes());
+        bytes.extend(4u32.to_le_bytes());
+        bytes.extend(checksum.to_le_bytes());
+        bytes.extend(blob);
+    }
+
+    #[test]
+    fn crosspoint_shaping_ids() {
+        // CrossPoint 2.1.0 SdCardFont.cpp:1015 and SdCardFontManager.cpp:18.
+        // FNV-1a over header, TOC in file order, (checksum | 1) in style
+        // order as little-endian words, then "IndicTest" and byte 14.
+        let mut bytes = fixture();
+        bytes.swap(32, 64); // style 3 precedes style 0 on disk
+        assert_eq!(font_id(&bytes), 0xfaee_4717);
+        add_table(&mut bytes, 32, 0xce34_79bd, b"abcd");
+        assert_eq!(font_id(&bytes), 0x50dd_2dcf);
+        add_table(&mut bytes, 64, 0x3f52_79c5, b"Data");
+        assert_eq!(font_id(&bytes), 0x8f7a_442e);
+
+        // Replace just the second blob and its checksum.
+        bytes[192..196].copy_from_slice(&0xd872_e2a5u32.to_le_bytes());
+        bytes[196..].copy_from_slice(b"data");
+        assert_eq!(font_id(&bytes), 0x729b_ee0e);
+        bytes[192] &= !1;
+        assert_eq!(font_id(&bytes), 0x729b_ee0e);
+    }
+
+    #[test]
+    fn crosspoint_rejects_only_the_bad_shaping_section() {
+        let mut bytes = fixture();
+        bytes.swap(32, 64);
+        add_table(&mut bytes, 32, 0xce34_79bd, b"abcd");
+        add_table(&mut bytes, 64, 0xd872_e2a5, b"data");
+        // Bad magic, unsupported version, zero scale or zero length.
+        for field in [0..4, 4..6, 8..12, 12..16] {
+            let mut bad = bytes.clone();
+            bad[152..][field].fill(0);
+            assert_eq!(font_id(&bad), 0x72ee_ef2e);
+        }
+        for len in 176..200 {
+            assert_eq!(font_id(&bytes[..len]), 0xf504_f39f);
+        }
+        assert_eq!(font_id(&bytes[..152]), 0x650d_e4ff);
+    }
+
+    #[test]
+    fn crosspoint_shaping_length_limit_and_io() {
+        use Call::{Read, Seek};
+        let mut bytes = fixture();
+        bytes.swap(32, 64);
+        let mut reader = input(&bytes, 0);
+        read_font(&mut reader);
+        let plain = [
+            Read(32),
+            Read(32),
+            Read(32),
+            Seek(96),
+            Read(12),
+            Seek(96),
+            Read(12),
+            Seek(96),
+            Read(12),
+        ];
+        assert_eq!(reader.calls, plain);
+
+        add_table(&mut bytes, 32, 0xce34_79bd, b"abcd");
+        bytes.resize(172 + 262_145, 0);
+        bytes[164..168].copy_from_slice(&262_145u32.to_le_bytes());
+        assert_eq!(font_id(&bytes), 0x87ce_e1cf); // complete, one byte over the limit
+        bytes[164..168].copy_from_slice(&262_144u32.to_le_bytes());
+        assert_eq!(font_id(&bytes), 0x50dd_2dcf);
+        let mut reader = input(&bytes, 0);
+        read_font(&mut reader);
+        assert_eq!(reader.calls[..plain.len()], plain);
+        assert_eq!(reader.calls[plain.len()..], [Seek(152), Read(20)]);
+        for fail in [plain.len() + 1, plain.len() + 2] {
+            let parsed = read_font(&mut input(&bytes, fail));
+            assert_eq!(parsed_id(&parsed), 0x87ce_e1cf);
+        }
+    }
+
     fn variants() -> Vec<(Vec<u8>, Vec<usize>)> {
         let compact = fixture();
         let mut full = compact.clone();
@@ -254,7 +360,7 @@ mod tests {
         for (bytes, _) in variants() {
             let mut reader = input(&bytes, 0);
             drop(unsafe { ParsedFont::load(&mut reader, ALLOCATOR, &shared) }.unwrap());
-            for fail_at in 1..=reader.calls {
+            for fail_at in 1..=reader.calls.len() {
                 assert!(unsafe {
                     ParsedFont::load(&mut input(&bytes, fail_at), ALLOCATOR, &shared)
                 }

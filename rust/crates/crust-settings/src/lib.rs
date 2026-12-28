@@ -10,5 +10,13 @@
 //! section/edits.rs:47–49 can overlap section/rows.rs:140–148,258–265
 //! (f1c049588). One queued paint can show the wrong dictionary selection.
 
+pub mod buttons;
+pub mod clock;
+pub mod ids;
+pub mod menu;
+pub mod screen;
+pub mod section;
+pub mod state;
 pub mod store;
+pub mod text;
 pub use store::live::Settings;

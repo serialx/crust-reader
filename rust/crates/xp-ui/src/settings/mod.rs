@@ -1,5 +1,6 @@
 #![deny(unsafe_code)]
 mod abi;
+pub use xp_core::i18n::ids;
 pub mod actions;
 pub mod ble;
 pub mod buttons;

@@ -227,6 +227,7 @@ class Reference(unittest.TestCase):
         path = self.source / 'receipts.json'
         summary = rec.receipts.read(path)
         summary['environment']['emulator']['wire_plugin_sha256'] = 'a' * 64
+        summary['environment']['emulator']['wire_host_headers_sha256'] = 'c' * 64
         save(path, summary)
         self.cli('compare', self.source)
         self.index = self.path / 'other-index'
@@ -234,9 +235,47 @@ class Reference(unittest.TestCase):
         meta = json.loads(self.cli('show', NAME, 'manifest'))
         self.assertEqual(meta['wire_plugin_sha256'], 'a' * 64)
         self.assertNotIn('wire_plugin_sha256', meta['emulator'])
+        self.assertEqual(meta['wire_host_headers_sha256'], 'c' * 64)
+        self.assertNotIn('wire_host_headers_sha256', meta['emulator'])
+        summary['environment']['emulator']['wire_host_headers_sha256'] = 'd' * 64
         summary['environment']['emulator']['wire_plugin_sha256'] = 'b' * 64
         save(path, summary)
         self.cli('compare', self.source)
+
+    def test_wire_header_boundaries(self):
+        import shlex
+
+        include = self.path / 'qemu/include'
+        include.mkdir(parents=True)
+        plugin = include / 'qemu-plugin.h'
+        nested = include / 'detail.h'
+        glib = self.path / 'glib.h'
+        system = self.path / 'stdio.h'
+        files = [plugin, nested, glib, system]
+        for header in files:
+            header.write_text('initial')
+        deps = 'wire.o: ' + shlex.join(map(str, [rec.WIRE, *files]))
+        identity = dict(EMU, qemu=str(self.path / 'qemu/bin/qemu'), wire_plugin_sha256='a' * 64)
+        del identity['wire_qemu_headers_sha256']
+        self.addCleanup(rec.wire_dependencies.cache_clear)
+        with patch.object(rec.subprocess, 'check_output', side_effect=lambda cmd, **kw:
+                          deps if cmd[0] == 'cc' else ''):
+            expected = rec.emulator(identity)
+            stamped = dict(identity, **expected)
+            diagnostics = rec.wire_diagnostics(stamped)
+            self.assertEqual(diagnostics['wire_plugin_sha256'], 'a' * 64)
+            for header in (glib, system):
+                header.write_text('changed')
+                rec.wire_dependencies.cache_clear()
+                self.assertEqual(rec.emulator(stamped), expected)
+                current = rec.wire_diagnostics(stamped)
+                self.assertNotEqual(current['wire_host_headers_sha256'], diagnostics['wire_host_headers_sha256'])
+                diagnostics = current
+            for header in (plugin, nested):
+                header.write_text('changed')
+                with self.assertRaisesRegex(ValueError, 'wire plugin headers changed'):
+                    rec.emulator(stamped)
+                header.write_text('initial')
 
     def test_changed_wire_source_and_headers(self):
         wire = self.path / 'wire.c'
@@ -245,7 +284,7 @@ class Reference(unittest.TestCase):
             for args in [('verify', '--index-only'), ('compare', self.source), ('restamp', self.source)]:
                 with self.assertRaisesRegex(ValueError, 'wire.c source changed'):
                     self.cli(*args)
-        self.data['emulator']['wire_headers_sha256'] = '0' * 64
+        self.data['emulator']['wire_qemu_headers_sha256'] = '0' * 64
         save(self.index, self.data)
         with self.assertRaisesRegex(ValueError, 'emulator identity changed'):
             self.cli('verify', '--index-only')

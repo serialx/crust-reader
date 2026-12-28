@@ -21,7 +21,7 @@ import themes
 import panel
 
 IMAGE = '245a295525d7291141590cb58b373b936e7483d4470aea2f4cb2f425b6414c27'
-EMULATOR = '3dcf030134a785e266667b8aa072cdf51b0541398375c42e090c8a1a783a40a2'
+EMULATOR = 'a8e44c639dc89820a0b0bf196e883451be9b78d4ea08190b905d463409f2e905'
 TRACED = 'a0dacf4fd9b1985b0ffe43a3e21d10b11f0a674e906b1a6f263a27c596aa280f'
 PARTS = {'panel', 'refresh', 'shots', 'frames', 'card', 'heap', 'manifest', 'steps', 'seed', 'inputs'}
 # Keep producer code. Exclude planning, command-line wrappers, reporting,
@@ -82,7 +82,7 @@ WIRE = HERE.parent / 'panel_reference/wire.c'
 
 
 @lru_cache
-def wire_headers(include):
+def wire_dependencies(include):
     # Same include paths as setup_emulator.build_wire. Ask the compiler for
     # transitive dependencies too. Never put installation paths in the key.
     try:
@@ -91,8 +91,26 @@ def wire_headers(include):
     except subprocess.CalledProcessError as exc:
         raise ValueError('cannot identify wire plugin headers') from exc
     paths = shlex.split(deps.split(':', 1)[1].replace('\\\n', ' '))
-    headers = [Path(path) for path in paths if Path(path) != WIRE and not path.endswith('/SDKSettings.json')]
-    return digest(encode(sorted((p.name, capture.sha(p)) for p in headers)))
+    qemu, host = [], []
+    for path in map(Path, paths):
+        if path == WIRE or path.name == 'SDKSettings.json':
+            continue
+        if path.is_relative_to(include):
+            qemu.append(path)
+        else:
+            host.append((path.name, capture.sha(path)))
+    if not qemu:
+        raise ValueError('missing QEMU wire plugin headers')
+    return qemu, digest(encode(sorted(host)))
+
+
+def wire_diagnostics(identity):
+    values = {key: identity[key] for key in ('wire_plugin_sha256', 'wire_host_headers_sha256')
+              if key in identity}
+    if 'qemu' in identity:
+        _, host = wire_dependencies(Path(identity['qemu']).parent.parent / 'include')
+        values['wire_host_headers_sha256'] = host
+    return values
 
 
 def emulator(identity):
@@ -103,19 +121,22 @@ def emulator(identity):
     if identity.get('wire_source_sha256', source) != source:
         raise ValueError('wire.c source changed')
     if 'qemu' in identity:
-        headers = wire_headers(Path(identity['qemu']).parent.parent / 'include')
-        if identity.get('wire_headers_sha256', headers) != headers:
+        include = Path(identity['qemu']).parent.parent / 'include'
+        qemu, _ = wire_dependencies(include)
+        headers = digest(encode(sorted((str(p.relative_to(include)), capture.sha(p)) for p in qemu)))
+        if identity.get('wire_qemu_headers_sha256', headers) != headers:
             raise ValueError('wire plugin headers changed')
     else:
-        headers = identity['wire_headers_sha256']
-    return dict(result, wire_source_sha256=source, wire_headers_sha256=headers)
+        headers = identity['wire_qemu_headers_sha256']
+    return dict(result, wire_source_sha256=source, wire_qemu_headers_sha256=headers)
 
 
 def stored_emulator(identity, expected):
     # The original, immutable manifest blobs predate the source stamp. Their
     # content keys still check the diagnostic binary digest, like any byte.
-    if 'wire_source_sha256' not in identity and 'wire_plugin_sha256' in identity:
-        identity = dict(identity, wire_headers_sha256=expected['wire_headers_sha256'])
+    if 'wire_plugin_sha256' in identity or 'wire_headers_sha256' in identity:
+        identity = dict(identity)
+        identity.setdefault('wire_qemu_headers_sha256', expected['wire_qemu_headers_sha256'])
     return emulator(identity)
 
 
@@ -217,8 +238,7 @@ def collect(root, summary, row, contract, reference):
     for k in ('build', 'host_seconds', 'suite_sha256', 'harness_sha256'):
         meta.pop(k, None)
     meta['emulator'] = emulator(meta['emulator'])
-    if 'wire_plugin_sha256' in summary['environment']['emulator']:
-        meta['wire_plugin_sha256'] = summary['environment']['emulator']['wire_plugin_sha256']
+    meta.update(wire_diagnostics(summary['environment']['emulator']))
     for k in ('command', 'host_seconds', 'theme_probe'):
         run.pop(k, None)
     for screen in run['screens']:

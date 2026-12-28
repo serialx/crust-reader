@@ -184,8 +184,15 @@ def wire_migration(index, identity):
     old = index['emulator']
     before = digest(encode(old))
     after = digest(encode(identity))
-    if before != 'f9d53e84a5ac2e3de7368bacdabb4cf3a9b7d79e0bbda471344bd2bdc939c645':
+    if before not in {
+        'f9d53e84a5ac2e3de7368bacdabb4cf3a9b7d79e0bbda471344bd2bdc939c645',  # local binary
+        '3dcf030134a785e266667b8aa072cdf51b0541398375c42e090c8a1a783a40a2',  # all headers
+    }:
         raise ValueError('unknown legacy emulator')
+    # Neither legacy key lets us extract the QEMU header digest separately.
+    # Bind the migration to the reviewed headers from the pinned release.
+    if identity['wire_qemu_headers_sha256'] != '2a637486365ca2f013d1eba26cec54c2ce4b838f04b0895b8696b05d4d3cdf57':
+        raise ValueError('QEMU wire plugin headers changed')
     if rec.EMULATOR not in (before, after) or rec.stored_emulator(old, identity) != identity:
         raise ValueError('emulator changed beyond wire plugin identity')
     return dict(old=before, new=after)
@@ -229,7 +236,7 @@ def restamp(index, names, migration=None):
 def ingest(args, index, store):
     recording = args.command == 'record'
     stamping = args.command == 'restamp'
-    legacy = stamping and 'wire_plugin_sha256' in index['emulator']
+    legacy = stamping and 'wire_qemu_headers_sha256' not in index['emulator']
     migration = None
     sources = {}
     for folder in args.receipts:

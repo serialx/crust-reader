@@ -171,7 +171,7 @@ def record(name, image, identity, out, slots):
     card = stored_card.record(case)
     (case / 'run/card.img').unlink()
     capture.save(case / 'published.json', dict(case=name, image=IMAGE, emulator=rec.emulator(identity),
-                                               wire_plugin_sha256=identity['wire_plugin_sha256'],
+                                               **rec.wire_diagnostics(identity),
                                                contract=contract, steps=steps, seed=initial, card=card, **evidence))
 
 

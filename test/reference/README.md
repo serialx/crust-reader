@@ -130,15 +130,24 @@ Supply every indexed case unless the exact change has a reviewed caller analysis
 For PIC58, supply one case per group in the group list and every indexed
 `reader-index-failed` case. The minimum is always 60. A successful proof records
 the old and new keys, count and SHA-256 of the sorted JSON array of case names.
-The original step 57 identity used the local wire plugin binary. The one-time
-migration uses the same group coverage, checks all other emulator fields and
-updates the pin in recording.py and both indexes. Its proof records both
-identity digests. The binary hash stays in capture metadata for diagnostics.
-The portable key uses wire.c and the names and contents of all included
-headers, including transitive headers. For raw receipts, keep the QEMU
-include directory in place and use the compiler and GLib development files
-from setup_emulator.py. The index alone checks wire.c and the recorded
-header digest without the installed emulator.
+
+The wire observer key covers `wire.c` and all headers it uses from the
+emulator’s own `include` directory, including transitive dependencies.
+Each machine compiles the observer with its own tool chain. GLib,
+compiler and system headers can differ even when the observer produces
+the same result. New capture metadata keeps their combined digest and
+the compiled plugin digest for diagnostics only. To check that a machine
+observes the same results, reproduce indexed cases on it. FIX59B
+reproduced 38 cases on the Mac mini.
+
+For raw receipts, keep the QEMU include directory in place and use the
+compiler and GLib development files from `setup_emulator.py`. The index
+alone checks `wire.c` and the recorded QEMU header digest without the
+installed emulator. To migrate the old binary or combined header key,
+`restamp` requires the same group coverage as PIC58. It checks the
+other emulator fields, updates the pin in recording.py and both indexes,
+and records the old and new digests in the proof.
+
 Other emulator changes need a new baseline. The effective contract includes navigation, waits, inputs,
 faults, gauge and screen definitions. Recompute it per case instead of using the whole suite hash.
 Paths, selection, report, store and judgment code do not invalidate a recording. Producer

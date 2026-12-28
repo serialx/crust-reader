@@ -468,7 +468,30 @@ fn recorded_text_navigation() {
         (0, 8, 0, 2200, 0),
         (0, 4, 0, 2300, 0),
     ];
-    let mut expected = include_str!("../../../../test/text_settings/navigation.golden").lines();
+    // One transcript per tab and initial focus from the SDK navigation run.
+    let mut expected = [
+        0x8d49509d66ebf60e,
+        0x6317246ec1254f4f,
+        0x84e89d6690f81daf,
+        0xc39915f088279d6f,
+        0x881af8ad72482108,
+        0xa072f12f97076f74,
+        0x29ac50d5a1eae58e,
+        0x3da780ebf2c6c9b2,
+        0xf2b972f9c9acec66,
+        0xb595dc2fcc4f89b2,
+        0x683365fae514d7bd,
+        0x4efb1bfd7ad75905,
+        0xcb70f9a8f1a77e9d,
+        0x88382d3fc054861d,
+        0x9efac5916ae0e61d,
+        0xd64fd6f3f2c94b52,
+        0x6066bc82f5c7d96c,
+        0xfba7addc37f83760,
+        0x623214dc3330ad9c,
+        0xf478aec191920140,
+    ]
+    .into_iter();
     let map = |n: u32| {
         if n == 1 {
             NAV_NEXT
@@ -487,6 +510,7 @@ fn recorded_text_navigation() {
             let mut s = State::new(tab, 0, 0, 3, 5, 0);
             s.tabs = [Tab(ListState::new(1)); 4];
             s.tabs[usize::from(tab)].0.selected = ring;
+            let mut transcript = Vec::new();
             for (p, r, h, t, d) in events {
                 let e = text_input(
                     &mut s,
@@ -516,8 +540,13 @@ fn recorded_text_navigation() {
                     s.started_on_tabs,
                     s.last_repeat
                 );
-                assert_eq!(Some(actual.as_str()), expected.next());
+                transcript.extend(actual.bytes().chain([b'\n']));
             }
+            assert_eq!(
+                Some(fingerprint(&transcript)),
+                expected.next(),
+                "tab {tab} focus {ring}"
+            );
         }
     }
     assert_eq!(expected.next(), None);
@@ -708,4 +737,190 @@ fn popup_eats_text_back_and_no_input_is_reused_after_failure() {
     assert_eq!(t.1.get(), 1);
     assert!(t.input(back, false, false));
     assert_eq!(t.1.get(), 2);
+}
+
+// FNV-1a over rows of the former input transcripts, including newlines.
+fn fingerprint(bytes: &[u8]) -> u64 {
+    bytes.iter().fold(0xcbf29ce484222325, |hash, byte| {
+        (hash ^ u64::from(*byte)).wrapping_mul(0x100000001b3)
+    })
+}
+
+#[test]
+fn scalar_edits_match_all_9600_parent_rows() {
+    use std::io::Write;
+    let (mut v, mut s) = visit(SECTION_GENERAL, Group::Root);
+    let mut rows = Vec::new();
+    for kind in [0, 1, 3] {
+        for value in [0, 1, 2, 126, 127, 128, 129, 200, 254, 255] {
+            for count in [1, 2, 3, 10, 255] {
+                for min in [0, 1, 10, 128] {
+                    for max in [10, 127, 128, 255] {
+                        for step in [1, 5, 128, 255] {
+                            let row = match kind {
+                                0 => Row::Toggle(value),
+                                1 => Row::Choice(Field::Ordinary, value, count),
+                                _ => Row::Range {
+                                    value,
+                                    min,
+                                    max,
+                                    step,
+                                },
+                            };
+                            let result = choose(&mut v, &mut s, row);
+                            let (op, next) = match (result, s.trace.as_slice()) {
+                                (Action::Picker(initial), []) => {
+                                    v.confirm(None, None, &mut s);
+                                    (7, initial)
+                                }
+                                (Action::Changed, [Set(0, next), Timeout(0), Save, Rebuild]) => {
+                                    (6, *next)
+                                }
+                                _ => panic!("unexpected edit {:?}", s.trace),
+                            };
+                            s.trace.clear();
+                            writeln!(
+                                rows,
+                                "{kind} {value} {count} {min} {max} {step} {op} {next}"
+                            )
+                            .unwrap();
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert_eq!(fingerprint(&rows), 0x5c66b9ed71c8588c);
+}
+
+#[test]
+fn layouts_quick_resume_and_duplicate_assignments() {
+    use crust_app::settings::{buttons::LayoutSelection, state::QuickResume};
+    for mask in 0..1024u16 {
+        let mut selection = LayoutSelection { mask, edited: 0 };
+        let locked = match (mask & 15).count_ones() {
+            0 => mask,
+            1 => mask & 15,
+            _ => 0,
+        };
+        for i in 0..10 {
+            assert_eq!(selection.locked(i), locked & (1 << i) != 0);
+            if selection.locked(i) {
+                selection.toggle(i);
+                assert_eq!(selection.mask, mask);
+            }
+        }
+    }
+    // Four flag combinations per row. Timeout in the high bits, then preserve and automatic.
+    let mut expected = [
+        0, 0, 0, 0, 4, 4, 6, 6, 8, 8, 8, 8, 5, 5, 5, 5, 4, 5, 6, 6, 5, 5, 5, 5, 1, 0, 0, 0, 5, 0,
+        6, 6, 9, 0, 8, 8, 5, 5, 5, 5, 5, 5, 6, 6, 5, 5, 5, 5, 2, 2, 0, 0, 6, 6, 6, 6, 10, 10, 8, 8,
+        6, 6, 5, 5, 6, 6, 6, 6, 6, 6, 5, 5, 3, 3, 0, 0, 7, 7, 6, 6, 11, 11, 8, 8, 6, 6, 5, 5, 7, 7,
+        6, 6, 6, 6, 5, 5,
+    ]
+    .into_iter();
+    for preserve in 0..2 {
+        for automatic in 0..2 {
+            for quick in [false, true] {
+                for timeout in 0..3 {
+                    for flags in 0..4 {
+                        let mut q = QuickResume {
+                            preserve,
+                            automatic,
+                        };
+                        let t = q.sync(timeout, quick, flags & 1 != 0, flags & 2 != 0);
+                        assert_eq!(Some(t * 4 + q.preserve * 2 + q.automatic), expected.next());
+                    }
+                }
+            }
+        }
+    }
+    for step in 0..4 {
+        for button in 0..4 {
+            let mut remap = Remap::default();
+            for i in 0..step {
+                remap.mapping[i] = i as u8;
+            }
+            remap.step = step as u8;
+            remap.input(
+                Edges {
+                    now_ms: 100,
+                    held: false,
+                    up_released: false,
+                    down_released: false,
+                },
+                button as i32,
+            );
+            assert_eq!(remap.error, u8::from(button < step));
+            assert_eq!(remap.error_until, if button < step { 1600 } else { 0 });
+            assert_eq!(remap.step as usize, step + usize::from(button >= step));
+        }
+    }
+}
+
+#[test]
+fn board_actions_and_all_status_and_clock_bytes() {
+    use crust_app::settings::{menu, state};
+    for caps in 0..64 {
+        let mut general = vec![11, 15, 255];
+        if caps & 2 != 0 {
+            general.push(3);
+        }
+        if caps & 4 == 0 {
+            general.extend([9, 10]);
+        }
+        general.push(17);
+        let controls = if caps & 8 != 0 {
+            vec![16, 255]
+        } else {
+            vec![255]
+        };
+        let mut network = vec![255, 6];
+        if caps & 32 != 0 {
+            network.push(7);
+        }
+        network.extend([4, 5, 14]);
+        for (section, items) in [
+            general,
+            vec![255],
+            vec![13, 12, 255, 2, 8],
+            controls,
+            vec![255],
+            network,
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            for (i, item) in items.into_iter().chain([0]).enumerate() {
+                assert_eq!(state::extra(section as u8, caps, i as u8), item);
+            }
+        }
+    }
+    for value in 0..=255u8 {
+        let triple = ((u16::from(value) + 1) % 3) as u8;
+        let toggle = 1 - value % 2;
+        for (i, next) in [None, Some(triple), Some(toggle), Some(toggle), None]
+            .into_iter()
+            .enumerate()
+        {
+            assert_eq!(clock::edit(i as u8, value), next);
+        }
+        for i in 0..8 {
+            use menu::Change::{Picker, Save};
+            let expected = match i {
+                2 | 3 | 4 | 6 => Picker(value),
+                7 => Save(triple),
+                _ => Save(toggle),
+            };
+            assert_eq!(menu::status(i, value), Some(expected));
+            let normal = match i {
+                _ if value < 3 => value,
+                2 | 4 => 2,
+                3 => 1,
+                6 | 7 => 0,
+                _ => value,
+            };
+            assert_eq!(state::status_value(i, value), normal);
+        }
+    }
 }

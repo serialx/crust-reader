@@ -14,3 +14,5 @@ app-test = []
 [dev-dependencies]
 xp-core = { path = "../../../rust/crates/xp-core", features = ["vector-owner-test"] }
 xp-layout = { path = "../../../rust/crates/xp-layout" }
+
+crust-app = { path = "../../../rust/crates/crust-app" }

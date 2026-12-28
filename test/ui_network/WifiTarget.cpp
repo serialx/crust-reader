@@ -191,7 +191,10 @@ int main() {
                         } else
                           original.listNav.reset(original.selectedNetworkIndex);
                         XpUiListState initialView{};
-                        xp_ui_settings_list_init(&initialView, original.selectedNetworkIndex);
+                        initialView = {.selected = static_cast<int32_t>(original.selectedNetworkIndex),
+                                       .visible = 1,
+                                       .active = -1,
+                                       .follow = 1};
                         initialView.top = original.listNav.top;
                         initialView.visible = original.listNav.visibleRows;
                         initialView.drawn = original.listNav.drawnRows;

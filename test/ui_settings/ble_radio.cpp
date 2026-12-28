@@ -284,8 +284,7 @@ int main(int argc, char**) {
     available = false;
     const auto caps = bleturner::status().compiledIn ? 32 : 0;
     assert(!caps);
-    for (uint8_t i = 0; i < 8; ++i)
-      assert(xp_ui_settings_extra(XP_UI_SETTINGS_SECTION_NETWORK, caps, i) != XP_UI_SETTINGS_ACTION_BLUETOOTH);
+    // The downstream Settings contract checks all 64 capability masks.
     available = true;
     SETTINGS.ble.enabled = true;
     denyCommands = true;

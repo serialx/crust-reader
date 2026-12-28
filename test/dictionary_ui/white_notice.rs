@@ -450,8 +450,14 @@ impl Resources {
     // There is no active target for a direct footer on a band-only panel.
     fn draw_footer(&self, _: &[Text; 4]) {}
 }
-struct Runtime {
-    render_owned_by_current_task_retire_p18: fn() -> u8,
+mod crust_platform {
+    use super::*;
+
+    pub fn render_owned() -> bool {
+        event('L');
+        state(|s| s.second = true);
+        fault() != Unlocked
+    }
 }
 mod abi {
     pub const MEMORY_DEFAULT: u8 = 0;
@@ -460,7 +466,6 @@ mod app {
     use super::*;
     pub struct App {
         pub(super) resources: &'static Resources,
-        pub(super) runtime: Runtime,
         pub(super) epub: &'static Leaves,
     }
     pub fn app() -> Option<&'static App> {
@@ -498,13 +503,6 @@ mod app {
                     } else {
                         assert_eq!(feed(source.ctx, source.scratch, 480, 48), 0);
                     }
-                },
-            },
-            runtime: Runtime {
-                render_owned_by_current_task_retire_p18: || {
-                    event('L');
-                    state(|s| s.second = true);
-                    (fault() != Unlocked) as u8
                 },
             },
             epub: &Leaves {

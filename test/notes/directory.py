@@ -23,7 +23,7 @@ inputs = (children / 'selection_render/input.rs').read_text()
 decls = between(inputs, '    pub(in crate::app::epub::children) fn xp_selection_directory',
                 '    pub(in crate::app::epub::children) fn xp_selection_buttons')
 decls = decls.replace('pub(in crate::app::epub::children)', 'pub')
-setting = between((ffi / 'settings/table.rs').read_text(), 'pub(crate) fn record()', '/// What the board')
+setting = between((ffi / 'settings/table.rs').read_text(), 'pub(crate) fn record()', '// The web request')
 record = Path('rust/crates/xp-ui/src/settings/table/record.rs').resolve()
 (out / 'entry.rs').write_text(f"""
 #![no_std]

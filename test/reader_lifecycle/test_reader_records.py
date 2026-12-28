@@ -64,6 +64,8 @@ def rust_bindings():
         input_body, 'unsafe { touch_input(touch.touch_controls, touch.next_gesture, touch.prev_gesture) } } }',
         'impl XpEpubLeaves {',
         definition((READER / 'fonts.rs').read_text(), 'pub(crate) unsafe fn settings('),
+        '#[cfg(feature="sd-font-catalog")]',
+        definition((READER / 'fonts.rs').read_text(), 'pub(crate) fn resolve_font('),
         definition((READER / 'ports.rs').read_text(), 'pub(super) unsafe fn settings_render_spec('), '}',
         'impl Reader {',
         definition((READER / 'overlay.rs').read_text(), 'pub(super) fn apply_initial_orientation('),

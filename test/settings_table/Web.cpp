@@ -1,16 +1,27 @@
-// Compares the settings page of the web server for the pinned parent and for
-// the Rust table: the answer to GET /api/settings and to each POST, the bytes
-// of the settings after it, and the edits of the sync rows.
-#define main oracle_main
-#define xp_sd_catalog_query oracle_catalog_query
-#include "Oracle.cpp"
-#undef xp_sd_catalog_query
-#undef main
-
+// Same inputs as the parent comparison. Emit a length-prefixed trace and
+// every byte of the resulting settings store after each request.
 #include <xp_settings_table.h>
 
+#include <algorithm>
+#include <cstdio>
+#include <cstring>
+#include <iostream>
 #include <memory>
 #include <random>
+
+#include "SettingsBoard.inc"
+#include "xp_web.h"
+
+static const char* const NAMES[] = {
+#include "names.inc"
+};
+static constexpr size_t RECORD = 704;
+static const std::string LONG_FAMILY(40, 'f');
+static bool files;
+static uint8_t* record() { return xp_settings_record(); }
+static XpWebText view(const std::string& s) { return {reinterpret_cast<const uint8_t*>(s.data()), s.size()}; }
+static XpWebText view(const char* s) { return {reinterpret_cast<const uint8_t*>(s), s ? strlen(s) : 0}; }
+static std::string copy(XpWebText s) { return {reinterpret_cast<const char*>(s.data), s.len}; }
 
 static const std::vector<std::string> DICTIONARIES{"de", "english", std::string(127, 'd')};
 static std::vector<std::string> foldersOnCard;
@@ -26,14 +37,7 @@ void xp_test_web_setting(void*, size_t, bool, XpWebSetting*);
 XpWebText xp_test_web_option(void*, size_t, size_t);
 void xp_test_web_set(void*, size_t, int32_t, XpWebText);
 
-const char* xp_test_label(uint16_t id) { return name(id); }
-uint8_t* xp_settings_record() { return record(); }
-XpSettingsProbes xp_settings_board() {
-  XpSettingsProbes probes{};
-  const auto bits = board();
-  for (unsigned i = 0; i <= XP_SETTINGS_CLOCK; ++i) probes.present[i] = (bits >> i) & 1;
-  return probes;
-}
+const char* xp_test_label(uint16_t id) { return NAMES[id]; }
 void* xp_settings_folders_new(XpDictionaryRegistry* io) {
   foldersOnCard = DICTIONARIES;
   static int folders;
@@ -53,63 +57,28 @@ void xp_settings_folders_delete(void*) {}
 }
 
 struct Page {
-  bool rust;
-  WebSchema schema;
   void* rows = nullptr;
   std::string trace, keys, post;
   bool hasKeys = false, hasPost = false;
 
   uint32_t sizes[8]{};
 
-  explicit Page(bool rust) : rust(rust) {
+  Page() {
     for (int size : files ? std::vector<int>{8, 10, 12, 15, 100, 255} : std::vector<int>{12, 14, 16, 18})
       sizes[size / 32] |= 1u << size % 32;
-    if (rust) {
-      rows = xp_test_web_settings_new();
-      return;
-    }
-    XpSdName names[3]{};
-    for (int i = 0; i < 3; ++i) {
-      names[i].text.heap = FAMILY_NAMES[i];
-      names[i].length = strlen(FAMILY_NAMES[i]);
-      names[i].capacity = 64;
-    }
-    XpSdChoices choices{};
-    choices.names = names;
-    choices.stride = sizeof(names[0]);
-    choices.count = files ? 3 : 0;
-    memcpy(choices.sizes, sizes, sizeof(sizes));
-    std::vector<DictionaryEntry> dictionaries;
-    if (files) {
-      auto sorted = DICTIONARIES;
-      std::sort(sorted.begin(), sorted.end());
-      for (const auto& folder : sorted) dictionaries.push_back({folder, ""});
-    }
-    forEachSetting<false>(
-        "STR_NOTO_SANS", "STR_NONE_OPT", nullptr, &dictionaries, [](const char*) { return true; },
-        [&](SettingInfo& s) { schema.settings.push_back(std::move(s)); }, &choices);
+    rows = xp_test_web_settings_new();
   }
-  ~Page() {
-    if (rust) xp_test_web_settings_delete(rows);
-  }
+  ~Page() { xp_test_web_settings_delete(rows); }
   Page(const Page&) = delete;
 
   size_t count() {
-    if (!rust) return schema.settings.size();
     xp_test_fail_allocation_after(refuse ? 0 : SIZE_MAX);
     const size_t rowCount = xp_test_web_settings_fonts(rows, FAMILY_NAMES, files ? 3 : 0, sizes);
     xp_test_fail_allocation_after(SIZE_MAX);
     return rowCount;
   }
   void setting(size_t i, bool read, XpWebSetting* out) {
-    if (rust) {
-      xp_test_web_setting(rows, i, read, out);
-    } else {
-      uint16_t ids[2];
-      xp_web_setting(&schema, i, read, out, ids);
-      out->name = view(name(ids[0]));
-      if (static_cast<StrId>(ids[1]) != StrId::STR_NONE_OPT) out->category = view(name(ids[1]));
-    }
+    xp_test_web_setting(rows, i, read, out);
     // web/server/settings.rs reads the sync rows from their own store.
     if (read && sync(out->key)) {
       if (out->kind == XP_WEB_STRING)
@@ -125,18 +94,16 @@ struct Page {
     setting(i, false, &s);
     if (sync(s.key))
       trace += "[sync " + copy(s.key) + " " + std::to_string(value) + " " + copy(text) + "]";
-    else if (rust)
-      xp_test_web_set(rows, i, value, text);
     else
-      xp_web_set_setting(&schema, i, value, text);
+      xp_test_web_set(rows, i, value, text);
   }
 };
 
 static Page& page(void* p) { return *static_cast<Page*>(p); }
 static void add(void* p, XpWebText text) { page(p).trace += copy(text); }
 
-static std::string request(bool rust, const char* post, const char* keys) {
-  Page p(rust);
+static std::string request(const char* post, const char* keys) {
+  Page p;
   if (post) p.post = post, p.hasPost = true;
   if (keys) p.keys = keys, p.hasKeys = true;
   XpWebServices services{};
@@ -163,10 +130,7 @@ static std::string request(bool rust, const char* post, const char* keys) {
   config.setting = [](void* p, size_t i, bool read, XpWebSetting* out) { page(p).setting(i, read, out); };
   config.option = [](void* p, size_t i, size_t j) {
     auto& at = page(p);
-    if (at.rust) return xp_test_web_option(at.rows, i, j);
-    uint16_t id = 0;
-    const auto text = xp_web_option(&at.schema, i, j, &id);
-    return text.data ? text : view(name(id));
+    return xp_test_web_option(at.rows, i, j);
   };
   config.set_setting = [](void* p, size_t i, int32_t value, XpWebText text) { page(p).set(i, value, text); };
   config.save_settings = [](void* p) { page(p).trace += "[save]"; };
@@ -181,26 +145,15 @@ static std::string request(bool rust, const char* post, const char* keys) {
 
 static size_t requests, changes;
 static std::string last;
-static void both(const char* post, const char* keys = nullptr) {
-  uint8_t before[RECORD], parent[RECORD];
+static void replay(const char* post, const char* keys = nullptr) {
+  uint8_t before[RECORD];
   memcpy(before, record(), RECORD);
-  const auto expected = request(false, post, keys);
-  memcpy(parent, record(), RECORD);
-  memcpy(record(), before, RECORD);
-  last = request(true, post, keys);
+  last = request(post, keys);
   ++requests;
-  changes += memcmp(before, parent, RECORD) != 0;
-  if (last == expected && !memcmp(record(), parent, RECORD)) return;
-  size_t at = 0;
-  while (at < last.size() && at < expected.size() && last[at] == expected[at]) ++at;
-  at = at > 60 ? at - 60 : 0;
-  size_t byte = 0;
-  while (byte < RECORD && record()[byte] == parent[byte]) ++byte;
-  printf(
-      "board %05x files=%d post=%.200s keys=%s first different byte of the settings %zu\n  parent ...%.200s\n  rust   "
-      "...%.200s\n",
-      board(), files, post ? post : "-", keys ? keys : "-", byte, expected.c_str() + at, last.c_str() + at);
-  exit(1);
+  changes += memcmp(before, record(), RECORD) != 0;
+  printf("%zu:", last.size());
+  fwrite(last.data(), 1, last.size(), stdout);
+  fwrite(record(), 1, RECORD, stdout);
 }
 
 static std::mt19937 generator(1);
@@ -221,41 +174,43 @@ static void scramble() {
 static void gets() {
   for (int i = 0; i < 6; ++i) {
     scramble();
-    both(nullptr);
+    replay(nullptr);
   }
   for (const char* keys :
        {"", "fontSize", "fontFamily,uiTheme", ",,", "shortPwrBtn,missing,sleepScreen", "koUsername", "Fontsize"})
-    both(nullptr, keys);
+    replay(nullptr, keys);
 }
 
 static void posts() {
   std::vector<std::string> bodies{"", " ", "{", "[]", "{}", "7", "{\"missing\":1}", std::string(40, '[')};
   std::string all[4] = {"{", "{", "{", "{"};
-  Page parent(false);
-  for (size_t i = 0; i < parent.count(); ++i) {
-    XpWebSetting s;
-    parent.setting(i, false, &s);
-    // Rows that the page hides must stay refused.
-    const std::string key = "\"" + copy(s.key) + "\":";
+  // Include negative probes for named hidden keys. Live descriptors deliberately
+  // omit those names, so derive the requests from the recorded input bounds.
+  size_t count;
+  if (!(std::cin >> count)) abort();
+  for (size_t i = 0; i < count; ++i) {
+    std::string name;
+    int kind, minimum, top;
+    size_t capacity;
+    if (!(std::cin >> name >> kind >> minimum >> top >> capacity)) abort();
+    const std::string key = "\"" + name + "\":";
     const auto body = [&](const std::string& value) { bodies.push_back("{" + key + value + "}"); };
     for (const char* value : {"-1", "0", "1", "2", "255", "256", "2147483648", "1.9", "true", "false", "null", "\"\"",
                               "\"1\"", "\"text\"", "\"a\\u0000b\"", "[1]", "{\"a\":1}"})
       body(value);
-    const int top = s.kind == XP_WEB_VALUE ? s.max : static_cast<int>(s.options);
-    for (int value = s.min - 1; value <= top + 1; ++value) body(std::to_string(value));
-    if (s.string_capacity)
-      for (size_t n : {s.string_capacity - 2, s.string_capacity - 1, s.string_capacity})
-        body("\"" + std::string(n, 'x') + "\"");
+    for (int value = minimum - 1; value <= top + 1; ++value) body(std::to_string(value));
+    if (capacity)
+      for (size_t n : {capacity - 2, capacity - 1, capacity}) body("\"" + std::string(n, 'x') + "\"");
     for (int j = 0; j < 4; ++j) {
-      const int value = s.kind == XP_WEB_VALUE ? s.min + j * (s.max - s.min) / 3 : top ? j * (top - 1) / 3 : j % 2;
-      all[j] += (i ? "," : "") + key + (s.kind == XP_WEB_STRING ? "\"new\"" : std::to_string(value));
+      const int value = kind == XP_WEB_VALUE ? minimum + j * (top - minimum) / 3 : top ? j * (top - 1) / 3 : j % 2;
+      all[j] += (i ? "," : "") + key + (kind == XP_WEB_STRING ? "\"new\"" : std::to_string(value));
     }
   }
   for (auto& body : all) bodies.push_back(body + "}");
-  both(nullptr);
+  replay(nullptr);
   for (const auto& body : bodies) {
     scramble();
-    both(body.c_str());
+    replay(body.c_str());
   }
 }
 
@@ -268,9 +223,9 @@ static void refused() {
   uint8_t before[RECORD];
   memcpy(before, record(), RECORD);
   for (const char* post : {static_cast<const char*>(nullptr), "{\"sleepTimeoutMinutes\":7,\"koUsername\":\"new\"}"}) {
-    const auto answer = request(true, post, nullptr);
+    const auto answer = request(post, nullptr);
     if (answer == "<503 text/plain>Out of memory" && !memcmp(before, record(), RECORD)) continue;
-    printf("board %05x %s without memory for the font names: %.200s\n", board(), post ? "POST" : "GET", answer.c_str());
+    fprintf(stderr, "%s without memory for the font names: %.200s\n", post ? "POST" : "GET", answer.c_str());
     failed = true;
   }
   if (failed) exit(1);

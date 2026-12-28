@@ -106,20 +106,29 @@ fn check(row: &str) -> usize {
     }
 }
 
-use std::cell::Cell;
-use xp_ui::{
-    model::Effect,
-    settings::{actions, table::record::Record},
+use crust_app::settings::{
+    clock::{self, SyncResult},
+    store::live::PREFIX,
+    Settings,
 };
+use std::cell::Cell;
+use std::sync::atomic::{AtomicU16, AtomicU8, Ordering::Relaxed};
+use xp_ui::settings::table::record::Record;
+
+static FIELDS: [AtomicU8; 704] = [const { AtomicU8::new(0) }; 704];
+static LAYOUTS: AtomicU16 = AtomicU16::new(0);
+static RESUME: AtomicU8 = AtomicU8::new(0);
+fn live() -> Settings<'static> {
+    Settings::new(FIELDS[..PREFIX].try_into().unwrap(), &LAYOUTS, &RESUME)
+}
 
 thread_local! {
-    static SETTINGS: Cell<[u8; 4096]> = Cell::new([0; 4096]);
     static TRACE: Cell<String> = Cell::default();
     static SUCCESS: Cell<bool> = Cell::new(false);
 }
 fn record() -> Record {
     // SAFETY: This single-threaded test uses the record only during the current clock case.
-    SETTINGS.with(|s| unsafe { Record::new(s.as_ptr().cast()) })
+    unsafe { Record::new(FIELDS[0].as_ptr()) }
 }
 fn event(c: char) {
     let mut trace = TRACE.take();
@@ -131,7 +140,7 @@ fn attempt() -> bool {
     SUCCESS.get()
 }
 fn snapshot() {
-    let data = SETTINGS.get();
+    let data: [u8; PREFIX] = std::array::from_fn(|i| FIELDS[i].load(Relaxed));
     assert!(data.iter().enumerate().all(|(i, &b)| i == 19 || b == 0));
     event(char::from(b'0' + data[19]));
 }
@@ -140,9 +149,7 @@ fn save() {
     snapshot();
 }
 fn clocks(bits: u8, expected: &str) {
-    let mut data = [0; 4096];
-    data[19] = bits & 1;
-    SETTINGS.set(data);
+    FIELDS[19].store(bits & 1, Relaxed);
     SUCCESS.set(bits & 8 != 0);
     if bits & 2 != 0 {
         sync_clock(bits & 4 != 0);

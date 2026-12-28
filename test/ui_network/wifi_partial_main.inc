@@ -28,7 +28,7 @@ int main(int argc, char** argv) {
     const bool backOnly = which.find("back") != std::string::npos;
     a.model.phase = XP_UI_WIFI_PHASE_SCANNING;
     a.model.flash_index = -1;
-    xp_ui_settings_list_init(&a.model.list, 0);
+    a.model.list = {.selected = 0, .visible = 1, .active = -1, .follow = 1};
     if (!firstFrame) repaint(a);
     bool interrupted = false;
     scanDeleteHook = [&] {
@@ -67,7 +67,7 @@ int main(int argc, char** argv) {
   a.model.forget_selection = 1;
   a.selectedSSID = "network";
   a.enteredPassword = "secret";
-  xp_ui_settings_list_init(&a.model.list, 0);
+  a.model.list = {.selected = 0, .visible = 1, .active = -1, .follow = 1};
   a.networks.push_back({"network", -45, which != "connect", which == "forget", which == "hidden"});
   a.networkStatuses.push_back("||||");
   repaint(a);

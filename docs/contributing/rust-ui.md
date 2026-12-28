@@ -50,19 +50,12 @@ and static icon masks from `NetworkModeSelectionActivity`. Its four callbacks
 in `xp_network_owner.h` supply layout, rows and diagnostics. Rust maps the
 selected translation key to the child or action. The native row source still
 describes the saved rows for sleep replay.
-The shared `xp_ui_settings_list_*`, `xp_ui_settings_hit` and
-`xp_ui_settings_view` exports (`rust/crates/xp-ffi/include/xp_ui_settings.h:141-150`)
-have no shipping native caller; only host fixtures such as
-`test/ui_settings/SettingsTarget.cpp:54-59` call them.
-
-`xp-ui::settings::actions` decides how a Settings menu handles activation,
-confirmation and child return. The native list lends the current field or
-dictionary label only for the edit. `xp-ffi/src/settings/actions.rs` uses the
-same library builder as Home and the same clock operations as Wi-Fi selection.
-The list holds the render lock during a rebuild and waits for the syncing
-frame before starting a manual clock sync. Only a successful sync marks and
-saves the clock. The band preview records sample progress and text before
-the native host samples the battery and clock for the first band.
+Settings decisions and the store accessors live in crust-settings.
+crust-app::settings_widgets prepares the root and Text screens. The
+firmware shell in xp-ffi/src/app/settings supplies the guards, platform
+services and session adapters. The downstream comparison fixture in
+test/ui_settings/view calls the shared xp-ui list view directly.
+Only a successful clock sync marks and saves the clock.
 
 Wi-Fi selection is a Rust `StableOwner` in `app/wifi`.
 `xp-ui::network::wifi_owner` owns its model, rows, input, scene and effect sequencing.

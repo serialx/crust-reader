@@ -11,7 +11,7 @@ from reader_lifecycle.extract import definition
 from theme_oracle import parent
 
 
-def exercise(source, historical=False):
+def exercise(source):
     test = Path(__file__).resolve().parent
     manager = source("activities/ActivityManager.cpp")
     theme = source("components/UITheme.cpp")
@@ -24,24 +24,17 @@ def exercise(source, historical=False):
             (work / name).write_text(value + "\n")
 
         write("paint.inc", definition(chrome, "void SimpleScreenPresentation::paintChrome("))
-        if historical:
-            settings = source("activities/settings/SettingsActivity.cpp")
-            write("section.inc", definition(settings, "void SettingsActivity::render(") + "\n" +
-                  definition(settings, "void SettingsActivity::applyUiSettingChange("))
-            callback = definition(settings, "[this, valuePtr, sleepScreenChanged, quickResumeTimeoutChanged](int idx)")
-            write("confirm.inc", "optionPopup.onSelectCallback = " + callback + ";")
-        else:
-            # The Rust visit owns confirmation and the entry gate. Exercise the
-            # native writer it calls against the actual queued render loop.
-            shell = source("activities/settings/RustSettingsDrawing.cpp")
-            write("section.inc", definition(shell, "void xp_settings_shell_theme_reload(") + """
+        # The Rust visit owns confirmation and the entry gate. Exercise the
+        # native writer it calls against the actual queued render loop.
+        shell = source("activities/settings/RustSettingsDrawing.cpp")
+        write("section.inc", definition(shell, "void xp_settings_shell_theme_reload(") + """
 void SettingsActivity::render(RenderLock&& lock) {
   if (entryReady.load()) SettingsUiActivity::render(std::move(lock));
 }
 void SettingsActivity::applyUiSettingChange(uint8_t CrossPointSettings::*) {
   xp_settings_shell_theme_reload(true);
 }""")
-            write("confirm.inc", """optionPopup.onSelectCallback = [this, valuePtr](int idx) {
+        write("confirm.inc", """optionPopup.onSelectCallback = [this, valuePtr](int idx) {
   SETTINGS.*valuePtr = idx;
   applyUiSettingChange(valuePtr);
 };""")
@@ -82,14 +75,6 @@ void SettingsActivity::applyUiSettingChange(uint8_t CrossPointSettings::*) {
 
 
 def main():
-    # Preserve the pre-fix revision probe, including its original C++ confirmation path.
-    if len(sys.argv) > 1:
-        def revision(path):
-            return subprocess.check_output(["git", "show", f"{sys.argv[1]}:src/{path}"], cwd=ROOT, text=True)
-        settings = revision("activities/settings/SettingsActivity.cpp")
-        exercise(revision, historical="void SettingsActivity::applyUiSettingChange(" in settings)
-        return
-
     exercise(parent)
     # Keep exercising the live writer until publication moves to Rust. A retired
     # footer still needs a borrowed object to expose an early theme replacement.

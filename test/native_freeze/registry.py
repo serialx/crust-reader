@@ -115,7 +115,10 @@ def build(directory, source, side, archive):
                                           (source / 'selection.inc').read_text())
     text = (HERE / 'dict/rows.in').read_text()
     for label, body in {
-        'HEAP': part((FFI / 'lib.rs').read_text(), 'use core::panic::PanicInfo;', '#[no_mangle]'),
+        # rows.in is a no_std staticlib even on Darwin. Link the device's
+        # abort handler with the fixture allocator.
+        'HEAP': part((FFI / 'lib.rs').read_text(), 'use core::panic::PanicInfo;', '#[no_mangle]').replace(
+            '#[cfg(target_os = "none")]\n#[panic_handler]', '#[panic_handler]'),
         'ABI': FFI / 'dictionary/abi.rs',
         'RECORD': FFI.parent.parent / 'xp-ui/src/settings/table/record.rs',
         'READ': (source / 'read.inc').read_text(),

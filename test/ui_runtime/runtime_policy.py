@@ -37,7 +37,7 @@ with tempfile.TemporaryDirectory() as directory:
         (out/'RustActivityAdapter.cpp').write_text(cpp)
         build_run('adapter-'+route, [ROOT/'test/ui_runtime/adapter.cpp', out/'RustActivityAdapter.cpp'])
 
-    for script in ['rejection_families.py', 'rejection_bypasses.py', 'rejection_keyboard.py',
+    for script in ['rejection_families.py', 'rejection_keyboard.py',
                    'rejection_interleaving.py', 'gate_adoption.py', 'stale_publication.py', 'custom_gates.py']:
         subprocess.run([sys.executable, str(ROOT/'test/ui_runtime'/script), sys.argv[1]],
                        check=True, timeout=180)

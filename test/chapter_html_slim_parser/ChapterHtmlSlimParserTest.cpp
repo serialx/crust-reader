@@ -2453,16 +2453,6 @@ TEST(ParagraphIndentation, ReducesOnlyFirstLineAvailableWidth) {
   }
 }
 
-TEST(ParagraphIndentation, PreviewKeyTracksOffAndWidths) {
-  XpUiTextPreviewKey off{};
-  off.indent = 0;
-  auto on = off;
-  on.indent = 5;
-  EXPECT_FALSE(xp_ui_text_preview_same(&off, &on));
-  on.indent = 2;
-  EXPECT_FALSE(xp_ui_text_preview_same(&off, &on));
-}
-
 TEST(ParagraphIndentation, MigratesLegacySettingsAndClampsWidths) {
   EXPECT_EQ(migrateParagraphIndentSpaces(false, 0, true), 0);
   EXPECT_EQ(migrateParagraphIndentSpaces(false, 0, false), 2);

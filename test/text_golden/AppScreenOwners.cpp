@@ -226,19 +226,32 @@ int main(int argc, char** argv) {
   resources.buffer_allocate = [](XpAppMemoryDomain, size_t bytes) { return static_cast<uint8_t*>(calloc(1, bytes)); };
   resources.buffer_release = [](XpAppMemoryDomain, uint8_t* data) { free(data); };
   resources.paint_scene = [](const XpUiScene* s, const XpUiPaint* p) -> uint8_t {
-    if (!releaseBands) return paintAppFallback(s, p);
-    return paintReleaseOwner(static_cast<XpSimpleScreen>(screen), s, p, guard);
+    auto paint = [s](const XpUiPaint* resources) {
+      if (!releaseBands) return paintAppFallback(s, resources);
+      return paintReleaseOwner(static_cast<XpSimpleScreen>(screen), s, resources, guard);
+    };
+    if (screen != Screen::Settings) return paint(p);
+    // The comparison shell supplies the same version as the band fixture.
+    // Only the header differs from the real root's synchronous callbacks.
+    static decltype(p->resource) resource;
+    assert(!resource);
+    resource = p->resource;
+    auto fixture = *p;
+    fixture.resource = [](void* context, const XpGlyphTarget* target, const XpUiCommand* command, XpUiRect clip) {
+      constexpr uint32_t settingsHeader = 0x80000001;  // xp_ui::settings::view::HEADER
+      if (command->resource == settingsHeader)
+        header(command, xp_i18n_get(0, uint16_t(StrId::STR_SETTINGS_TITLE)), "1.2.3");
+      else
+        resource(context, target, command, clip);
+    };
+    const auto result = paint(&fixture);
+    resource = nullptr;
+    return result;
   };
   resources.refresh = [](uint8_t) {
     checkAppPublicationBeforeRefresh();
     checkOwnerRestored();
     gfx->displayBuffer(HalDisplay::FAST_REFRESH);
-  };
-  resources.header_draw = [](XpUiRect rect, XpAppText title, XpAppText version, uint8_t kind) {
-    assert(screen == Screen::Settings && kind == 1 && std::string_view(chars(version)) == "1.2.3");
-    XpUiCommand command{};
-    command.rect = rect;
-    header(&command, chars(title), chars(version));
   };
   resources.footer_draw = [](const XpAppText* l) {
     paintOwnerBaseHints(*gfx, chars(l[0]), chars(l[1]), chars(l[2]), chars(l[3]));

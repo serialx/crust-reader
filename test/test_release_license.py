@@ -30,7 +30,7 @@ FIRST_PARTY_LIBS = set("""
 # CrossPoint crates use the root LICENSE. Ported code has independent notices
 # (RUST_PORT_NOTICES and licenses/borrowed-code.txt).
 FIRST_PARTY_CRATES = {
-    "crust-app", "crust-platform", "crust-sys",
+    "crust-app", "crust-platform", "crust-settings", "crust-sys",
     "xp-core", "xp-display", "xp-ffi", "xp-gif", "xp-layout", "xp-shape", "xp-ui",
 }
 

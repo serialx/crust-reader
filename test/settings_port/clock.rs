@@ -1,5 +1,5 @@
 #![forbid(unsafe_code)]
-#[path = "../../rust/crates/xp-ui/src/settings/clock/zones.rs"]
+#[path = "../../rust/crates/crust-settings/src/clock/zones.rs"]
 mod zones;
 use std::io::{self, Write};
 

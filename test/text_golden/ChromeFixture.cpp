@@ -15,9 +15,11 @@
 #include <cmath>
 #include <cstdarg>
 #include <cstdio>
+#include <optional>
 #include <vector>
 
 #include "../ui_runtime/app_leaves.h"
+#include "../ui_settings/View.h"
 #include "BandComparison.h"
 #include "OwnerReference.h"
 #include "ScreenHeap.h"

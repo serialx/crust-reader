@@ -9,6 +9,8 @@ path = "lib.rs"
 crate-type = ["staticlib"]
 
 [dependencies]
+crust-sys = { path = "../../../rust/crates/crust-sys" }
+crust-app = { path = "../../../rust/crates/crust-app" }
 xp-core = { path = "../../../rust/crates/xp-core" }
 xp-ui = { path = "../../../rust/crates/xp-ui" }
 

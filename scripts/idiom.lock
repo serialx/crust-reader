@@ -1875,6 +1875,7 @@
       "test/replay_ownership/h9/probe.rs": {"exports": 1, "extern_c_fns": 1, "largest_block": 53, "unsafe": 7, "unsafe_blocks": 6, "unsafe_functions": 1, "unsafe_lines": 14, "unsafe_statements": 6},
       "test/replay_ownership/h9/sleep.rs": {"unsafe": 1, "unsafe_functions": 1},
       "test/replay_ownership/kept/probe.rs": {"exports": 5, "extern_c_fns": 7, "largest_block": 6, "unsafe": 11, "unsafe_blocks": 1, "unsafe_functions": 9, "unsafe_impls": 1, "unsafe_lines": 1},
+      "test/replay_ownership/list_retry/probe.rs": {"largest_block": 23, "raw_fields": 2, "reason": "The host recorder borrows its single owner and plan only during each call.", "unsafe": 5, "unsafe_blocks": 2, "unsafe_functions": 3, "unsafe_lines": 2},
       "test/replay_ownership/p01/pilot.rs": {"exports": 5, "extern_c_fns": 11, "largest_block": 3, "unsafe": 13, "unsafe_blocks": 1, "unsafe_functions": 12, "unsafe_lines": 1},
       "test/replay_ownership/p09/fakes.rs": {"raw_fields": 1, "unsafe": 7, "unsafe_fn_types": 2, "unsafe_functions": 5},
       "test/replay_ownership/p09/tests.rs": {"extern_c_fns": 3, "largest_block": 665, "unsafe": 7, "unsafe_blocks": 4, "unsafe_functions": 3, "unsafe_lines": 47, "unsafe_statements": 38},

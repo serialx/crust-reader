@@ -422,6 +422,7 @@ add_test(NAME replay_ownership_kept COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURREN
 add_test(NAME replay_ownership_popup_sources COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/replay_ownership/popup/check.py --faults)
 add_test(NAME replay_ownership_screens COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/replay_ownership/screens/check.py --faults)
 add_test(NAME replay_ownership_kept_lists COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/replay_ownership/p32/check.py --faults)
+add_test(NAME replay_ownership_list_retry COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/replay_ownership/list_retry/check.py)
 add_test(NAME replay_ownership_shown COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/replay_ownership/p34/check.py --faults)
 add_test(NAME replay_ownership_settings_lists COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/replay_ownership/p35/check.py --faults)
 add_test(NAME replay_ownership_withdraw COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/replay_ownership/p36/check.py --faults)

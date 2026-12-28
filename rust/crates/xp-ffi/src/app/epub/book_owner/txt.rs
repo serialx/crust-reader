@@ -26,6 +26,8 @@ fn tag(path: &[u8]) -> &'static [u8] {
     }
 }
 
+// Keep the two conversion buffers out of the EPUB image reader's stack frame.
+#[inline(never)]
 pub(super) unsafe fn stream(
     path: &Text,
     resources: &'static abi::Resources,

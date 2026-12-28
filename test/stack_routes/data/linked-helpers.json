@@ -295,6 +295,11 @@
       [
         "<xp_ffi::app::epub::book_owner::items::Items>::stream_reserved",
         "xp_ffi::app::epub::book_owner::log::with_bytes"
+      ],
+      [
+        "<xp_ffi::app::epub::book_owner::items::Items>::stream_reserved",
+        "xp_ffi::app::epub::book_owner::txt::stream",
+        "xp_ffi::app::epub::book_owner::log::with_bytes"
       ]
     ]
   ],
@@ -556,6 +561,15 @@
     [
       [
         "core::ptr::drop_glue::<core::option::Option<xp_ffi::app::Owner>>"
+      ]
+    ]
+  ],
+  [
+    "<xp_ui::app::Application<xp_ffi::app::Owner>>::pop::<xp_ffi::app::App>::{closure#0}",
+    "<xp_ffi::app::epub::EpubSession>::child_result",
+    [
+      [
+        "<xp_ffi::app::App as xp_ui::app::Services<xp_ffi::app::Owner>>::deliver_result"
       ]
     ]
   ],

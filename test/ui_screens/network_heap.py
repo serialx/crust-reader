@@ -267,11 +267,23 @@ def read(path, elf=None):
 def adjusted_readings(parent, candidate):
     """Require evidence on both sides of a metric or leave that metric raw."""
     readings = [*parent, *candidate]
-    if not all(r.evidence for r in readings):
-        return parent, candidate, []
-    traced = all(r.evidence['peaks'] is not None for r in readings)
-    paired = [all(v is not None for v in group) for group in zip(*(r.evidence['marks'] for r in readings))]
-    omitted = []
+    traced = all(r.evidence and r.evidence['peaks'] is not None for r in readings)
+    # mark_blocks returns at most one driver and one complete display draw.
+    # Match by kind and total charge, never by event number or address.
+    def signature(blocks):
+        charges = Counter()
+        for block in blocks or []:
+            charges[block['kind']] += block['bytes']
+        return set(charges.items())
+
+    common = []
+    paired = []
+    for i in range(len(readings[0].marks)):
+        signatures = [signature(r.evidence['marks'][i]) if r.evidence else set() for r in readings]
+        common.append(set.intersection(*signatures))
+        # Keep the entire mark raw if even one sample lacks an exclusion.
+        paired.append(all(s == common[-1] for s in signatures))
+    omitted, unmatched = [], []
 
     def side(label, inputs):
         result = []
@@ -279,18 +291,23 @@ def adjusted_readings(parent, candidate):
             marks = list(r.marks)
             blocks = list(r.evidence['omitted']) if traced else []
             for i, available in enumerate(paired):
+                extra = r.evidence['marks'][i] if r.evidence else None
+                if not extra:
+                    continue
+                name, free, low, largest = marks[i]
                 if available:
-                    extra = r.evidence['marks'][i]
-                    name, free, low, largest = marks[i]
                     marks[i] = (name, free + sum(b['bytes'] for b in extra), low, largest)
                     blocks.extend(extra)
+                else:
+                    for kind, size in sorted(signature(extra) - common[i]):
+                        unmatched.append(dict(side=label, reading=number, mark=name, kind=kind, bytes=size))
             omitted.extend(dict(b, side=label, reading=number) for b in blocks)
             result.append(Reading(marks, r.evidence['peaks'] if traced else r.peaks))
         return result
 
     old = side('parent', parent)
     new = side('candidate', candidate)
-    return old, new, omitted
+    return old, new, omitted, unmatched
 
 
 def request_log(path, elf):
@@ -417,14 +434,16 @@ def judge(parent, candidate, network, shift=0, release=False, record=False):
     if taken not in LADDER:
         raise ValueError(f'Expected 1+1, 3+3 or 6+3 readings, got {taken[0]}+{taken[1]}')
     raw = differences(parent, candidate, shift)
-    omitted = []
+    omitted, unmatched = [], []
     if network:
-        parent, candidate, omitted = adjusted_readings(parent, candidate)
+        parent, candidate, omitted, unmatched = adjusted_readings(parent, candidate)
     rows = differences(parent, candidate, shift) if omitted else raw
     rise = any(row['class'] == 'rise' for row in rows)
     untraced = parent[0].peaks is None and (
         release or any(row['class'] == 'not traced' and row['worse'] > RISE_LIMIT for row in rows))
     result = dict(network=network, readings=list(taken), shift=shift, release=release, rows=rows, omitted=omitted)
+    if unmatched:
+        result['unmatched'] = unmatched
     if omitted:
         result['raw_rows'] = raw
     if network and record and (rise or untraced):
@@ -444,6 +463,8 @@ def report(case, result):
           + (f", take {'+'.join(map(str, result['next']))}{' with --trace' * result['trace']}"
              if result['action'] == 'more' else '')
           + (f", shift {result['shift']} bytes" if result['shift'] else ''))
+    for block in result.get('unmatched', []):
+        print('  unmatched {side} {reading} {mark} {kind} {bytes} B, using raw mark'.format(**block))
     for block in result.get('omitted', []):
         print('  omitted {side} {reading} {mark} {kind} {bytes} B {site} event {event}'.format(**block))
     rows = [row for row in result['rows'] if row['class'] != 'equal']

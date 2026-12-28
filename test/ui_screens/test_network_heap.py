@@ -406,8 +406,15 @@ class AllocationEvidence(unittest.TestCase):
         old = self.capture()
         new = self.capture([frame])
         result = self.compare(old, new)
-        self.assertEqual(result['action'], 'accept')
-        self.assertEqual({(b['mark'], b['bytes']) for b in result['omitted']}, {('tls', 2436), ('boot 1', 2316)})
+        self.assertEqual(result['action'], 'stop')
+        self.assertEqual({(b['mark'], b['bytes']) for b in result['omitted']}, {('boot 1', 2316)})
+        self.assertEqual(result['rows'][1]['worse'], 2436)
+        self.assertEqual(result['rows'][1], result['raw_rows'][1])
+        self.assertEqual(result['unmatched'][0]['kind'], 'driver')
+        matched = self.compare(self.capture([frame]), new)
+        self.assertEqual(matched['action'], 'accept')
+        self.assertEqual(matched['rows'][1]['parent'], [98996] * 6)
+        self.assertEqual(matched['rows'][1]['candidate'], [98996] * 3)
         self.assertEqual(result['raw_rows'][0]['worse'], 2316)
         self.assertEqual(self.compare(old, new, False)['action'], 'stop')
         for blocks, loss in [([frame, frame], 0), ([(2312, 2436, 'other', 101)], 0),
@@ -431,10 +438,40 @@ class AllocationEvidence(unittest.TestCase):
         empty = self.capture(mark='syncing')
         (empty / 'trace.bin').write_bytes((old / 'trace.bin').read_bytes())
         report = self.compare(empty, old)
-        self.assertEqual(report['action'], 'accept')
-        self.assertEqual(sum(b['bytes'] for b in report['omitted'] if b['reading'] == 1), 18736)
+        self.assertEqual(report['action'], 'stop')
+        self.assertEqual(report['rows'][1]['worse'], 18736)
+        self.assertFalse(report['omitted'])
+        matched = self.compare(old, old)
+        self.assertEqual(sum(b['bytes'] for b in matched['omitted'] if b['reading'] == 1), 2 * 18736)
         blocks[-1] = (*blocks[-1][:2], 'other', 1)
         self.assertEqual(self.compare(empty, self.capture(blocks, mark='syncing'))['action'], 'stop')
+
+    def test_syncing_exclusions_are_paired_per_mark(self):
+        driver = [(2312, 2436, heap.DRIVER, 100)]
+        draw = [(r, b, s, 1) for r, b, s in heap.DRAW]
+
+        def reading(blocks):
+            return heap.read(self.capture(blocks, mark='syncing'), 'test.elf')
+
+        empty, frame, both = map(reading, [[], driver, driver + draw])
+        for sample in (empty, frame, both):
+            verdict = heap.judge([sample], [sample], True)
+            self.assertEqual(verdict['action'], 'accept')
+            self.assertFalse(verdict.get('unmatched'))
+            self.assertEqual(verdict['rows'][1]['parent'], [98996])
+        for side, a, b in [('candidate', frame, both), ('parent', both, frame)]:
+            with self.subTest(side=side):
+                verdict = heap.judge([a], [b], True)
+                self.assertEqual(verdict['rows'][1], heap.differences([a], [b])[1])
+                self.assertFalse(any(x['mark'] == 'syncing' for x in verdict['omitted']))
+                out = StringIO()
+                with redirect_stdout(out):
+                    heap.report('clock', verdict)
+                self.assertIn(f'unmatched {side} 1 syncing display 18736 B', out.getvalue())
+
+        # Do not mix raw and adjusted samples in the same range.
+        repeated = heap.judge([both] * 3, [both, frame, both], True)
+        self.assertEqual(repeated['rows'][1], heap.differences([both] * 3, [both, frame, both])[1])
 
     def test_missing_or_inconsistent_evidence_cannot_clear_a_loss(self):
         frame = (2312, 2436, heap.DRIVER, 100)

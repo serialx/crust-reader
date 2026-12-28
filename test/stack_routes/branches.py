@@ -53,7 +53,7 @@ def ptr(symbol, offset):
     raise ValueError(symbol)
 
 
-sleep = ptr("(anonymous namespace)::appRuntime()::runtime", 0x64)
+sleep = ptr("(anonymous namespace)::appRuntime()::runtime", 0x60)
 rust_sleep = "xp_sleep_replay" in f
 if not rust_sleep:
     legacy = ptr("ActivityManager::begin(XpAppRuntime const&)::legacy", 8)
@@ -70,7 +70,7 @@ def binding(a, b, why):
 driver = "xp_ffi::app::driver::sleep"
 if driver not in f:
     driver = "xp_app_loop"
-binding(driver, sleep, "Runtime.sleep_enter +0x64")
+binding(driver, sleep, "Runtime.sleep_enter +0x60")
 if not rust_sleep:
     binding(enter, legacy, "legacy enter +8")
     binding(legacy, on, "Sleep vtable +12 after address point")
@@ -116,7 +116,7 @@ def indirect_proof(a, b):
         if a == "xp_store_load" and pc != sorted(allpcs)[0]:
             continue
         slot = (
-            100
+            96
             if a == driver
             else 8
             if not rust_sleep and a == enter

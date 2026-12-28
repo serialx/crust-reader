@@ -2,6 +2,8 @@
 
 import re
 
+import platform_names
+
 
 def selection_release(chain, i, leaves, blocks, call_edge):
     """RustEpubResources.cpp:1348 calls clear, which resizes to zero
@@ -149,10 +151,9 @@ def loading_lock(body, calls, call_edge):
     # and model_unlock (epub/mod.rs:295–304, ActivityManager.cpp:67–68).
     assert [c["name"] for c in calls] == ["indirect", "indirect"]
     sites = re.findall(r"lw\s+a0,(\d+)\(a0\)\n(\w+):[^\n]*jalr\s+a0\b", body)
-    assert sites == [("120", calls[0]["pc"]), ("124", calls[1]["pc"])]
-    begin = "ActivityManager::begin(XpAppRuntime const&)::{lambda()#"
-    bindings = [call_edge(begin + str(i) + "}::_FUN()", target)
-                for i, target in [(4, "vPortEnterCritical"), (5, "vPortExitCritical")]]
+    assert sites == [("116", calls[0]["pc"]), ("120", calls[1]["pc"])]
+    bindings = [call_edge(platform_names.MODEL_LOCK, "vPortEnterCritical"),
+                call_edge(platform_names.MODEL_UNLOCK, "vPortExitCritical")]
     assert all(e["caller_frame"] == 0 and e["callee"]["frame"] == 16 for e in bindings)
     return dict(sites=sites, bindings=bindings)
 
@@ -467,11 +468,11 @@ def download_progress(owner, progress, image, blocks, functions, symbols):
                [(progress, route), (route, apply)])
     assert [functions[n]["frame"] for n in (progress, route, apply, FEEDBACK)] == [96, 96, 64, 16]
     code = blocks[apply]
-    tap = re.search(r"lw\s+a1,72\(a0\)\n[^\n]*li\s+a0,0\n[^\n]*jalr\s+a1\b", code)
+    tap = re.search(r"lw\s+a1,68\(a0\)\n[^\n]*li\s+a0,0\n[^\n]*jalr\s+a1\b", code)
     assert tap
     runtime, = [int(line.split()[0], 16) for line in symbols
                 if line.endswith(" (anonymous namespace)::appRuntime()::runtime")]
-    assert _elf_words(image, runtime + 72, 1) == [int(functions[FEEDBACK]["address"], 16)]
+    assert _elf_words(image, runtime + 68, 1) == [int(functions[FEEDBACK]["address"], 16)]
     table = re.search(r"li\s+a0,7\n[^\n]*bltu\s+a0,a2,.*?addi\s+a1,a1,[-0-9]+ # (\w+) "
                       r"[^\n]*\n[^\n]*add\s+a0,a0,a1\n[^\n]*lw\s+a0,0\(a0\)\n[^\n]*jr\s+a0", code, re.S)
     assert table

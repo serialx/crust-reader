@@ -134,7 +134,7 @@ if "sidecar parser" in prefix["branches"]:
     fields = prefix["branches"]["sidecar fields"]["frames"][-1]["name"]
     assert fields.startswith("<xp_ffi::json::Value>::unique_members::<") or fields == "<xp_ffi::json::Value>::members"
     routes_spec["sidecar fields"] = base + [fields]
-runtime, = [edge for edge in prefix["edges"] if edge.get("table") == "appRuntime()::runtime + 0x64"]
+runtime, = [edge for edge in prefix["edges"] if edge.get("table") == "appRuntime()::runtime + 0x60"]
 for name, chain in spec["routes"].items():
     # Same encoder call, now an internal Rust function. Keep the pinned route intact.
     chain = ["xp_ffi::plugin::emit" if fn == "xp_plugin_emit" else fn for fn in chain]

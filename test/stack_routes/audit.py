@@ -11,6 +11,7 @@ import argparse
 import gzip
 import hashlib
 
+import platform_names
 import compare_routes
 from current import qualify as qualify_current
 import linked
@@ -1347,8 +1348,8 @@ feedback_slot = "(anonymous namespace)::appRuntime()::{lambda(unsigned char)#3}:
 runtime_symbol, = [line for line in (work / "symbols.txt").read_text().splitlines()
                    if line.endswith(" (anonymous namespace)::appRuntime()::runtime")]
 runtime_address = int(runtime_symbol.split()[0], 16)
-assert linked._elf_words(candidate.read_bytes(), runtime_address + 72, 1) == [int(by_name[feedback_slot]["address"], 16)]
-feedback_call = re.search(r"lw\s+(\w+),72\(\w+\)\n[^\n]*\bli\s+a0,0\n[^\n]*\bjalr\s+\1\b", blocks[feedback_input])
+assert linked._elf_words(candidate.read_bytes(), runtime_address + 68, 1) == [int(by_name[feedback_slot]["address"], 16)]
+feedback_call = re.search(r"lw\s+(\w+),68\(\w+\)\n[^\n]*\bli\s+a0,0\n[^\n]*\bjalr\s+\1\b", blocks[feedback_input])
 assert feedback_call
 proof["Definition touch feedback"] = [instruction_edge(feedback_route[-2], feedback_input), feedback_call[0]]
 feedback_edge, = [e for e in att["edges"] if e["caller"] == feedback_route[-2] and e["callee"] == feedback_route[-1]]
@@ -1385,7 +1386,6 @@ for route in spec["routes"].values():
             help_paint, help_paint + "::{closure#0}", "<xp_ffi::app::abi::Resources>::text_width"]
 qr_modules = "<xp_ffi::app::epub::children::qr::Drawing>::modules"
 qr_encode = "xp_ffi::app::qr::fill"
-qr_allocator = "rustAppResources(GfxRenderer&, MappedInputManager&)::{lambda(unsigned char, unsigned int)#1}::_FUN(unsigned char, unsigned int)"
 qr_grid = "<xp_core::assets::qr::Grid>::"
 qr_core = "xp_core::assets::qr::"
 # Version::encode and pack are inlined into app::qr::fill. Keep each
@@ -1415,7 +1415,7 @@ for label, route in spec["routes"].items():
     if label != "owned-qr-bitmap-allocation":
         path.append(qr_encode)
     if label.endswith("-allocation"):
-        path += [qr_allocator] + chain[chain.index("malloc"):]
+        path += [platform_names.BUFFER_ALLOCATE] + chain[chain.index("malloc"):]
     elif "-oom-log" in label:
         path.append("xp_qr_scratch_failure" if "scratch" in label else "xp_qr_bitmap_failure")
         log = next(i for i, name in enumerate(chain) if name.startswith("logPrintf("))
@@ -1424,9 +1424,6 @@ for label, route in spec["routes"].items():
         path += qr_paths[label]
     chain[start:] = path
     proof["QR encoder"][label] = path
-for caller, source_line in ((qr_modules, "epub/children/qr.rs:32"), (qr_encode, "qr.rs:31")):
-    att["edges"].append(dict(caller=caller, callee=qr_allocator, kind="typed callback",
-                             source="rust/crates/xp-ffi/src/app/" + source_line))
 for route in spec["routes"].values():
     route["segments"] = [epub_ports.get(step, step) for step in route["segments"]]
 for edge in att["edges"]:
@@ -1496,7 +1493,7 @@ copy_path = [text + s for s in ("copy", "assign", "assign_parts")]
 copy_path += ["<alloc::vec::Vec<u8>>::try_reserve_exact", "<alloc::raw_vec::RawVecInner>::try_reserve_exact",
               "<alloc::raw_vec::RawVecInner>::finish_grow"]
 shell = ["alloc::alloc::alloc_zeroed", "__rustc::__rust_alloc_zeroed",
-         "<xp_ffi::InternalHeap as core::alloc::global::GlobalAlloc>::alloc"]
+         platform_names.ALLOCATOR]
 release = ["xp_keyboard_release_launch", "KeyboardHardware::~KeyboardHardware()"]
 entry = routes["r2-xp_keyboard_launch-entry"]["segments"][:-1]
 assert entry[-1] == keyboard + "enter"
@@ -1561,23 +1558,10 @@ if delivery not in by_name:
             assert caller.endswith("::pop::<xp_ffi::app::App>::{closure#0}")
             proof.setdefault("inlined result delivery", {})[target] = instruction_edge(caller, target)
             del chain[i]
-# Retiring Legacy.prepare_sleep renumbers the render unlock thunk. Locate
-# the exact callback that gives the mutex, then qualify all incoming edges.
-old_unlock = "ActivityManager::begin(XpAppRuntime const&)::{lambda(void*)#8}::_FUN(void*)"
-if old_unlock not in by_name:
-    unlock, = [n for n in by_name if n.startswith("ActivityManager::begin(XpAppRuntime const&)::{lambda(void*)#")
-               and n.endswith("::_FUN(void*)") and "<xQueueGenericSend>" in blocks[n]]
-    proof["render unlock"] = instruction_edge(unlock, "xQueueGenericSend")
-    for route in spec["routes"].values():
-        chain = route["segments"]
-        if old_unlock in chain:
-            chain[chain.index(old_unlock)] = unlock
-    for edge in att["edges"]:
-        for side_name in ("caller", "callee"):
-            if edge[side_name] == old_unlock:
-                if side_name == "callee":
-                    edge["logical_target"] = old_unlock
-                edge[side_name] = unlock
+platform_names.bind(spec["routes"], att["edges"])
+proof["render unlock"] = instruction_edge(platform_names.MOVED[platform_names.UNLOCK], "xQueueGenericSend")
+
+
 def exception_stubs():
     # With exceptions disabled IDF aborts before either the exception allocation
     # or the unwind. Check both stubs and follow their linked panic path.

@@ -5,6 +5,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+import platform_names
 import budgets
 import linked
 import wifi_suffix
@@ -18,6 +19,20 @@ from budgets import check, KEYBOARD, OVERRUN, replay_alias, replay_budgets
 import replay_owners as owners
 import resident_decode
 from replay_paths import TOAST_CAPTURE
+
+
+class PlatformNames(unittest.TestCase):
+    def test_only_migrated_callers_leave_the_buffer_table(self):
+        reserve = "<xp_ffi::app::epub::children::commands::Commands>::reserve"
+        routes = {"owner": dict(segments=[reserve, platform_names.REQUEST, "malloc"]),
+                  "other": dict(segments=["other", platform_names.REQUEST, "malloc"])}
+        edges = [dict(caller="other", callee=platform_names.UNLOCK)]
+        platform_names.bind(routes, edges)
+        self.assertEqual(routes["owner"]["segments"], [reserve, platform_names.BUFFER_ALLOCATE, "malloc"])
+        self.assertEqual(routes["other"]["segments"], ["other", platform_names.REQUEST, "malloc"])
+        self.assertEqual(edges[0]["callee"], "xp_platform_render_unlock")
+        self.assertEqual(edges[0]["logical_target"], platform_names.UNLOCK)
+        self.assertEqual(platform_names.current(platform_names.UNLOCK + ".copy"), platform_names.UNLOCK + ".copy")
 
 
 class LoadedFont(unittest.TestCase):
@@ -592,7 +607,7 @@ class Routes(unittest.TestCase):
         labels = ("r3-create-owner-allocate", "r3-native-library-DeleteBookByPath-owner",
                   "r3-native-library-RemoveRecentBook-owner")
         path = [DIALOG_CREATE, DIALOG_OWNER, "__rustc::__rust_alloc_zeroed",
-                "<xp_ffi::InternalHeap as core::alloc::global::GlobalAlloc>::alloc", "heap_caps_malloc"]
+                platform_names.ALLOCATOR, "heap_caps_malloc"]
         edges = set(zip(path, path[1:])) | {(caller, exit_current)}
 
         def bind(blocks, available):

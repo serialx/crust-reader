@@ -251,8 +251,8 @@ class ToolbarReplay(unittest.TestCase):
         device = f"<{toolbar.LIVE}Device<{toolbar.LIVE}Unstaged> as {toolbar.LIVE}recipe::Ports>::"
         title = device + "title::<record>"
         receive = "xp_ffi::app::epub::book::with_text::receive::<<" + toolbar.LIVE
-        name = "ActivityManager::begin(int)::{lambda()#%d}::_FUN()"
-        direct = {title: set(), name % 4: {"vPortEnterCritical"}, name % 5: {"vPortExitCritical"},
+        lock, unlock = "xp_platform_model_lock", "xp_platform_model_unlock"
+        direct = {title: set(), lock: {"vPortEnterCritical"}, unlock: {"vPortExitCritical"},
                   toolbar.SESSION + "with_chapter_title::title": {"OUTLINED_FUNCTION_1"},
                   toolbar.ROOT: {title}}
         lines = {
@@ -273,8 +273,8 @@ class ToolbarReplay(unittest.TestCase):
             ("42189ccc", [toolbar.SESSION + "with_chapter_title"], ["./crates/xp-ffi/src/app/epub/mod.rs:302"]),
             ("42189cd8", [toolbar.SESSION + "model::Unlock as Drop"], ["./crates/xp-ffi/src/app/epub/mod.rs:299"]),
         ]
-        body = ("42189cca: 5d28 lw a0,120(a0)\n42189ccc: 9502 jalr a0\n"
-                "42189cd6: 5d68 lw a0,124(a0)\n42189cd8: 9502 jalr a0\n")
+        body = ("42189cca: 5d28 lw a0,116(a0)\n42189ccc: 9502 jalr a0\n"
+                "42189cd6: 5d68 lw a0,120(a0)\n42189cd8: 9502 jalr a0\n")
 
         def paths(code):
             def one(prefix, suffix):
@@ -283,28 +283,28 @@ class ToolbarReplay(unittest.TestCase):
             return toolbar.Routes({receive, toolbar.DELIVER}, direct, traces, one, lambda *_: None, {},
                                   "fresh", routes().pages, {}, {}, {title: code}).fixed[title]
 
-        self.assertEqual(paths(body), {name % 4, name % 5})
+        self.assertEqual(paths(body), {lock, unlock})
         traces[title][1][1][0] = "core::ptr::drop_glue"
-        self.assertEqual(paths(body), {name % 4, name % 5})
-        for wrong in ("124(a0)", "116(a0)"):
+        self.assertEqual(paths(body), {lock, unlock})
+        for wrong in ("120(a0)", "112(a0)"):
             with self.assertRaisesRegex(ConfigError, "42189ccc"):
-                paths(body.replace("120(a0)", wrong))
+                paths(body.replace("116(a0)", wrong))
         with self.assertRaisesRegex(ConfigError, "42189cd8"):
-            paths(body.replace("124(a0)", "120(a0)"))
+            paths(body.replace("120(a0)", "116(a0)"))
         with self.assertRaisesRegex(ConfigError, "42189ccc"):
-            paths(body.replace("lw a0,120", "lw a1,120"))
+            paths(body.replace("lw a0,116", "lw a1,116"))
         traces[title].pop()
         with self.assertRaisesRegex(ConfigError, "Missing"):
             paths(body)
 
     def test_the_model_lock_is_found_by_its_call(self):
-        name = "ActivityManager::begin(int)::{lambda()#%d}::_FUN()"
-        graph = {name % 1: {"vPortExitCritical"}, name % 2: {"vPortEnterCritical"}, "other": {"vPortEnterCritical"}}
-        self.assertEqual(toolbar.Routes.locks(graph), ("2", "1"))
-        with self.assertRaisesRegex(ConfigError, "Ambiguous model lock"):
-            toolbar.Routes.locks({**graph, name % 3: {"vPortExitCritical"}})
-        with self.assertRaisesRegex(ConfigError, "Missing model lock"):
-            toolbar.Routes.locks({name % 1: {"vPortExitCritical"}})
+        lock, unlock = "xp_platform_model_lock", "xp_platform_model_unlock"
+        graph = {lock: {"vPortEnterCritical"}, unlock: {"vPortExitCritical"}}
+        self.assertEqual(toolbar.Routes.locks(graph), (lock, unlock))
+        for changed in ({lock: graph[lock]}, {**graph, lock: graph[unlock]},
+                        {**graph, unlock: {"other", "vPortExitCritical"}}):
+            with self.assertRaisesRegex(ConfigError, "Changed model lock"):
+                toolbar.Routes.locks(changed)
 
     def test_the_toolbar_has_no_limit_of_its_own(self):
         import budgets

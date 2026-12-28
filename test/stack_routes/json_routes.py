@@ -16,7 +16,7 @@ def clipping_page(spec, frames, blocks, edges, instruction, release_edge=None):
     guards = {edge['callee']: edge for edge in edges if edge['caller'] == old}
     assert len(guards) == 2
     for target, prior in guards.items():
-        offset = 132 if 'lambda()#3' in target else 108
+        offset = 128 if 'lambda()#3' in target else 104
         # XpAppRuntime.render_owned_by_current_task_retire_p18 / render_lock.
         witness = re.search(rf'lw\s+(\w+),{offset}\(\w+\)\n[^\n]*\bjalr\s+\1\b', blocks[guard])
         assert witness, (guard, offset)
@@ -133,7 +133,7 @@ def file_operations(spec, instruction, frames, blocks, edges):
         if not old.startswith('xp_clippings_p18_') or old.endswith('apply_remote'):
             continue
         caller = module + old.removeprefix('xp_clippings_p18_')
-        offset = 132 if 'lambda()#3' in prior['callee'] else 108
+        offset = 128 if 'lambda()#3' in prior['callee'] else 104
         witness = re.search(rf'lw\s+(\w+),{offset}\(\w+\)\n[^\n]*\bjalr\s+\1\b', blocks[caller])
         assert witness, (caller, offset)
         edges.append(dict(prior, caller=caller, mechanism=witness[0]))

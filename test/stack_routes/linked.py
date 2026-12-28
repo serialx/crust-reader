@@ -5,6 +5,8 @@ import struct
 import subprocess as sp
 from pathlib import Path
 
+import platform_names
+
 
 class ConfigError(ValueError):
     pass
@@ -639,7 +641,8 @@ def routes(cfg, directory, inspection, leaves, calls, wifi=None):
                 graph[fn["name"]].add(by_address[int(edge["target"], 16)])
     # Checked intermediates are alternatives for *specific* pairs. No
     # unrestricted path search. Every step still needs a linked edge.
-    helpers = {(a,b): paths for a,b,paths in load_json(Path(__file__).parent / "data/linked-helpers.json")}
+    helpers = {(a, b): [list(map(platform_names.current, path)) for path in paths]
+               for a, b, paths in load_json(Path(__file__).parent / "data/linked-helpers.json")}
     dispatches = load_json(Path(__file__).parent / "data/dispatch.json")
     callbacks = {}
     for a, b, path in load_json(Path(__file__).parent / "data/callback-helpers.json"):

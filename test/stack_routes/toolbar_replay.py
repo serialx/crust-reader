@@ -13,6 +13,7 @@ from hashlib import sha256
 from pathlib import Path
 import re
 
+import platform_names
 from graph_inventory import reachable
 from linked import _elf_words, require
 import popup_layer as popups
@@ -88,9 +89,9 @@ def title_locks(block, calls, lock, unlock):
     """Identify both model calls without depending on addr2line's inline names.
 
     The innermost source line survives even when GNU addr2line drops a frame.
-    Check it against the Runtime load feeding each jalr (app/abi.rs, words 30/31).
+    Check it against the Runtime load feeding each jalr (app/abi.rs, words 29/30).
     """
-    slots = {"epub/mod.rs:302": (120, lock), "epub/mod.rs:299": (124, unlock)}
+    slots = {"epub/mod.rs:302": (116, lock), "epub/mod.rs:299": (120, unlock)}
     found = {}
     for pc, _, locations in calls:
         line = locations[0].split(" ")[0]
@@ -226,7 +227,7 @@ class Routes:
         device = f"<{LIVE}Device<{LIVE}Unstaged> as {LIVE}recipe::Ports>::"
         facts = one("rustAppResources(", "{lambda(XpAppPopupFacts*)#1}::_FUN(XpAppPopupFacts*)")
         call(device + "actions", "direct.rs:250", {facts}, True)
-        lock, unlock = (one("ActivityManager::begin(", f"{{lambda()#{i}}}::_FUN()") for i in self.locks(direct))
+        lock, unlock = self.locks(direct)
         title_reader = one(device + "title::", ">")
         model = title_locks(blocks[title_reader], traces[title_reader], lock, unlock)
         self.fixed[title_reader].update(model.values())
@@ -289,13 +290,8 @@ class Routes:
 
     @staticmethod
     def locks(direct):
-        """ActivityManager.cpp: begin. The model lock is one critical section."""
-        found = {}
-        for n, children in direct.items():
-            match = re.fullmatch(r"ActivityManager::begin\(.*\{lambda\(\)#(\d+)\}::_FUN\(\)", n)
-            for name in ("vPortEnterCritical", "vPortExitCritical"):
-                if match and children == {name}:
-                    require(name not in found, f"Ambiguous model lock {name}")
-                    found[name] = match[1]
-        require(len(found) == 2, f"Missing model lock: {found}")
-        return found["vPortEnterCritical"], found["vPortExitCritical"]
+        """Each named model operation must be exactly one critical section primitive."""
+        pair = (platform_names.MODEL_LOCK, platform_names.MODEL_UNLOCK)
+        for name, target in zip(pair, ("vPortEnterCritical", "vPortExitCritical")):
+            require(direct.get(name) == {target}, f"Changed model lock {name}")
+        return pair

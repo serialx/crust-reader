@@ -3,6 +3,7 @@
 import json
 import re
 
+import platform_names
 import budgets
 import compare_routes
 import linked
@@ -168,7 +169,7 @@ def rebind(work, spec, functions, blocks, att):
             if label.startswith("mode-allocation-1040"):
                 path += [
                     "__rustc::__rust_alloc_zeroed",
-                    "<xp_ffi::InternalHeap as core::alloc::global::GlobalAlloc>::alloc",
+                    platform_names.ALLOCATOR,
                 ]
                 end = chain.index("heap_caps_malloc")
             elif label.startswith("mode-allocation-208"):

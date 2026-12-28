@@ -91,7 +91,7 @@ class Routes:
         # The visitor of the labels. outgoing() adds it only to a visit.
         visit = "xp_reader_action_visit"
         edge(lend, visit, "xtc/rows.rs:233", False)
-        edge(self.list, visit, "scene/list.rs:517", False)
+        edge(self.list, visit, "scene/list.rs:528", False)
         require("xp_ffi::app::reader_layout::chapters" in direct[error], "Changed XTC error layout")
         for name in ("valid", "record"):
             edge("xp_ui_plan_scene", PAGE + "physical::" + name, "ui_plan.rs:" + dict(valid="1558", record="1575")[name],

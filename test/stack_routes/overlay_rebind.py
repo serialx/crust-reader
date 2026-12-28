@@ -3,6 +3,7 @@
 import json
 import re
 
+import platform_names
 import linked
 import popup_layer as popups
 
@@ -805,7 +806,7 @@ def dialog_lifetimes(routes, blocks, proof, call_edge):
     # Memory::owner can survive as the alignment-setting tail to alloc_zeroed.
     if f"<{DIALOG_OWNER}>" in blocks[DIALOG_CREATE]:
         path = [DIALOG_CREATE, DIALOG_OWNER, "__rustc::__rust_alloc_zeroed",
-                "<xp_ffi::InternalHeap as core::alloc::global::GlobalAlloc>::alloc", "heap_caps_malloc"]
+                platform_names.ALLOCATOR, "heap_caps_malloc"]
         proof["dialog owner allocation"] = [call_edge(a, b) for a, b in zip(path, path[1:])]
         for name in ("r3-create-owner-allocate", "r3-native-library-DeleteBookByPath-owner",
                      "r3-native-library-RemoveRecentBook-owner"):

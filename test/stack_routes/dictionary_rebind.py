@@ -4,6 +4,7 @@ import json
 import re
 from pathlib import Path
 
+import platform_names
 from linked import declared_leaf
 
 
@@ -596,7 +597,7 @@ def rebind_clip(spec, leaves, by_name, att, work):
                     path += ["<alloc::vec::Vec<xp_ui::dictionary::selection::Word>>::try_reserve_exact",
                              "<alloc::raw_vec::RawVecInner>::try_reserve_exact",
                              "<alloc::raw_vec::RawVecInner>::finish_grow",
-                             "<xp_ffi::InternalHeap as core::alloc::global::GlobalAlloc>::alloc",
+                             platform_names.ALLOCATOR,
                              "heap_caps_malloc"] + old[old.index("heap_caps_malloc_base"):]
                 elif old[1].startswith("GfxRenderer::ensureSdCardFontReady("):
                     path += ["xp_sd_font_prepare_spans"] + old[3:]

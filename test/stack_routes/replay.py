@@ -10,6 +10,7 @@ import sys
 
 from graph_inventory import graph, reachable
 from linked import ConfigError, _elf_words, aliases, digest, require
+import platform_names
 import dialog_routes
 import kept_routes
 import list_frame
@@ -430,10 +431,10 @@ def task_callers(direct, traces, one, bind):
     anon = "(anonymous namespace)::"
     service = "<xp_ffi::app::App as xp_ui::app::Services<xp_ffi::app::Owner>>::"
     drain = one("<xp_ui::app::Application<xp_ffi::app::Owner>>::drain::", "App>")
-    connect(app + "driver::prepare", one(anon + "serviceConsole("), "driver.rs:266")
+    connect(app + "driver::prepare", one(anon + "serviceConsole("), "driver.rs:273")
     connect(app + "take_screenshot", one(anon + "appRuntime()::{lambda(char const*, bool,", "*))"), "screenshot.rs:78")
     # The join now reaches the Rust label through direct calls.
-    connect(app + "driver::sleep_events", one("enterDeepSleep("), "driver.rs:89")
+    connect(app + "driver::sleep_events", one("enterDeepSleep("), "driver.rs:91")
     for n in direct:
         if " as xp_ffi::app::Session>::" in n:
             method = n.split("::")[-1]
@@ -832,12 +833,12 @@ def qualify(out, prefix, native=False, in_memory=False, locations=None):
     to = longest_direct(direct, size)
     display = to(upload, feed)[1:]
     if not native:
-        bind(present, refresh[0], "list.rs:317" if joined else "list.rs:378")
+        bind(present, refresh[0], "list.rs:328" if joined else "list.rs:389")
         bind(transfer, refresh[0], "sleep_device.rs:243")
         for refresher in list_refreshers - ends:
             bind(refresher, refresh[0], "")  # The call of show() has no line of its own.
         if page:
-            bind(xtc_page.SHOW, refresh[0], "list.rs:317")
+            bind(xtc_page.SHOW, refresh[0], "list.rs:328")
             bind(xtc_page.UPLOAD, refresh[0], "xtc/page.rs:71")
         dispatch = refresh[refresh.index("xp_hal_display_refresh")+1]
         gray = "xp_native_sleep_gray_base"
@@ -1078,7 +1079,7 @@ def qualify(out, prefix, native=False, in_memory=False, locations=None):
         for group in ("Home", list_frame.KIT):
             edge(group, one("<" + app + "home_thumbnail::Bitmap as ", "::rows"),
                  one(app + "home_thumbnail::record::<", "{closure#0}"), "home_thumbnail.rs:")
-            edge(group, app + "home_books::thumbnail", thumbnail, "home_books.rs:438")
+            edge(group, app + "home_books::thumbnail", thumbnail, "home_books.rs:429")
             edge(group, thumbnail, "<xp_ffi::app::resources::Text>::receive::sink",
                  "RustAppResources.cpp:229")
             edge(group, own_leaf, app + "home::bands::art::detached", "scene/list/leaves.rs:")
@@ -1150,7 +1151,7 @@ def qualify(out, prefix, native=False, in_memory=False, locations=None):
                 edge(viewer_page.ERROR, stamp, viewer_page.SCENE + "resource", "ListBandPresentation.cpp:44")
     callback(visit, file, "app/screenshot.rs:")
     callback(file, encode, "ScreenshotUtil.cpp:")
-    callback(encode, one("ScreenshotUtil::paint("), "app/screenshot.rs:194")
+    callback(encode, one("ScreenshotUtil::paint("), "app/screenshot.rs:186")
     if native:
         callback("<xp_ui::boot::view::View>::centered", one("BootSplashPresentation::textWidth("), "view.rs:")
     else:
@@ -1170,19 +1171,19 @@ def qualify(out, prefix, native=False, in_memory=False, locations=None):
     # Both visitors of app/scene/shown.rs hold its frame while the panel reads it.
     physical_calls = reader.leaves(work)
     render_operation, lend = physical_calls["render_physical_operation"], physical_calls["display_source"]
-    memory = ("::_FUN(unsigned char, unsigned int)", "::_FUN(unsigned char, unsigned char*)")
-    reserve, release_strip = (one("rustAppResources(GfxRenderer&, MappedInputManager&)::", end) for end in memory)
+    reserve = platform_names.BUFFER_ALLOCATE
+    release_strip = platform_names.BUFFER_DROP
     redraw_rows, freed = slots[USE][REDRAW_ROWS], one("core::ptr::drop_glue::<xp_ffi::app::scene::shown::Frame>")
     shown_visits = {redraw_rows} | {v for v in visitors.values() if v.startswith("ScreenshotUtil::")}
     bind(feed, SHOWN_FEED, "display.rs:")
     border = screenshot + "feedback"
     for caller in (border, redraw_rows):
         callback(caller, refresh[0], "scene/shown.rs:")
-        callback(caller, reserve, "app/resources.rs:")
+        require(reserve in direct[caller], f"Missing strip allocation in {caller}")
     callback(redraw_rows, lend, "epub/render_physical.rs:")
     callback(border, render_operation, "epub/render_physical.rs:")
     callback(shown_release_site(work, freed, direct, blocks), lend, "epub/render_physical.rs:")
-    callback(freed, release_strip, "app/resources.rs:")
+    require(release_strip in direct[freed], f"Missing strip release in {freed}")
     # Its value 1 never asks the shown source again (RustEpubResources.cpp: XP_EPUB_RENDER_CLEANUP).
     require("cleanup.value = 1;" in (ROOT / "rust/crates/xp-ffi/src/app/scene/shown.rs").read_text(),
             "Changed cleanup of the screenshot border")

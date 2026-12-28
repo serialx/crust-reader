@@ -90,8 +90,8 @@ for side in ("candidate",):
     events = "xp_ffi::app::driver::sleep_events"
     progress = "xp_ffi::app::epub::events::progress"
     emit = "xp_ffi::app::epub::events::emit"
-    # offsetof(XpAppRuntime, sleep_enter) is 0x64 in the X3 compiler.
-    runtime_address = slot_address("(anonymous namespace)::appRuntime()::runtime", 0x64)
+    # offsetof(XpAppRuntime, sleep_enter) is 0x60 in the X3 compiler.
+    runtime_address = slot_address("(anonymous namespace)::appRuntime()::runtime", 0x60)
     slot = addresses[runtime_address]
     assert slot == sleep, slot
     # The bookless branch goes directly to emit. Charge the longer reader path.
@@ -126,11 +126,11 @@ for side in ("candidate",):
     branches = {"emitter": route(*path)}
     edges = [witness(a, b) for a, b in zip(path, path[1:])]
     edges.append(witness(events, emit))
-    runtime_instructions = register_call(driver, lambda reg, lines: loaded_from(reg, lines, 100))
+    runtime_instructions = register_call(driver, lambda reg, lines: loaded_from(reg, lines, 96))
     assert len(runtime_instructions) == 4, driver
     begin, before_save, before_sync, finish = (int(site[-1].split(":")[0], 16) for site in runtime_instructions)
     select, = direct(driver, events)
-    join, = register_call(events, lambda reg, lines: loaded_from(reg, lines, 100))
+    join, = register_call(events, lambda reg, lines: loaded_from(reg, lines, 96))
     drain, = direct(events, "xp_ffi::plugin::drain::before_sleep")
     save, = direct(driver, "xp_ffi::settings::save::save_sleep_state")
     assert begin < int(select["pc"], 16) < before_save < int(save["pc"], 16) < before_sync < finish
@@ -145,7 +145,7 @@ for side in ("candidate",):
             "target": slot,
             "target_frame": frames[slot],
             "address": hex(runtime_address),
-            "table": "appRuntime()::runtime + 0x64",
+            "table": "appRuntime()::runtime + 0x60",
             "instructions": runtime_instructions,
         }
     )

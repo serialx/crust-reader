@@ -107,7 +107,7 @@ class ReleaseProof(unittest.TestCase):
         owner = proof.SESSION + "book_loading_log::receive"
         calls = [dict(name="indirect", pc=pc) for pc in ("102", "106")]
         functions = {owner: dict(frame=16, calls=calls)}
-        body = "100: lw a0,120(a0)\n102: jalr a0\n104: lw a0,124(a0)\n106: jalr a0\n"
+        body = "100: lw a0,116(a0)\n102: jalr a0\n104: lw a0,120(a0)\n106: jalr a0\n"
         events = []
 
         def edge(caller, target):
@@ -124,7 +124,7 @@ class ReleaseProof(unittest.TestCase):
         with self.assertRaises(AssertionError):
             run(body + "108: jal 300 <logPrintf(char const*, ...)>\n")
         with self.assertRaises(AssertionError):
-            run(body.replace("124(a0)", "120(a0)"))
+            run(body.replace("120(a0)", "116(a0)"))
 
     def test_library_path_requires_the_tail_after_delete(self):
         slots = [dict(field="child_definition_selection_release", function="clear", address="0x100")]

@@ -304,7 +304,7 @@ def qualify(spec, functions, blocks, att, work, proof, release_edge=None):
     table, = [line for line in symbols if line.endswith(" rustAppResources(GfxRenderer&, MappedInputManager&)::resources")]
     slot = int(table.split()[0], 16) + 28
     assert _elf_words(image, slot, 1) == [int(functions[snapshot]["address"], 16)]
-    bind(sample, snapshot, "rust/crates/xp-ffi/src/app/resources.rs:285 and src/activities/RustAppResources.cpp:216")
+    bind(sample, snapshot, "rust/crates/xp-ffi/src/app/resources.rs:315 and src/activities/RustAppResources.cpp:216")
     proof["utility snapshot"] = dict(slot=hex(slot), target=snapshot)
     child = "<xp_ffi::app::epub::children::owned::ChildTarget>"
     host = "<xp_ffi::app::dialog::NativeHost as xp_ui::utility::owner::Host>::layout"
@@ -350,7 +350,7 @@ def qualify(spec, functions, blocks, att, work, proof, release_edge=None):
             i = chain.index(split_frames.LOAD_FACE) + 1
             assert chain[i] == "xp_core::sdfont::parser::styles" + split_frames.READER
             chain[i] = split_frames.PARSE
-            bind(chain[i], chain[i+1], "rust/crates/xp-ffi/src/font_sd.rs:69, MEMORY.styles")
+            bind(chain[i], chain[i+1], "rust/crates/xp-ffi/src/font_sd.rs:78, MEMORY.styles")
         if label.startswith("cp2a-cold-") and label.endswith("-load-unregister-drop"):
             i = chain.index("<xp_core::sdfont::parser::ParsedFont>::clear")
             chain[i] = "<xp_core::sdfont::parser::ParsedFont as core::ops::drop::Drop>::drop"
@@ -358,7 +358,7 @@ def qualify(spec, functions, blocks, att, work, proof, release_edge=None):
             if chain[i+1] not in functions:
                 assert chain[i+1] == "<xp_core::sdfont::pool::Resident>::free_mini"
                 chain[i+1] = "<xp_core::sdfont::pool::Resident>::free_kern"
-            bind(chain[i+1], chain[i+2], "rust/crates/xp-ffi/src/font_sd.rs:72, MEMORY.free_resident")
+            bind(chain[i+1], chain[i+2], "rust/crates/xp-ffi/src/font_sd.rs:81, MEMORY.free_resident")
         if label == "r3-input-pop-request" and chain[-2] not in functions:
             # LLVM merges the reset-and-pop body with the editor's identical
             # method. linked.routes charges the largest dialog completion hop.
@@ -851,7 +851,7 @@ def qualify(spec, functions, blocks, att, work, proof, release_edge=None):
                   and "clear_overflow>" in blocks["xp_ffi::font_sd::clear"]):
                 clear = "xp_ffi::font_sd::clear"
                 helper = sd_free_helper(label, blocks)
-                bind(helper, "xp_native_sd_free", "rust/crates/xp-ffi/src/font_sd.rs:327, scoped Services.free")
+                bind(helper, "xp_native_sd_free", "rust/crates/xp-ffi/src/font_sd.rs:341, scoped Services.free")
                 chain[i:i + int(n == helper)] = [clear, helper]
             elif a.endswith("SdFontCacheCompat>::clear") and n.endswith(">::free_mini"):
                 chain[i] = "xp_ffi::font_sd::clear"

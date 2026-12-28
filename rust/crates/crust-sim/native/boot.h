@@ -28,3 +28,17 @@ extern uint8_t language;
 void readCase(const char* path);
 bool setupSamples();
 void adoptClock();
+
+struct CaseSamples {
+  bool radioRunning, radioStopping, wifi, usb, console;
+  unsigned charge, busy[3], loops, frequency, capacity;
+  uint32_t allowSleepAt, loopTick, powerStart;
+};
+extern CaseSamples sample;
+uint8_t heldButtons();
+uint8_t releasedButtons();
+void pollButtons();
+
+enum class SourceTest { Replay, Refuse, Stale };
+extern SourceTest sourceTest;
+void checkDetached();

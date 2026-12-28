@@ -838,7 +838,7 @@
       "rust/crates/xp-ffi/src/app/header.rs": {"exports": 1, "extern_c_fns": 1, "fn_fields": 6, "raw_fields": 1, "test_lines": 19, "unsafe": 16, "unsafe_fn_types": 6, "unsafe_functions": 10},
       "rust/crates/xp-ffi/src/app/hints.rs": {"exports": 1, "extern_c_fns": 1, "fn_fields": 1, "raw_fields": 1, "test_lines": 25, "unsafe": 13, "unsafe_fn_types": 1, "unsafe_functions": 12},
       "rust/crates/xp-ffi/src/app/home.rs": {"extern_c_fns": 32, "fn_fields": 1, "largest_block": 74, "test_lines": 28, "unsafe": 107, "unsafe_blocks": 71, "unsafe_functions": 36, "unsafe_lines": 100, "unsafe_statements": 3},
-      "rust/crates/xp-ffi/src/app/home/bands.rs": {"exports": 2, "extern_c_fns": 4, "largest_block": 80, "raw_fields": 3, "unsafe": 13, "unsafe_blocks": 5, "unsafe_functions": 8, "unsafe_lines": 18, "unsafe_statements": 7},
+      "rust/crates/xp-ffi/src/app/home/bands.rs": {"exports": 1, "extern_c_fns": 3, "largest_block": 80, "raw_fields": 3, "unsafe": 13, "unsafe_blocks": 5, "unsafe_functions": 8, "unsafe_lines": 18, "unsafe_statements": 7},
       "rust/crates/xp-ffi/src/app/home/bands/art.rs": {"extern_c_fns": 1, "unsafe": 7, "unsafe_functions": 7},
       "rust/crates/xp-ffi/src/app/home/bands/navigation.rs": {"exports": 2, "extern_c_fns": 3, "largest_block": 45, "unsafe": 15, "unsafe_blocks": 11, "unsafe_functions": 4, "unsafe_lines": 21},
       "rust/crates/xp-ffi/src/app/home/masks.rs": {"forbid": 1},

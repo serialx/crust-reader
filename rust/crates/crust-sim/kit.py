@@ -19,14 +19,43 @@ src/components/ListLeaves.cpp
 src/MappedInputManager.cpp
 src/components/MenuPresentation.cpp
 lib/GfxRenderer/PreparedScreenText.cpp
-src/activities/RustAppResources.cpp
+rust/crates/crust-sim/native/resources.cpp
 src/activities/reader/RustEpubResources.cpp
-lib/GfxRenderer/RustUiRenderer.cpp
+rust/crates/crust-sim/native/facts.cpp
 src/activities/boot_sleep/StartupResources.cpp
 src/components/UITheme.cpp
 rust/crates/crust-sim/native/drawing.cpp
+rust/crates/crust-sim/native/panel.cpp
+src/activities/RustActivityAdapter.cpp
 src/FontShaping.cpp
 """.split()
+
+
+# The resource units also define unrelated reader, book and network entry
+# points. Keep those private to the kit. Rust still lands on a named stop.
+PRIVATE = """
+XP_EPUB_OPTIONS XP_HEADER_ICONS freeink_x3_abandon_band xp_book_show_hidden xp_boot_failed xp_boot_forget
+xp_boot_panic xp_end_delete xp_end_error xp_end_forget xp_end_insert xp_end_keys xp_end_labels xp_end_lock
+xp_end_name xp_end_new xp_end_release xp_end_reserve xp_end_rows xp_end_search xp_end_source xp_end_target
+xp_end_unlock xp_home_cache xp_home_close xp_home_epub xp_home_index xp_home_is_open xp_home_parser
+xp_home_read xp_home_release_parser xp_home_seek xp_home_size xp_home_xtc xp_native_button_duration
+xp_native_button_haptic xp_native_button_home xp_native_font_cache_diagnostic xp_native_font_diagnostic
+xp_native_front_order xp_native_header_clock xp_native_pending_baseline xp_native_prepared_close
+xp_native_prepared_lines xp_native_prepared_open xp_native_prepared_reserve xp_native_reader_white
+xp_native_screen_replace_pending xp_native_shape_can_map xp_native_shape_log xp_native_shape_map
+xp_native_shape_unmap xp_native_source_forget xp_native_splash_adopt xp_native_toolbar_prepare
+xp_prepare_join_network xp_reader_battery xp_reader_charging xp_reader_format_clock xp_reader_popup_index
+xp_reader_shared_back xp_reader_status_offset xp_settings_save_begin xp_settings_save_end
+""".split()
+TO_KIT = """
+xp_native_button_back xp_native_button_confirm xp_native_button_latches xp_native_button_layout
+xp_native_button_power_bound xp_native_button_probe xp_native_header_clip xp_native_header_facts
+xp_native_header_hit xp_native_list_scope_begin xp_native_list_scope_end xp_native_list_status
+xp_native_list_style xp_native_menu_forget xp_native_prepared_current xp_native_recorded_source
+xp_native_shape_lock xp_native_render_target xp_native_source_publish xp_native_splash_logo xp_native_splash_publish
+xp_native_uc8179_resident_bands xp_native_x4_resident_bands xp_reader_view
+""".split()
+FROM_KIT = ["xp_font_registry_init", "xp_font_registry_update", "xp_hal_display_begin", "xp_hal_display_refresh"]
 
 
 def compile_object(cxx, source, out):
@@ -56,9 +85,38 @@ def build(out, keys):
     dirs = [NATIVE / "include", fonts, keys, ROOT / "src", ROOT / "lib"]
     for path in ["lib/*/include", "lib/*/src", "lib/*", "rust/crates/*/include", "freeink-sdk/libs/*/*/include"]:
         dirs.extend(sorted(p for p in ROOT.glob(path) if p.is_dir()))
-    cxx = ["clang++", "-std=c++20", "-Os", "-fno-exceptions", "-DARDUINO", "-DCONFIG_IDF_TARGET_ESP32C3=1",
+    cxx = ["clang++", "-std=c++20", "-Os", "-fno-exceptions", "-DARDUINO", "-DENABLE_SERIAL_LOG", "-DLOG_LEVEL=1", "-DCONFIG_IDF_TARGET_ESP32C3=1",
            "-DFREEINK_DEVICE_X4=1", "-DFREEINK_DEVICE_X3=1", "-DFREEINK_UC8253_RESIDENT_ONLY=1",
            "-DFREEINK_BAND_ONLY=1", "-DXP_SD_FONT_CATALOG", "-DEINK_DISPLAY_SINGLE_BUFFER_MODE",
            "-DCROSSPOINT_PACKED_BUILTIN_FONTS", f'-DCROSSPOINT_VERSION="{version}"',
            *(f"-I{p}" for p in dirs)]
-    return [compile_object(cxx, ROOT / path, out) for path in SOURCES]
+    return [compile_object([*cxx, *(f"-D{k}=kit_{k}" for k in PRIVATE + TO_KIT + FROM_KIT)],
+                           ROOT / path, out) for path in SOURCES]
+
+
+def traces(arch):
+    """Trace integer/pointer ABI entries, including the indirect result register.
+    Preserve the stack arguments by tail-jumping to the unmodified implementation.
+    """
+    for name in TO_KIT + FROM_KIT:
+        entry, target = (name, "kit_" + name) if name in TO_KIT else ("kit_" + name, name)
+        label = "L_trace_" + name
+        yield f'.cstring\n{label}: .asciz "call {name}"\n.text\n.p2align 2\n.globl _{entry}\n_{entry}:'
+        if arch == "arm64":
+            yield "sub sp, sp, #80"
+            for i in range(0, 10, 2):
+                yield f"stp x{i}, x{i+1 if i < 8 else 30}, [sp, #{8*i}]"
+            yield f"adrp x0, {label}@PAGE\nadd x0, x0, {label}@PAGEOFF\nbl _puts"
+            for i in range(0, 10, 2):
+                yield f"ldp x{i}, x{i+1 if i < 8 else 30}, [sp, #{8*i}]"
+            yield f"add sp, sp, #80\nb _{target}"
+        elif arch == "x86_64":
+            regs = ["rax", "rdi", "rsi", "rdx", "rcx", "r8", "r9"]
+            for r in regs:
+                yield "pushq %" + r
+            yield f"leaq {label}(%rip), %rdi\ncallq _puts"
+            for r in reversed(regs):
+                yield "popq %" + r
+            yield f"jmp _{target}"
+        else:
+            raise ValueError(arch)

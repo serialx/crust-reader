@@ -32,7 +32,7 @@ const BUDGET: usize = 24 * 1024;
 const PAGE: usize = 1024;
 const END: u16 = u16::MAX;
 #[repr(align(8))]
-struct Slab([MaybeUninit<u8>; PAGE]);
+struct Slab([CellByte; PAGE]);
 #[derive(Default)]
 struct Tail {
     next: usize,
@@ -45,26 +45,26 @@ struct Arena {
 }
 impl Arena {
     #[optimize(speed)]
-    fn put<T: Copy>(&mut self, tail: &mut Tail, value: T, budget: usize) -> Option<u16> {
+    fn put<T: Record>(&mut self, tail: &mut Tail, value: T, budget: usize) -> Option<u16> {
         const {
             assert!(align_of::<T>() <= align_of::<Slab>() && size_of::<T>() <= PAGE);
         }
-        let mut at = tail.next.next_multiple_of(align_of::<T>());
-        if at + size_of::<T>() > tail.limit {
+        let mut at = tail.next.next_multiple_of(record_align::<T>());
+        if at + record_size::<T>() > tail.limit {
             if size_of::<Plan>() + (usize::from(self.count) + 1) * (PAGE + 8) > budget {
                 return None;
             }
             // Slab contains only MaybeUninit bytes, so no payload initialization is required.
             self.pages[usize::from(self.count)] = Some(unsafe {
                 allocate(|p: *mut Slab| {
-                    p.write(Slab([MaybeUninit::uninit(); PAGE]));
+                    p.write(Slab([CellByte::uninit(); PAGE]));
                 })?
             });
             at = usize::from(self.count) * PAGE;
             self.count += 1;
             tail.limit = usize::from(self.count) * PAGE;
         }
-        tail.next = at + size_of::<T>();
+        tail.next = at + record_size::<T>();
         let page = self.pages[at / PAGE].as_mut()?;
         unsafe {
             page.0.as_mut_ptr().add(at % PAGE).cast::<T>().write(value);
@@ -1665,4 +1665,57 @@ pub unsafe extern "C" fn xp_ui_plan_scene(
         }
     }
     !(*plan).failed
+}
+
+// A slab offset counts device bytes. Native shipping probes keep each offset
+// and allocation boundary, with room for wide pointers at the same index.
+#[cfg(not(all(crust_shipping, target_pointer_width = "64")))]
+use core::{
+    marker::Copy as Record,
+    mem::{align_of as record_align, size_of as record_size},
+};
+#[cfg(not(all(crust_shipping, target_pointer_width = "64")))]
+type CellByte = MaybeUninit<u8>;
+
+#[cfg(all(crust_shipping, target_pointer_width = "64"))]
+use native_layout::{record_align, record_size, Record};
+#[cfg(all(crust_shipping, target_pointer_width = "64"))]
+type CellByte = MaybeUninit<u16>;
+
+#[cfg(all(crust_shipping, target_pointer_width = "64"))]
+mod native_layout {
+    use super::*;
+
+    pub(super) trait Record: Copy {
+        const SIZE: usize = size_of::<Self>();
+        const ALIGN: usize = align_of::<Self>();
+    }
+    impl Record for Header {}
+    impl Record for StoredClip {}
+    impl Record for Shape {}
+    impl Record for Run {}
+    impl Record for RunPosition {}
+    impl Record for Triangle {}
+    macro_rules! pointers {
+        ($ty:ty, $bytes:expr) => {
+            impl Record for $ty {
+                const SIZE: usize = $bytes;
+                const ALIGN: usize = 4;
+            }
+        };
+    }
+    pointers!(Descriptor, 12);
+    pointers!(Pending, 12);
+    pointers!(Group, 12);
+    pointers!(Layer, 20);
+    pointers!(ImageRecord, 24);
+
+    pub(super) fn record_size<T: Record>() -> usize {
+        const { assert!(size_of::<T>() <= T::SIZE * size_of::<CellByte>()) };
+        T::SIZE
+    }
+    pub(super) fn record_align<T: Record>() -> usize {
+        const { assert!(align_of::<T>() <= T::ALIGN * size_of::<CellByte>()) };
+        T::ALIGN
+    }
 }

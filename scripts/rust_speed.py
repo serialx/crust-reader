@@ -48,6 +48,10 @@ def selections():
                 selected[CRATES / row["path"]][row["declaration"]] += 1
     # The profiled input getter was split into an inlined hit and a cold initializer.
     del selected[INPUT_SOURCES[0]][INPUT_SOURCES[1]]
+    # The native plan adds a width bound. Record is Copy on the device.
+    plan = selected[CRATES / "xp-ffi/src/ui_plan.rs"]
+    put = "fn put<T: Copy>(&mut self, tail: &mut Tail, value: T, budget: usize) -> Option<u16> {"
+    plan[put.replace("T: Copy", "T: Record")] = plan.pop(put)
     # Width and two-axis measurements now have separate wrappers for the same hot loop.
     selected[CRATES / "xp-core/src/textm/mod.rs"]["fn dimensions_stream("] = 1
     # Keep these stack frames within the linked X3 route limits.

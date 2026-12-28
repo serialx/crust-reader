@@ -1,10 +1,12 @@
 // One translation unit owns the firmware globals and packed font descriptors.
 // setup() and loop() are not the host entry points.
+#include <MemoryManager.h>
 #include <mach-o/getsect.h>
 #include <mach-o/ldsyms.h>
 
 #include "activities/RustAppResources.h"
 #include "activities/reader/RustEpubResources.h"
+#include "boot.h"
 #include "main.cpp"
 
 // Only immutable, linked image bytes may be borrowed as flash.
@@ -16,3 +18,248 @@ bool esp_ptr_in_drom(const void* p) {
   }
   return false;
 }
+
+void discoverFonts(XpLoadedFonts&);
+void tiltContext(XpHalTiltContext*);
+static XpAppRuntime* runtimeTable;
+static XpAppResources* appTable;
+static XpEpubLeaves* epubTable;
+ActivityManager::ActivityManager(GfxRenderer& r, MappedInputManager& i) : renderer(r), mappedInput(i) {}
+ActivityManager::~ActivityManager() = default;
+void ActivityManager::renderTaskLoop() { unserved("renderTaskLoop"); }
+void ActivityManager::begin(const XpAppRuntime&) {
+  XpAppPlatform platform{appTable, runtimeTable, epubTable};
+  call("xp_app_init");
+  check(xp_app_init(&platform, &compatibility) == XP_APP_OK, "app init");
+}
+void SdCardFontSystem::begin(GfxRenderer& r) { discoverFonts(*const_cast<XpLoadedFonts*>(r.getFontMap().raw())); }
+bool SdCardFontSystem::applyUiFont(const GfxRenderer&, const char* name) {
+  if (*name) unserved("SD font");
+  return true;
+}
+freeink::EpdBus::~EpdBus() = default;
+InputManager::InputManager() = default;
+HalGPIO gpio;
+HalPowerManager powerManager;
+HalClock halClock;
+void HalGPIO::begin() { _deviceType = DeviceType::X3; }
+bool HalGPIO::hasTouch() const { return board[XP_SETTINGS_TOUCH]; }
+bool HalGPIO::isUsbConnected() const { return sample.usb; }
+HalGPIO::WakeupReason HalGPIO::getWakeupReason() const {
+  call("display.dispatch");
+  return static_cast<WakeupReason>(wakeReason());
+}
+bool HalGPIO::isPressed(uint8_t key) const { return heldButtons() & (1u << key); }
+bool HalGPIO::wasPressed(uint8_t) const { return false; }
+bool HalGPIO::wasReleased(uint8_t key) const { return releasedButtons() & (1u << key); }
+void HalGPIO::setSharedConfirmPowerShortPressEmitsPower(bool on) {
+  if (on) unserved("shared confirm");
+}
+XpHalInputPoll HalGPIO::pollRaw() {
+  pollButtons();
+  return {&state, heldButtons(), sample.usb};
+}
+void HalClock::begin() { state.available = board[XP_SETTINGS_CLOCK]; }
+uint32_t millis() { return sample.loopTick; }
+void gpio_hold_en(int) { unserved("gpio_hold_en"); }
+void gpio_hold_dis(int) { unserved("gpio_hold_dis"); }
+void digitalWrite(int, int) { unserved("digitalWrite"); }
+void pinMode(int, int) { unserved("pinMode"); }
+
+static bool locked;
+XpHalPowerServices HalPowerManager::services() {
+  return {this,
+          [](void*, XpHalPowerOp op, int32_t) -> int32_t {
+            call("power.operation");
+            switch (op) {
+              case XP_HAL_POWER_WIFI:
+                return sample.wifi;
+              case XP_HAL_POWER_LOCK:
+                check(!locked, "power lock");
+                locked = true;
+                return 0;
+              case XP_HAL_POWER_UNLOCK:
+                check(locked, "power unlock");
+                locked = false;
+                return 0;
+              default:
+                unserved("power.operation");
+            }
+          },
+          [](void*, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t) { unserved("power.log"); }, LOW_POWER_FREQ};
+}
+void HalPowerManager::begin() { state.normal_freq = sample.frequency; }
+static const PresentationSource* splash;
+static std::string replayPath;
+void invalidateFonts() {
+  ++fontTableGeneration;
+  std::puts("source stale");
+}
+extern "C" void xp_native_menu_forget(const XpUiCommand*, size_t);
+static void replayRows(void* context, PresentationRows& rows) {
+  auto* file = static_cast<FILE*>(context);
+  check(file, "withdrawn source replayed");
+  uint8_t strip[99 * 80];
+  for (int first = 0; first < 528; first += 80) {
+    const int count = std::min(80, 528 - first);
+    check(rows.paintRows(strip, first, count), "replay rows");
+    check(std::fwrite(strip, 99, count, file) == size_t(count), "replay file");
+  }
+}
+static void verifyHome() {
+  checkDetached();
+  check(epubTable->display_source(nullptr), "null detach");
+  checkDetached();
+  const auto* shown = renderer.displayedSource();
+  if (sourceTest != SourceTest::Replay) {
+    check(shown == splash, "failed Home published");
+    std::puts("Home unpublished");
+    return;
+  }
+  check(shown && shown != splash, "Home published");
+  auto* file = std::fopen(replayPath.c_str(), "wb");
+  check(file && shown->withPresentationRows(replayRows, file), "replay");
+  check(!std::fclose(file), "close replay");
+  // Home still owns its slot. Withdraw while the render lock pins it.
+  xp_native_menu_forget(reinterpret_cast<const XpUiCommand*>(shown), 1);
+  check(!renderer.displayedSource() && !shown->withPresentationRows(replayRows, nullptr), "withdraw");
+  std::puts("Home withdrawn");
+}
+void renderPower(bool take) {
+  static bool valid;
+  auto ctx = powerManager.context();
+  if (take) {
+    call("xp_hal_power_lock");
+    valid = xp_hal_power_lock(ctx.state, &ctx.services);
+  } else {
+    call("xp_hal_power_unlock");
+    xp_hal_power_unlock(ctx.state, &ctx.services, valid);
+    std::puts("render complete");
+    verifyHome();
+  }
+}
+uint16_t HalPowerManager::getBatteryPercentage() const {
+  XpHalBatteryServices services{nullptr,
+                                []() {
+                                  call("battery.millis");
+                                  return millis();
+                                },
+                                [](void*, uint16_t* p) {
+                                  call("battery.read");
+                                  *p = sample.charge;
+                                  return true;
+                                },
+                                [](void*) -> uint16_t { unserved("battery.adc"); }};
+  call("xp_hal_power_battery");
+  return xp_hal_power_battery(&batteryState, &services, BoardConfig::ACTIVE.batteryGauge.gaugeAddr != 0);
+}
+extern "C" uint8_t xp_ble_atomic_load8(const uint8_t* p, int order) {
+  call(__func__);
+  return __atomic_load_n(p, order);
+}
+extern "C" void xp_ble_atomic_store8(uint8_t* p, uint8_t x, int order) {
+  call(__func__);
+  __atomic_store_n(p, x, order);
+}
+
+static const XpAppResources& app() { return rustAppResources(renderer, mappedInputManager); }
+static const XpEpubLeaves& leaves() { return rustEpubResources(renderer, mappedInputManager); }
+void startDrawing(XpAppResources& resources, XpAppRuntime& runtime, XpEpubLeaves& epub) {
+  gpio.begin();
+  halClock.begin();
+  powerManager.begin();
+  // Copy only declared settings fields. Their offsets in a Mac singleton may differ.
+#define COPY(field, offset, width)                \
+  static_assert(sizeof(SETTINGS.field) == width); \
+  std::memcpy(&SETTINGS.field, settings + offset, width);
+  XP_SETTINGS_FIELDS(COPY)
+#undef COPY
+  appTable = &resources;
+  runtimeTable = &runtime;
+  epubTable = &epub;
+  resources.font_owner = app().font_owner;
+#define BIND(table, owner, name)  \
+  table.name = [](auto... args) { \
+    call(#table "." #name);       \
+    return owner().name(args...); \
+  }
+  BIND(resources, app, settings_snapshot);
+  BIND(resources, app, theme_snapshot);
+  BIND(resources, app, refresh);
+  BIND(epub, leaves, log_enabled);
+  BIND(epub, leaves, log);
+  BIND(epub, leaves, display_source);
+  BIND(epub, leaves, render_physical_query);
+  BIND(epub, leaves, input_snapshot);
+  BIND(runtime, appRuntime, input_poll);
+  BIND(runtime, appRuntime, input_mapped_query);
+  BIND(runtime, appRuntime, input_power_suppressed);
+  BIND(runtime, appRuntime, loop_settings);
+  BIND(runtime, appRuntime, display_geometry);
+  BIND(runtime, appRuntime, header_back_clear);
+  BIND(runtime, appRuntime, display_poll);
+  BIND(runtime, appRuntime, diagnostic);
+#undef BIND
+  runtime.tilt_context = tiltContext;
+  runtime.power_context = [](XpHalPowerContext* out) {
+    call("runtime.power_context");
+    *out = powerManager.context();
+  };
+  runtime.wifi_active = []() -> uint8_t {
+    call("runtime.wifi_active");
+    return sample.wifi;
+  };
+  runtime.console_service = [](uint8_t pending) -> uint8_t {
+    call("runtime.console_service");
+    if (pending || sample.console) unserved("console");
+    return 0;
+  };
+  runtime.battery_capacity_step = []() -> uint8_t {
+    call("runtime.battery_capacity_step");
+    return sample.capacity;
+  };
+  setupDisplayAndFonts(false);
+}
+void startHome(const char* events) {
+  replayPath = std::string(events) + ".replay";
+  splash = renderer.displayedSource();
+  check(renderer.displayedSource(), "splash published");
+  XpAppEvent event{.kind = XP_APP_HOME_REQUESTED};
+  event.value.home = {static_cast<uint8_t>(HomeMenuItem::NONE), false};
+  call("xp_app_event");
+  xp_app_event(&event);
+  const bool held = mappedInputManager.isPowerHeld();
+  mappedInputManager.setPowerSuppressed(held);
+  event = {.kind = XP_APP_BOOT_INPUT_STATE};
+  event.value.boot_input = {sample.allowSleepAt, 1, static_cast<uint8_t>(held)};
+  call("xp_app_event");
+  xp_app_event(&event);
+}
+freeink::MemoryManager& freeink::MemoryManager::instance() {
+  static MemoryManager manager;
+  return manager;
+}
+void freeink::MemoryManager::registerSink(Sink sink) {
+  static std::vector<Sink> sinks;
+  sinks.push_back(std::move(sink));
+}
+bool HalGPIO::wasSwipe(float&, float&, float&, float&) const { return false; }
+bool HalGPIO::wasHomeKeyPressed() const { return false; }
+bool HalGPIO::wasHomeKeyTapped() const { return false; }
+bool HalGPIO::wasHomeKeyLongPressed() const { return false; }
+bool HalGPIO::hasHomeKey() const { return false; }
+bool HalGPIO::wasAnyPressed() const { return false; }
+bool HalGPIO::wasAnyReleased() const { return releasedButtons(); }
+bool HalGPIO::wasTouchActivity() const { return false; }
+bool HalGPIO::hasToggleSwitch() const { return false; }
+bool HalGPIO::isToggleSwitchOn() const { return false; }
+bool HalGPIO::wasUsbStateChanged() const { return state.usb_changed; }
+unsigned long HalGPIO::getPowerButtonHeldTime() const { return sample.loopTick - sample.powerStart; }
+bool HalGPIO::wasTouchTap(float&, float&) const { return false; }
+bool HalGPIO::isTouchTapCandidate(float&, float&, unsigned long&) const { return false; }
+bool HalGPIO::wasTouchLongPress(float&, float&) const { return false; }
+bool HalGPIO::isTouchHeldAt(float&, float&) const { return false; }
+bool HalGPIO::wasTouchReleased() const { return false; }
+unsigned long HalGPIO::lastTouchHeldMs() const { return 0; }
+unsigned long HalGPIO::getHeldTime() const { return getPowerButtonHeldTime(); }
+bool InputManager::isPowerButtonPhysicallyPressed() const { return heldButtons() & (1u << HalGPIO::BTN_POWER); }

@@ -34,7 +34,10 @@ mod display;
 mod bidi;
 mod bitmap;
 mod ble;
-#[cfg(not(target_has_atomic = "ptr"))]
+#[cfg(any(
+    not(target_has_atomic = "ptr"),
+    all(crust_shipping, target_os = "macos")
+))]
 mod ble_atomic;
 mod ble_runtime;
 mod book;

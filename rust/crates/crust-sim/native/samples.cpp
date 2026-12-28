@@ -10,6 +10,7 @@
 
 #include "boot.h"
 
+CaseSamples sample{};
 XpHalDetectServices detection{};
 XpHalTiltServices imu{};
 
@@ -32,13 +33,16 @@ uint32_t raw() {
   if (it == contacts.rend()) unserved("buttons");
   return it->mask;
 }
-void update(void*) {
-  call("wake.update");
+void debounce() {
   if (pending != raw()) {
     pending = raw();
     changed = now;
   }
   if (now - changed > 5) stable = pending;
+}
+void update(void*) {
+  call("wake.update");
+  debounce();
 }
 void delay(uint32_t ms) {
   call("wake.delay");
@@ -144,8 +148,15 @@ void readCase(const char* path) {
   key("time");
   check(bool(in >> floorNvs >> epoch), "time");
   key("battery_percent");
-  unsigned charge;
-  check(bool(in >> charge) && charge <= 100, "battery_percent");
+  check(bool(in >> sample.charge) && sample.charge <= 100, "battery_percent");
+  fields("busy", sample.busy);
+  key("services");
+  check(bool(in >> sample.radioRunning >> sample.radioStopping >> sample.wifi >> sample.usb >> sample.console),
+        "services");
+  key("render");
+  check(bool(in >> sample.loops >> sample.frequency >> sample.capacity), "render");
+  key("navigation");
+  check(bool(in >> sample.allowSleepAt >> sample.loopTick >> sample.powerStart), "navigation");
   key("board");
   for (int i = 0; i <= XP_SETTINGS_CLOCK; ++i) check(bool(in >> board[i]), "board");
   key("defaults");
@@ -163,24 +174,19 @@ uint32_t wakeReason() {
   return xp_hal_wake_reason(wake[0], wake[1], wake[2], wake[3], wake[4], wake[5], wake[6]);
 }
 
-struct ButtonLayout {
-  uint8_t front[4], orientation, follow, side, sideFollow;
-};
-extern "C" ButtonLayout xp_native_button_layout() {
-  call(__func__);
-  return {{settings[Field::frontButtonBack], settings[Field::frontButtonConfirm], settings[Field::frontButtonLeft],
-           settings[Field::frontButtonRight]},
-          settings[Field::orientation],
-          uint8_t((settings[Field::frontButtonFollowOrientation] != 0) | (board[XP_SETTINGS_TOUCH] << 1)),
-          settings[Field::sideButtonLayout],
-          settings[Field::sideButtonFollowOrientation]};
+uint8_t heldButtons() { return stable; }
+static uint8_t released;
+uint8_t releasedButtons() { return released; }
+void pollButtons() {
+  now = sample.loopTick;
+  auto last = stable;
+  debounce();
+  released = last & ~stable;
 }
-extern "C" bool xp_native_button_probe(uint8_t slot, uint8_t edge) {
-  call(__func__);
-  if (edge != 3 || slot >= 7) unserved(__func__);
-  return stable & (1u << slot);
+void tiltContext(XpHalTiltContext* out) {
+  call("runtime.tilt_context");
+  *out = {&tilt, imu};
 }
-
 bool setupSamples() {
   call("xp_hal_system_begin");
   xp_hal_system_begin(nullptr, systemCall);

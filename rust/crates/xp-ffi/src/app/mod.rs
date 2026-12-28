@@ -1765,16 +1765,32 @@ pub unsafe extern "C" fn xp_app_init(
     abi::OK
 }
 
-/// One turn of the single-thread Mac runner. No task interleaves the two calls.
 #[cfg(all(crust_shipping, not(target_os = "none")))]
 #[no_mangle]
-pub extern "C" fn crust_sim_turn() {
+pub extern "C" fn crust_sim_turn(
+    start_ms: u32,
+    loops: u32,
+    power: extern "C" fn(bool),
+    tick: extern "C" fn(u32),
+) {
+    crust_platform::host::advance_us(u64::from(start_ms) * 1000);
     crust_sys::trace(b"call xp_app_loop\n");
     xp_app_loop();
     crust_platform::host::drain_render(|_guard, lock| {
+        power(true);
+        // The controller cannot be reentered from a bus callback. Run the
+        // preempting task under the same busy render lock before dispatch.
+        crust_sys::trace(b"loop begin\n");
+        for _ in 0..loops {
+            tick((crust_platform::host::micros() / 1000) as u32);
+            crust_sys::trace(b"call xp_app_loop\n");
+            xp_app_loop();
+        }
+        crust_sys::trace(b"loop end\n");
         crust_sys::trace(b"call xp_app_render\n");
         // SAFETY: the runner holds the guard for this synchronous render.
         unsafe { xp_app_render(&mut abi::RenderToken { lock }) };
+        power(false);
     });
 }
 

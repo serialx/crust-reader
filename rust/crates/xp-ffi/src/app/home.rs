@@ -41,7 +41,7 @@ pub struct Home {
     model: ModelCell<Model>,
     // The Home receipt lives until the next render, even when every command is used.
     #[cfg(all(feature = "display-uc8253", crust_shipping))]
-    receipt: UnsafeCell<core::mem::MaybeUninit<[Command; 2]>>,
+    receipt: UnsafeCell<core::mem::MaybeUninit<bands::Receipt>>,
     render: UnsafeCell<Frame>,
     services: &'static abi::Resources,
     runtime: &'static abi::Runtime,

@@ -2,12 +2,18 @@
 #[path = "ble_runtime/log.rs"]
 mod log;
 use super::ble::*;
-#[cfg(not(target_has_atomic = "ptr"))]
+#[cfg(any(
+    not(target_has_atomic = "ptr"),
+    all(crust_shipping, target_os = "macos")
+))]
 use super::ble_atomic::{AtomicBool, AtomicU8};
 use core::cell::{Cell, UnsafeCell};
 use core::ffi::c_char;
 use core::sync::atomic::Ordering::{AcqRel, Acquire, Relaxed, Release};
-#[cfg(target_has_atomic = "ptr")]
+#[cfg(all(
+    target_has_atomic = "ptr",
+    not(all(crust_shipping, target_os = "macos"))
+))]
 use core::sync::atomic::{AtomicBool, AtomicU8};
 
 #[repr(C)]

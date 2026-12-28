@@ -6,6 +6,7 @@
 class EInkDisplay : public freeink::FreeInkDisplay {
  public:
   using FreeInkDisplay::FreeInkDisplay;
+  void setDisplayX3();
   void begin();
   void requestResync(uint8_t);
   bool setResidentTextSource(XpDisplaySource*, bool);

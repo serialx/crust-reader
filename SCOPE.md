@@ -10,6 +10,9 @@ Crust is an experiment with this objective, not a guarantee:
 - Differences should be in the implementation only. They are [listed publicly](docs/crust-differences.md).
 - Crust adds no features or saved state of its own. Feature requests go to CrossPoint.
 
+[The implementation goal](docs/decisions/01-objective.md) is a Rust application
+library that runs on the reader and the Mac through one platform layer.
+
 Implementation work, fixes for Crust-only defects and updates from CrossPoint belong here.
 Propose features, behaviour changes and new settings to CrossPoint.
 

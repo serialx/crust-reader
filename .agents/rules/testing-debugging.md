@@ -14,6 +14,11 @@ with the reason.
 
 ## Firmware checks
 
+For unit comparisons below, a screen family that runs on the host may use
+[reference recordings](../../docs/decisions/04-recordings.md) in place of
+a parent pair. Until that family has recordings, all present checks apply.
+Keep parent pairs for bisection.
+
 | Tier | Who and when | Checks |
 | --- | --- | --- |
 | Unit | The worker on every unit, against the task parent | Formatting, Rust tests, the default host test lane, the `default` build with image size and static RAM, the [port gate](../../scripts/rust_ports/README.md), the stack audit with no ceiling raised, a focused X3 emulator comparison and heap numbers on affected screens. For a change specific to one board family, also build one profile of that family. |

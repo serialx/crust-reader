@@ -96,6 +96,11 @@ Consult the contract being changed:
 
 ## Ownership and language boundaries
 
+[The goal](../../docs/decisions/01-objective.md) is a Rust application
+library on one platform layer. Only the layer will use unsafe code and C
+names. It will have a device implementation and a host implementation for
+the Mac.
+
 Keep each screen inside its allocation budget against the parent: no more blocks,
 no larger block and no lower minimum of free heap in a paired run. The order of the
 allocations may change. After a failed allocation stop the work at once and return the

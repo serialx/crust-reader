@@ -3,6 +3,8 @@
 Crust Reader is a fork of CrossPoint Reader, an e-reader firmware for the
 ESP32-C3 Xteink X3 and X4 and some other boards. It is an experiment: a
 step-by-step rewrite in Rust. It is not meant for stable, everyday use.
+[The goal](docs/decisions/01-objective.md) is the same firmware for users,
+with the application built as a Rust library that runs on the device and Mac.
 AI coding agents write all the code. There is no human code review, so the
 measured checks below are the only gate. Do not skip one silently.
 
@@ -78,6 +80,13 @@ inspect the code and its callers, and state how the change will be checked
 before you edit.
 
 ## Checks before hand-back
+
+**During the redesign.** Every unit reports image size and border counters.
+The coordinator [judges them once per integration step](docs/decisions/05-budgets.md).
+For a screen family that runs on the host, a unit may use
+[reference recordings](docs/decisions/04-recordings.md) in place of a
+parent pair. Until that family has recordings, the checks below apply
+unchanged.
 
 Pick the row that matches the files you changed. Commands are in
 [verification](.agents/rules/testing-debugging.md).

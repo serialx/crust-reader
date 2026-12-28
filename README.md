@@ -216,7 +216,7 @@ The remaining preview boards have not been checked on hardware.
 
 ## Installing
 
-Releases after `2.1.0-crust.9` include firmware for every board below.
+From `2.1.0-crust.9` on, releases include firmware for every board below.
 Download your board's file from the
 [latest release](https://github.com/serialx/crust-reader/releases/latest)
 (`<tag>` is the release version) or [build it from source](#development-quick-start).

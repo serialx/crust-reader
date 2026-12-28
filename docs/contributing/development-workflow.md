@@ -16,8 +16,8 @@ is integrated.
 
 This procedure is for the maintainer. See the
 [version validator](../../.github/scripts/validate-release-version.sh#L5),
-[candidate workflow](../../.github/workflows/release_candidate.yml#L3)
-and [stable workflow](../../.github/workflows/release.yml#L6).
+[candidate workflow](../../.github/workflows/release_candidate.yml#L4)
+and [stable workflow](../../.github/workflows/release.yml#L4).
 
 1. Set the base to `M.m.p-crust.n`. Match the CrossPoint version and start
    the Crust revision at 1 for each version. Verify the configured base,
@@ -38,6 +38,10 @@ and [stable workflow](../../.github/workflows/release.yml#L6).
 4. For stable, create a **new** release on the chosen stable commit with the
    exact base tag, pre-release off and latest on. Never promote the candidate
    or reuse its binaries. Publish from an account that triggers Actions.
-   **Compile Release** runs automatically. Verify the tag and build, then
-   check for `crust-<tag>-x3-x4.bin` and `LICENSE`. Preview boards get no
-   stable asset in this workflow. See [update behaviour](../crust-differences.md#updates).
+   On publication, **Compile Release** builds firmware for all ten boards
+   from the tag and attaches each file and `LICENSE`. If a board fails to
+   build, the run fails and names the board. The workflow still attaches
+   the other files. To fill in missing files on a published stable release,
+   run **Compile Release** manually with its tag. It never replaces a file.
+   Verify the tag and build, then check for ten `crust-<tag>-<board>.bin`
+   files and `LICENSE`. See [update behaviour](../crust-differences.md#updates).

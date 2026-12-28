@@ -355,6 +355,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "xp-ffi-tests"
+version = "0.0.0"
+dependencies = [
+ "xp-core",
+ "xp-layout",
+ "xp-ui",
+]
+
+[[package]]
 name = "xp-gif"
 version = "0.1.0"
 

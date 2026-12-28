@@ -82,7 +82,44 @@ impl Bus for Recorder {
     }
 }
 
+// Consume the shipping XpDisplayBus callbacks without turning them into a
+// second implementation of the wire protocol. The reset marker is out of band.
+fn replay(mut input: &[u8]) {
+    fn take<const N: usize>(input: &mut &[u8]) -> [u8; N] {
+        let mut buf = [0; N];
+        input.read_exact(&mut buf).unwrap();
+        buf
+    }
+    let mut bus = Recorder::default();
+    assert_eq!(take(&mut input), [b'R']);
+    io::stdout().write_all(b"RESET\n").unwrap();
+    while !input.is_empty() {
+        match take::<1>(&mut input)[0] {
+            b'g' => {
+                bus.txn_begin();
+                bus.txn_end();
+            }
+            b'r' => bus.reset(take::<1>(&mut input)[0].into()),
+            b'c' => bus.cmd(take::<1>(&mut input)[0]),
+            b'd' => bus.data8(take::<1>(&mut input)[0]),
+            b'[' => bus.txn_begin(),
+            b'w' => {
+                let len = u16::from_le_bytes(take(&mut input));
+                let (bytes, tail) = input.split_at(len.into());
+                bus.txn_write(bytes);
+                input = tail;
+            }
+            b']' => bus.txn_end(),
+            code => panic!("unexpected panel event {code}"),
+        }
+    }
+    assert!(bus.current.is_none());
+}
+
 fn main() {
+    if let Some(path) = std::env::args_os().nth(1) {
+        return replay(&std::fs::read(path).unwrap());
+    }
     let mut frame = Vec::new();
     io::stdin().read_to_end(&mut frame).unwrap();
     assert_eq!(frame.len(), 99 * 528);

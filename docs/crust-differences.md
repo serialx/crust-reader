@@ -393,6 +393,21 @@ keep a full framebuffer in external RAM.
 - **Progress bars.** On the X4 with a UC8279 panel, Crust compares a checksum
   of the surrounding picture before refreshing just the progress area.
   A mismatch causes a full refresh. Different pictures could in theory have the same checksum.
+- **Calibre on the X4 Pro and X4 Classic with UC8279.** During a transfer,
+  CrossPoint 2.1.0 refreshes only the status area
+  (`CalibreConnectActivity.cpp:176–179,240–246`, `HalDisplay.cpp:65–75`).
+  Crust refreshes the whole screen on these boards
+  (`xp-ffi/src/app/transfer/paint.rs:493–526`). A change here awaits a
+  check on hardware.
+- **Calibre status on the X4 with UC8279.** If anything outside the status
+  area has changed since the last paint of the same visit, Crust refreshes
+  the whole screen once. This can happen when the clock shows a new minute,
+  the battery indicator changes or a memory error message covers the page
+  while Crust copies a file name (`xp-ffi/src/app/transfer.rs:157–161,455–501`,
+  `xp-ffi/src/app/transfer/paint/bands.rs:144–156,181–187`).
+  By source reading, CrossPoint 2.1.0 refreshes only the status area during
+  the same visit, so the old heading stays until the next full refresh
+  (`CalibreConnectActivity.cpp:176–179,195–198,240–245`).
 - **Home.** Crust keeps decoded covers in RAM while Home is open so that
   moving the selection can reuse them without reading the card again.
 - **SD-card fonts.** Crust collects the characters it needs from the final

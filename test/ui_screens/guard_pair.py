@@ -118,8 +118,8 @@ def web_requests(port):
         send(b'GET /chunk.txt' + header + b'\r\n', 404)
 
 
-def held_upload(port, pause):
-    """Send a book as Calibre does. pause(name) runs while the upload waits at 0 %, 40 %, 80 % and at its end."""
+def held_upload(port, pause, *, percentages=(0, 40, 80)):
+    """Send a book as Calibre does, pausing at each percentage and at the end."""
     name, total = UPLOAD
     with socket.create_connection(('127.0.0.1', port), timeout=15) as client, client.makefile('rb') as stream:
         client.sendall(b'GET / HTTP/1.1\r\nHost: 10.0.2.15:81\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n'
@@ -141,11 +141,11 @@ def held_upload(port, pause):
             raise ValueError(f'Upload refused: {reply!r}')
         sent = 0
         # One small message for each stop: the page then paints each value once.
-        for stop, part in (('bar0', 0), ('bar40', 40), ('bar80', 80), ('done', 100)):
+        for part in (*percentages, 100):
             if size := total * part // 100 - sent:
                 send(2, b'x' * size)
                 sent += size
-            pause(stop)
+            pause('done' if part == 100 else f'bar{part}')
 
 
 def run_web(cmd, build, root, out, err, gdb, port, bar=False, operation=None, *, relay_port=None):

@@ -465,6 +465,8 @@ N IDs. IDs without such a line belong to `capture.py`.
 - Run the `web/*-calibre-bar` pairs that the plan names with the same script. They send a book to Calibre
   and stop at 0 %, 40 % and 80 %. The plan names them in a comment line: as members of
   `web/` they would invalidate the lane set. The next recording of the lane set can add them.
+- Run `python3 test/ui_screens/calibre_window.py PUBLISHED_BIN CANDIDATE_BIN EMULATOR_JSON OUT` for X4 UC8279.
+  It compares the server and nine updates with CrossPoint 2.1.0 and checks that changing one window byte fails.
 
 ```sh
 python3 test/ui_screens/guard_pair.py wake/x4-o0-d0-auto-xtc PARENT_BUILD CANDIDATE_BUILD \

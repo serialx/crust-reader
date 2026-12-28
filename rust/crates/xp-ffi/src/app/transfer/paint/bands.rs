@@ -22,7 +22,7 @@ use xp_ui::scene::Rect;
 
 #[repr(C)]
 pub(super) struct Record {
-    shown: ShownList,
+    pub(super) shown: ShownList,
     labels: Labels,
     commands: *const Command,
     used: usize,
@@ -125,23 +125,35 @@ unsafe fn custom(plan: *mut c_void, clip: &Rect, draw: impl FnOnce(&abi::Resourc
 pub(super) unsafe fn show(
     app: &'static App,
     slot: *mut MaybeUninit<Record>,
-    labels: &Labels,
+    capture: &Capture,
     commands: &[Command],
     refresh: Refresh,
 ) -> Option<()> {
     let slot = slot.cast::<Record>();
     let shown = ptr::addr_of_mut!((*slot).shown);
+    let labels = &capture.labels;
     let mut leaves = Operands {
         app,
         labels,
         modules: None,
     };
     let window = Window::None;
-    let list = shown_list::install(app, commands, &mut leaves, None, window)?;
+    let mut list = shown_list::install(app, commands, &mut leaves, None, window)?;
     ptr::addr_of_mut!((*slot).labels).write(ptr::read(labels));
     (*slot).commands = commands.as_ptr();
     (*slot).used = commands.len();
-    (app.resources.refresh)(refresh as u8);
+    // The first running paint seeds the outside digest. Only X4 UC8279 can
+    // accept a matching region. Keep the complete list for screenshots and sleep.
+    let region = capture.status_top.map(|y| Rect {
+        y,
+        h: capture.layout.screen.h - y,
+        ..capture.layout.screen
+    });
+    if let Some(rect) = region.filter(|&rect| list.progress(rect, capture.previous)) {
+        crate::app::catalog::shell::update_window(rect)
+    } else {
+        (app.resources.refresh)(refresh as u8)
+    }
     let name = if labels.calibre {
         "CalibreConnect"
     } else {

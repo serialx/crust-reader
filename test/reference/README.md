@@ -130,7 +130,16 @@ Supply every indexed case unless the exact change has a reviewed caller analysis
 For PIC58, supply one case per group in the group list and every indexed
 `reader-index-failed` case. The minimum is always 60. A successful proof records
 the old and new keys, count and SHA-256 of the sorted JSON array of case names.
-A new emulator identity needs a new baseline. The effective contract includes navigation, waits, inputs,
+The original step 57 identity used the local wire plugin binary. The one-time
+migration uses the same group coverage, checks all other emulator fields and
+updates the pin in recording.py and both indexes. Its proof records both
+identity digests. The binary hash stays in capture metadata for diagnostics.
+The portable key uses wire.c and the names and contents of all included
+headers, including transitive headers. For raw receipts, keep the QEMU
+include directory in place and use the compiler and GLib development files
+from setup_emulator.py. The index alone checks wire.c and the recorded
+header digest without the installed emulator.
+Other emulator changes need a new baseline. The effective contract includes navigation, waits, inputs,
 faults, gauge and screen definitions. Recompute it per case instead of using the whole suite hash.
 Paths, selection, report, store and judgment code do not invalidate a recording. Producer
 source edits are conservative, including comments inside a selected function.

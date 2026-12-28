@@ -1,8 +1,11 @@
 """Translate a completed stock receipts.py capture into portable parts."""
 import ast
+from functools import lru_cache
 import hashlib
 import json
 from pathlib import Path
+import shlex
+import subprocess
 import sys
 
 HERE = Path(__file__).resolve().parent
@@ -18,7 +21,7 @@ import themes
 import panel
 
 IMAGE = '245a295525d7291141590cb58b373b936e7483d4470aea2f4cb2f425b6414c27'
-EMULATOR = 'f9d53e84a5ac2e3de7368bacdabb4cf3a9b7d79e0bbda471344bd2bdc939c645'
+EMULATOR = '3dcf030134a785e266667b8aa072cdf51b0541398375c42e090c8a1a783a40a2'
 TRACED = 'a0dacf4fd9b1985b0ffe43a3e21d10b11f0a674e906b1a6f263a27c596aa280f'
 PARTS = {'panel', 'refresh', 'shots', 'frames', 'card', 'heap', 'manifest', 'steps', 'seed', 'inputs'}
 # Keep producer code. Exclude planning, command-line wrappers, reporting,
@@ -75,10 +78,45 @@ def producers():
     return keys
 
 
+WIRE = HERE.parent / 'panel_reference/wire.c'
+
+
+@lru_cache
+def wire_headers(include):
+    # Same include paths as setup_emulator.build_wire. Ask the compiler for
+    # transitive dependencies too. Never put installation paths in the key.
+    try:
+        flags = shlex.split(subprocess.check_output(['pkg-config', '--cflags', 'glib-2.0'], text=True))
+        deps = subprocess.check_output(['cc', '-M', '-I', include, *flags, WIRE], text=True)
+    except subprocess.CalledProcessError as exc:
+        raise ValueError('cannot identify wire plugin headers') from exc
+    paths = shlex.split(deps.split(':', 1)[1].replace('\\\n', ' '))
+    headers = [Path(path) for path in paths if Path(path) != WIRE and not path.endswith('/SDKSettings.json')]
+    return digest(encode(sorted((p.name, capture.sha(p)) for p in headers)))
+
+
 def emulator(identity):
-    keys = ('cli', 'qemu', 'wire_plugin', 'heap_plugin', 'rom', 'cli_asset', 'qemu_asset')
-    return {k: identity[k] for k in ('release_version', 'cli_version', 'qemu_version',
-                                     *(key + '_sha256' for key in keys))}
+    keys = ('cli', 'qemu', 'heap_plugin', 'rom', 'cli_asset', 'qemu_asset')
+    result = {k: identity[k] for k in ('release_version', 'cli_version', 'qemu_version',
+                                       *(key + '_sha256' for key in keys))}
+    source = capture.sha(WIRE)
+    if identity.get('wire_source_sha256', source) != source:
+        raise ValueError('wire.c source changed')
+    if 'qemu' in identity:
+        headers = wire_headers(Path(identity['qemu']).parent.parent / 'include')
+        if identity.get('wire_headers_sha256', headers) != headers:
+            raise ValueError('wire plugin headers changed')
+    else:
+        headers = identity['wire_headers_sha256']
+    return dict(result, wire_source_sha256=source, wire_headers_sha256=headers)
+
+
+def stored_emulator(identity, expected):
+    # The original, immutable manifest blobs predate the source stamp. Their
+    # content keys still check the diagnostic binary digest, like any byte.
+    if 'wire_source_sha256' not in identity and 'wire_plugin_sha256' in identity:
+        identity = dict(identity, wire_headers_sha256=expected['wire_headers_sha256'])
+    return emulator(identity)
 
 
 def definitions(names):
@@ -114,7 +152,7 @@ def refresh(run):
                                 'panel_refreshes') if k in s} for s in run['screens']]
 
 
-def check_source(summary, reference):
+def check_source(summary, reference, *, migrating=False):
     # Require freshly produced receipts from this checkout at ingestion.
     # The lasting key in the index only includes the producer functions above.
     env = summary['environment']
@@ -125,7 +163,7 @@ def check_source(summary, reference):
     if reference and summary['artifacts']['firmware.bin'] != IMAGE:
         raise ValueError('image is not step 57')
     identity = emulator(env['emulator'])
-    if digest(encode(identity)) != EMULATOR:
+    if digest(encode(identity)) != EMULATOR and not migrating:
         raise ValueError('wrong emulator identity')
     return identity
 
@@ -179,6 +217,8 @@ def collect(root, summary, row, contract, reference):
     for k in ('build', 'host_seconds', 'suite_sha256', 'harness_sha256'):
         meta.pop(k, None)
     meta['emulator'] = emulator(meta['emulator'])
+    if 'wire_plugin_sha256' in summary['environment']['emulator']:
+        meta['wire_plugin_sha256'] = summary['environment']['emulator']['wire_plugin_sha256']
     for k in ('command', 'host_seconds', 'theme_probe'):
         run.pop(k, None)
     for screen in run['screens']:

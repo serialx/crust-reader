@@ -223,6 +223,57 @@ class Reference(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'emulator'):
             self.cli('verify', '--index-only')
 
+    def test_wire_binary_is_diagnostic(self):
+        path = self.source / 'receipts.json'
+        summary = rec.receipts.read(path)
+        summary['environment']['emulator']['wire_plugin_sha256'] = 'a' * 64
+        save(path, summary)
+        self.cli('compare', self.source)
+        self.index = self.path / 'other-index'
+        self.cli('record', self.source)
+        meta = json.loads(self.cli('show', NAME, 'manifest'))
+        self.assertEqual(meta['wire_plugin_sha256'], 'a' * 64)
+        self.assertNotIn('wire_plugin_sha256', meta['emulator'])
+        summary['environment']['emulator']['wire_plugin_sha256'] = 'b' * 64
+        save(path, summary)
+        self.cli('compare', self.source)
+
+    def test_changed_wire_source_and_headers(self):
+        wire = self.path / 'wire.c'
+        wire.write_bytes(rec.WIRE.read_bytes() + b'\n')
+        with patch.object(rec, 'WIRE', wire):
+            for args in [('verify', '--index-only'), ('compare', self.source), ('restamp', self.source)]:
+                with self.assertRaisesRegex(ValueError, 'wire.c source changed'):
+                    self.cli(*args)
+        self.data['emulator']['wire_headers_sha256'] = '0' * 64
+        save(self.index, self.data)
+        with self.assertRaisesRegex(ValueError, 'emulator identity changed'):
+            self.cli('verify', '--index-only')
+
+    def test_wire_migration_keeps_other_pins(self):
+        import published
+
+        old = {k: v for k, v in EMU.items() if not k.startswith('wire_')}
+        old['wire_plugin_sha256'] = '93790e9c4270100b0a05e669500c71b54ca85d4939a3fabf3a117ed2e0f3f439'
+        before = rec.digest(rec.encode(old))
+        self.data['emulator'] = old
+        save(self.index, self.data)
+        source = self.path / 'recording.py'
+        source.write_text(f"EMULATOR = '{before}'\n")
+        other = self.path / 'published'
+        other.write_bytes(rec.encode(dict(emulator=before)))
+        with patch.object(tool, 'INDEX', self.index), patch.object(rec, '__file__', str(source)), \
+                patch.object(rec, 'EMULATOR', before), patch.object(published, 'INDEX', other), \
+                patch.object(tool, 'MIN_PROOF', 1):
+            with self.assertRaisesRegex(ValueError, 'beyond wire'):
+                tool.wire_migration(self.data, dict(EMU, rom_sha256='0' * 64))
+            self.cli('restamp', self.source)
+        proof, = rec.receipts.read(self.index)['restamps']
+        self.assertEqual(proof['emulator'], dict(old=before, new=rec.EMULATOR))
+        self.assertEqual(rec.receipts.read(other)['emulator'], rec.EMULATOR)
+        self.assertEqual(source.read_text(), f"EMULATOR = '{rec.EMULATOR}'\n")
+        self.cli('verify', '--index-only')
+
     def test_case_only(self):
         suite = copy.deepcopy(rec.core_set.suite())
         with patch.object(rec.core_set, 'suite', return_value=suite):

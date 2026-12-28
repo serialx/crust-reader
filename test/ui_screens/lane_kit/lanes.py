@@ -68,7 +68,6 @@ def prepare(args, out):
         target = harness / 'test/ui_screens' / name
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(KIT.parent / name, target)
-    (harness / 'platformio.local.ini').write_text((Path(args.repo) / 'platformio.local.ini').read_text())
     (out / 'emu').mkdir()
     (out / 'emu/emulator-identity.json').symlink_to(args.emulator_identity.resolve())
     (out / 'keep').mkdir()
@@ -86,7 +85,7 @@ def prepare(args, out):
     # The pinned harness predates the malformed EPUB and the RGBA generator.
     shutil.copyfile(KIT.parent / 'fixtures.py', sleep / 'test/ui_screens/chapter_fixtures.py')
     for side in ('parent', 'candidate'):
-        for name in ('test', 'scripts', 'platformio.local.ini'):
+        for name in ('test', 'scripts'):
             links[f'B/W/{side}/{name}'] = sleep / name
         links[f'B/W/{side}/.pio/build/ui_oracle'] = args.sleep
     for name, target in links.items():

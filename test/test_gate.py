@@ -159,6 +159,35 @@ class GateTests(unittest.TestCase):
         self.assertEqual(logs["argv"], ["python3", "scripts/check_service_logs.py"])
         self.assertEqual(command["argv"], ["python3", "scripts/check_rust_ports.py", "--ssd1677-resident"])
 
+    def test_release_stack_builds_and_audits_the_shipping_profile(self):
+        path = self.fake_path()
+        for name in ("pio", "python3"):
+            tool = path / name
+            tool.write_text("#!/bin/sh\nexit 0\n")
+            tool.chmod(0o755)
+        result, stages = self.invoke("--stages", "release_stack", path=path)
+        self.assertEqual(result.returncode, 0)
+        build, audit = stages["release_stack"]["commands"]
+        self.assertEqual(build["argv"], ["pio", "run", "--disable-auto-clean", "-e", "gh_release", "-j", "3"])
+        self.assertEqual(audit["argv"], ["python3", "test/stack_routes/audit.py", "--gh-release", "--elf",
+                                         ".pio/build/gh_release/firmware.elf", "--out",
+                                         str(self.out.resolve() / "stack-gh-release")])
+
+    def test_prebuilt_release_audit_failure_stops_the_gate(self):
+        path = self.fake_path()
+        tool = path / "python3"
+        tool.write_text("#!/bin/sh\necho 'unresolved route edges: clear -> delete' >&2\nexit 2\n")
+        tool.chmod(0o755)
+        result, stages = self.invoke("--stages", "release_stack", "boards", "--release-elf", "join/firmware.elf",
+                                     path=path)
+        self.assertNotEqual(result.returncode, 0)
+        stage = stages["release_stack"]
+        self.assertEqual((stage["result"], stage["exit_status"]), ("failed", 2))
+        audit, = stage["commands"]
+        self.assertEqual(audit["argv"][2:5], ["--gh-release", "--elf", "join/firmware.elf"])
+        self.assertIn("clear -> delete", (self.out / audit["log"]).read_text())
+        self.assertEqual(stages["boards"]["result"], "not_run")
+
     def test_boards_add_cache_counts_even_if_last_build_fails(self):
         path = self.fake_path()
         pio = path / "pio"
@@ -331,7 +360,7 @@ class GateTests(unittest.TestCase):
         result, stages = self.invoke("--store", self.store)
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(list(stages), ["baseline", "format", "rust", "idiom", "host", "default",
-                                        "ports", "analysis", "stack", "boards", "ui_oracle",
+                                        "ports", "analysis", "stack", "release_stack", "boards", "ui_oracle",
                                         "capture", "compare", "heap"])
         self.assertTrue(all(stages[name]["result"] == "not_run" for name in gate.STAGES))
 

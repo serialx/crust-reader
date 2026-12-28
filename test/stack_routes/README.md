@@ -11,11 +11,11 @@ export PATH="$HOME/.platformio/packages/toolchain-riscv32-esp/bin:$PATH"
 python3 test/stack_routes/audit.py --elf .pio/build/default/firmware.elf --out build/stack-audit
 ```
 
-Use this command for the X3 `default` build. At step 53 the audit stops on
-`.pio/build/gh_release/firmware.elf` in
-[`dictionary_rebind.py`](dictionary_rebind.py) at line 365. It cannot
-verify the call to `operator delete` on the dictionary selection path.
-The `default` result does not establish stack bounds for `gh_release`.
+The unit gate runs this command on `default`. The batch gate separately
+[qualifies the shipped X3 image](#qualifying-the-shipped-x3-image) once per
+step. Use `--gh-release` on that ELF. For example, the release dictionary
+selection path reaches `operator delete` through `HtmlPages::resize` and a
+page deleter. [The release proof](release_proof.py) checks both frames.
 
 Use `--tool-prefix /path/to/riscv32-esp-elf-` for a different toolchain installation.
 
@@ -36,15 +36,19 @@ The audit also runs its own negative controls. `test_settings_rows.py` removes e
 
 For current `gh_release` images, add the explicit profile flag. Changing
 the ELF path alone still selects the default linked shapes. Run in a
-checkout matching the image, with the map beside the ELF and a fresh
-output directory.
+checkout matching the image, with the map beside the ELF, the generated
+`lib/I18n/I18nKeys.h` from the X3 build and a fresh output directory.
 
 ```sh
+pio run -e gh_release -j 6
 python3 test/stack_routes/audit.py --gh-release --elf .pio/build/gh_release/firmware.elf --out build/stack-gh-release
 ```
 
-This mode walks the release ELF independently. It checks the surviving
-calls and frames where LTO folded helpers or removed debug logging.
+The [gate](../../scripts/gate.md#full-candidate-run) calls this audit in
+`release_stack`. The separate `paired_release.py` command projects default
+witnesses onto another ELF for diagnosis. The gate measures each image
+independently. It checks the surviving calls and frames where LTO folded
+helpers or the release log level removed debug logging.
 For OPDS progress, `release_proof.py` pins the source that sets and handles
 `DOWNLOADING`, the linked action table and the tap callback. If these
 change, review the permitted actions before updating the pins. The normal

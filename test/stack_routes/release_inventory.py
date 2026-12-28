@@ -23,6 +23,16 @@ class Measured(paired.Pair):
         return paired.Change()
 
 
+def check_bounds(rows, unresolved):
+    paired.require(not unresolved, f"Unresolved release edges: {unresolved[:3]}")
+    # A route can exceed its own ceiling while both tasks still have room.
+    for row in rows:
+        paired.require(row.release <= row.limit,
+                       f"{row.task}/{row.key}: {row.release} B exceeds {row.limit} B")
+        paired.require(row.left >= RESERVES[row.task],
+                       f"{row.task}/{row.key}: {row.left} B left, need {RESERVES[row.task]} B")
+
+
 def report(out):
     model = paired.Model(out)
     pair = Measured(model)
@@ -55,7 +65,6 @@ def report(out):
                        ("task", "key", "bound", "ceiling", "ceiling_spare", "used", "left", "spare", "witness"),
                        table)
     edges = model.load(str(paired.WORK / "selected-edge-audit"))
-    paired.require(not edges["unresolved"], "Unresolved release edges")
     kinds = Counter(edge["kind"] for edge in edges["edges"])
     sites = [(task, pc, op, n, " | ".join(sorted(pair.sources.get((n, pc), ()))))
              for task in paired.STACK for pc, op, n in model.sites(task)]
@@ -64,4 +73,4 @@ def report(out):
                   ratchet_failures=summary["failures"])
     (folder / "coverage.json").write_text(json.dumps(result, indent=2) + "\n")
     print("Release physical bounds", len(rows), least)
-    paired.require(all(v["spare"] >= 0 for v in least.values()), "Release stack reserve breached")
+    check_bounds(rows, edges["unresolved"])

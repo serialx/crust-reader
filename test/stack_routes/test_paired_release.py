@@ -2,9 +2,13 @@
 
 from collections import defaultdict
 from copy import deepcopy
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
 
+import linked
+import release_inventory
 from paired_release import (
     BOX_DROP, IMAGE_DROP, OWNED_DROP, Change, HEADER, MASK, Model, Pair, Row, VALUE, VISITOR, WRAPPER,
     maximum, price, visitor,
@@ -21,6 +25,44 @@ def parsed(frames, edges):
     model.indirect = defaultdict(set)
     model.image = SimpleNamespace(digest="default")
     return model
+
+
+class ReleaseInventory(unittest.TestCase):
+    def test_route_ceiling_even_with_physical_spare(self):
+        for task in ("loop", "render"):
+            with self.subTest(task=task):
+                good = Row(task, "draw", 240, 240, 240, Change())
+                release_inventory.check_bounds([good], [])
+                over = Row(task, "paint", 256, 256, 240, Change())
+                with self.assertRaisesRegex(ValueError, f"{task}/paint: 256 B exceeds 240 B"):
+                    release_inventory.check_bounds([good, over], [])
+
+    def test_task_prefix_counts_toward_reserve(self):
+        for task, limit in (("loop", 14336), ("render", 8704)):
+            with self.subTest(task=task):
+                row = Row(task, "paint", limit, limit, limit, Change(), (16, 16))
+                with self.assertRaisesRegex(ValueError, f"{task}/paint: .* B left"):
+                    release_inventory.check_bounds([row], [])
+
+    def test_missing_call_names_both_ends_and_route(self):
+        with TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            source = work / "routes.json"
+            label = "d1-transfer-pages-release"
+            linked.save_json(source, {"routes": {label: {"segments": ["clear", "resize"]}}})
+            cfg = SimpleNamespace(raw={"linked.routes_source": source}.get)
+            (work / "symbols.txt").write_text("")
+            (work / "all-disassembly.txt").write_text("")
+            image = dict(elf_sha256="release", frames=[dict(name="clear", address="100", fixed_frame=0),
+                                                       dict(name="resize", address="200", fixed_frame=16)])
+            calls = [dict(name="clear", calls=[dict(target="200")])]
+            routes, _ = linked.routes(cfg, work, image, [], calls)
+            self.assertEqual(routes[label]["total"], 16)
+            with self.assertRaisesRegex(linked.ConfigError, "clear.*resize.*" + label):
+                linked.routes(cfg, work, image, [], [])
+            edges = linked.load_json(work / "selected-edge-audit.json")
+            with self.assertRaisesRegex(ValueError, "clear.*resize.*" + label):
+                release_inventory.check_bounds([], edges["unresolved"])
 
 
 class PairedRelease(unittest.TestCase):

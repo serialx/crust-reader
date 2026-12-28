@@ -357,15 +357,22 @@ def same_picture(bmp, png, orientation, inverted=False):
         return saved.size == shown.size and saved.tobytes() == shown.tobytes()
 
 
+def check_picture(case, cli, lines, panel, name, orientation=0, dark=False):
+    """On C3 a saved BMP requires a visit to displayedSource (ScreenshotUtil.cpp)."""
+    files = saved(case, cli, lines)
+    if len(files) != 1:
+        raise ValueError(f'Expected one {name} screenshot, found {len(files)} in {case}')
+    bmp, = case.glob('*.bmp')
+    if not same_picture(bmp, panel, orientation, dark):
+        raise ValueError(f'Screenshot differs from the {name} picture in {case}')
+    return files[0]
+
+
 def check_chapter(case, cli, orientation, dark, screens):
     """Reader BMP names include the book title and the current tick."""
-    files = saved(case, cli, [r['line'] for r in records(case / 'run/console.jsonl')])
-    if len(files) != 1:
-        raise ValueError('Expected one chapter screenshot')
-    bmp, = case.glob('*.bmp')
-    if not same_picture(bmp, case.parent / screens[0]['image'], orientation, dark):
-        raise ValueError('Screenshot differs from the chapter error page')
-    screens[-1]['screenshot_sha256'] = files[0]
+    lines = [r['line'] for r in records(case / 'run/console.jsonl')]
+    screens[-1]['screenshot_sha256'] = check_picture(
+        case, cli, lines, case.parent / screens[0]['image'], 'chapter', orientation, dark)
 
 
 def check_overlay(case, cli, orientation, dark, screens):

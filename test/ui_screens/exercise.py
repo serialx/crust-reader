@@ -20,7 +20,22 @@ CANCEL = 'exercise/x3-firmware-cancel'
 REPLAY = 'exercise/x3-firmware-replay'
 XTC = 'exercise/x3-xtc-gray-full'
 PNG = 'exercise/x3-epub-png-cover'
+# One independent Power+Down capture per stop. Earlier feedback cannot repair
+# or replace the source that the navigation itself left on the panel.
+PICTURES = {
+    'exercise/x3-picture-home': 'Home',
+    'exercise/x3-picture-root': 'SettingsList',
+    'exercise/x3-picture-display': 'Settings',
+    'exercise/x3-picture-value': 'Settings',
+    'exercise/x3-picture-moved': 'Settings',
+    'exercise/x3-picture-dismiss': 'Settings',
+    'exercise/x3-picture-back-root': 'SettingsList',
+    'exercise/x3-picture-back-home': 'Home',
+    'exercise/x3-picture-language': 'LanguageSelect',
+    'exercise/x3-picture-back-general': 'Settings',
+}
 ACTIVITIES = {
+    **{name: [activity, activity] for name, activity in PICTURES.items()},
     FONT: ['FontDownload', 'FontDownload'],
     OTA: ['OtaUpdate'],
     WEB: ['CrossPointWebServer', 'CrossPointWebServer', 'Home'],
@@ -56,7 +71,33 @@ def png_book(root):
     return book
 
 
+def picture(case, root):
+    from presentation_faults import CHORD
+    suite = json.loads((capture.HERE / 'screens.json').read_text())
+    groups = {group['id']: group['screens'] for group in suite['groups']}
+    general, display = groups['general'], groups['display']
+    back = 'press:back'
+    # Reuse the stock actions up through the value popup or Language picker.
+    section, popup, move = (screen['steps'] for screen in display[:3])
+    moved = section + popup + move
+    language = [step for screen in general[:4] for step in screen['steps']]
+    routes = {
+        'home': general[0]['steps'], 'root': general[1]['steps'],
+        'display': section, 'value': section + popup, 'moved': moved,
+        'dismiss': moved + [back], 'back-root': moved + [back] * 2, 'back-home': moved + [back] * 3,
+        'language': language, 'back-general': language + [back],
+    }
+    stop = case.removeprefix('exercise/x3-picture-')
+    capture.save(root / 'settings.json', dict(suite['settings'], uiTheme=0, orientation=0, screenInverted=0))
+    capture.save(root / 'state.json', dict(showBootScreen=True))
+    assets = [(root / file, '/.crosspoint') for file in ('settings.json', 'state.json')]
+    return assets, ['ready', *routes[stop], 'wait-quiet:2', 'shot:before', 'heap:before', 'wait:3',
+                    *CHORD, 'wait:6', 'wait-quiet:2', 'shot:restored', 'heap:restored']
+
+
 def prepare(case, root, port):
+    if case in PICTURES:
+        return picture(case, root)
     if case in (XTC, PNG):
         if case == XTC:
             assets = fixtures.prepare(root, 'xtc-gray-full')
@@ -159,6 +200,11 @@ def delete_font(port):
 
 def run(args, cmd, build, root, out, err, run_web):
     case, port = args.case, args.port
+    if case in PICTURES:
+        if fault.run_with_breakpoint(cmd, build, root, out, err, args.gdb, 'displayed-source',
+                                     after=(out.name, 'heap:before', 1)):
+            raise RuntimeError(f'Screenshot capture failed in {root}')
+        return
     if case in (ROTATE, CANCEL, REPLAY, XTC, PNG):
         subprocess.run(cmd, stdout=out, stderr=err, check=True)
         return
@@ -199,6 +245,20 @@ def run(args, cmd, build, root, out, err, run_web):
     capture.save(root / 'calls.json', calls)
     if code or calls != list(routes):
         raise ValueError(f'Unexpected update capture in {root}: exit {code}, calls {calls}')
+
+
+def check_picture(root, case, cli, shots, logs):
+    readings = re.findall(r'^displayed-source=([01])$', (root / 'gdb.log').read_text(), re.M)
+    if len(readings) != 1:
+        raise ValueError(f'Missing or ambiguous displayed source observation in {root}')
+    present = readings == ['1']
+    capture.save(root / 'source.json', {'displayed_source': present})
+    if not present:
+        raise ValueError(f'{case} has no displayed source before the screenshot')
+    digest = capture.check_picture(root, cli, [row['line'] for row in logs], root / 'run/shots/before.png', case)
+    if shots[0][1] != shots[1][1]:
+        raise ValueError(f'{case} lost the displayed picture after screenshot feedback')
+    return dict(displayed_source=present, screenshot_sha256=digest)
 
 
 def check(case, root, cli, shots, logs):

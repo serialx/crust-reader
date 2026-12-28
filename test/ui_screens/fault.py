@@ -223,19 +223,32 @@ disable 1
 {finish}
 end
 continue'''
-        elif fault is None and denied and after:
-            script = case / 'denied.gdb'
+        elif after and (fault == 'displayed-source' or (fault is None and denied)):
+            # The CLI pauses the guest for navigation. Attach after its last press.
+            script = case / (fault or 'denied')
+            script = script.with_suffix('.gdb')
             path, text, count = after
             before_attach = f'''python
 import os, time
 deadline = time.monotonic() + 100
 while not os.path.exists({str(path)!r}) or open({str(path)!r}, errors='replace').read().count({text!r}) < {count}:
     if time.monotonic() > deadline:
-        raise gdb.GdbError('The guest did not get to the place for the denial')
+        raise gdb.GdbError('The guest did not reach the requested step')
     time.sleep(0.005)
 end
 '''
             commands = 'detach\nquit'
+            if fault == 'displayed-source':
+                # Under the capture lock, read only the pointer in the renderer.
+                commands = r"""hbreak ScreenshotUtil::withSource
+set $capture_bp = $bpnum
+continue
+if $_hit_bpnum != $capture_bp
+    quit 1
+end
+printf "displayed-source=%d\n", renderer.lastSource != 0
+detach
+quit"""
         elif fault is None and denied:
             script = case / 'denied.gdb'
             commands = 'hbreak *xp_app_loop\ncontinue\ndetach\nquit'

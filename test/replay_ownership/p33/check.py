@@ -144,7 +144,7 @@ def saved(work, change=None):
     run(exe, stdout=subprocess.DEVNULL if change else None, timeout=60)
 
 
-def frame(work, change=None):
+def stage_frame(work, change=None):
     """Run the shipping layered.rs with doubles. The host pointers need larger blocks."""
     shipping = {name: (LIST / name).read_text() for name in ("layered.rs", "leaves.rs", "sleep_copy.rs")}
     if change:
@@ -181,6 +181,10 @@ def frame(work, change=None):
     (at / "tests.rs").write_text((HERE / "frame_tests.rs").read_text())
     (work / "display_source.rs").write_text((SRC / "display/source.rs").read_text())
     (work / "main.rs").write_text((HERE / "frame.rs").read_text())
+
+
+def frame(work, change=None):
+    stage_frame(work, change)
     exe = work / "frame"
     run(*RUSTC, work / "main.rs", "-o", exe, capture_output=bool(change))
     run(exe, capture_output=bool(change), timeout=30)

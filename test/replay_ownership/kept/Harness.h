@@ -116,6 +116,7 @@ struct ListBandPresentation {
   }
 };
 #include "leaves.inc"
+#ifndef PICTURE_SHOWN
 // p34 checks the owner of this redraw, app/scene/shown.rs.
 extern "C" bool xp_screen_redraw(const PresentationSource* source) {
   bool done = false;
@@ -129,6 +130,7 @@ extern "C" bool xp_screen_redraw(const PresentationSource* source) {
   xp_native_source_publish(source);
   return true;
 }
+#endif
 #include "list.inc"
 #include "popup.inc"
 
@@ -168,13 +170,14 @@ void layer_unlock(void*) { abort(); }
 void* layer_renderer() { return &renderer; }
 void layer_clear();
 bool xp_popup_submit(const PopupRequest*, const PresentationSource*, bool canvas);
+#ifndef PICTURE_SHOWN
 const PresentationSource* xp_native_sleep_displayed() { return renderer.displayedSource(); }
-bool xp_native_screen_replace_pending(XpDisplaySource*) { return installs; }
-void freeink_x3_abandon_band() { abort(); }
 void xp_native_splash_adopt(DetachedRows* out, void* owner, const DetachedRows::Operations* operations) {
   out->adopt(owner, *operations);
 }
-// No list lends its frame here. popup/Sources.cpp has the shipping list.
+#endif
+bool xp_native_screen_replace_pending(XpDisplaySource*) { return installs; }
+void freeink_x3_abandon_band() { abort(); }
 }
 static bool presentTransientPopup(GfxRenderer&, const PopupRequest& request) {
   return xp_popup_submit(&request, nullptr, true);

@@ -5,6 +5,23 @@
   "paired": [
     {
       "paths": [
+        "lib/GfxRenderer/GfxRenderer.h", "lib/GfxRenderer/PresentationSource.h",
+        "src/components/*Presentation.cpp", "src/util/Screenshot*",
+        "rust/crates/xp-ffi/src/app/scene/*", "rust/crates/xp-ffi/src/app/presentation_source.rs",
+        "rust/crates/xp-ffi/src/app/screenshot.rs", "rust/crates/xp-ffi/src/app/settings*",
+        "rust/crates/xp-ui/src/settings/*", "src/activities/settings/*",
+        "rust/crates/xp-ffi/src/app/home.rs", "rust/crates/xp-ffi/src/app/home/*"
+      ],
+      "cases": [
+        "exercise/x3-picture-home", "exercise/x3-picture-root", "exercise/x3-picture-display",
+        "exercise/x3-picture-value", "exercise/x3-picture-moved", "exercise/x3-picture-dismiss",
+        "exercise/x3-picture-back-root", "exercise/x3-picture-back-home",
+        "exercise/x3-picture-language", "exercise/x3-picture-back-general"
+      ],
+      "reason": "Compare the firmware BMP with the X3 panel at each stop through Settings and Back."
+    },
+    {
+      "paths": [
         "rust/crates/xp-ffi/src/app/updates/*", "rust/crates/xp-ffi/src/ui_updates*",
         "rust/crates/xp-ui/src/updates/*", "rust/crates/xp-ffi/src/web_jobs/flash.rs",
         "src/activities/settings/Update*", "src/network/OtaUpdater.*"

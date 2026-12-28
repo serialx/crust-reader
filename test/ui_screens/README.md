@@ -668,7 +668,7 @@ plugin hub and clock. Build both sides with the same kit.
 
 **Additional X3 pairs.** The selector prints a `[paired]` section outside
 the recorded lane set. The `paired` rows of [coverage.json](coverage.json)
-select the affected cases. A core or full plan includes all nine on X3.
+select the affected cases. A core or full plan includes all 19 on X3.
 Run each ID with [guard_pair.py](guard_pair.py) and both plain `ui_oracle`
 build folders, including their bootloader and partition files. Use Python
 with pyelftools and give each concurrent pair a separate emulator slot.
@@ -677,6 +677,15 @@ with pyelftools and give each concurrent pair a separate emulator slot.
 python3 test/ui_screens/guard_pair.py exercise/x3-font-download-refused PARENT CANDIDATE \
   --emulator-identity IDENTITY.json --slot 1 --gdb GDB --out NEW_FOLDER --record
 ```
+
+The ten `exercise/x3-picture-*` pairs follow Home into Settings, the Display
+section, its sleep value popup, a changed highlight and each Back step.
+The other branch opens the Language picker and returns to General.
+Each pair starts fresh and takes Power+Down only at its named stop so that
+earlier screenshot feedback cannot change the source. Pass `--gdb` as above.
+At screenshot entry GDB reads whether the renderer has a displayed source
+and records it in `source.json`. The pair requires that source, a single BMP
+matching the panel before the gesture, and the same picture after feedback.
 
 [exercise.py](exercise.py) serves a font manifest and an invalid font, or a
 release with no firmware asset, on loopback. The lane image leaves both

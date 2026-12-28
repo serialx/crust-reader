@@ -222,6 +222,8 @@ def observe(name, root, cli):
     if name in exercise.CASES:
         marks = expected
         exercise.check(name, root, cli, shots, logs)
+        if name in exercise.PICTURES:
+            result.update(exercise.check_picture(root, name, cli, shots, logs))
         if name == exercise.REPLAY:
             import stored_card
             others, pictures = stored_card.split_screenshots(name, stored_card.record(root))
@@ -345,7 +347,7 @@ def main():
         args.port = opds_download.resolve_port(slot=args.slot)
     except ValueError as error:
         p.error(str(error))
-    if (args.case.startswith('web/') or args.case in (*exercise.ENDPOINTS, exercise.SHORT)) and not args.gdb:
+    if (args.case.startswith('web/') or args.case in (*exercise.ENDPOINTS, exercise.SHORT, *exercise.PICTURES)) and not args.gdb:
         p.error(f'{args.case} requires --gdb')
     identity = json.loads(args.emulator_identity.read_text())
     for key in ['cli', 'qemu', 'wire_plugin']:

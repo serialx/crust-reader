@@ -71,6 +71,16 @@ def common(work):
     (work / "GfxRenderer.h").write_text("#pragma once\n")
     (work / "BoardConfig.h").write_text(BOARD)
 
+    rust_probe(work)
+    subprocess.run([os.environ.get("CXX", "c++"), "-std=c++20", "-O1", "-Wall", "-Wextra", "-Wno-unused-parameter", "-Wno-sign-compare",
+                    "-Wno-missing-field-initializers", "-fsanitize=address,undefined", "-DFREEINK_DEVICE_X3=1",
+                    "-DFREEINK_DEVICE_X4=1", "-DFREEINK_DRIVER_UC8253_X3=1", "-DCONFIG_IDF_TARGET_ESP32C3=1",
+                    "-DFREEINK_BAND_ONLY=1", "-I", work, "-I", ROOT / "src", "-I", ROOT / "lib/GfxRenderer",
+                    "-I", ROOT / "lib/Memory", "-I", ROOT / "rust/crates/xp-ffi/include",
+                    "-c", HERE / "Shown.cpp", "-o", work / "world.o"], check=True)
+
+
+def rust_probe(work):
     types = (APP / "presentation_source.rs").read_text()
     # The host check has no board features.
     (work / "source.rs").write_text(replace_once(types, X3_ONLY, ""))
@@ -84,12 +94,6 @@ def common(work):
         definition(glyph, "fn apply("))))
     (work / "probe.rs").write_text(
         (HERE / "probe.rs").read_text().replace("WORK", str(work)).replace("ROOT", str(ROOT)))
-    subprocess.run([os.environ.get("CXX", "c++"), "-std=c++20", "-O1", "-Wall", "-Wextra", "-Wno-unused-parameter", "-Wno-sign-compare",
-                    "-Wno-missing-field-initializers", "-fsanitize=address,undefined", "-DFREEINK_DEVICE_X3=1",
-                    "-DFREEINK_DEVICE_X4=1", "-DFREEINK_DRIVER_UC8253_X3=1", "-DCONFIG_IDF_TARGET_ESP32C3=1",
-                    "-DFREEINK_BAND_ONLY=1", "-I", work, "-I", ROOT / "src", "-I", ROOT / "lib/GfxRenderer",
-                    "-I", ROOT / "lib/Memory", "-I", ROOT / "rust/crates/xp-ffi/include",
-                    "-c", HERE / "Shown.cpp", "-o", work / "world.o"], check=True)
 
 
 def run(work, name, fault=None):

@@ -1131,31 +1131,10 @@ use book_path::Destination;
 
 #[forbid(unsafe_code)]
 mod book_path {
-    use super::{abi, home_books, image_path, App};
+    use super::App;
     #[cfg(not(feature = "app-test"))]
     use super::{epub, files, viewer, xtc, Owner, StableOwner};
-
-    #[derive(Debug, PartialEq, Eq)]
-    pub(super) enum Destination<'a> {
-        Files(&'a [u8]),
-        Bitmap(&'a [u8]),
-        Xtc(&'a [u8]),
-        Reflowable(&'a [u8]),
-    }
-
-    impl<'a> Destination<'a> {
-        pub(super) fn for_path(path: &'a [u8]) -> Self {
-            if path.is_empty() {
-                Self::Files(b"/")
-            } else if image_path(path) {
-                Self::Bitmap(path)
-            } else if home_books::book_kind(path) == Some(abi::BOOK_XTC) {
-                Self::Xtc(path)
-            } else {
-                Self::Reflowable(path)
-            }
-        }
-    }
+    pub(super) use crust_app::book_path::Destination;
 
     impl App {
         pub(super) fn open_path(&self, path: &[u8], fast_initial: bool) -> bool {
@@ -1186,14 +1165,7 @@ mod book_path {
     }
 }
 
-fn image_path(path: &[u8]) -> bool {
-    [b".bmp".as_slice(), b".png", b".jpg", b".jpeg"]
-        .iter()
-        .any(|extension| {
-            path.get(path.len().saturating_sub(extension.len())..)
-                .is_some_and(|tail| tail.eq_ignore_ascii_case(extension))
-        })
-}
+use crust_app::book_path::image_path;
 
 #[cfg(all(feature = "display-uc8253", crust_shipping, not(feature = "app-test")))]
 // Keep navigation cleanup off the synchronous sleep and render frames.

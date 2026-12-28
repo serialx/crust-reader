@@ -20,7 +20,6 @@ use core::{
     ffi::c_void,
     ptr::{self, NonNull},
 };
-use xp_ui::scene::{Refresh, Scene};
 
 mod art;
 mod navigation;
@@ -120,15 +119,7 @@ unsafe extern "C" fn leaf(
     }
 }
 
-fn scene(commands: &[Command]) -> Scene<'_> {
-    Scene {
-        commands,
-        text: &[],
-        interactions: &[],
-        generation: 1,
-        refresh: Refresh::None,
-    }
-}
+use crust_app::scene::with_scene;
 
 /// Home on the panel before its refresh. A drop shows nothing.
 pub(super) struct Presentation {
@@ -211,14 +202,17 @@ pub(super) unsafe fn prepare(
         sample: &mut (*slot).memo.sample,
         cut,
     };
-    let installed = layered::prepare(
-        crate::app::app()?,
-        &scene(commands),
-        &recording.recorder(),
-        Style::PLAIN,
-        Window::ListOnly,
-        history,
-    )
+    let app = crate::app::app()?;
+    let installed = with_scene(commands, |scene| {
+        layered::prepare(
+            app,
+            scene,
+            &recording.recorder(),
+            Style::PLAIN,
+            Window::ListOnly,
+            history,
+        )
+    })
     .ok()?;
     if let Some(fonts) = fonts {
         // A title measured with a missing glyph is fitted again.
@@ -316,15 +310,17 @@ unsafe fn replay(
         sample,
         cut: ptr::null_mut(),
     };
-    layered::replay(
-        app,
-        &scene(commands),
-        &recording.recorder(),
-        Style::PLAIN,
-        published,
-        visit,
-        context,
-        out,
-    )
+    with_scene(commands, |scene| {
+        layered::replay(
+            app,
+            scene,
+            &recording.recorder(),
+            Style::PLAIN,
+            published,
+            visit,
+            context,
+            out,
+        )
+    })
     .is_ok()
 }

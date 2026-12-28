@@ -417,20 +417,11 @@ pub fn load(
 }
 
 pub fn book_kind(path: &[u8]) -> Option<abi::BookKind> {
-    let suffix = |ending: &[u8]| {
-        path.get(path.len().saturating_sub(ending.len())..)
-            .is_some_and(|tail| tail.eq_ignore_ascii_case(ending))
-    };
-    if [b".epub".as_slice(), b".txt", b".md"]
-        .iter()
-        .any(|s| suffix(s))
-    {
-        Some(abi::BOOK_REFLOWABLE)
-    } else if suffix(b".xtc") || suffix(b".xtch") {
-        Some(abi::BOOK_XTC)
-    } else {
-        None
-    }
+    use crust_app::book_path::{book_kind, BookKind};
+    Some(match book_kind(path)? {
+        BookKind::Reflowable => abi::BOOK_REFLOWABLE,
+        BookKind::Xtc => abi::BOOK_XTC,
+    })
 }
 
 pub fn thumbnail(services: &abi::Resources, base: &Text, height: i32) -> Option<Text> {

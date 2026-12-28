@@ -68,6 +68,13 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "790eea4361631c5e7d22598ecd5723ff611904e3344ce8720784c93e3d83d40b"
 
 [[package]]
+name = "crust-app"
+version = "0.1.0"
+dependencies = [
+ "xp-ui",
+]
+
+[[package]]
 name = "crust-platform"
 version = "0.1.0"
 dependencies = [
@@ -361,6 +368,7 @@ version = "0.1.0"
 name = "xp-ffi"
 version = "0.1.0"
 dependencies = [
+ "crust-app",
  "crust-platform",
  "crust-sys",
  "embedded-graphics-core",
@@ -375,6 +383,7 @@ dependencies = [
 name = "xp-ffi-tests"
 version = "0.0.0"
 dependencies = [
+ "crust-app",
  "xp-core",
  "xp-layout",
  "xp-ui",

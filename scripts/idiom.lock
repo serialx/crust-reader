@@ -313,6 +313,9 @@
       "clippy::while_let_loop": 1
     },
     "crates": {
+      "crust-app": [
+        "xp-ui"
+      ],
       "crust-platform": [
         "crust-sys"
       ],
@@ -326,6 +329,7 @@
       ],
       "xp-display": [],
       "xp-ffi": [
+        "crust-app",
         "crust-platform",
         "crust-sys",
         "xp-core",
@@ -345,6 +349,10 @@
       ]
     },
     "files": {
+      "rust/crates/crust-app/src/book_path.rs": {"forbid": 1},
+      "rust/crates/crust-app/src/home.rs": {"forbid": 1},
+      "rust/crates/crust-app/src/lib.rs": {"forbid": 1},
+      "rust/crates/crust-app/src/scene.rs": {"forbid": 1},
       "rust/crates/crust-platform/src/device.rs": {"largest_block": 6, "reason": "mirror the malloc and PSRAM domain pairs in RustAppResources.cpp.", "unsafe": 2, "unsafe_blocks": 1, "unsafe_functions": 1, "unsafe_lines": 1},
       "rust/crates/crust-platform/src/lib.rs": {"largest_block": 20, "raw_fields": 1, "reason": "each Buffer has one owner and returns to its original allocation domain.", "unsafe": 4, "unsafe_blocks": 3, "unsafe_functions": 1, "unsafe_lines": 3},
       "rust/crates/crust-sys/src/lib.rs": {"largest_block": 22, "reason": "owns SDK heap imports and the capability allocator shared by native ABI fixtures.", "unsafe": 13, "unsafe_blocks": 2, "unsafe_extern_blocks": 6, "unsafe_functions": 4, "unsafe_impls": 1, "unsafe_lines": 2, "unsafe_statements": 1},

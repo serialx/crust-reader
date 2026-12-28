@@ -7,6 +7,7 @@ publish = false
 [workspace]
 
 [dependencies]
+crust-app = { path = "../../../rust/crates/crust-app" }
 xp-ui = { path = "../../../rust/crates/xp-ui" }
 xp-core = { path = "../../../rust/crates/xp-core" }
 xp-layout = { path = "../../../rust/crates/xp-layout" }
@@ -20,4 +21,4 @@ app-test = []
 
 [lints.rust]
 # Production modules reference firmware-only features disabled in this owner fixture.
-unexpected_cfgs = { level = "warn", check-cfg = ['cfg(feature, values("reader-strips", "chapter-test"))'] }
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(crust_shipping)', 'cfg(feature, values("reader-strips", "chapter-test"))'] }

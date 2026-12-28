@@ -194,19 +194,11 @@ impl Home {
         unsafe { (self.runtime.diagnostic)(0, 0, 0) };
         let settings = unsafe { (self.services.settings_snapshot)() };
         let theme = self.theme();
-        let limit = if settings.grid != 0 {
-            7
-        } else {
-            usize::from(theme.columns).min(7)
-        };
+        let grid = settings.grid != 0;
+        let limit = crust_app::home::entry_limit(grid, theme.columns);
         let loaded = home_books::load(self.services, settings, limit, theme.theme == 1);
-        let mut state = HomeState::new(
-            0,
-            settings.grid != 0,
-            settings.opds != 0,
-            settings.plugins != 0,
-            false,
-        );
+        let mut state =
+            crust_app::home::entry_state(grid, settings.opds != 0, settings.plugins != 0);
         // The render task cannot borrow these fields until complete_entry publishes readiness.
         let frame = unsafe { &mut *self.render.get() };
         if let Some(clear) = frame.commands.first_mut() {

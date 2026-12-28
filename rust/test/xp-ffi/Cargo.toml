@@ -16,6 +16,7 @@ default = ["app-test"]
 app-test = []
 
 [dev-dependencies]
+crust-app = { path = "../../crates/crust-app" }
 xp-ui = { path = "../../crates/xp-ui" }
 xp-core = { path = "../../crates/xp-core" }
 xp-layout = { path = "../../crates/xp-layout" }

@@ -49,13 +49,16 @@ def row_code():
     block = definition(library, "if !folded {")
     app = (APP / "mod.rs").read_text()
     home = (APP / "home_books.rs").read_text()
+    paths = (ROOT / "rust/crates/crust-app/src/book_path.rs").read_text()
     residual = (CORE / "book/residual.rs").read_text()
     return "\n".join([
         "use crate as application;",
         "mod abi {pub type BookKind = u8; pub const BOOK_REFLOWABLE: u8 = 0; pub const BOOK_XTC: u8 = 1;}",
-        "mod home_books { use crate::abi;", definition(home, "pub fn book_kind("), "}",
+        "mod book_path {", definition(paths, "pub enum BookKind"), definition(paths, "pub fn book_kind("),
+        definition(paths, "pub fn image_path("), "}", "use book_path::image_path;",
+        "mod home_books { use crate::abi; use crate as crust_app;", definition(home, "pub fn book_kind("), "}",
         "mod xp_core { pub mod book { pub mod residual {", definition(residual, "pub fn extension("), "}}}",
-        definition(app, "fn image_path("), definition(app, "fn file_icon("),
+        definition(app, "fn file_icon("),
         "mod utf8 {", *(definition(utf8, "pub fn " + name + "(") for name in ("next", "encode", "compose_in_place")),
         "}", "mod text {", definition(text, "pub fn combining("), definition(text, "pub fn compose_pair("),
         re.search(r"static COMPOSE:.*?\n\];", text, re.S)[0], "}",

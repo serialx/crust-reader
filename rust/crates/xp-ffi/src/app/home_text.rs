@@ -6,7 +6,6 @@ use super::{
     text_fit::{Fit, Measure, Wrap},
 };
 use alloc::vec::Vec;
-use core::fmt::Write;
 use xp_core::i18n::ids::*;
 use xp_ui::{
     home::{grid, resource::Text as TextResource, view},
@@ -27,29 +26,13 @@ pub struct PreparedTexts {
 
 impl PreparedTexts {
     pub fn new(progress: i32) -> Self {
-        let mut text = [0; 12];
-        if progress >= 0 {
-            struct Writer<'a>(&'a mut [u8], usize);
-            impl Write for Writer<'_> {
-                fn write_str(&mut self, value: &str) -> core::fmt::Result {
-                    let end = self.1.checked_add(value.len()).ok_or(core::fmt::Error)?;
-                    if end >= self.0.len() {
-                        return Err(core::fmt::Error);
-                    }
-                    self.0[self.1..end].copy_from_slice(value.as_bytes());
-                    self.1 = end;
-                    Ok(())
-                }
-            }
-            let _ = write!(Writer(&mut text, 0), "{progress}%");
-        }
         Self {
             wrapped: core::array::from_fn(|_| Vec::new()),
             author: Text::default(),
             menu: core::array::from_fn(|_| Text::default()),
             keys: [0; 6],
             count: 0,
-            progress: text,
+            progress: crust_app::home::progress_text(progress),
             reading_progress: progress,
             body_bold: false,
         }

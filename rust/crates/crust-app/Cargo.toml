@@ -1,0 +1,11 @@
+[package]
+name = "crust-app"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+xp-ui = { path = "../xp-ui" }
+
+[lints]
+workspace = true

@@ -407,15 +407,15 @@ class AllocationEvidence(unittest.TestCase):
         new = self.capture([frame])
         result = self.compare(old, new)
         self.assertEqual(result['action'], 'stop')
-        self.assertEqual({(b['mark'], b['bytes']) for b in result['omitted']}, {('boot 1', 2316)})
+        self.assertFalse(result['omitted'])
         self.assertEqual(result['rows'][1]['worse'], 2436)
-        self.assertEqual(result['rows'][1], result['raw_rows'][1])
+        self.assertEqual(result['rows'][1], heap.differences([heap.read(old)] * 6, [heap.read(new)] * 3)[1])
         self.assertEqual(result['unmatched'][0]['kind'], 'driver')
         matched = self.compare(self.capture([frame]), new)
         self.assertEqual(matched['action'], 'accept')
         self.assertEqual(matched['rows'][1]['parent'], [98996] * 6)
         self.assertEqual(matched['rows'][1]['candidate'], [98996] * 3)
-        self.assertEqual(result['raw_rows'][0]['worse'], 2316)
+        self.assertEqual(result['rows'][0]['worse'], 2316)
         self.assertEqual(self.compare(old, new, False)['action'], 'stop')
         for blocks, loss in [([frame, frame], 0), ([(2312, 2436, 'other', 101)], 0),
                              ([(2312, 2436, 'esf_buf_alloc_dynamic_default_handler', 101)], 0),
@@ -427,9 +427,40 @@ class AllocationEvidence(unittest.TestCase):
         run = self.capture([(2312, 2436, 'esf_buf_alloc_dynamic', 100)])
         with (run / 'trace.bin').open('ab') as out:
             out.write(trace((2, 0x100c + 10000, 0, 0), (1, 0x5000, 900, 0))[8:])
-        result = self.compare(self.capture(), run)
+        result = self.compare(self.capture([(2312, 2436, heap.DRIVER, 100)]), run)
         self.assertEqual(result['action'], 'stop')
         self.assertEqual(result['rows'][0]['worse'], 904)
+
+    def test_driver_peak_requires_evidence_on_both_sides_of_each_boot(self):
+        def reading(exclude):
+            # Boot 2 always has a driver. Boot 1 may lack it on either side.
+            omitted = [dict(mark='boot 2', kind='driver', bytes=2316, site=heap.DRIVER, event=3)]
+            if exclude:
+                omitted.append(dict(omitted[0], mark='boot 1', event=1))
+            return heap.Reading([], [4000, 5000], dict(marks=[], peaks=[1684 if exclude else 4000, 2684],
+                                                       omitted=omitted))
+
+        frame, empty = reading(True), reading(False)
+        for a, b, missing in [(frame, frame, None), (empty, empty, None),
+                              (frame, empty, 'candidate'), (empty, frame, 'parent')]:
+            with self.subTest(missing=missing, adjusted=a is frame and b is frame):
+                result = heap.judge([a], [b], True)
+                self.assertEqual(result['action'], 'accept')
+                for side in ('parent', 'candidate'):
+                    self.assertEqual(result['rows'][0][side], [1684 if a is b is frame else 4000])
+                    self.assertEqual(result['rows'][1][side], [2684])
+                if missing:
+                    self.assertEqual({b['mark'] for b in result['omitted']}, {'boot 2'})
+                    out = StringIO()
+                    with redirect_stdout(out):
+                        heap.report('web', result)
+                    self.assertIn(f'{missing} 1 boot 1 missing driver 2316 B, using raw peak', out.getvalue())
+                else:
+                    self.assertNotIn('unmatched', result)
+
+        result = heap.judge([frame] * 3, [frame, empty, frame], True)
+        self.assertEqual(result['rows'][0]['candidate'], [4000] * 3)
+        self.assertEqual(result['rows'][0]['parent'], [4000] * 3)
 
     def test_only_a_complete_syncing_draw(self):
         blocks = [(r, b, s, 1) for r, b, s in heap.DRAW]

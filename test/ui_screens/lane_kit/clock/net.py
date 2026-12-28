@@ -1,11 +1,14 @@
 import json,hashlib,subprocess,sys,shutil
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+D=Path(__file__).resolve().parent
+gdb=D.parents[1]/'keep/gdb-wrapper'
+if not gdb.is_file():
+ raise SystemExit(f'Missing clock GDB wrapper {gdb}. Run lanes.py with --gdb.')
 sys.path[:0]=['test/ui_screens','test/panel_reference']
 from capture import activity_at, records, save, sha, steps_for
 from fixtures import prepare
 from reference import wire
-D=Path('/tmp/crust/integ39/clock')
 tools=json.load(open('/tmp/crust/emu/emulator-identity.json'))
 for key in ('cli','qemu','wire_plugin'):assert sha(Path(tools[key]))==tools[key+'_sha256']
 suite=json.load(open('test/ui_screens/screens.json'))
@@ -68,7 +71,6 @@ def capture(path,build,board,script,seed,quiet):
  save(path/'command.json',cmd)
  import socket,threading,struct,fault
  cmd+=['--wifi']
- gdb=Path('/tmp/crust/keep/gdb-wrapper')
  udp=socket.socket(type=socket.SOCK_DGRAM)
  udp.bind(('127.0.0.1',18123))
  udp.settimeout(0.25)

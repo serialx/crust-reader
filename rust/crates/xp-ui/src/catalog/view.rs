@@ -687,19 +687,20 @@ fn auth(a: &mut Arena<'_>, l: Layout, r: &mut Services, mut body: Rect) -> Resul
 }
 #[inline(never)]
 fn popup(a: &mut Arena<'_>, s: State, l: Layout, r: &mut Services) -> Result<(), Error> {
-    let screen = l.list.screen;
-    let width = (screen.w * 3 / 4).min(screen.w - 2 * l.popup_side_margin);
+    use crate::utility::{centered, dialog_width, option_rows};
+    let width = dialog_width(l.safe, l.popup_side_margin);
     let inner = width - 2 * l.popup_padding;
     let title = narrow(r.height(0x8000_0018, l.list.font, 1, 2, inner)?)?;
     let button = narrow(r.line(l.list.font)? + 2 * i32::from(l.selection_padding))?;
-    let height = (2 * l.popup_padding + title + 2 * l.popup_gap + 3 * button + 2 * l.popup_gap)
-        .min(screen.h);
-    let card = Rect {
-        x: (screen.w - width) / 2,
-        y: (screen.h - height) / 2,
-        w: width,
-        h: height,
-    };
+    let chrome = 2 * l.popup_padding + title + l.popup_gap;
+    let step = button + l.popup_gap;
+    let rows = option_rows(
+        l.safe.h - 2 * l.popup_side_margin - chrome,
+        step,
+        3,
+        i16::from(s.popup) - 1,
+    );
+    let card = centered(l.safe, width, chrome + rows.len() as i16 * step);
     a.hit(Interaction {
         rect: card,
         action: POPUP_CHROME,
@@ -733,14 +734,14 @@ fn popup(a: &mut Arena<'_>, s: State, l: Layout, r: &mut Services) -> Result<(),
         2,
         1,
     )?;
-    let y = card.y + card.h - l.popup_padding - 3 * button - 2 * l.popup_gap;
-    for i in 0..3 {
+    let y = card.y + chrome - l.popup_padding + l.popup_gap;
+    for (row, i) in rows.enumerate() {
         let selected = s.popup == i as u8 + 1;
         let invert = l.list.selection == 0 && l.list.radius > 0;
         let radius = if invert { l.list.radius } else { 0 };
         let rect = Rect {
             x: card.x + l.popup_padding,
-            y: y + i * (button + l.popup_gap),
+            y: y + row as i16 * step,
             w: inner,
             h: button,
         };
@@ -762,7 +763,11 @@ fn popup(a: &mut Arena<'_>, s: State, l: Layout, r: &mut Services) -> Result<(),
             u8::from(selected && invert),
         )?;
         a.hit(Interaction {
-            rect: touch_rect(rect, screen, (narrow(r.line(l.list.font)?)? + 14).max(44)),
+            rect: touch_rect(
+                rect,
+                l.list.screen,
+                (narrow(r.line(l.list.font)?)? + 14).max(44),
+            ),
             action: u32::from(HUB_OPTION),
             value: i32::from(i),
             generation: 1,

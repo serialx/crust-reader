@@ -81,7 +81,7 @@ static void headerTranscript() {
 
 static XpAppResources services;
 extern "C" const XpAppResources* draw_services() { return &services; }
-extern "C" bool draw_header(XpUiPlan*, XpUiRect, const char*, bool, bool, XpUiRect*);
+extern "C" bool draw_header(XpUiPlan*, XpUiRect, const char*, bool, bool, bool, XpUiRect*);
 
 static void checkTextSafeRect(TextProfile p) {
   HalDisplay screen;
@@ -125,6 +125,18 @@ static void facts(GfxRenderer& r, HalDisplay& panel, const XpAppResources& app) 
       const XpUiRect clip{0, 0, int16_t(r.getScreenWidth()), int16_t(r.getScreenHeight())};
       headerTranscript();
       r.setClipRect(0, 0, clip.w, clip.h);
+      if (kind == 3 && o == 0) {
+        SETTINGS.clockShowInHeader = true;
+        // An empty Home still records the indicators. Replay uses the same reading.
+        halClock.reset();
+        powerManager.samples = gpio.samples = 0;
+        auto* home = xp_ui_plan_create(panel.profileWidth, panel.profileHeight, 24576);
+        assert(home);
+        XpUiRect unused[3]{};
+        assert(draw_header(home, {0, 0, clip.w, int16_t(metrics.headerHeight)}, nullptr, false, false, true, unused));
+        assert(halClock.samples == 1 && powerManager.samples == 1 && gpio.samples == 1);
+        xp_ui_plan_drop(home);
+      }
       for (bool inverted : {false, true})
         for (bool touch : {false, true}) {
           panel.inverted = inverted;
@@ -160,7 +172,10 @@ static void facts(GfxRenderer& r, HalDisplay& panel, const XpAppResources& app) 
                     assert(std::equal(wiring.begin(), wiring.end(), actual.buttons));
                   }
                   panel.pixels.fill(0x69);
+                  // Native hints draw in portrait. The scene supplies a logical clip to Rust.
+                  r.setClipRect(0, 0, panel.profileHeight, panel.profileWidth);
                   native(r, expected[0], expected[1], expected[2], expected[3]);
+                  r.setClipRect(0, 0, clip.w, clip.h);
                   const auto ink = panel.pixels;
                   panel.pixels.fill(0x69);
                   XpPageTarget page{};
@@ -213,7 +228,7 @@ static void facts(GfxRenderer& r, HalDisplay& panel, const XpAppResources& app) 
                   r.setClipRect(13, 2, 109, 38);
                   const auto prior = r.getClipRect();
                   const bool ready = draw_header(plan, {0, 0, clip.w, int16_t(metrics.headerHeight)},
-                                                 missing ? nullptr : "List", library, supplied, hits);
+                                                 missing ? nullptr : "List", library, supplied, false, hits);
                   assert(ready == !fail && prior == r.getClipRect() && !r.recordingPlan());
                   r.setClipRect(0, 0, clip.w, clip.h);
                   const unsigned reads = !skip && !supplied;

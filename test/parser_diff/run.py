@@ -223,6 +223,10 @@ def build(rev, root, plant, targets):
     # with its original features, including when an adapter cannot compile.
     names = ", ".join(json.dumps(name) for name in GENERATORS)
     flags = ["--check-cfg", f"cfg(parser, values({names}))"]
+    # The same driver also builds against revisions before the CPSH header check.
+    flags.extend(["--check-cfg", "cfg(sdfont_reader_size)"])
+    if "sdfont" in targets and "fn size(&self)" in (crate / "sdfont/parser.rs").read_text():
+        flags.extend(["--cfg", "sdfont_reader_size"])
     for name in targets:
         flags.extend(["--cfg", f'parser="{name}"'])
     subprocess.run(["cargo", "rustc", "--offline", "--locked", "-q", "-p", "xp-core",

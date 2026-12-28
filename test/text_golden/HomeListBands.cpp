@@ -1468,7 +1468,7 @@ static void compareHints(GfxRenderer& r) {
     for (uint8_t o : {0, 1, 2, 3}) {
       const auto orientation = static_cast<GfxRenderer::Orientation>(o);
       r.setOrientation(orientation);
-      r.setClipRect(0, 0, 528, 792);
+      r.setClipRect(0, 0, r.getScreenWidth(), r.getScreenHeight());
       enum Case { Hidden, Fixed, Directional, Qr, Gray, Inverted, OnePage };
       for (const auto test : {Hidden, Fixed, Directional, Qr, Gray, Inverted, OnePage}) {
         gpio.touch = test == Hidden;
@@ -1491,7 +1491,7 @@ static void compareHints(GfxRenderer& r) {
                                 0,
                                 0};
         const auto before = r.getClipRect();
-        if (qr) r.setClipRect(0, 770, 528, 22);
+        r.setClipRect(0, qr ? 770 : 0, 528, qr ? 22 : 792);
         display.pixels.fill(0x69);
         if (test == OnePage) {
           // Back, Left, Right, Confirm in physical order, with an empty Back label.

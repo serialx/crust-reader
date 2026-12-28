@@ -235,6 +235,7 @@ def driver(work):
     paint = (
         paint.replace('let count = data.rows.len()', 'snapshot(c);let count = data.rows.len()')
         .replace('crate::app::theme_tokens', 'crate::theme_tokens')
+        .replace('crate::app::frontlight::xp_panel_orientation()', '0')  # Portrait canvas fixture.
         .replace('l.help_font = 1322569422;', 'l.help_font = 10;')
         .replace(
             '(*self.canvas.cast::<Content>()).view.status =',

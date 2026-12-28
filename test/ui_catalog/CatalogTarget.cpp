@@ -405,6 +405,7 @@ static bool popupCases(GfxRenderer& renderer, HalDisplay& display) {
           XpUiCatalogLayout layout{};
           layout.list.screen = {0, 0, device.width, device.height};
           layout.list.area = layout.list.screen;
+          layout.safe = layout.list.screen;
           layout.list.font = UI_12_FONT_ID;
           layout.small_font = UI_10_FONT_ID;
           layout.list.selection = invert ? 0 : 1;

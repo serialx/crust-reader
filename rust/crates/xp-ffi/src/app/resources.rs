@@ -316,6 +316,10 @@ impl abi::Resources {
             facts.assume_init_ref()
         };
         *layout = facts.compose(unsafe { self.line_height(facts.metrics.body_font) });
+        #[cfg(not(any(test, feature = "app-test")))]
+        {
+            layout.screen_orientation = super::frontlight::xp_panel_orientation();
+        }
         facts.edge_buttons != 0
     }
 

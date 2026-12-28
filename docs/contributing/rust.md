@@ -232,8 +232,9 @@ inside an unsafe block. Export attributes and named `extern "C" fn`
 definitions are separate counts. One function can contribute to both.
 Field counts cover direct syntax, including wrapped types such as
 `Option<fn()>`. Type aliases are not resolved. Test lines count code in
-items under a positive test or oracle feature condition, including external
-modules. The local dependency budget covers optional and target-specific
+items and external modules whose condition mentions a test or oracle
+feature positively and cannot hold in firmware with those features off.
+The local dependency budget covers optional and target-specific
 edges. Review changes to build selectors alongside the scanner. It cannot
 judge FFI safety or expand arbitrary macros.
 

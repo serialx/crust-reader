@@ -136,6 +136,49 @@ impl Facts {
     }
 }
 
+/// UITheme::getScreenSafeArea with front hints. The bezel is already oriented.
+pub fn option_area(mut area: Rect, hints: i16, orientation: u8) -> Rect {
+    match orientation {
+        0 => area.h -= hints,
+        1 => {
+            area.x += hints;
+            area.w -= hints;
+        }
+        2 => {
+            area.y += hints;
+            area.h -= hints;
+        }
+        3 => area.w -= hints,
+        _ => {}
+    }
+    area
+}
+
+pub(crate) fn dialog_width(bounds: Rect, margin: i16) -> i16 {
+    (bounds.w * 3 / 4).min(bounds.w - 2 * margin)
+}
+
+pub(crate) fn centered(bounds: Rect, width: i16, height: i16) -> Rect {
+    rect(
+        bounds.x + (bounds.w - width) / 2,
+        bounds.y + (bounds.h - height) / 2,
+        width,
+        height,
+    )
+}
+
+/// Fixed choices follow the selected row if the safe area is short.
+pub(crate) fn option_rows(
+    available: i16,
+    step: i16,
+    count: i16,
+    selected: i16,
+) -> core::ops::Range<i16> {
+    let visible = (available / step.max(1)).clamp(1, count);
+    let first = (selected + 1 - visible).clamp(0, count - visible);
+    first..first + visible
+}
+
 pub trait Texts {
     fn present(&self, handle: u32) -> Result<bool, Error>;
     fn height(

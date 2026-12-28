@@ -32,11 +32,13 @@ class Profile(unittest.TestCase):
         self.assertFalse(cases.keys() & excluded.keys())
         self.assertEqual(cases.keys() | excluded.keys(), self.cases.keys())
         self.assertTrue(all(excluded.values()))
-        self.assertEqual(len(cases), 413)
-        self.assertEqual(sum(len(row['shots']) for row in cases.values()), 1123)
+        # Step 59 adds two supplemental groups and the stock dark preview.
+        self.assertEqual(len(cases), 416)
+        self.assertEqual(sum(len(row['shots']) for row in cases.values()), 1126)
         for name, row in cases.items():
             self.assertFalse(cp.classify(self.suite, self.cases[name])['blockers'], name)
-            self.assertIn('-d0-', name)
+            if name != 'x3-o0-d1-draw-sd-preview':
+                self.assertIn('-d0-', name)
             self.assertEqual(list(row['refresh']), ['total', 'startup', *row['shots']], name)
             for window, kinds in row['refresh'].items():
                 if window != 'total':
@@ -54,6 +56,23 @@ class Profile(unittest.TestCase):
                 for code in change['causes']:
                     cause = index['causes'][code]
                     self.assertTrue(cause['category'] and cause['reason'])
+
+    def test_header_and_preview_guards(self):
+        import guard_receipts
+        import published
+
+        cases = cp.receipts.read(published.INDEX)['cases']
+        names = ['x3-o0-d0-roundedraff-home-clock', 'x3-o0-d0-draw-sd-preview-percentage',
+                 'x3-o0-d1-draw-sd-preview']
+        with patch.object(cp.core_set, 'suite', guard_receipts.guard_suite):
+            for name, contract in cp.rec.definitions(names):
+                self.assertEqual(cases[name]['contract'], cp.contracts.contract_hash(contract, 'x3'), name)
+                self.assertNotIn('accepted', cases[name])
+                self.assertEqual([s['id'] for s in contract['screens']], list(cases[name]['shots']))
+        preview = self.cases['x3-o0-d0-draw-sd-preview'][0]
+        self.assertEqual(self.cases[names[1]][0], dict(preview, id='draw-sd-preview-percentage',
+                         settings=dict(preview['settings'], statusBarBattery=1, hideBatteryPercentage=0)))
+        self.assertEqual(self.cases[names[2]], (preview, 'x3', 0, 1))
 
     def test_staging_and_observation_are_different(self):
         self.assertTrue(self.info('general')['theme_probe'])

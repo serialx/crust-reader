@@ -79,6 +79,7 @@ unsafe impl GlobalAlloc for InternalHeap {
     }
 
     unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
+        crust_sys::trace(b"call heap_caps_free\n");
         let mut h = heap();
         System.dealloc(ptr, layout);
         h.blocks -= 1;

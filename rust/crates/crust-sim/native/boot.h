@@ -15,3 +15,6 @@ uint32_t tick();
 extern uint8_t settings[];
 extern bool board[];
 extern uint8_t language;
+void readCase(const char* path);
+bool setupSamples();
+void adoptClock();

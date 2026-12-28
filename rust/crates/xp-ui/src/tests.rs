@@ -1073,12 +1073,17 @@ fn recorded_geometry_matches_scalar_for_each_band() {
             for rows in 1..=24 - top {
                 let start = top as usize * 4;
                 let end = start + rows as usize * 4;
-                for (kind, x, y, w, h, width) in [
-                    (Kind::Line, 19, 15, -23, 0, 2),
-                    (Kind::Line, 9, 17, 0, -20, 3),
-                    (Kind::Stroke, -3, 7, 18, 13, 3),
-                    (Kind::Stroke, 4, 5, 8, 3, 4),
-                    (Kind::Fill, 3, -2, 21, 25, 1),
+                for (kind, x, y, w, h, width, radius, corners) in [
+                    (Kind::Line, 19, 15, -23, 0, 2, 0, 0),
+                    (Kind::Line, 9, 17, 0, -20, 3, 0, 0),
+                    (Kind::Stroke, -3, 7, 18, 13, 3, 0, 0),
+                    (Kind::Stroke, 4, 5, 8, 3, 4, 0, 0),
+                    (Kind::Fill, 3, -2, 21, 25, 1, 0, 0),
+                    // Viewer guides cross the 16-row boundary, including the
+                    // top-only outline and the larger grouped button outline.
+                    (Kind::Fill, 2, 14, 20, 15, 0, 6, 15),
+                    (Kind::Stroke, 2, 14, 20, 15, 1, 6, 3),
+                    (Kind::Stroke, -3, 1, 32, 30, 2, 15, 15),
                 ] {
                     for paint in 0..4 {
                         let command = Command {
@@ -1086,6 +1091,8 @@ fn recorded_geometry_matches_scalar_for_each_band() {
                             rect: Rect { x, y, w, h },
                             paint,
                             width,
+                            radius,
+                            corners,
                             ..Command::default()
                         };
                         let mut expected = initial;

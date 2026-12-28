@@ -59,6 +59,29 @@ It reports protocol unavailable. Use the ordinary pairs for other lanes and for 
 heap escalation. The unit heap result comes from [network_heap.py](../ui_screens/network_heap.py)
 with `record=True`. A network rise reported as record is not an acceptance at the batch tier.
 
+## Published CrossPoint 2.1.0 on X3
+
+Use the same fresh Crust `parent` receipts as above. Select cases from
+[`cases` in the published index](crosspoint-2.1.0/index.json). The `excluded`
+map gives a reason for every other stock X3 case. Capture of the release BIN
+replaces log barriers with quiet periods. Check both pictures before attributing
+a new difference to firmware.
+
+```sh
+python3 test/reference/crosspoint.py compare "$D/candidate"
+```
+
+Success is silent. A new difference, excluded case or invalid recording exits
+nonzero. Each shot lists the SHA-256 of the dimensions and decoded RGB pixels,
+then the PNG key in the same local store. Refresh lists index physical
+waveforms in `kinds`, in order for startup and each named window.
+Card lists index path and SHA-256 pairs in `files`. A match can be the published
+value or the case's recorded exception in `accepted`. Follow its `causes` to
+the classification and reason. Only listed clock and vocabulary ID fields,
+screenshot uptime, the check build's dated sleep-cache path and image cache
+suffixes get special handling. A new version string can change
+the pixels again. Heap, SDK calls, timing and raw wire framing are outside this check.
+
 ## Format and invalidation
 
 Every case inherits the index version, producer hashes and emulator identity. Keys are SHA-256

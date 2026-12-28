@@ -2,6 +2,7 @@
 
     python3 test/reference/crosspoint.py classify
     python3 test/reference/crosspoint.py capture CASE BIN EMULATOR_IDENTITY NEW_DIR --slots 1 2 3
+    python3 test/reference/crosspoint.py compare CRUST_RECEIPTS
 
 Candidates have portable inputs. Compare named pictures before accepting a
 screen. Raw published.json uses null for unavailable heap and SDK requests.
@@ -177,6 +178,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     verbs = parser.add_subparsers(required=True, dest='verb')
     verbs.add_parser('classify')
+    verbs.add_parser('compare').add_argument('directory', type=Path)
     run = verbs.add_parser('capture')
     run.add_argument('case')
     for arg in ('image', 'identity', 'out'):
@@ -187,6 +189,12 @@ def main():
         suite = core_set.suite()
         for name, selection in stock().items():
             print(json.dumps(dict(case=name, **classify(suite, selection))))
+    elif args.verb == 'compare':
+        import published
+        try:
+            return published.compare(args.directory, IMAGE)
+        except (ValueError, OSError, KeyError, TypeError) as exc:
+            parser.error(str(exc))
     else:
         try:
             record(args.case, args.image, json.loads(args.identity.read_text()), args.out, args.slots)
@@ -195,4 +203,4 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    raise SystemExit(main())

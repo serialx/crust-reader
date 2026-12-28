@@ -20,6 +20,41 @@ class Profile(unittest.TestCase):
     def info(self, suffix):
         return cp.classify(self.suite, self.cases['x3-o0-d0-' + suffix])
 
+    def test_published_inventory(self):
+        import published
+
+        self.assertLessEqual(published.INDEX.stat().st_size, 1_000_000)
+        index = json.loads(published.INDEX.read_bytes())
+        self.assertEqual(index['image'], cp.IMAGE)
+        self.assertEqual(index['emulator'], cp.rec.EMULATOR)
+        cases = index['cases']
+        excluded = index['excluded']
+        self.assertFalse(cases.keys() & excluded.keys())
+        self.assertEqual(cases.keys() | excluded.keys(), self.cases.keys())
+        self.assertTrue(all(excluded.values()))
+        self.assertEqual(len(cases), 413)
+        self.assertEqual(sum(len(row['shots']) for row in cases.values()), 1123)
+        for name, row in cases.items():
+            self.assertFalse(cp.classify(self.suite, self.cases[name])['blockers'], name)
+            self.assertIn('-d0-', name)
+            self.assertEqual(list(row['refresh']), ['total', 'startup', *row['shots']], name)
+            for window, kinds in row['refresh'].items():
+                if window != 'total':
+                    for kind in kinds:
+                        self.assertTrue(index['kinds'][kind])
+            self.assertEqual(len(dict(index['files'][i] for i in row['card'])), len(row['card']))
+            accepted = row.get('accepted', {})
+            for key in ('shots', 'refresh'):
+                self.assertLessEqual(accepted.get(key, {}).keys(), row[key].keys())
+            exceptions = [*accepted.get('shots', {}).values(), *accepted.get('refresh', {}).values()]
+            if 'card' in accepted:
+                exceptions.append(accepted['card'])
+            for change in exceptions:
+                self.assertTrue(change['causes'], name)
+                for code in change['causes']:
+                    cause = index['causes'][code]
+                    self.assertTrue(cause['category'] and cause['reason'])
+
     def test_staging_and_observation_are_different(self):
         self.assertTrue(self.info('general')['theme_probe'])
         self.assertFalse(self.info('general')['blockers'])

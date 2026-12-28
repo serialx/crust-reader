@@ -317,9 +317,41 @@ mod test_access {
     }
 
     use super::*;
+    use crate::ALLOCATOR;
     use alloc::vec::Vec;
+    use core::alloc::GlobalAlloc;
     use xp_core::xml::{Event, Field};
     use xp_layout::chapter::services::Span;
+
+    /// # Safety
+    /// size and align must form a valid Layout: align a power of two, size no
+    /// larger than isize::MAX once padded. The result is null on failure, otherwise
+    /// size bytes owned by the caller until freed with the same layout.
+    #[no_mangle]
+    pub unsafe extern "C" fn xp_test_rust_alloc(size: usize, align: usize) -> *mut u8 {
+        ALLOCATOR.alloc(Layout::from_size_align(size, align).unwrap())
+    }
+    /// # Safety
+    /// p must be null or a live block from this allocator with layout (old, align),
+    /// and align must be the power of two used to obtain it. On success the first
+    /// min(old, size) bytes are preserved and p is released; null keeps p live.
+    #[no_mangle]
+    pub unsafe extern "C" fn xp_test_rust_realloc(
+        p: *mut u8,
+        old: usize,
+        align: usize,
+        size: usize,
+    ) -> *mut u8 {
+        ALLOCATOR.realloc(p, Layout::from_size_align(old, align).unwrap(), size)
+    }
+    /// # Safety
+    /// p must be a live block from this allocator with layout (size, align), and
+    /// align the power of two used to obtain it. It is freed exactly once here.
+    #[no_mangle]
+    pub unsafe extern "C" fn xp_test_rust_free(p: *mut u8, size: usize, align: usize) {
+        ALLOCATOR.dealloc(p, Layout::from_size_align(size, align).unwrap());
+    }
+
     /// # Safety
     /// Live idle state; the returned paragraph is borrowed until its next mutation.
     #[no_mangle]

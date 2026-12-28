@@ -52,6 +52,10 @@ def selections():
     plan = selected[CRATES / "xp-ffi/src/ui_plan.rs"]
     put = "fn put<T: Copy>(&mut self, tail: &mut Tail, value: T, budget: usize) -> Option<u16> {"
     plan[put.replace("T: Copy", "T: Record")] = plan.pop(put)
+    # The profiled scan now lives in capture. from_fonts is its wrapper.
+    glyphs = selected[CRATES / "xp-ffi/src/app/status_glyphs.rs"]
+    del glyphs["pub(crate) unsafe fn from_fonts(fonts: *const Owner, id: i32) -> Option<Box<Self>> {"]
+    glyphs["pub(crate) unsafe fn capture(fonts: *const Owner, id: i32, clock: bool) -> Option<Box<Self>> {"] = 1
     # Width and two-axis measurements now have separate wrappers for the same hot loop.
     selected[CRATES / "xp-core/src/textm/mod.rs"]["fn dimensions_stream("] = 1
     # Keep these stack frames within the linked X3 route limits.

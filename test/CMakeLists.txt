@@ -374,9 +374,16 @@ add_subdirectory(reader_document_id)
 add_test(NAME PanelReferenceReaders
   COMMAND ${Python3_EXECUTABLE} -m unittest discover -s ${CMAKE_CURRENT_SOURCE_DIR}/panel_reference -p "test_*.py")
 
-# Fails when a firmware change could make a dropped theme case differ from the case that stands for it.
-add_test(NAME ui_theme_repeats
-  COMMAND ${Python3_EXECUTABLE} -m unittest discover -s ${CMAKE_CURRENT_SOURCE_DIR}/ui_screens -p test_theme_repeats.py)
+execute_process(COMMAND ${Python3_EXECUTABLE} -c "from PIL import Image"
+  RESULT_VARIABLE pillow_status ERROR_QUIET)
+if(pillow_status EQUAL 0)
+  add_test(NAME ui_screens COMMAND ${Python3_EXECUTABLE} -m unittest discover -s test/ui_screens
+    WORKING_DIRECTORY ${REPO_ROOT})
+else()
+  message(STATUS "Skipping full ui_screens discovery (requires Pillow). Running theme checks only.")
+  add_test(NAME ui_theme_repeats COMMAND ${Python3_EXECUTABLE} -m unittest discover
+    -s ${CMAKE_CURRENT_SOURCE_DIR}/ui_screens -p test_theme_repeats.py)
+endif()
 
 # The C++ shaper of CrossPoint, frozen as the reference of the Rust one.
 set(SHAPER_REFERENCE ${CMAKE_CURRENT_SOURCE_DIR}/shaper_reference)

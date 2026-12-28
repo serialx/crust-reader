@@ -1,8 +1,11 @@
 """Translate a completed stock receipts.py capture into portable parts."""
 import ast
+from functools import lru_cache
 import hashlib
 import json
 from pathlib import Path
+import shlex
+import subprocess
 import sys
 
 HERE = Path(__file__).resolve().parent
@@ -18,7 +21,7 @@ import themes
 import panel
 
 IMAGE = '245a295525d7291141590cb58b373b936e7483d4470aea2f4cb2f425b6414c27'
-EMULATOR = 'f9d53e84a5ac2e3de7368bacdabb4cf3a9b7d79e0bbda471344bd2bdc939c645'
+EMULATOR = 'a8e44c639dc89820a0b0bf196e883451be9b78d4ea08190b905d463409f2e905'
 TRACED = 'a0dacf4fd9b1985b0ffe43a3e21d10b11f0a674e906b1a6f263a27c596aa280f'
 PARTS = {'panel', 'refresh', 'shots', 'frames', 'card', 'heap', 'manifest', 'steps', 'seed', 'inputs'}
 # Keep producer code. Exclude planning, command-line wrappers, reporting,
@@ -75,10 +78,66 @@ def producers():
     return keys
 
 
+WIRE = HERE.parent / 'panel_reference/wire.c'
+
+
+@lru_cache
+def wire_dependencies(include):
+    # Same include paths as setup_emulator.build_wire. Ask the compiler for
+    # transitive dependencies too. Never put installation paths in the key.
+    try:
+        flags = shlex.split(subprocess.check_output(['pkg-config', '--cflags', 'glib-2.0'], text=True))
+        deps = subprocess.check_output(['cc', '-M', '-I', include, *flags, WIRE], text=True)
+    except subprocess.CalledProcessError as exc:
+        raise ValueError('cannot identify wire plugin headers') from exc
+    paths = shlex.split(deps.split(':', 1)[1].replace('\\\n', ' '))
+    qemu, host = [], []
+    for path in map(Path, paths):
+        if path == WIRE or path.name == 'SDKSettings.json':
+            continue
+        if path.is_relative_to(include):
+            qemu.append(path)
+        else:
+            host.append((path.name, capture.sha(path)))
+    if not qemu:
+        raise ValueError('missing QEMU wire plugin headers')
+    return qemu, digest(encode(sorted(host)))
+
+
+def wire_diagnostics(identity):
+    values = {key: identity[key] for key in ('wire_plugin_sha256', 'wire_host_headers_sha256')
+              if key in identity}
+    if 'qemu' in identity:
+        _, host = wire_dependencies(Path(identity['qemu']).parent.parent / 'include')
+        values['wire_host_headers_sha256'] = host
+    return values
+
+
 def emulator(identity):
-    keys = ('cli', 'qemu', 'wire_plugin', 'heap_plugin', 'rom', 'cli_asset', 'qemu_asset')
-    return {k: identity[k] for k in ('release_version', 'cli_version', 'qemu_version',
-                                     *(key + '_sha256' for key in keys))}
+    keys = ('cli', 'qemu', 'heap_plugin', 'rom', 'cli_asset', 'qemu_asset')
+    result = {k: identity[k] for k in ('release_version', 'cli_version', 'qemu_version',
+                                       *(key + '_sha256' for key in keys))}
+    source = capture.sha(WIRE)
+    if identity.get('wire_source_sha256', source) != source:
+        raise ValueError('wire.c source changed')
+    if 'qemu' in identity:
+        include = Path(identity['qemu']).parent.parent / 'include'
+        qemu, _ = wire_dependencies(include)
+        headers = digest(encode(sorted((str(p.relative_to(include)), capture.sha(p)) for p in qemu)))
+        if identity.get('wire_qemu_headers_sha256', headers) != headers:
+            raise ValueError('wire plugin headers changed')
+    else:
+        headers = identity['wire_qemu_headers_sha256']
+    return dict(result, wire_source_sha256=source, wire_qemu_headers_sha256=headers)
+
+
+def stored_emulator(identity, expected):
+    # The original, immutable manifest blobs predate the source stamp. Their
+    # content keys still check the diagnostic binary digest, like any byte.
+    if 'wire_plugin_sha256' in identity or 'wire_headers_sha256' in identity:
+        identity = dict(identity)
+        identity.setdefault('wire_qemu_headers_sha256', expected['wire_qemu_headers_sha256'])
+    return emulator(identity)
 
 
 def definitions(names):
@@ -114,7 +173,7 @@ def refresh(run):
                                 'panel_refreshes') if k in s} for s in run['screens']]
 
 
-def check_source(summary, reference):
+def check_source(summary, reference, *, migrating=False):
     # Require freshly produced receipts from this checkout at ingestion.
     # The lasting key in the index only includes the producer functions above.
     env = summary['environment']
@@ -125,7 +184,7 @@ def check_source(summary, reference):
     if reference and summary['artifacts']['firmware.bin'] != IMAGE:
         raise ValueError('image is not step 57')
     identity = emulator(env['emulator'])
-    if digest(encode(identity)) != EMULATOR:
+    if digest(encode(identity)) != EMULATOR and not migrating:
         raise ValueError('wrong emulator identity')
     return identity
 
@@ -179,6 +238,7 @@ def collect(root, summary, row, contract, reference):
     for k in ('build', 'host_seconds', 'suite_sha256', 'harness_sha256'):
         meta.pop(k, None)
     meta['emulator'] = emulator(meta['emulator'])
+    meta.update(wire_diagnostics(summary['environment']['emulator']))
     for k in ('command', 'host_seconds', 'theme_probe'):
         run.pop(k, None)
     for screen in run['screens']:

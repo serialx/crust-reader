@@ -191,6 +191,7 @@ int xSemaphoreTake(std::mutex* mutex, int) {
   mutex->lock();
   return pdTRUE;
 }
+#include "lock_function.inc"
 struct {
   void* (*render_lock)();
 } runtime;

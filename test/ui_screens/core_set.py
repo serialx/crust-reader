@@ -304,7 +304,8 @@ def capture_cases(args):
 
 def planned(path, index):
     """Case names from select_cases.py output or a plain list."""
-    known = set().union(*index.values())
+    from exercise import CASES
+    known = set(CASES).union(*index.values())
     names = [line for line in path.read_text().splitlines()
              if line and not line.startswith(('[', '#', 'full ', 'core '))]
     if unknown := sorted(set(names) - known):

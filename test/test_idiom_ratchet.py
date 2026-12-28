@@ -90,6 +90,37 @@ class SourceTests(unittest.TestCase):
         self.assertIn("test_lines", " ".join(ratchet.violations(tree(code), tree(code.replace(
             "run();", "run();\nnext();")))))
 
+    def test_feature_condition_on_item_and_module(self):
+        shipping = 'feature = "display-uc8253"'
+        test = 'feature = "app-test"'
+        oracle = 'feature = "ui-oracle"'
+        for condition, gated in [
+            (f"any({shipping}, {test})", False),
+            ("test", False),
+            (f"any({test}, test)", True),
+            (f"any(test, {test})", True),
+            ('any(test, feature = "legacy-reader-oracles")', True),
+            (f'all(not(feature = "vector-fonts"), any(test, {test}))', True),
+            (f'any(not(target_os = "none"), {test})', True),
+            (f"any(not(crust_shipping), {test})", True),
+            (f'any({test}, not(feature = "sd-font-catalog"))', False),
+            (f'any(test, {test}, feature = "vector-fonts")', False),
+            (f"any(all(test, {test}), not({test}))", False),
+            (f"all({shipping}, {test})", True),
+            (test, True),
+            (f"any({test}, {oracle},)", True),
+            (f"not(not({test}))", True),
+            (f"not(all(not({test}), {shipping}))", False),
+            (f"not(any(not({test}), {shipping}))", True),
+        ]:
+            cfg = f"#[cfg({condition})]\n"
+            with self.subTest(condition=condition):
+                item, _, _ = ratchet.scan(cfg + "fn draw() {}")
+                self.assertEqual(item.get("test_lines", 0), 2 if gated else 0)
+            with self.subTest(module=condition):
+                _, mods, _ = ratchet.scan(cfg + "mod view;")
+                self.assertEqual(mods, [("view", None, gated)])
+
     def test_new_file_and_loss_of_guard(self):
         empty = {"files": {}, "crates": {}}
         clean = tree("#![forbid(unsafe_code)]")
@@ -594,6 +625,17 @@ struct Row { callback: fn(), data: *const u8 }
                                "--clippy", self.report, status=1)
         self.assertIn("clippy::new: 0 -> 1", result.stderr)
         self.run_tool("compare", "HEAD", "HEAD", "--clippy", self.report, status=2)
+
+    def test_real_test_lines_replace_shipping_alternative(self):
+        self.source.write_text('#[cfg(any(feature="display-uc8253", feature="app-test"))]\nfn draw() {}')
+        self.commit()
+        self.run_tool("update", "--clippy", self.report)
+        self.source.write_text('#[cfg(feature="app-test")]\nfn draw() {}')
+        with self.subTest(gate="check"):
+            self.assertIn("test_lines 0 -> 2", self.run_tool("check", status=1).stderr)
+        self.commit()
+        with self.subTest(gate="step"):
+            self.assertIn("total test_lines 0 -> 2", self.run_tool("step", "HEAD^", status=1).stderr)
 
     def test_compare_reads_only_commits_and_propagates_cfg(self):
         self.lock.unlink()

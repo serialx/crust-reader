@@ -2,7 +2,10 @@
 use super::{abi, text_paint};
 use crate::page_render::direct::Target;
 use core::{ffi::c_void, ptr, slice};
-use xp_core::{glyph::Clip, strip::Strip};
+use xp_core::{
+    glyph::{Clip, GlyphTarget},
+    strip::Strip,
+};
 use xp_ui::scene::{Command, Kind, Rect};
 
 #[repr(C)]
@@ -140,8 +143,7 @@ impl Recording {
         let facts = facts.assume_init();
         let g = &mut target.glyphs;
         let labels = facts.map(&labels(), g.orientation);
-        g.clip = portrait_clip(clip, g.orientation, g.height, g.width);
-        g.orientation = 0;
+        turn_to_portrait(g, Some(clip));
         if cache {
             g.scanning = crate::font_runtime::scanning(target.fonts);
         }
@@ -166,26 +168,38 @@ impl Recording {
     }
 }
 
-// The panel dimensions are in native order. Only QR replaces the caller's logical clip.
-fn portrait_clip(r: Rect, orientation: u8, width: i32, height: i32) -> Clip {
-    let (x, y, w, h) = (
-        i32::from(r.x),
-        i32::from(r.y),
-        i32::from(r.w),
-        i32::from(r.h),
-    );
-    let (left, top, w, h) = match orientation {
-        1 => (y, height - x - w, h, w),
-        2 => (width - x - w, height - y - h, w, h),
-        3 => (width - y - h, x, h, w),
-        _ => (x, y, w, h),
-    };
-    Clip {
+// Front buttons stay in portrait. Both the scene clip and an explicit override
+// are logical, while the target dimensions are in native panel order.
+fn turn_to_portrait(g: &mut GlyphTarget, clip: Option<Rect>) {
+    let Clip {
         left,
         top,
-        right: left + w,
-        bottom: top + h,
-    }
+        right,
+        bottom,
+    } = clip.map_or(g.clip, |r| {
+        let left = i32::from(r.x);
+        let top = i32::from(r.y);
+        Clip {
+            left,
+            top,
+            right: left + i32::from(r.w),
+            bottom: top + i32::from(r.h),
+        }
+    });
+    let (width, height) = (g.height, g.width);
+    let (left, top, right, bottom) = match g.orientation {
+        1 => (top, height - right, bottom, height - left),
+        2 => (width - right, height - bottom, width - left, height - top),
+        3 => (width - bottom, left, width - top, right),
+        _ => (left, top, right, bottom),
+    };
+    g.clip = Clip {
+        left,
+        top,
+        right,
+        bottom,
+    };
+    g.orientation = 0;
 }
 
 impl Facts {
@@ -253,10 +267,7 @@ unsafe fn layout<const RECORD: bool>(
         physical
     } else {
         let orientation = g.orientation;
-        if let Some(r) = clip {
-            g.clip = portrait_clip(r, orientation, g.height, g.width);
-        }
-        g.orientation = 0;
+        turn_to_portrait(g, clip);
         ordered = f.map(labels, orientation);
         &ordered
     };

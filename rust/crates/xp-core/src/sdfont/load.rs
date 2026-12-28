@@ -42,15 +42,17 @@ pub(super) fn load<R: Reader>(font: &mut ParsedFont<'_>, reader: &mut R) -> Step
             0,
         );
     }
+    let mut shaping_offsets = [0; 4];
     for i in 0..count {
         exact(reader, &mut record, 3, u32::from(i), 0)?;
         let parsed = super::style_diagnostic(&record, &mut directory).map_err(|e| {
             R::parse_error(&e, u32::from(record[0]), 0);
             Refused
         })?;
-        if let Some(slot) = font.slots.get_mut(usize::from(parsed.id)) {
-            *slot = i + 1;
-        }
+        // style_diagnostic checked that the ID is in 0..4.
+        let id = usize::from(parsed.id);
+        font.slots[id] = i + 1;
+        shaping_offsets[id] = u32le(&record, 28);
         if let Some(s) = font.styles_mut().get_mut(usize::from(i)) {
             s.header = parsed.header;
             s.offsets = parsed.offsets;
@@ -58,18 +60,48 @@ pub(super) fn load<R: Reader>(font: &mut ParsedFont<'_>, reader: &mut R) -> Step
     }
     font.hash = directory.hash;
     let (shared, allocator) = (font.shared, font.allocator);
-    for i in 0..4 {
-        if let Some(s) = font.style_mut(i as usize) {
+    // The directory hashes in file order, then shaping keys in style order.
+    for (id, offset) in shaping_offsets.into_iter().enumerate() {
+        if let Some(s) = font.style_mut(id) {
+            let i = id as u32;
             let state = load_intervals(s, i, shared, reader)?;
             if let Some(bmp16) = state {
                 store_intervals(s, i, bmp16, &allocator, reader)?;
                 shared.add(s);
             }
             finish(s, i, &allocator, reader);
+            if let Some(key) = shaping_key(reader, offset) {
+                font.hash = super::hash(&key.to_le_bytes(), font.hash);
+            }
         }
     }
     Ok(())
 }
+/// CrossPoint 2.1.0 ignores a bad CPSH section without refusing the font.
+/// Check the extent against the open file size. The shaper loads the blob later.
+fn shaping_key<R: Reader>(reader: &mut R, offset: u32) -> Option<u32> {
+    let mut header = [0; 20];
+    if offset == 0 {
+        return None;
+    }
+    let available = reader
+        .size()
+        .checked_sub(offset)?
+        .checked_sub(header.len() as u32)?;
+    if !reader.seek(offset) || reader.read(&mut header) != header.len() {
+        return None;
+    }
+    let length = u32le(&header, 12);
+    if &header[..6] != b"CPSH\x02\0"
+        || u32le(&header, 8) == 0
+        || !(1..=256 * 1024).contains(&length)
+        || length > available
+    {
+        return None;
+    }
+    Some(u32le(&header, 16) | 1)
+}
+
 /// Check every interval record. A table that another font already has is shared;
 /// otherwise the result says whether 16-bit records are enough for a new one.
 fn load_intervals<R: Reader>(

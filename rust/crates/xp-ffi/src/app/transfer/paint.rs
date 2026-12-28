@@ -222,6 +222,8 @@ fn labels(
 struct Capture {
     labels: Labels,
     layout: cv::Layout,
+    status_top: Option<i16>,
+    previous: u32,
 }
 unsafe extern "C" fn valid(_: *mut c_void, h: u32, g: u32) -> u8 {
     (g == 1
@@ -404,6 +406,19 @@ unsafe fn prepare(owner: &Transfer) -> Option<Refresh> {
         {
             return Some((0, Refresh::None));
         }
+        #[cfg(all(
+            feature = "display-uc8253",
+            crust_shipping,
+            not(feature = "simple-band-compare")
+        ))]
+        if owner.calibre {
+            // Only a complete paint publishes this visit's record. A popup may still
+            // refer to it underneath, so compare the displayed source itself.
+            let slot = (*owner.frame.get()).shown.as_ptr();
+            if application::presentation_source::xp_native_sleep_displayed().cast() == slot {
+                cap.previous = (*slot).shown.slot.receipt.outside();
+            }
+        }
         forget(owner);
         let frame = &mut *owner.frame.get();
 
@@ -436,7 +451,7 @@ unsafe fn prepare(owner: &Transfer) -> Option<Refresh> {
             } else {
                 0
             };
-            cv::view(&mut arena, state, layout, now).ok()?;
+            cap.status_top = cv::view(&mut arena, state, layout, now).ok()?;
             Refresh::Fast
         } else {
             let l = wv::Layout {
@@ -482,7 +497,7 @@ unsafe fn prepare(owner: &Transfer) -> Option<Refresh> {
     ))]
     {
         let slot = ptr::addr_of_mut!((*owner.frame.get()).shown);
-        let shown = bands::show(owner.app, slot, &cap.labels, scene.commands, refresh);
+        let shown = bands::show(owner.app, slot, &cap, scene.commands, refresh);
         if shown.is_some() || cfg!(feature = "band-only") {
             return shown.map(|()| refresh);
         }

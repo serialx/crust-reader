@@ -57,6 +57,8 @@ pub(super) struct Screen {
     canvas: Raw,
     model: ModelCell<Model>,
     path: Cell<Option<Text>>,
+    // Zero on entry. The kind never changes: SD image size on Sd,
+    // last progress paint time in milliseconds on Fonts.
     size: Cell<u32>,
     suspended: Cell<bool>,
     #[cfg(feature = "ui-oracle")]

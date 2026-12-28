@@ -242,6 +242,7 @@ impl Screen {
                 self.delete(false);
                 self.frame();
             }
+            b"paced" | b"wrapped" | b"back" | b"home" | b"failed" => self.activate(0),
             b"progress-replay" | b"download" | b"update" | b"get-error" | b"dir-error"
             | b"crc-error" | b"magic-error" | b"read-error" => {
                 self.activate(i32::from(scenario(b"update")));

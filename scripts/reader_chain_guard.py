@@ -579,7 +579,8 @@ def add_callback_candidates(nodes):
 
 def preprocess(text, headers=()):
     args = ["c++", "-E", "-P", "-x", "c++"]
-    args.extend(["-DXP_SD_FONT_CATALOG=1", "-DFREEINK_BAND_ONLY=1"])
+    # Match the port gate's firmware ABI. Host fixtures keep extra runtime slots.
+    args.extend(["-DARDUINO=1", "-DXP_SD_FONT_CATALOG=1", "-DFREEINK_BAND_ONLY=1"])
     for header in headers:
         args.extend(["-include", str(header)])
     return subprocess.check_output([*args, "-"], input=text, text=True)

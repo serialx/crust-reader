@@ -54,18 +54,19 @@ struct Recorded {
     selected: u32,
     layout: Layout,
     alphabet: Option<Box<Alphabet>>,
+    battery: Option<Box<Alphabet>>,
     battery_y: i32,
     title_width: i32,
     choices: Vec<TitleSpace>,
     // Two sensor strings: a u16 percentage and an eight-character clock.
     digits: [Digit; 14],
-    digit_count: usize,
+    digit_count: u8,
     // Seven outline pieces, three bars and eight charging bolt segments.
     spans: [Span; 18],
-    span_count: usize,
+    span_count: u8,
     bookmark: Option<[u8; 28]>,
     bookmark_x: i16,
-    digit_split: usize,
+    digit_split: u8,
 }
 impl Recorded {
     unsafe fn create(
@@ -73,6 +74,7 @@ impl Recorded {
         f: &Facts,
         v: &XpEpubStatus,
         target: &Target,
+        preview: bool,
     ) -> Option<*mut Self> {
         let mut layout = Layout::new(f);
         let run = Run::new(target, true);
@@ -101,8 +103,20 @@ impl Recorded {
         drop(whole);
         let sensors = (f.show_battery != 0 && f.show_battery_percent != 0)
             || (f.clock_available != 0 && f.clock_mode != 0);
-        let alphabet = if sensors {
+        let clock = preview
+            && f.clock_available != 0
+            && f.clock_mode != 0
+            && f.clock_12h != 0
+            && crate::font_registry::Owner::bitmap_ui(target.fonts, f.font);
+        // The percentage can share digits with the clock. Keep its original
+        // selection when only the preview clock requests missing file glyphs.
+        let battery = if clock && f.show_battery != 0 && f.show_battery_percent != 0 {
             Some(Alphabet::prepare(target, f.font)?)
+        } else {
+            None
+        };
+        let alphabet = if sensors {
+            Some(Alphabet::capture(target.fonts, f.font, clock)?)
         } else {
             None
         };
@@ -111,13 +125,10 @@ impl Recorded {
         } else {
             None
         };
-        let ink_bytes = if sensors {
-            size_of::<Alphabet>() + 8
-        } else {
-            0
-        };
+        let ink_bytes =
+            (usize::from(sensors) + usize::from(battery.is_some())) * (size_of::<Alphabet>() + 8);
         let (mut top, mut end) = (layout.text_y, layout.text_y + 1);
-        if let Some(a) = &alphabet {
+        for a in alphabet.iter().chain(&battery) {
             let (a_top, a_end) = a.vertical_bounds();
             top = top.min(layout.text_y + a_top);
             end = end.max(layout.text_y + a_end);
@@ -133,6 +144,7 @@ impl Recorded {
             ptr::addr_of_mut!((*p).selected).write(u32::MAX);
             ptr::addr_of_mut!((*p).layout).write(layout);
             ptr::addr_of_mut!((*p).alphabet).write(alphabet);
+            ptr::addr_of_mut!((*p).battery).write(battery);
             ptr::addr_of_mut!((*p).battery_y).write(battery_y);
             ptr::addr_of_mut!((*p).title_width).write(title_width);
             ptr::addr_of_mut!((*p).choices).write(Vec::new());
@@ -166,6 +178,7 @@ impl Recorded {
                 f,
                 &layout,
                 status.alphabet.as_deref(),
+                status.battery.as_deref(),
                 title_width,
                 bookmark.is_some(),
                 |candidate, key, widths| {
@@ -198,10 +211,12 @@ impl Recorded {
         }
         Some(p)
     }
-    fn digits(&mut self, x: i32, y: i32, text: &[u8]) -> i32 {
-        let a = self.alphabet.as_ref().unwrap();
+    fn digits(&mut self, battery: bool, x: i32, y: i32, text: &[u8]) -> i32 {
+        let a = if battery { self.battery.as_ref() } else { None }
+            .or(self.alphabet.as_ref())
+            .unwrap();
         a.placements(x, y, text, |x, y, bits, w, h, two_bit| {
-            self.digits[self.digit_count] = Digit {
+            self.digits[usize::from(self.digit_count)] = Digit {
                 x: x as i16,
                 y: y as i16,
                 bits,
@@ -214,7 +229,7 @@ impl Recorded {
         a.width(text)
     }
     fn span(&mut self, x: i32, y: i32, w: i32, h: i32, ink: bool) {
-        self.spans[self.span_count] = Span {
+        self.spans[usize::from(self.span_count)] = Span {
             rect: Rect {
                 x: x as i16,
                 y: y as i16,
@@ -234,10 +249,20 @@ impl Recorded {
             let mut width = 0;
             if f.show_battery_percent != 0 {
                 let pct = status::progress_text(0, 0, f32::from(f.battery_percent), false, true);
-                width = self.digits(layout.left + f.battery_width + 4, layout.text_y, pct.as_z());
+                width = self.digits(
+                    true,
+                    layout.left + f.battery_width + 4,
+                    layout.text_y,
+                    pct.as_z(),
+                );
                 if layout_percent != f.battery_percent {
                     let label = status::progress_text(0, 0, f32::from(layout_percent), false, true);
-                    width = self.alphabet.as_ref().unwrap().width(label.as_z());
+                    width = self
+                        .battery
+                        .as_ref()
+                        .or(self.alphabet.as_ref())
+                        .unwrap()
+                        .width(label.as_z());
                 }
             }
             xp_ui::battery::spans(
@@ -256,7 +281,7 @@ impl Recorded {
                 self.alphabet.as_ref().unwrap().width(&f.clock),
                 f.clock_mode,
             );
-            self.digits(x, layout.text_y, &f.clock);
+            self.digits(false, x, layout.text_y, &f.clock);
         }
         if self.bookmark.is_some() {
             self.bookmark_x = layout.bookmark() as i16;
@@ -270,12 +295,8 @@ impl Recorded {
     }
     unsafe fn signature(owner: *const (), hash: &mut ui_plan::Signature) {
         let this = &*owner.cast::<Self>();
-        hash.bytes(&[
-            this.digit_count as u8,
-            this.digit_split as u8,
-            this.span_count as u8,
-        ]);
-        for d in &this.digits[..this.digit_count] {
+        hash.bytes(&[this.digit_count, this.digit_split, this.span_count]);
+        for d in &this.digits[..usize::from(this.digit_count)] {
             hash.bytes(&d.x.to_le_bytes());
             hash.bytes(&d.y.to_le_bytes());
             hash.bytes(&[d.w, d.h, d.two_bit as u8]);
@@ -284,7 +305,7 @@ impl Recorded {
                 usize::from(d.w) * usize::from(d.h) * (1 + usize::from(d.two_bit)),
             );
         }
-        for span in &this.spans[..this.span_count] {
+        for span in &this.spans[..usize::from(this.span_count)] {
             hash.rect(span.rect);
             hash.bytes(&[span.ink as u8]);
         }
@@ -319,14 +340,14 @@ impl Recorded {
                 );
             }
         };
-        draw(&mut surface, &this.digits[..this.digit_split]);
-        for span in &this.spans[..this.span_count] {
+        draw(&mut surface, &this.digits[..usize::from(this.digit_split)]);
+        for span in &this.spans[..usize::from(this.span_count)] {
             let r = span.rect;
             surface.fill(r.x.into(), r.y.into(), r.w.into(), r.h.into(), span.ink);
         }
         draw(
             &mut surface,
-            &this.digits[this.digit_split..this.digit_count],
+            &this.digits[usize::from(this.digit_split)..usize::from(this.digit_count)],
         );
         if let Some(bits) = &this.bookmark {
             for row in 0..14 {
@@ -349,7 +370,7 @@ unsafe extern "C" fn xp_ui_plan_status(
     v: &XpEpubStatus,
     target: &Target,
 ) -> *mut Recorded {
-    record(plan, f, v, target, 0)
+    record(plan, f, v, target, None)
 }
 // The native list host supplies the display geometry while preparing the
 // caption. The sample is the prefix of the live Rust owner. Only that prefix
@@ -536,20 +557,20 @@ unsafe fn preview(
         bookmarked: 0,
         building: 0,
     };
-    record(plan, &layout, &sample, target, workspace)
+    record(plan, &layout, &sample, target, Some(workspace))
 }
 unsafe fn record(
     plan: &mut Plan,
     f: &Facts,
     v: &XpEpubStatus,
     target: &Target,
-    workspace: usize,
+    preview_workspace: Option<usize>,
 ) -> *mut Recorded {
-    if plan.charge(workspace).is_none() {
+    if plan.charge(preview_workspace.unwrap_or(0)).is_none() {
         plan.refuse();
         return ptr::null_mut();
     }
-    match Recorded::create(plan, f, v, target) {
+    match Recorded::create(plan, f, v, target, preview_workspace.is_some()) {
         Some(p) if ui_plan::xp_ui_plan_ready(plan) => p,
         _ => {
             plan.refuse();

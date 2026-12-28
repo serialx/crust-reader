@@ -401,6 +401,27 @@ pub(crate) mod metrics {
             drop(Box::from_raw(table.cast::<Workspace>().as_ptr()));
         }
     }
+    // The list still borrows the resident tables. Copy a clock glyph from
+    // its validated file record without paging or evicting those tables.
+    pub unsafe fn clock_pixels(
+        face: &mut FaceOwner<'_>,
+        style: usize,
+        cp: u32,
+        pixels: &mut [u8],
+    ) -> Option<()> {
+        let g = glyph(face, style, cp)?.read();
+        if pixels.len() != usize::from(g.data_length) {
+            return None;
+        }
+        let offset = face.parsed().style(style as u8)?.offsets[6].checked_add(g.data_offset)?;
+        let w = &mut *face.file_records()?.cast::<Workspace>().as_ptr();
+        let mut file = Pin::new_unchecked(&mut w.files);
+        (matches!(w.state, State::Open)
+            && file.as_mut().seek(offset)
+            && file.as_mut().read(pixels) == pixels.len())
+        .then_some(())
+    }
+
     #[optimize(speed)]
     pub unsafe fn glyph(face: &mut FaceOwner<'_>, style: usize, cp: u32) -> Option<*const Glyph> {
         let offset = face.metric_offset(style, cp)?;

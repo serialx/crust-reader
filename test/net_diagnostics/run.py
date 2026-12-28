@@ -85,7 +85,10 @@ def shipping(work, level, fault):
         links = ['-lc++', *(f'-Clink-arg={obj}' for obj in objects)]
     else:
         links = rustc_cxx_link_args(*objects)
+    platform = work / 'target/debug'
     subprocess.run(['rustc', '--edition=2021', '-Cpanic=abort', *links,
+                    '--extern', f'crust_platform={platform}/libcrust_platform.rlib',
+                    '-L', f'dependency={platform}/deps',
                     '--cfg', f'xp_log_level="{cfg}"', work / 'probe.rs', '-o', binary], check=True)
     return subprocess.check_output([binary]).replace(b'server=(nil)', b'server=0x0')
 
@@ -96,6 +99,9 @@ def main():
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as path:
         work = Path(path)
+        # All four probes use the same native printf binding as the shipping logger.
+        subprocess.run(['cargo', 'build', '--locked', '--manifest-path', ROOT / 'rust/Cargo.toml',
+                        '--target-dir', work / 'target', '-p', 'crust-platform'], check=True)
         for level in (-1, 0, 1, 2):
             output = transcript(work, level)
             if hashlib.sha256(output).hexdigest() != EXPECTED[level]:

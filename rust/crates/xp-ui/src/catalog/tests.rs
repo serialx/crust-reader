@@ -144,13 +144,8 @@ fn original_transfer_and_sleep_policy() {
     }
 }
 
-#[test]
-fn failed_view_preserves_publication_and_hit_output() {
-    use super::{ffi, hits::Hits, view::Layout};
-    use crate::{
-        ffi::{Buffer, SceneView},
-        scene::{Command, Rect},
-    };
+fn popup_services() -> super::ffi::Services {
+    use super::ffi;
     use core::ffi::{c_char, c_void};
     unsafe extern "C" fn row(_: *mut c_void, _: u16, _: *mut ffi::DataRow) -> u8 {
         0
@@ -174,7 +169,7 @@ fn failed_view_preserves_publication_and_hit_output() {
     unsafe extern "C" fn line(_: *mut c_void, _: i32) -> i32 {
         24
     }
-    let services = ffi::Services {
+    ffi::Services {
         context: core::ptr::null_mut(),
         row: Some(row),
         text: Some(text),
@@ -183,7 +178,81 @@ fn failed_view_preserves_publication_and_hit_output() {
         line: Some(line),
         count: 0,
         reserved: 0,
+    }
+}
+
+#[test]
+fn hub_options() {
+    use super::{state, view};
+    use crate::scene::{Arena, Command, Interaction, Kind, Rect, Refresh};
+    let services = popup_services();
+    let mut state = state::State::new(state::PLUGINS, -1, 0);
+    state.popup = 3;
+    // UITheme.cpp:103-132 with X3 bezel, 40px hints and a touch board without hints.
+    for (width, height, x, y, w, h) in [
+        (528, 792, 3, 9, 522, 740),
+        (792, 528, 43, 3, 740, 522),
+        (528, 792, 3, 43, 522, 740),
+        (792, 528, 9, 3, 740, 522),
+        (480, 800, 8, 24, 464, 760),
+    ] {
+        let mut hub = view::Layout {
+            safe: Rect { x, y, w, h },
+            popup_gap: 8,
+            popup_padding: 20,
+            popup_side_margin: 20,
+            selection_padding: 12,
+            ..Default::default()
+        };
+        hub.list.screen = Rect {
+            x: 0,
+            y: 0,
+            w: width,
+            h: height,
+        };
+        hub.list.area = hub.safe;
+        let mut commands = [Command::default(); 12];
+        let mut hits = [Interaction::default(); 4];
+        let mut arena = Arena::new(&mut commands, &mut [], &mut hits).unwrap();
+        view::view(&mut arena, state, hub, services).unwrap();
+        let scene = arena.finish(Refresh::Fast, 1).unwrap();
+        let mut fills = scene.commands.iter().filter(|c| c.kind == Kind::Fill as u8);
+        // OptionPopup.h:246-272. Padding 40, title 24 + 8, three 48 + 8 rows.
+        let width = w * 3 / 4;
+        let card = Rect {
+            x: x + (w - width) / 2,
+            y: y + (h - 240) / 2,
+            w: width,
+            h: 240,
+        };
+        assert_eq!(fills.next().unwrap().rect, card);
+        assert_eq!(scene.interactions[0].rect, card);
+        for i in 0..3 {
+            let row = Rect {
+                x: card.x + 20,
+                y: card.y + 60 + i * 56,
+                w: card.w - 40,
+                h: 48,
+            };
+            assert_eq!(fills.next().unwrap().rect, row);
+            let hit = scene.interactions[1 + i as usize];
+            assert_eq!(
+                (hit.rect, hit.action, hit.value),
+                (row, state::HUB_OPTION.into(), i.into())
+            );
+        }
+        assert!(fills.next().is_none());
+    }
+}
+
+#[test]
+fn failed_view_preserves_publication_and_hit_output() {
+    use super::{ffi, hits::Hits, view::Layout};
+    use crate::{
+        ffi::{Buffer, SceneView},
+        scene::{Command, Rect},
     };
+    let services = popup_services();
     let state = State::new(BROWSER, -1, 0);
     let mut layout = Layout::default();
     layout.list.screen = Rect {

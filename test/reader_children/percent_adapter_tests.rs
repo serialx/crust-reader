@@ -129,13 +129,15 @@ fn services() -> &'static abi::Resources {
     })
 }
 fn layout() -> utility::Layout {
+    let screen = Rect {
+        x: 0,
+        y: 0,
+        w: 480,
+        h: 800,
+    };
     utility::Layout {
-        screen: Rect {
-            x: 0,
-            y: 0,
-            w: 480,
-            h: 800,
-        },
+        screen,
+        safe: screen,
         touch: 1,
         row_height: 48,
         min_touch: 44,

@@ -28,7 +28,7 @@ unsafe extern "C" {
     safe fn xp_panel_warmth() -> u8;
     safe fn xp_panel_has_warmth() -> bool;
     safe fn xp_panel_has_touch() -> bool;
-    safe fn xp_panel_orientation() -> u8;
+    pub(crate) safe fn xp_panel_orientation() -> u8;
     safe fn xp_panel_set_warmth(value: u8);
     safe fn xp_panel_promote();
     safe fn xp_panel_log(entering: bool);

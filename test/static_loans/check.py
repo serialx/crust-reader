@@ -473,7 +473,7 @@ xp-display/ssd1677 Sync Config table 66a4f5274b7796b8
 app/abi Send FontOwner C-static-review 2b13814003312b2b
 app/abi Sync FontOwner C-static-review 2a337f2b042aebe8
 app/catalog/details/page/replay adapter bytes caller-bound b1b0064d6284ae44
-app/catalog/opds/native Sync Physical C-static f9bcdfb55272afec
+app/catalog/opds/native Sync Physical C-static 92886e1e6c054ce4
 app/catalog/opds/native loan bytes mixed cf472bb5ab3f0002
 app/catalog/opds/native loan implicit_version C-static 7e227b20b0014059
 app/catalog/opds/requests loan headers shorter-lived 83e2b4cd7cec641b
@@ -482,7 +482,7 @@ app/catalog/opds/requests loan configure shorter-lived 1f8d1b4be01ed329
 app/catalog/opds/requests cast configure shorter-lived 63798c07113c7ce1
 app/catalog/opds loan tr_bytes translation 77c2da89c8898700
 app/catalog/opds cast connect shorter-lived ec4d0dee24ace6bb
-app/catalog/plugin_physical Sync Physical C-static bdf5271266810112
+app/catalog/plugin_physical Sync Physical C-static 8669afcf505f7ae6
 app/catalog/plugins/binding/device loan identity C-static 12c6ff09b6c77a75
 app/catalog/plugins/binding/screen loan tr_bytes translation 96caf7cbb25cf555
 app/catalog/shell loan translate translation 8103e52aeb2f4cbe

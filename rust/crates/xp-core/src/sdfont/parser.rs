@@ -6,6 +6,7 @@ use core::ptr;
 
 /// Synchronous file positioned at zero. A read returns the actual byte count.
 pub trait Reader {
+    fn size(&self) -> u32;
     fn seek(&mut self, offset: u32) -> bool;
     fn read(&mut self, bytes: &mut [u8]) -> usize;
     fn diagnostic(&mut self, _: u32, _: u32, _: u32, _: u32) {}

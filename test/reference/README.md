@@ -59,6 +59,61 @@ It reports protocol unavailable. Use the ordinary pairs for other lanes and for 
 heap escalation. The unit heap result comes from [network_heap.py](../ui_screens/network_heap.py)
 with `record=True`. A network rise reported as record is not an acceptance at the batch tier.
 
+## Published CrossPoint 2.1.0 on X3
+
+Use the same fresh Crust `parent` receipts as above. Select cases from
+[`cases` in the published index](crosspoint-2.1.0/index.json). The `excluded`
+map gives a reason for every other stock X3 case. Capture of the release BIN
+replaces log barriers with quiet periods. Check both pictures before attributing
+a new difference to firmware.
+
+```sh
+python3 test/reference/crosspoint.py compare "$D/candidate"
+```
+
+Success is silent. A new difference, excluded case or invalid recording exits
+nonzero. Each shot lists the SHA-256 of the dimensions and decoded RGB pixels,
+then the PNG key in the same local store. Refresh lists index physical
+waveforms in `kinds`, in order for startup and each named window.
+Card lists index path and SHA-256 pairs in `files`. A match can be the published
+value or the case's recorded exception in `accepted`. Follow its `causes` to
+the classification and reason. Only listed clock and vocabulary ID fields,
+screenshot uptime, the check build's dated sleep-cache path and image cache
+suffixes get special handling. A new version string can change
+the pixels again. Heap, SDK calls, timing and raw wire framing are outside this check.
+
+### Home and status bar guards
+
+The published index also covers [RoundedRaff Home with the clock](roundedraff-home-clock.json),
+the SD font status preview with a battery percentage, and the dark preview.
+The first two are supplemental so the stock coverage matrix and step 57
+inventory stay unchanged. The percentage case inherits the stock preview
+with only the battery settings changed. The dark case uses the stock group.
+
+Use the same build and emulator arguments as for a stock receipt.
+`guard_receipts.py` enables the extra groups for the Crust capture.
+The ordinary `crosspoint.py capture` accepts each name for the published BIN.
+
+```sh
+python3 test/reference/guard_receipts.py parent --build "$BUILD" --emulator-identity "$IDENTITY" \
+    --gdb "$GDB" --jobs 1 --store "$D/guard-cache" --out "$D/guards" --cases \
+    x3-o0-d0-roundedraff-home-clock x3-o0-d0-draw-sd-preview-percentage x3-o0-d1-draw-sd-preview
+python3 test/reference/crosspoint.py compare "$D/guards"
+```
+
+### Retire repaired causes
+
+Run `python3 test/reference/crosspoint.py retire CAUSE ...` with the codes
+from the published index. This edits the index. An exception disappears
+when you retire all its causes together. If a cause remains, add
+`--proof DIR` with fresh Crust receipts for every such case. The tool
+checks the case against the revised exceptions before writing the index.
+For a shared picture or refresh, the new observation must differ from
+both the published value and the old exception. Inspect the result to
+confirm the remaining cause explains it. For a repaired dialog, the
+saved screenshot must match the published bitmap even when the uptime
+in its name differs.
+
 ## Format and invalidation
 
 Every case inherits the index version, producer hashes and emulator identity. Keys are SHA-256
@@ -87,7 +142,32 @@ The original receipt must be fresh and use the current capture sources. For a la
 [recording.py](recording.py) hashes whole producer files or the listed functions and constants
 from mixed modules. Keep this dependency list current when moving code. Changes to capture,
 fixture generation, instrumentation, FAT staging, wire decoding, heap extraction or emulator
-identity require a new baseline. The effective contract includes navigation, waits, inputs,
+identity invalidate the index. To prove a producer edit leaves observations unchanged,
+run `python3 test/reference/reference.py restamp DIR` with fresh step 57 receipt
+directories (one or more, without case filters). The comparison rules above still apply.
+Supply every indexed case unless the exact change has a reviewed caller analysis.
+For PIC58, supply one case per group in the group list and every indexed
+`reader-index-failed` case. The minimum is always 60. A successful proof records
+the old and new keys, count and SHA-256 of the sorted JSON array of case names.
+
+The wire observer key covers `wire.c` and all headers it uses from the
+emulator’s own `include` directory, including transitive dependencies.
+Each machine compiles the observer with its own tool chain. GLib,
+compiler and system headers can differ even when the observer produces
+the same result. New capture metadata keeps their combined digest and
+the compiled plugin digest for diagnostics only. To check that a machine
+observes the same results, reproduce indexed cases on it. FIX59B
+reproduced 38 cases on the Mac mini.
+
+For raw receipts, keep the QEMU include directory in place and use the
+compiler and GLib development files from `setup_emulator.py`. The index
+alone checks `wire.c` and the recorded QEMU header digest without the
+installed emulator. To migrate the old binary or combined header key,
+`restamp` requires the same group coverage as PIC58. It checks the
+other emulator fields, updates the pin in recording.py and both indexes,
+and records the old and new digests in the proof.
+
+Other emulator changes need a new baseline. The effective contract includes navigation, waits, inputs,
 faults, gauge and screen definitions. Recompute it per case instead of using the whole suite hash.
 Paths, selection, report, store and judgment code do not invalidate a recording. Producer
 source edits are conservative, including comments inside a selected function.

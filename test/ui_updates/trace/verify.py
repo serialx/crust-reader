@@ -153,6 +153,27 @@ def run(exe, case, fail=0, terminal=False, save=None):
     return events
 
 
+def font_progress(exe):
+    # FontDownloadActivity.cpp:618,656,679–684,817–848. Waits are unthrottled.
+    start = ['wait 1 0 0', 'wait 4 0 0', 'wait 4 0 0']
+    paint = 'request 1 0 0'
+    first = [paint, 'block 1 6000 0']
+    expected = {
+        'paced': ['block 1 4999 0', paint, 'block 2 5000 0',
+                  'wait 4 0 0', 'block 3 5001 0', 'block 4 9999 0',
+                  paint, 'block 5 10000 0', 'wait 5 5 0'],
+        'wrapped': [paint, 'block 1 -1001 0', 'block 2 3998 0',
+                    paint, 'block 3 3999 0', 'wait 5 3 0'],
+        'back': first + ['block 2 6001 1', 'wait 3 2 0'],
+        'home': first + ['block 2 6001 1', 'home 0 0 0', 'wait 4 2 0'],
+        'failed': first + ['block 2 6001 0', 'wait 6 2 0'],
+    }
+    for case, tail in expected.items():
+        events = run(exe, case)
+        actual = [e for e in events if e.startswith(('block ', 'request ', 'home ', 'wait '))]
+        assert actual == start + tail, (case, actual)
+
+
 def mutations(traces):
     def fault(case, mutation, source, replacement):
         text = '\n'.join(traces[case])
@@ -208,6 +229,7 @@ def exercise(exe, save=None):
 if __name__ == '__main__':
     with tempfile.TemporaryDirectory() as folder:
         exe = build(Path(folder), Path(sys.argv[1]).resolve().parent / 'deps')
+        font_progress(exe)
         actual = exercise(exe, Path(sys.argv[2]) if len(sys.argv) > 2 else None)
     expected = (HERE / 'j5h.golden').read_text().splitlines()
     for old, new in zip(expected, actual, strict=True):

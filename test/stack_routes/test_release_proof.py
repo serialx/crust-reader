@@ -126,6 +126,19 @@ class ReleaseProof(unittest.TestCase):
         with self.assertRaises(AssertionError):
             run(body.replace("120(a0)", "116(a0)"))
 
+    def test_model_sites_require_each_direct_binding_including_tail_unlock(self):
+        def edge(owner, name):
+            self.assertEqual(owner, "exit")
+            target = {"xp_platform_model_lock": "200", "xp_platform_model_unlock": "300"}[name]
+            return dict(callee=dict(frame=0, target=target))
+
+        lock = "100: jalr 24(ra) # 200 <xp_platform_model_lock>\n"
+        unlock = "108: jr 16(t1) # 300 <xp_platform_model_unlock>\n"
+        proof.model_sites("exit", lock + unlock, edge, 1, 1)
+        for block in (lock, unlock, lock + unlock.replace("300", "304"), lock + lock + unlock):
+            with self.subTest(block=block), self.assertRaises(AssertionError):
+                proof.model_sites("exit", block, edge, 1, 1)
+
     def test_library_path_requires_the_tail_after_delete(self):
         slots = [dict(field="child_definition_selection_release", function="clear", address="0x100")]
         blocks = {"clear": "100: li a1,0\n102: addi a0,a0,160\n104: j 200 <HtmlPages::resize(unsigned int)>"}

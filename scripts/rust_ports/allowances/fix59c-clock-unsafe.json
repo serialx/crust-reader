@@ -1,0 +1,6 @@
+{
+  "unit": "FIX59C",
+  "counter": "unsafe",
+  "amount": 3,
+  "reason": "The 12-hour status preview reads a clock glyph that the resident tables lack from the open SD font file. capture and freeze split the old from_fonts so that a host test can freeze linked tables; clock_pixels copies one validated bitmap without paging."
+}

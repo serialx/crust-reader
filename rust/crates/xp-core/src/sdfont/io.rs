@@ -148,6 +148,9 @@ pub struct Reader<'a, P: Physical> {
     pub size: u32,
 }
 impl<P: Physical> super::parser::Reader for Reader<'_, P> {
+    fn size(&self) -> u32 {
+        self.size
+    }
     fn diagnostic(&mut self, event: u32, a: u32, b: u32, c: u32) {
         unsafe { self.files.as_mut().get_unchecked_mut() }
             .physical

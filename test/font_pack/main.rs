@@ -430,3 +430,47 @@ fn damaged_streams_stay_in_bounds() {
         "invalid width"
     );
 }
+
+#[test]
+fn status_clock_uses_builtin_only_for_missing_letter() {
+    use xp_core::font::raw::Interval;
+
+    let mut direct = faces().into_iter().filter(|f| !f.is2_bit);
+    let primary = direct.next().unwrap();
+    let fallback = direct.last().unwrap();
+    // SAFETY: only the interval view changes. Both linked faces, the subset
+    // and the owner remain live until the detached alphabet has been checked.
+    unsafe {
+        let font = Font::new(primary);
+        let intervals: Vec<_> = b" %0123456789:AM"
+            .iter()
+            .map(|&c| Interval {
+                first: c.into(),
+                last: c.into(),
+                offset: font.glyph_index(c.into()).unwrap() as u32,
+            })
+            .collect();
+        let subset = FontData {
+            intervals: intervals.as_ptr(),
+            interval_count: intervals.len() as u32,
+            ..*primary
+        };
+        let owner = font_registry::Owner(&subset);
+        assert!(status_glyphs::Alphabet::freeze(&owner, 1, &subset, None, true).is_none());
+        let clock =
+            status_glyphs::Alphabet::freeze(&owner, 1, &subset, Some(fallback), true).unwrap();
+        let mut expected = b"9:00PM".iter();
+        clock.placements(0, 0, b"9:00 PM", |_, _, bits, w, h, _| {
+            let c = *expected.next().unwrap();
+            let face = if c == b'P' { fallback } else { primary };
+            let g = face.glyph_at(Font::new(face).glyph_index(c.into()).unwrap());
+            assert_eq!((w, h), (g.width, g.height));
+            let len = usize::from(g.data_length);
+            assert_eq!(
+                slice::from_raw_parts(bits, len),
+                slice::from_raw_parts(face.bitmap.add(g.data_offset as usize), len)
+            );
+        });
+        assert!(expected.next().is_none());
+    }
+}

@@ -815,6 +815,10 @@ fn document(f: &mut File) {
 
 #[cfg(parser = "sdfont")]
 impl font::Reader for File {
+    #[cfg(sdfont_reader_size)]
+    fn size(&self) -> u32 {
+        self.data.len() as u32
+    }
     fn read(&mut self, b: &mut [u8]) -> usize {
         let n = self.read_at(self.pos, b);
         self.pos += n;

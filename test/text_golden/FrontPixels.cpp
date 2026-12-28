@@ -190,7 +190,8 @@ int main(int argc, char** argv) {
                     if (mode == Mode::Popup) popup(r, false);
                   }
                   auto expected = panel.pixels;
-                  r.setClipRect(0, 0, w, h);
+                  // Recorded footers inherit the scene clip in the reader's orientation.
+                  r.setClipRect(0, 0, r.getScreenWidth(), r.getScreenHeight());
                   const auto before = r.getClipRect();
                   const auto draw = [&](XpUiPlan* plan = nullptr) {
                     XpPageTarget target{};
@@ -219,10 +220,13 @@ int main(int argc, char** argv) {
                       assert(plan && xp_font_files_begin(fonts));
                       {
                         GfxRenderer::RecordScope record(r, *plan);
-                        if (rust)
+                        if (rust) {
                           draw(plan);
-                        else
+                        } else {
+                          r.setClipRect(0, 0, w, h);
                           parent::drawImageHints(r, 3);
+                          r.setClipRect(0, 0, r.getScreenWidth(), r.getScreenHeight());
+                        }
                       }
                       assert(xp_font_screen_load_pixels(fonts, XP_PIXELS_OVER_LIST, plan) == XP_FONT_SCREEN_BOUND);
                       assert(xp_ui_plan_ready(plan));

@@ -60,7 +60,8 @@ fn text(
     })?;
     Ok(())
 }
-pub fn view(a: &mut Arena<'_>, s: &State, l: &Layout, now: u32) -> Result<(), Error> {
+/// Build the complete picture. Only a running server has a status area below the heading.
+pub fn view(a: &mut Arena<'_>, s: &State, l: &Layout, now: u32) -> Result<Option<i16>, Error> {
     if !(1..=8192).contains(&l.screen.w)
         || !(1..=8192).contains(&l.screen.h)
         || s.phase > 3
@@ -146,6 +147,7 @@ pub fn view(a: &mut Arena<'_>, s: &State, l: &Layout, now: u32) -> Result<(), Er
             y += l.line10 * 3 + l.spacing * 4;
             text(a, l, STATUS, l.side_padding, y, l.font12, true)?;
             y += l.text_height12 + l.spacing * 2;
+            let status_top = y;
             if s.total > 0 && s.received <= s.total {
                 text(a, l, RECEIVING, l.side_padding, y, l.small_font, false)?;
                 resource(
@@ -164,10 +166,11 @@ pub fn view(a: &mut Arena<'_>, s: &State, l: &Layout, now: u32) -> Result<(), Er
                 text(a, l, COMPLETED, l.side_padding, y, l.small_font, false)?;
             }
             resource(a, FOOTER, l.screen)?;
+            return Ok(Some(status_top));
         }
         _ => {}
     }
-    Ok(())
+    Ok(None)
 }
 const _: () = {
     assert!(SUBHEADER == 1200);

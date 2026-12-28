@@ -111,6 +111,63 @@ class Reference(unittest.TestCase):
         self.cli('compare', self.source)
         self.refuse('duplicate', 'record', self.source)
 
+    def stale(self):
+        self.data['producers']['capture.py'] = '0' * 64
+        save(self.index, self.data)
+
+    def test_restamp(self):
+        self.stale()
+        for verb in [('verify', '--index-only'), ('compare', self.source)]:
+            with self.assertRaisesRegex(ValueError, 'producer changed'):
+                self.cli(*verb)
+        with self.assertRaisesRegex(ValueError, 'at least 60'):
+            self.cli('restamp', self.source)
+        with patch.object(tool, 'MIN_PROOF', 1):
+            self.cli('restamp', self.source)
+        result = json.loads(self.index.read_bytes())
+        self.assertEqual(result['restamps'], [dict(old=self.data['producers'], new=rec.producers(),
+                         count=1, cases_sha256=rec.digest(rec.encode([NAME])))])
+        self.assertEqual(result['cases'], self.data['cases'])
+        self.cli('verify', '--index-only')
+        self.cli('compare', self.source)
+
+    def test_restamp_missing_case(self):
+        self.stale()
+        self.data['cases'][NAME.replace('d0', 'd1')] = self.data['cases'][NAME]
+        save(self.index, self.data)
+        with self.assertRaisesRegex(ValueError, 'missing required cases'):
+            self.cli('restamp', self.source)
+
+    def test_restamp_other_image(self):
+        self.stale()
+        path = self.source / 'receipts.json'
+        summary = json.loads(path.read_bytes())
+        summary['artifacts']['firmware.bin'] = '0' * 64
+        save(path, summary)
+        with self.assertRaisesRegex(ValueError, 'not step 57'):
+            self.cli('restamp', self.source)
+
+    @patch.object(tool, 'MIN_PROOF', 1)
+    def test_restamp_changed_panel(self):
+        self.stale()
+        wire = self.root / NAME / 'wire'
+        wire.write_text(wire.read_text().replace(rec.panel.transaction(bytes([1, 170])),
+                                                 rec.panel.transaction(bytes([1, 171]))))
+        receipt = self.root / 'receipt.json'
+        data = json.loads(receipt.read_bytes())
+        data['wire'] = rec.digest('\n'.join(rec.panel.decode(self.root / NAME)['cs']).encode())
+        save(receipt, data)
+        self.refuse('panel CS row 2', 'restamp', self.source)
+        self.assertEqual(json.loads(self.index.read_bytes()), self.data)
+
+    @patch.object(tool, 'MIN_PROOF', 1)
+    def test_restamp_changed_picture(self):
+        self.stale()
+        picture, = (self.root / NAME / 'run/shots').glob('*.png')
+        Image.new('1', (8, 8), 1).save(picture)
+        self.refuse('picture changed', 'restamp', self.source)
+        self.assertEqual(json.loads(self.index.read_bytes()), self.data)
+
     def test_heap_rise(self):
         path = self.root / 'receipt.json'
         receipt = json.loads(path.read_bytes())
@@ -166,6 +223,96 @@ class Reference(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'emulator'):
             self.cli('verify', '--index-only')
 
+    def test_wire_binary_is_diagnostic(self):
+        path = self.source / 'receipts.json'
+        summary = rec.receipts.read(path)
+        summary['environment']['emulator']['wire_plugin_sha256'] = 'a' * 64
+        summary['environment']['emulator']['wire_host_headers_sha256'] = 'c' * 64
+        save(path, summary)
+        self.cli('compare', self.source)
+        self.index = self.path / 'other-index'
+        self.cli('record', self.source)
+        meta = json.loads(self.cli('show', NAME, 'manifest'))
+        self.assertEqual(meta['wire_plugin_sha256'], 'a' * 64)
+        self.assertNotIn('wire_plugin_sha256', meta['emulator'])
+        self.assertEqual(meta['wire_host_headers_sha256'], 'c' * 64)
+        self.assertNotIn('wire_host_headers_sha256', meta['emulator'])
+        summary['environment']['emulator']['wire_host_headers_sha256'] = 'd' * 64
+        summary['environment']['emulator']['wire_plugin_sha256'] = 'b' * 64
+        save(path, summary)
+        self.cli('compare', self.source)
+
+    def test_wire_header_boundaries(self):
+        import shlex
+
+        include = self.path / 'qemu/include'
+        include.mkdir(parents=True)
+        plugin = include / 'qemu-plugin.h'
+        nested = include / 'detail.h'
+        glib = self.path / 'glib.h'
+        system = self.path / 'stdio.h'
+        files = [plugin, nested, glib, system]
+        for header in files:
+            header.write_text('initial')
+        deps = 'wire.o: ' + shlex.join(map(str, [rec.WIRE, *files]))
+        identity = dict(EMU, qemu=str(self.path / 'qemu/bin/qemu'), wire_plugin_sha256='a' * 64)
+        del identity['wire_qemu_headers_sha256']
+        self.addCleanup(rec.wire_dependencies.cache_clear)
+        with patch.object(rec.subprocess, 'check_output', side_effect=lambda cmd, **kw:
+                          deps if cmd[0] == 'cc' else ''):
+            expected = rec.emulator(identity)
+            stamped = dict(identity, **expected)
+            diagnostics = rec.wire_diagnostics(stamped)
+            self.assertEqual(diagnostics['wire_plugin_sha256'], 'a' * 64)
+            for header in (glib, system):
+                header.write_text('changed')
+                rec.wire_dependencies.cache_clear()
+                self.assertEqual(rec.emulator(stamped), expected)
+                current = rec.wire_diagnostics(stamped)
+                self.assertNotEqual(current['wire_host_headers_sha256'], diagnostics['wire_host_headers_sha256'])
+                diagnostics = current
+            for header in (plugin, nested):
+                header.write_text('changed')
+                with self.assertRaisesRegex(ValueError, 'wire plugin headers changed'):
+                    rec.emulator(stamped)
+                header.write_text('initial')
+
+    def test_changed_wire_source_and_headers(self):
+        wire = self.path / 'wire.c'
+        wire.write_bytes(rec.WIRE.read_bytes() + b'\n')
+        with patch.object(rec, 'WIRE', wire):
+            for args in [('verify', '--index-only'), ('compare', self.source), ('restamp', self.source)]:
+                with self.assertRaisesRegex(ValueError, 'wire.c source changed'):
+                    self.cli(*args)
+        self.data['emulator']['wire_qemu_headers_sha256'] = '0' * 64
+        save(self.index, self.data)
+        with self.assertRaisesRegex(ValueError, 'emulator identity changed'):
+            self.cli('verify', '--index-only')
+
+    def test_wire_migration_keeps_other_pins(self):
+        import published
+
+        old = {k: v for k, v in EMU.items() if not k.startswith('wire_')}
+        old['wire_plugin_sha256'] = '93790e9c4270100b0a05e669500c71b54ca85d4939a3fabf3a117ed2e0f3f439'
+        before = rec.digest(rec.encode(old))
+        self.data['emulator'] = old
+        save(self.index, self.data)
+        source = self.path / 'recording.py'
+        source.write_text(f"EMULATOR = '{before}'\n")
+        other = self.path / 'published'
+        other.write_bytes(rec.encode(dict(emulator=before)))
+        with patch.object(tool, 'INDEX', self.index), patch.object(rec, '__file__', str(source)), \
+                patch.object(rec, 'EMULATOR', before), patch.object(published, 'INDEX', other), \
+                patch.object(tool, 'MIN_PROOF', 1):
+            with self.assertRaisesRegex(ValueError, 'beyond wire'):
+                tool.wire_migration(self.data, dict(EMU, rom_sha256='0' * 64))
+            self.cli('restamp', self.source)
+        proof, = rec.receipts.read(self.index)['restamps']
+        self.assertEqual(proof['emulator'], dict(old=before, new=rec.EMULATOR))
+        self.assertEqual(rec.receipts.read(other)['emulator'], rec.EMULATOR)
+        self.assertEqual(source.read_text(), f"EMULATOR = '{rec.EMULATOR}'\n")
+        self.cli('verify', '--index-only')
+
     def test_case_only(self):
         suite = copy.deepcopy(rec.core_set.suite())
         with patch.object(rec.core_set, 'suite', return_value=suite):
@@ -212,6 +359,227 @@ class Dependencies(unittest.TestCase):
             list(rec.panel.host_rows(b'\x02\0\0\0\x01'))
         with self.assertRaisesRegex(ValueError, 'D/C'):
             rec.panel.transaction(b'\x02\0')
+
+
+class Published(unittest.TestCase):
+    def test_compare_fresh_receipt(self):
+        import crosspoint
+        import published
+        import sys
+
+        with tempfile.TemporaryDirectory() as folder:
+            directory = Path(folder)
+            root = fixture(directory)
+            path = root / 'manifest.json'
+            manifest = json.loads(path.read_bytes())
+            run, = manifest['runs']
+            shot, = run['screens']
+            shot['startup'] = dict(controller_refreshes=['full'], panel_refreshes=1)
+            save(path, manifest)
+            picture = root / shot['image']
+            sid = shot['id']
+            row = dict(contract=rec.contracts.contract_hash(run['contract'], 'x3'),
+                       shots={sid: [published.pixels(picture), shot['png_sha256']]},
+                       refresh={'total': 1, 'startup': [0], sid: [0]}, card=list(range(len(run['card_files']))))
+            index = directory / 'index'
+            data = dict(version=1, image=crosspoint.IMAGE, emulator=rec.EMULATOR, kinds=['full'],
+                        files=list(run['card_files'].items()), cases={NAME: row})
+            save(index, data)
+
+            def compare(status):
+                with patch.object(published, 'INDEX', index), redirect_stdout(io.StringIO()) as output, \
+                        patch.object(sys, 'argv', ['crosspoint.py', 'compare', folder]):
+                    self.assertEqual(crosspoint.main(), status, output.getvalue())
+                return output.getvalue()
+
+            self.assertEqual(compare(0), '')
+            with Image.open(picture) as original:
+                changed = original.convert('RGB')
+            changed.putpixel((1, 1), (1, 0, 0))
+            changed.save(picture)
+            self.assertIn('picture ' + sid, compare(1))
+            row['accepted'] = {'shots': {sid: {'pixels': published.pixels(picture)}}}
+            save(index, data)
+            self.assertEqual(compare(0), '')
+            shot['controller_refreshes'] = ['fast']
+            save(path, manifest)
+            self.assertIn('refresh ' + sid, compare(1))
+            shot['controller_refreshes'] = ['full']
+            del run['card_files']['/.crosspoint/settings.json']
+            save(path, manifest)
+            self.assertIn('card /.crosspoint/settings.json', compare(1))
+
+    def test_pixel_cache_suffix_is_narrow(self):
+        import published
+        path = '/.crosspoint/epub_25_1_42/img_1_0.'
+        files = {path + 'px2': 'a', '/user.px2': 'b'}
+        self.assertEqual(published.pixel_caches(files), {path + 'pxc': 'a', '/user.px2': 'b'})
+        with self.assertRaisesRegex(ValueError, 'duplicate'):
+            published.pixel_caches({**files, path + 'pxc': 'a'})
+
+    def test_sleep_cache_rename_still_requires_one_copy(self):
+        import published
+
+        index = {'files': [['old', 'a']]}
+        row = {'card': [0], 'accepted': {'card': {'rename': ['old', 'new']}}}
+
+        def changes(files):
+            return list(published.card_changes(index, row, None, {'card_files': files}))
+
+        self.assertFalse(changes({'old': 'a'}))
+        self.assertFalse(changes({'new': 'a'}))
+        self.assertTrue(changes({}))
+        self.assertTrue(changes({'new': 'b'}))
+        self.assertTrue(changes({'old': 'a', 'new': 'a'}))
+
+
+class Retirement(unittest.TestCase):
+    def setUp(self):
+        import crosspoint
+        import published
+
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.folder = Path(tmp.name)
+        self.index = self.folder / 'index'
+        self.root = fixture(self.folder)
+        self.meta = rec.receipts.read(self.root / 'manifest.json')
+        self.run, = self.meta['runs']
+        screen, = self.run['screens']
+        screen['startup'] = dict(controller_refreshes=['full'], panel_refreshes=1)
+        self.sid = screen['id']
+        self.pixels = published.pixels(self.root / screen['image'])
+        self.accepted = {}
+        self.row = dict(contract=rec.contracts.contract_hash(self.run['contract'], 'x3'),
+                        shots={self.sid: [self.pixels, screen['png_sha256']]},
+                        refresh={'total': 1, 'startup': [0], self.sid: [0]},
+                        card=list(range(len(self.run['card_files']))), accepted=self.accepted)
+        self.data = dict(version=1, image=crosspoint.IMAGE, emulator=rec.EMULATOR, kinds=['full'],
+                         files=list(self.run['card_files'].items()), cases={NAME: self.row},
+                         excluded={}, causes=dict.fromkeys(['01', '03', '04', 'time'], {}))
+        self.refresh_receipt()
+
+    def refresh_receipt(self):
+        save(self.root / 'manifest.json', self.meta)
+        path = self.folder / 'receipts.json'
+        summary = rec.receipts.read(path)
+        summary['cases'][0]['files_sha256'] = rec.receipts.key_digest(rec.receipts.inventory(self.root))
+        save(path, summary)
+
+    def retire(self, *args, error=None):
+        import crosspoint
+        import published
+        import sys
+        from contextlib import redirect_stderr
+
+        save(self.index, self.data)
+        original = self.index.read_bytes()
+        with patch.object(published, 'INDEX', self.index), redirect_stderr(io.StringIO()) as err, \
+                patch.object(sys, 'argv', ['crosspoint.py', 'retire', *map(str, args)]):
+            if error:
+                with self.assertRaises(SystemExit):
+                    crosspoint.main()
+                self.assertIn(error, err.getvalue())
+                self.assertEqual(original, self.index.read_bytes())
+                return
+            crosspoint.main()
+        return rec.receipts.read(self.index)
+
+    def test_retire_all_and_reject_unknown(self):
+        self.accepted.update(shots={self.sid: dict(pixels='old', causes=['01', '04'])},
+                             refresh={'total': dict(value=3, causes=['01'])},
+                             card=dict(files={}, causes=['03']))
+        self.retire('01', 'unknown', error='unknown causes')
+        self.retire('01', error='mixed causes')
+        result = self.retire('01', '03', '04')
+        self.assertNotIn('accepted', result['cases'][NAME])
+        self.assertEqual(list(result['causes']), ['time'])
+
+    def test_mixed_picture_needs_new_observation(self):
+        change = dict(pixels='old', causes=['01', '04'])
+        self.accepted['shots'] = {self.sid: change}
+        self.retire('01', '--proof', self.folder, error='distinct remaining')
+        self.row['shots'][self.sid][0] = 'published'
+        change['pixels'] = self.pixels
+        self.retire('01', '--proof', self.folder, error='distinct remaining')
+        change['pixels'] = 'old'
+        result = self.retire('01', '--proof', self.folder)
+        self.assertEqual(result['cases'][NAME]['accepted']['shots'][self.sid],
+                         dict(pixels=self.pixels, causes=['04']))
+        self.assertNotIn('01', result['causes'])
+        self.assertIn('04', result['causes'])
+
+    def test_repaired_overlay_keeps_only_uptime(self):
+        prefix = '/screenshots/screenshot-'
+        self.accepted['card'] = dict(volatile=dict(screenshots=[[prefix, 'old']]), causes=['time', '03'])
+        self.row['card'].append(len(self.data['files']))
+        self.data['files'].append([prefix + '1.bmp', 'published'])
+        self.retire('03', error='mixed causes')
+        self.run['card_files'][prefix + '2.bmp'] = 'old'
+        self.refresh_receipt()
+        self.retire('03', '--proof', self.folder, error='card /screenshots/')
+        self.run['card_files'][prefix + '2.bmp'] = 'published'
+        save(self.root / 'manifest.json', self.meta)
+        self.retire('03', '--proof', self.folder, error='inventory changed')
+        self.refresh_receipt()
+        result = self.retire('03', '--proof', self.folder)
+        self.assertEqual(result['cases'][NAME]['accepted']['card'],
+                         dict(volatile=dict(screenshots=[[prefix, 'published']]), causes=['time']))
+        self.assertNotIn('03', result['causes'])
+        self.assertIn('time', result['causes'])
+
+    def test_mixed_refresh_and_unrelated_difference(self):
+        self.accepted['refresh'] = {'total': dict(value=4, causes=['01', '04'])}
+        self.row['refresh']['total'] = 2
+        self.row['shots'][self.sid][0] = 'unexpected'
+        self.retire('04', '--proof', self.folder, error='picture ' + self.sid)
+        self.row['shots'][self.sid][0] = self.pixels
+        result = self.retire('04', '--proof', self.folder)
+        self.assertEqual(result['cases'][NAME]['accepted']['refresh']['total'],
+                         dict(value=1, causes=['01']))
+
+    def test_no_remaining_card_difference(self):
+        self.accepted['card'] = dict(volatile=dict(screenshots=[]), causes=['time', '03'])
+        self.retire('03', '--proof', self.folder, error='no remaining card difference')
+
+    def test_remove_time_keeps_only_specific_dialog_bytes(self):
+        prefix = '/screenshots/screenshot-'
+        self.accepted['card'] = dict(volatile=dict(screenshots=[[prefix, 'old']]), causes=['time', '03'])
+        self.row['card'].append(len(self.data['files']))
+        self.data['files'].append([prefix + '1.bmp', 'published'])
+        self.run['card_files'][prefix + '2.bmp'] = 'old'
+        self.refresh_receipt()
+        self.retire('time', '--proof', self.folder, error='published path')
+        self.run['card_files'][prefix + '1.bmp'] = self.run['card_files'].pop(prefix + '2.bmp')
+        self.refresh_receipt()
+        result = self.retire('time', '--proof', self.folder)
+        self.assertEqual(result['cases'][NAME]['accepted']['card'],
+                         dict(files={prefix + '1.bmp': 'old'}, causes=['03']))
+
+    def test_remove_time_keeps_only_pixel_suffix(self):
+        prefix = '/.crosspoint/epub_1/img_1_0.'
+        self.data['causes']['07'] = {}
+        self.accepted['card'] = dict(volatile=dict(screenshots=[]), pixel_cache='px2', causes=['07', 'time'])
+        self.row['card'].append(len(self.data['files']))
+        self.data['files'].append([prefix + 'pxc', 'published'])
+        self.run['card_files'][prefix + 'px2'] = 'different'
+        self.refresh_receipt()
+        self.retire('time', '--proof', self.folder, error='card ' + prefix)
+        self.run['card_files'][prefix + 'px2'] = 'published'
+        self.refresh_receipt()
+        result = self.retire('time', '--proof', self.folder)
+        self.assertEqual(result['cases'][NAME]['accepted']['card'], dict(pixel_cache='px2', causes=['07']))
+
+    def test_missing_or_cached_proof(self):
+        self.accepted['shots'] = {self.sid: dict(pixels='old', causes=['01', '04'])}
+        path = self.folder / 'receipts.json'
+        summary = rec.receipts.read(path)
+        summary['cases'][0]['source'] = 'cache'
+        save(path, summary)
+        self.retire('01', '--proof', self.folder, error='fresh Crust capture')
+        summary['cases'][0]['case'] = 'another'
+        save(path, summary)
+        self.retire('01', '--proof', self.folder, error='missing proof cases')
 
 
 if __name__ == '__main__':

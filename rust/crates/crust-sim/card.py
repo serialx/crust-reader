@@ -44,9 +44,16 @@ def restore(path, mode):
         clusters = (number(start + 32, 4) - reserved - copies * sectors) // spc
         fat = start + reserved * 512
         entries = bytearray(read(fat, sectors * 512))
+        # This seed has one LFN and one short entry per visible name.
+        root = fat + copies * sectors * 512
+        folder = root + spc * 512
+        stamps = {}
+        for name, offset in [("/.crosspoint", root + 64),
+                             (SETTINGS, folder + 96), ("/.crosspoint/state.json", folder + 160)]:
+            stamps[name] = struct.unpack("<HH", read(offset + 22, 4))
         if mode == "missing":
             # The captured LFN, short entry and data cluster of settings.json.
-            pos = fat + (copies * sectors + spc) * 512 + 64
+            pos = folder + 64
             if read(pos + 32, 11) != b"SETTIN~1JSO" or number(pos + 58, 2) != 4:
                 raise ValueError("settings seed layout changed")
             for offset in [pos, pos + 32]:
@@ -69,18 +76,22 @@ def restore(path, mode):
                 image.write(entries)
             image.seek(start + number(start + 48, 2) * 512 + 488)
             image.write(struct.pack("<I", free))
-    return inventory(path), free
+    return inventory(path), free, stamps
 
 
-def check(path, mode, before, free, trace):
+def check(path, mode, before, free, stamps, trace):
     if f"free clusters {free}" not in trace.splitlines():
         raise ValueError("free space differs from FAT")
     rows = [line.split() for line in trace.splitlines() if line.startswith("entry ")]
     if [row[1] for row in rows] != ["/.crosspoint", *before]:
         raise ValueError("directory order differs from seed")
-    for _, name, length, date, time in rows[1:]:
-        if (int(length), int(date), int(time)) != (len(before[name]), 0x5821, 0):
+    for _, name, length, date, time in rows:
+        if int(length) != len(before.get(name, b"")) or (int(time), int(date)) != stamps[name]:
             raise ValueError(f"wrong seed attributes for {name}")
+    if ("mkdir existing 0" in trace) != (mode != "missing"):
+        raise ValueError("mkdir of existing folder")
+    if ("card refused sector write" in trace) != (mode == "refuse"):
+        raise ValueError("sector refusal")
     expected = before.copy()
     if mode in ("boot", "held"):
         expected[SETTINGS] = (CASE / "settings.json").read_bytes()

@@ -14,7 +14,7 @@ file(GLOB SDFAT_SOURCES RELATIVE ${sdfat_names_source_SOURCE_DIR}
   ${sdfat_names_source_SOURCE_DIR}/src/common/*.cpp ${sdfat_names_source_SOURCE_DIR}/src/FatLib/*.cpp
   ${sdfat_names_source_SOURCE_DIR}/src/ExFatLib/*.cpp ${sdfat_names_source_SOURCE_DIR}/src/FsLib/*.cpp)
 
-function(add_sdfat_names target)
+function(add_sdfat_library target)
   set(project ${CMAKE_CURRENT_BINARY_DIR}/${target}_project)
   set(sdfat ${project}/.pio/libdeps/host/SdFat)
   list(TRANSFORM SDFAT_SOURCES PREPEND ${sdfat}/ OUTPUT_VARIABLE sources)
@@ -35,6 +35,19 @@ function(add_sdfat_names target)
   target_compile_definitions(${target}_sdfat PUBLIC ENABLE_ARDUINO_FEATURES=0 ENABLE_ARDUINO_SERIAL=0
     ENABLE_ARDUINO_STRING=0 SPI_DRIVER_SELECT=3 USE_BLOCK_DEVICE_INTERFACE=1
     USE_UTF8_LONG_NAMES=1 USE_SEPARATE_FAT_CACHE=1 DESTRUCTOR_CLOSES_FILE=1)
+endfunction()
+
+if(APPLE)
+  add_sdfat_library(shipping)
+  target_compile_definitions(shipping_sdfat PUBLIC USE_SPI_ARRAY_TRANSFER=1)
+  # SdFat defaults new directory entries to January 1 of its compilation
+  # year. Match scripts/git_branch.py, including the pre-FAT epoch.
+  set_property(TARGET shipping_sdfat PROPERTY CXX_COMPILER_LAUNCHER
+    ${CMAKE_COMMAND} -E env SOURCE_DATE_EPOCH=0 ${CMAKE_CXX_COMPILER_LAUNCHER})
+endif()
+
+function(add_sdfat_names target)
+  add_sdfat_library(${target} ${ARGN})
   add_executable(${target} SdFatNamesTest.cpp)
   target_link_libraries(${target} PRIVATE ${target}_sdfat crosspoint_test_common GTest::gtest_main)
   target_compile_options(${target} PRIVATE -UNDEBUG)

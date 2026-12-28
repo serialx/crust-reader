@@ -1,27 +1,56 @@
-# X3 shipping probes
+# Continuous X3 shipping boot
 
-On macOS run `python3 rust/crates/crust-sim/run.py`. The optional argument is the
-build directory. The program runs each probe twice, checks ordered calls and
-expected stops, then prints one transcript. No Home frame is drawn. The
-single-thread driver drains one notification after a loop. It cannot model the
-14 loop entries during the first Home transfer in the X3 capture.
+On macOS, configure the normal host tests in `build/test`. Run these
+commands from the repository root.
 
-The subprocess builds the same xp-ffi archive as X3 release with its firmware
-cfg and log level. The C++ entry uses the firmware headers, native pointer width,
-and public cold-start inputs. No hardware, card or radio is touched. The Rust
-runner and the ordinary host tests never receive the shipping cfg.
+```sh
+cmake --build build/test --target shipping_card
+ctest --test-dir build/test -R '^shipping_x3_boot$' --output-on-failure
+```
 
-The TSVs are the compact intervals of join58 e32a2d6f9, ui_oracle,
-x3-o0-d0-boot, from the Rust-object boundary trace. Columns give edge number,
-owner (Rust, first service, input or drawing kit), and call. Addresses shared
-with xp_library_hash and xp_display_abi_version use their setup names.
-Callback names identify the fields instead of the linker's C++ lambda ordinals.
-The Boot probe starts with xp_app_init, skips setup and font discovery, then
-compares navigation through the first viewport query. The startup log hook is
-visible even at release level, where the device suppresses debug text.
+Or run `python3 rust/crates/crust-sim/run.py` after that build. The optional
+first argument selects the output directory. CTest passes the paths of
+both static libraries as two further arguments for other build trees.
+Use the same Rust toolchain and Python environment as the host tests.
 
-The trial link enumerates missing functions and data. A second link supplies
-fatal tail calls and inaccessible data pages. Unsupported table slots get
-typed fatal callbacks generated from the preprocessed headers. See missing.txt
-in the build directory. Exit 86 means a named stop. Any other exit or unexpected
-name fails the runner. This native archive edge ends with the pilot.
+The native driver calls the X3 Rust constructors, cold setup, card and
+clock initialization, panel start, app initialization, built-in registration,
+SD font discovery and Boot navigation in one process. It stops at entry
+to `xp_reader_view` before the first drawing call returns. No Home frame is
+drawn. This is a single thread. It cannot reproduce the 14 loop entries
+during the first Home transfer in the guest trace.
+
+Only the archive build receives `crust_shipping`, X3 release features and
+the firmware log level. The C++ driver uses native pointers and shipping
+headers. It models the cold X3 path in src/main.cpp, without serial I/O,
+power rails, radio hardware or persistent NVS. The time floors live in
+memory. The seven fonts use the unpacked tables from builtinFonts/all.h.
+Nothing reads glyph data before the stop. The activity entry log remains
+visible for tracing at release log level.
+
+## Checks and output
+
+Each run gets a fresh sparse 2 GiB FAT32 image from the public
+[x3-o0-d0-boot fixtures](x3-o0-d0-boot/README.md). The host opens only
+the image. Patched SdFat handles file operations. Independent FAT reads
+verify directory order, attributes, free space and final file bytes.
+Missing settings must select defaults. A refused write and an exhausted
+FAT must preserve the original file. Holding Up with Power must select
+recovery. Its later navigation lies beyond this stop.
+
+Two ordinary starts must have identical transcripts and bus events.
+The Rust verifier compares every boundary entry against the guest trace.
+Timing is printed separately. See `boot.log`, `events`, `card.img` and
+the fault-case logs in the output directory. The reference bus recorder
+compares rows 1–41 with the run. Rows 42–54 come from a separate controller
+run with the guest splash. B2 must replace this separate check with rows
+1–54 from the continuous run itself.
+
+A trial link enumerates missing functions and data. A second link supplies
+fatal tail calls and inaccessible data pages. Unsupported fields of the
+application, radio and display tables get typed fatal callbacks generated
+from the preprocessed headers. See `missing.txt`. An unsupported operation
+inside a served callback also stops by name. Exit 86 is accepted only for
+the expected stop. Separate Home and Settings width tests still require
+rejection before either oversized loan. The native archive edge ends with
+the pilot.

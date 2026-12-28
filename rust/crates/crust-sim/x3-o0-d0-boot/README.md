@@ -30,3 +30,7 @@ host guards. Returns, interior jumps and logging text are outside the list.
 timestamp removed. `splash.z` holds the guest boot shot in native order
 using the conversion in test/reference/panel.py. Only the separate
 controller check may read that image. It is never an application input.
+
+The fault case in `held-buttons.txt` replaces the button script with the
+same power press plus Up (bit 4). The repeated sample lasts through setup.
+The other failure cases modify only the cloned image or its write policy.

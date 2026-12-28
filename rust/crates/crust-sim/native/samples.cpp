@@ -2,7 +2,6 @@
 // recovery key mapping, tilt readiness, calendar conversion and trusted time.
 #include <xp_app.h>
 #include <xp_hal.h>
-#include <xp_settings_table.h>
 
 #include <algorithm>
 #include <charconv>
@@ -151,7 +150,7 @@ void readCase(const char* path) {
   for (int i = 0; i <= XP_SETTINGS_CLOCK; ++i) check(bool(in >> board[i]), "board");
   key("defaults");
   std::string hex;
-  check(bool(in >> hex) && hex.size() == 2 * 704, "defaults");
+  check(bool(in >> hex) && hex.size() == 2 * sizeof(settings), "defaults");
   for (size_t i = 0; i < hex.size(); i += 2) {
     auto start = hex.data() + i;
     auto result = std::from_chars(start, start + 2, settings[i / 2], 16);
@@ -169,11 +168,12 @@ struct ButtonLayout {
 };
 extern "C" ButtonLayout xp_native_button_layout() {
   call(__func__);
-  return {{settings[35], settings[36], settings[37], settings[38]},
-          settings[30],
-          uint8_t((settings[33] != 0) | (board[XP_SETTINGS_TOUCH] << 1)),
-          settings[32],
-          settings[34]};
+  return {{settings[Field::frontButtonBack], settings[Field::frontButtonConfirm], settings[Field::frontButtonLeft],
+           settings[Field::frontButtonRight]},
+          settings[Field::orientation],
+          uint8_t((settings[Field::frontButtonFollowOrientation] != 0) | (board[XP_SETTINGS_TOUCH] << 1)),
+          settings[Field::sideButtonLayout],
+          settings[Field::sideButtonFollowOrientation]};
 }
 extern "C" bool xp_native_button_probe(uint8_t slot, uint8_t edge) {
   call(__func__);

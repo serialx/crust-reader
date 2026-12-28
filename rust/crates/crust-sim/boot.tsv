@@ -1,9 +1,0 @@
-4640	R	xp_app_event
-4641	A	heap_caps_malloc
-4645	A	render.lock
-4647	A	model.lock
-4649	A	model.unlock
-4651	A	render.unlock
-4653	A	logStartupActivity
-4667	A	resources.language
-4671	K	xp_reader_view

@@ -429,11 +429,12 @@ add_test(NAME replay_ownership_xtc COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT
 
 if(APPLE)
   add_library(shipping_card STATIC ../rust/crates/crust-sim/native/card.cpp)
-  target_link_libraries(shipping_card PRIVATE SdFatNamesTest_sdfat)
+  target_link_libraries(shipping_card PRIVATE shipping_sdfat)
   target_include_directories(shipping_card PRIVATE ../rust/crates/xp-ffi/include)
   target_compile_definitions(shipping_card PRIVATE XP_SD_FONT_CATALOG)
-  add_test(NAME shipping_x3_probes COMMAND ${Python3_EXECUTABLE}
-    ${CMAKE_CURRENT_SOURCE_DIR}/../rust/crates/crust-sim/run.py ${CMAKE_CURRENT_BINARY_DIR}/shipping-x3)
+  add_test(NAME shipping_x3_boot COMMAND ${Python3_EXECUTABLE}
+    ${CMAKE_CURRENT_SOURCE_DIR}/../rust/crates/crust-sim/run.py ${CMAKE_CURRENT_BINARY_DIR}/shipping-x3
+    $<TARGET_FILE:shipping_card> $<TARGET_FILE:shipping_sdfat>)
 endif()
 
 xp_test_lanes()

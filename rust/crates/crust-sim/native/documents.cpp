@@ -1,7 +1,6 @@
 // Native owners used by the shipping persistence entry points during cold setup.
 #include <KOReaderCredentialStore.h>
 #include <xp_settings.h>
-#include <xp_settings_table.h>
 
 #include <algorithm>
 #include <atomic>
@@ -38,9 +37,6 @@ bool append(void* ctx, const uint8_t* bytes, size_t n) {
 uint8_t language;
 alignas(uintptr_t) uint8_t settings[704];
 bool board[XP_SETTINGS_CLOCK + 1];
-#define FIELD(name, offset, size) static_assert(offset + size <= sizeof(settings));
-XP_SETTINGS_FIELDS(FIELD)
-#undef FIELD
 
 extern "C" {
 std::atomic<size_t> XP_SERVER_LEN{};
@@ -147,7 +143,7 @@ void loadDocuments() {
   call("xp_recent_load");
   xp_recent_load();
   call("xp_i18n_select_language");
-  language = xp_i18n_select_language(language, settings[430]);
+  language = xp_i18n_select_language(language, settings[Field::language]);
   call("xp_ko_storage");
   auto* account = new (ko::xp_ko_storage()) ko::AccountSlots;
   new (account->slots) ko::Text();
@@ -160,5 +156,5 @@ void loadDocuments() {
   call("xp_passphrases_load");
   xp_passphrases_load();
   call("xp_plugin_refresh");
-  xp_plugin_refresh(settings[410] != 0);
+  xp_plugin_refresh(settings[Field::pluginsEnabled] != 0);
 }

@@ -28,7 +28,7 @@ void begin() {
   XpDisplayInitOptions options{XP_DISPLAY_INIT_OPTIONS_VERSION, sizeof(XpDisplayInitOptions), 1, nullptr};
   call("xp_display_init_v2");
   check(xp_display_init_v2(storage, sizeof(storage), &config, &options) == XP_DISPLAY_OK, "controller init");
-  execute(XP_DISPLAY_OP_BACKGROUND, settings[3] != 0);
+  execute(XP_DISPLAY_OP_BACKGROUND, settings[Field::screenInverted] != 0);
   // The two empty GPIO selects precede the first controller operation on the bus.
   events << "gg";
   execute(XP_DISPLAY_OP_BEGIN);

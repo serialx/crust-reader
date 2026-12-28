@@ -687,6 +687,12 @@ do not measure how long a page takes to appear on a reader.
   saved layouts took 5.43% and 11.92% fewer instructions. These counts
   exclude instructions spent waiting for the timer and the display bus.
 
+### Opening pictures on the X3 after 2.1.0-crust.9
+
+The picture viewer draws the button guides in strips. It now skips rounded
+corners outside the strip it is drawing. Crust still redraws the Files list
+behind the loading message. The measurements below predate this change.
+
 ### X3 memory and speed, 2026-12-28
 
 We tested CrossPoint 2.1.0 (`67cd59b8e`) and Crust 2.1.0-crust.9

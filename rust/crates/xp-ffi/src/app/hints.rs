@@ -260,6 +260,9 @@ unsafe fn layout<const RECORD: bool>(
         ordered = f.map(labels, orientation);
         &ordered
     };
+    // Only the viewer lends labels in physical order. Its recording pass
+    // still needs every shape, including those outside the current strip.
+    let viewer_band = !RECORD && physical_order && canvas.plan.is_null();
     let gray = g.plane != 0 && g.absolute == 0;
     let wide = g.height >= 528;
     let bottom = g.width as i16;
@@ -286,8 +289,10 @@ unsafe fn layout<const RECORD: bool>(
             6,
             f.small,
         ),
-        3 if RECORD => return canvas.group_layout::<true>(mapped, top, (width - 50) / 2, gray),
-        3 => return canvas.groups(mapped, top, (width - 50) / 2, gray),
+        3 if RECORD => {
+            return canvas.group_layout::<true>(mapped, top, (width - 50) / 2, gray, false)
+        }
+        3 => return canvas.groups(mapped, top, (width - 50) / 2, gray, viewer_band),
         _ => return,
     };
     for (&x, &label) in xs.iter().zip(mapped) {
@@ -306,8 +311,9 @@ unsafe fn layout<const RECORD: bool>(
             h,
         };
         if !gray && radius == 0 && f.replaying != 0 {
-            canvas.shape(r, 0, 0, 0, 0);
+            canvas.shape(viewer_band, r, 0, 0, 0, 0);
             canvas.shape(
+                viewer_band,
                 Rect {
                     x: x + 1,
                     y: r.y + 1,
@@ -320,11 +326,18 @@ unsafe fn layout<const RECORD: bool>(
                 0,
             );
         } else {
-            canvas.shape(r, (!gray) as u8, 0, radius, 15);
+            canvas.shape(viewer_band, r, (!gray) as u8, 0, radius, 15);
             if gray {
                 continue;
             }
-            canvas.shape(r, 0, 1, radius, if radius == 0 { 15 } else { 3 });
+            canvas.shape(
+                viewer_band,
+                r,
+                0,
+                1,
+                radius,
+                if radius == 0 { 15 } else { 3 },
+            );
         }
         if label.len != 0 {
             if RECORD {
@@ -338,7 +351,15 @@ unsafe fn layout<const RECORD: bool>(
 impl Canvas<'_> {
     // End the exclusive pixel loan before any glyph or plan operation.
     #[inline(never)]
-    unsafe fn shape(&self, rect: Rect, paint: u8, width: u8, radius: u8, corners: u8) {
+    unsafe fn shape(
+        &self,
+        viewer_band: bool,
+        rect: Rect,
+        paint: u8,
+        width: u8,
+        radius: u8,
+        corners: u8,
+    ) {
         let cmd = Command {
             rect,
             paint,
@@ -363,12 +384,23 @@ impl Canvas<'_> {
             pixels,
             slice::from_raw_parts_mut(g.buffer, g.buffer_len as usize),
         ) {
-            xp_ui::draw::geometry(&mut strip, &cmd);
+            if viewer_band {
+                xp_ui::draw::replay_geometry(&mut strip, &cmd);
+            } else {
+                xp_ui::draw::geometry(&mut strip, &cmd);
+            }
         }
     }
     #[inline(never)]
-    unsafe fn groups(&self, labels: &[abi::Text; 4], y: i16, w: i16, gray: bool) {
-        self.group_layout::<false>(labels, y, w, gray);
+    unsafe fn groups(
+        &self,
+        labels: &[abi::Text; 4],
+        y: i16,
+        w: i16,
+        gray: bool,
+        viewer_band: bool,
+    ) {
+        self.group_layout::<false>(labels, y, w, gray, viewer_band);
     }
 
     #[inline(always)]
@@ -378,6 +410,7 @@ impl Canvas<'_> {
         y: i16,
         w: i16,
         gray: bool,
+        viewer_band: bool,
     ) {
         let font = self.facts.small;
         let h = i16::from(self.facts.height) - 10;
@@ -389,12 +422,12 @@ impl Canvas<'_> {
         } else {
             0
         };
-        self.shape(left, (!gray) as u8, 0, 0, 15);
-        self.shape(right, (!gray) as u8, 0, 0, 15);
+        self.shape(viewer_band, left, (!gray) as u8, 0, 0, 15);
+        self.shape(viewer_band, right, (!gray) as u8, 0, 0, 15);
         if gray {
             return;
         }
-        self.shape(left, 0, 2, 15, 15);
+        self.shape(viewer_band, left, 0, 2, 15, 15);
         let widths = [1, 3].map(|i| {
             if measure {
                 self.services.text_width(labels[i], font, 0) as i16
@@ -412,7 +445,7 @@ impl Canvas<'_> {
         // The left group's text may overlap the right border. Keep paint order.
         for (i, group) in [left, right].iter().enumerate() {
             if i == 1 {
-                self.shape(*group, 0, 2, 15, 15);
+                self.shape(viewer_band, *group, 0, 2, 15, 15);
             }
             let end = group.x + w - 16 - widths[i];
             let start = Rect {

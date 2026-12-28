@@ -31,6 +31,7 @@ unsafe extern "C" fn draw_header(
     title: *const u8,
     library: bool,
     supplied: bool,
+    home: bool,
     controls: &mut [Rect; 3],
 ) -> bool {
     let cmd = Command {
@@ -48,20 +49,15 @@ unsafe extern "C" fn draw_header(
         count: 0,
         scratch: MaybeUninit::uninit(),
     };
+    let mut content = Header::titled(title);
+    content.back = !home;
     for first in [true, false] {
         let source = if library {
             Source::Library(&mut hits, first)
         } else {
             Source::List
         };
-        if !header(
-            plan,
-            &cmd,
-            rect,
-            &Header::titled(title),
-            &mut reading,
-            source,
-        ) {
+        if !header(plan, &cmd, rect, &content, &mut reading, source) {
             return false;
         }
         if library {

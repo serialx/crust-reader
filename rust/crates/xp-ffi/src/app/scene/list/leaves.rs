@@ -363,7 +363,8 @@ pub(in crate::app) unsafe fn header(
     let mut screen_width = 0;
     let kind = xp_native_list_style(&mut screen_width);
     let library = !matches!(source, Source::List);
-    if !library && h.title.is_null() && kind == 3 {
+    // An untitled Home has no Back button but still needs the status indicators.
+    if !library && h.back && h.title.is_null() && kind == 3 {
         sample.get_or_insert_default();
         return true;
     }

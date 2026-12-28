@@ -16,7 +16,7 @@ use crate::app::{
     exchange::progress::{rich, Local, Pull, Text as OwnedText},
     settings::NativeMemory,
     stable_owner::allocate,
-    App, LaunchPayload, ModelCell, Owner, RenderGuard, Transition,
+    App, ModelCell, Owner, RenderGuard, Transition,
 };
 use crate::http_transfer::{
     xp_wifi_guard_enter_retire_n7_s1_s2_w3b as guard_enter,
@@ -419,13 +419,7 @@ impl ManualSync {
         }
     }
     fn return_reader(&self) {
-        self.app.navigate(abi::Launch::new(
-            abi::READER,
-            LaunchPayload::Reader(abi::ReaderLaunch {
-                path: self.path.wire(),
-                fast_initial: 0,
-            }),
-        ));
+        self.app.open_path(self.path.bytes(), false);
     }
     fn hash(&self, alternate: bool) -> bool {
         let filename = crate::sync::filename() ^ alternate;

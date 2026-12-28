@@ -1,5 +1,8 @@
-// Synthetic book inputs for frozen session oracles; never linked into firmware.
+// SAFETY(unsafe_code): Host routing fixtures lend their launch paths and service
+// tables synchronously. The current reader stays alive until the next drain.
+use super::super::EpubSession;
 use super::super::{abi::*, app_abi};
+use crate::app::{App, Destination, Owner, Target};
 extern crate alloc;
 use alloc::boxed::Box;
 type XpAppText = app_abi::Text;
@@ -207,4 +210,88 @@ pub unsafe extern "C" fn xp_app_test_event_legacy_book(
     drop(entry);
     assert!(app.legacy_entry_fixture.get().is_none());
     result
+}
+
+// The legacy factory observes the path only during create.
+impl App {
+    pub(in crate::app) fn fixture_path(
+        &self,
+        destination: Destination<'_>,
+        fast_initial: bool,
+    ) -> Option<Owner> {
+        use app_abi::{Launch, LaunchValue, ReaderLaunch, Text};
+        let (kind, value) = match destination {
+            Destination::Files(path) => (
+                app_abi::FILES,
+                LaunchValue {
+                    file_path: Text::from_bytes(path),
+                },
+            ),
+            Destination::Bitmap(path) => (
+                app_abi::BITMAP,
+                LaunchValue {
+                    bitmap_path: Text::from_bytes(path),
+                },
+            ),
+            Destination::Xtc(path) => (
+                app_abi::READER,
+                LaunchValue {
+                    reader: ReaderLaunch {
+                        path: Text::from_bytes(path),
+                        fast_initial: fast_initial.into(),
+                    },
+                },
+            ),
+            Destination::Reflowable(path) => {
+                return self
+                    .fixture_reader(path, fast_initial)
+                    .map(|reader| Owner::Epub(reader.into()))
+            }
+        };
+        let launch = Launch {
+            kind,
+            from_opds: 0,
+            value,
+        };
+        self.adopt_fixture(unsafe { (self.legacy.create)(&launch) })
+    }
+
+    fn fixture_reader(&self, path: &[u8], fast_initial: bool) -> Option<Box<EpubSession>> {
+        if let Some(fixture) = self.legacy_entry_fixture.get() {
+            return EpubSession::try_owned_legacy_render(
+                path,
+                fast_initial,
+                self.epub,
+                self.runtime,
+                self.resources,
+                &fixture.section.page,
+                Some(fixture.children),
+            );
+        }
+        if let Some(Target::Epub(previous)) = self.navigation.current() {
+            let previous = unsafe { previous.as_ref() };
+            if let Some(fixture) = previous.legacy_book_fixture() {
+                return EpubSession::try_owned_legacy(
+                    path,
+                    fast_initial,
+                    self.epub,
+                    self.runtime,
+                    self.resources,
+                    fixture,
+                );
+            }
+            if let Some(fixture) = previous.legacy_page_fixture() {
+                return EpubSession::try_owned_legacy_render(
+                    path,
+                    fast_initial,
+                    self.epub,
+                    self.runtime,
+                    self.resources,
+                    fixture,
+                    previous.legacy_child_fixture(),
+                );
+            }
+        }
+        EpubSession::try_owned(path, fast_initial, self.epub, self.runtime, self.resources)
+    }
 }

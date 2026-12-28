@@ -13,15 +13,8 @@ mod app {
             pub data: *const u8,
             pub len: usize,
         }
-        impl Text {
-            pub fn from_bytes(bytes: &[u8]) -> Self {
-                Self {
-                    data: bytes.as_ptr(),
-                    len: bytes.len(),
-                }
-            }
-        }
     }
+    mod result;
     pub mod epub {
         pub mod abi;
         pub mod end_menu;

@@ -145,8 +145,6 @@ const _: () = {
 pub enum LaunchPayload {
     None,
     Files(Text),
-    Bitmap(Text),
-    Reader(ReaderLaunch),
     Opds(u32),
     Settings(u8),
     Transfer(u8),
@@ -165,8 +163,6 @@ impl Launch {
             matches!(
                 (kind, &payload),
                 (FILES, Files(_))
-                    | (BITMAP, Bitmap(_))
-                    | (READER, Reader(_))
                     | (OPDS, Opds(_))
                     | (SETTINGS, Settings(_))
                     | (FILE_TRANSFER, Transfer(_))
@@ -189,8 +185,6 @@ impl Launch {
         let value = match payload {
             None => LaunchValue { opds_server: 0 },
             Files(file_path) => LaunchValue { file_path },
-            Bitmap(bitmap_path) => LaunchValue { bitmap_path },
-            Reader(reader) => LaunchValue { reader },
             Opds(opds_server) => LaunchValue { opds_server },
             Settings(settings_section) => LaunchValue { settings_section },
             Transfer(transfer_join_network) => LaunchValue {

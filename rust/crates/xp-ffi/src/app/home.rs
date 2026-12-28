@@ -258,10 +258,10 @@ impl Home {
     }
 
     /// Entry is complete and the loop task retains this owner through the caller.
-    pub unsafe fn path(&self, index: usize) -> Option<abi::Text> {
+    pub unsafe fn path(&self, index: usize) -> Option<&[u8]> {
         unsafe { &*self.identities.get() }
             .get(index)
-            .map(|identity| identity.path.wire())
+            .map(|identity| identity.path.bytes())
     }
 
     fn theme(&self) -> abi::Theme {

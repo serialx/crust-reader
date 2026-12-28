@@ -428,13 +428,7 @@ impl Session {
     fn end_input(&self, app: &App, book: &Book, end: super::end_menu::Menu) -> bool {
         app.epub.end_action(end, |action, path| match action {
             values::END_OPEN_BOOK => {
-                app.navigate(wire::Launch::new(
-                    wire::READER,
-                    wire::LaunchPayload::Reader(wire::ReaderLaunch {
-                        path,
-                        fast_initial: 0,
-                    }),
-                ));
+                app.open_path(path, false);
                 true
             }
             values::END_GO_HOME => {

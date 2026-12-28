@@ -51,6 +51,7 @@ def candidate(work):
     (rs / "abi.rs").write_text(
         "use crate::app::abi::Text as XpAppText; pub struct XpEpubLeaves;\n" +
         section(abi, "#[repr(u8)]\npub enum EndPhase", "const _: () = {"))
+    shutil.copy(src / "app/result.rs", work / "app")
     shutil.copy(src / "library/card.rs", library)
     builder = (src / "library/builder.rs").read_text()
     (library / "builder.rs").write_text(

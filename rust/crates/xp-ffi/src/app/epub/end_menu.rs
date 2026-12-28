@@ -192,7 +192,10 @@ impl XpEpubLeaves {
         }
     }
 
-    pub(super) fn end_action(&self, menu: Menu, dispatch: impl FnOnce(u32, Text) -> bool) -> bool {
+    pub(super) fn end_action(&self, menu: Menu, dispatch: impl FnOnce(u32, &[u8]) -> bool) -> bool {
+        use xp_ui::reader::values::END_OPEN_BOOK;
+        use EndPhase::{Finish, Lock, Release};
+
         let mut input = MaybeUninit::uninit();
         let mut frame = MaybeUninit::<XpEpubEndInput>::uninit();
         let raw = frame.as_mut_ptr();
@@ -201,17 +204,18 @@ impl XpEpubLeaves {
         // before haptics and navigation. Only OpenBook lends a path to dispatch.
         unsafe {
             self.input_snapshot(input.as_mut_ptr());
-            self.end_input(end, EndPhase::Lock, raw);
+            self.end_input(end, Lock, raw);
             (*raw).result = (*raw).loan.update(input.assume_init());
-            self.end_input(end, EndPhase::Finish, raw);
+            self.end_input(end, Finish, raw);
             let action = u32::from((*raw).result.action);
-            let path = if action == xp_ui::reader::values::END_OPEN_BOOK {
-                (*raw).path
+            // A malformed loan still consumes the gesture without navigating.
+            let handled = if action == END_OPEN_BOOK {
+                let path = (*raw).path.bytes();
+                path.is_none_or(|bytes| dispatch(action, bytes))
             } else {
-                Text::from_bytes(b"")
+                dispatch(action, b"")
             };
-            let handled = dispatch(action, path);
-            self.end_input(end, EndPhase::Release, raw);
+            self.end_input(end, Release, raw);
             handled
         }
     }

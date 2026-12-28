@@ -683,71 +683,6 @@ impl App {
         if matches!(launch.kind, abi::MESSAGE | abi::DIALOG) {
             return dialog::create_launch(launch);
         }
-        if launch.kind == abi::READER {
-            let reader = unsafe { launch.value.reader };
-            let path = unsafe { reader.path.bytes() }?;
-            if home_books::book_kind(path) == Some(abi::BOOK_XTC) {
-                #[cfg(not(feature = "app-test"))]
-                return xtc::Session::create(path, reader.fast_initial != 0);
-                // The lifecycle fixture injects a synthetic native reader.
-                #[cfg(feature = "app-test")]
-                return self.adopt_fixture(unsafe { (self.legacy.create)(launch) });
-            } else {
-                #[cfg(feature = "app-test")]
-                {
-                    if let Some(fixture) = self.legacy_entry_fixture.get() {
-                        return epub::EpubSession::try_owned_legacy_render(
-                            path,
-                            reader.fast_initial != 0,
-                            self.epub,
-                            self.runtime,
-                            self.resources,
-                            &fixture.section.page,
-                            Some(fixture.children),
-                        )
-                        .map(StableOwner::from)
-                        .map(Owner::Epub);
-                    }
-                    if let Some(Target::Epub(previous)) = self.navigation.current() {
-                        let previous = unsafe { previous.as_ref() };
-                        if let Some(fixture) = previous.legacy_book_fixture() {
-                            return epub::EpubSession::try_owned_legacy(
-                                path,
-                                reader.fast_initial != 0,
-                                self.epub,
-                                self.runtime,
-                                self.resources,
-                                fixture,
-                            )
-                            .map(StableOwner::from)
-                            .map(Owner::Epub);
-                        }
-                        if let Some(fixture) = previous.legacy_page_fixture() {
-                            return epub::EpubSession::try_owned_legacy_render(
-                                path,
-                                reader.fast_initial != 0,
-                                self.epub,
-                                self.runtime,
-                                self.resources,
-                                fixture,
-                                previous.legacy_child_fixture(),
-                            )
-                            .map(StableOwner::from)
-                            .map(Owner::Epub);
-                        }
-                    }
-                }
-                return epub::EpubSession::try_owned(
-                    path,
-                    reader.fast_initial != 0,
-                    self.epub,
-                    self.runtime,
-                    self.resources,
-                )
-                .map(StableOwner::from)
-                .map(Owner::Epub);
-            }
-        }
         #[cfg(feature = "app-test")]
         if matches!(
             launch.kind,
@@ -793,20 +728,12 @@ impl App {
 
     fn navigate(&self, mut launch: abi::Launch) -> bool {
         if launch.kind == abi::READER {
-            let Some(path) = (unsafe { launch.value.reader.path.bytes() }) else {
+            // SAFETY: NAVIGATE lends the reader span until this synchronous call returns.
+            let reader = unsafe { launch.value.reader };
+            let Some(path) = (unsafe { reader.path.bytes() }) else {
                 return false;
             };
-            if path.is_empty() {
-                launch = abi::Launch::new(
-                    abi::FILES,
-                    LaunchPayload::Files(abi::Text::from_bytes(b"/")),
-                );
-            } else if image_path(path) {
-                launch = abi::Launch::new(
-                    abi::BITMAP,
-                    LaunchPayload::Bitmap(unsafe { launch.value.reader.path }),
-                );
-            }
+            return self.open_path(path, reader.fast_initial != 0);
         }
         if launch.kind == abi::OPDS_PICKER && unsafe { (self.resources.opds_count)() } == 1 {
             launch = abi::Launch::new(abi::OPDS, LaunchPayload::Opds(0));
@@ -1085,13 +1012,7 @@ impl App {
                         match update.action {
                             Some(HomeRoute::Book(index)) => {
                                 if let Some(path) = unsafe { home.as_ref().path(index.into()) } {
-                                    self.navigate(abi::Launch::new(
-                                        abi::READER,
-                                        LaunchPayload::Reader(abi::ReaderLaunch {
-                                            path,
-                                            fast_initial: 0,
-                                        }),
-                                    ));
+                                    self.open_path(path, false);
                                 }
                             }
                             Some(HomeRoute::Menu(menu)) => {
@@ -1196,6 +1117,66 @@ fn file_icon(name: &[u8]) -> u8 {
         Some(_) => 4,
         None if image_path(name) => 3,
         None => 5,
+    }
+}
+
+#[cfg(feature = "app-test")]
+use book_path::Destination;
+
+#[forbid(unsafe_code)]
+mod book_path {
+    use super::{abi, home_books, image_path, App};
+    #[cfg(not(feature = "app-test"))]
+    use super::{epub, files, viewer, xtc, Owner, StableOwner};
+
+    #[derive(Debug, PartialEq, Eq)]
+    pub(super) enum Destination<'a> {
+        Files(&'a [u8]),
+        Bitmap(&'a [u8]),
+        Xtc(&'a [u8]),
+        Reflowable(&'a [u8]),
+    }
+
+    impl<'a> Destination<'a> {
+        pub(super) fn for_path(path: &'a [u8]) -> Self {
+            if path.is_empty() {
+                Self::Files(b"/")
+            } else if image_path(path) {
+                Self::Bitmap(path)
+            } else if home_books::book_kind(path) == Some(abi::BOOK_XTC) {
+                Self::Xtc(path)
+            } else {
+                Self::Reflowable(path)
+            }
+        }
+    }
+
+    impl App {
+        pub(super) fn open_path(&self, path: &[u8], fast_initial: bool) -> bool {
+            let destination = Destination::for_path(path);
+            #[cfg(feature = "app-test")]
+            let owner = self.fixture_path(destination, fast_initial);
+            #[cfg(not(feature = "app-test"))]
+            let owner = match destination {
+                Destination::Files(root) => files::device::create(files::Launch::Books(root)),
+                Destination::Bitmap(path) => viewer::device::create(path),
+                Destination::Xtc(path) => xtc::Session::create(path, fast_initial),
+                Destination::Reflowable(path) => epub::EpubSession::try_owned(
+                    path,
+                    fast_initial,
+                    self.epub,
+                    self.runtime,
+                    self.resources,
+                )
+                .map(StableOwner::from)
+                .map(Owner::Epub),
+            };
+            let Some(owner) = owner else {
+                return false;
+            };
+            self.replace(owner);
+            true
+        }
     }
 }
 

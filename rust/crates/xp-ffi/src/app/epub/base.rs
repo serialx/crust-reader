@@ -298,20 +298,14 @@ impl EpubSession {
         self.drop_end_options(&access);
     }
 
-    fn open_reader_path(&self, path: app_abi::Text) {
+    fn open_reader_path(&self, path: &[u8]) {
         #[cfg(feature = "app-test")]
         if let Some(hook) = self.base_hooks {
-            unsafe { (hook.navigate)(hook.context, path) };
+            unsafe { (hook.navigate)(hook.context, app_abi::Text::from_bytes(path)) };
             return;
         }
         let app = super::super::app().expect("application initialized");
-        app.navigate(app_abi::Launch::new(
-            app_abi::READER,
-            app_abi::LaunchPayload::Reader(app_abi::ReaderLaunch {
-                path,
-                fast_initial: 0,
-            }),
-        ));
+        app.open_path(path, false);
     }
 
     pub(super) fn go_home(&self) {

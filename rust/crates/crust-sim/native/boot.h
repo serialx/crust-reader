@@ -11,6 +11,7 @@ void check(bool ok, const char* name);
 inline void call(const char* name) { std::printf("call %s\n", name); }
 void mountCard(const char* image, bool refuse);
 void loadDocuments();
+void reloadTheme();
 void displayBegin(const char* events);
 unsigned panelRefreshes();
 uint32_t wakeReason();

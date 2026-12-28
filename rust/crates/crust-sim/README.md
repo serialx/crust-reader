@@ -56,8 +56,34 @@ A trial link enumerates missing functions and data. The final link adds
 fatal tail calls and protected pages. The table generator gives each
 unsupported field a typed stopping callback. Only expected negative
 tests accept exit 86. Home owns a native-width receipt on the Mac.
-The Settings slot remains a negative check. The shipping C++ units
+The Settings negative check rejects the former narrow slot. Live Settings
+records use aligned native storage. The shipping C++ units
 use native pointers. On a 64-bit shipping build, each logical byte in
 the display plan slab has two backing bytes to preserve 32-bit page
 boundaries and descriptor indices. Keep the five pointer record sizes
 in `xp-ffi/src/ui_plan.rs` in step with their device layouts.
+
+## Settings recordings
+
+Run a completed X3 recording against the probe from the build above.
+The batch holds the chip receipts and button timings. The card directory
+holds a seeded and a final image per case. The samples directory holds
+each case’s busy-pin returns. Use the verified oracle image and its
+measured heap budget.
+
+```sh
+python3 rust/crates/crust-sim/settings_run.py --tools "$SIM" --heap 259144 \
+  --build "$ORACLE" --batch "$BATCH" --cards "$CARDS" --samples "$SAMPLES" \
+  --replay x3-o0-d0-controls
+```
+
+The runner checks the receipt inventory and image, feeds the case’s
+button edges and gauge percentage, then compares each chip-select
+interval, refresh request, replay at a shot, file inventory and card
+sector. Grid on X3 needs a debugger write to the live settings after
+loading and before theme reload (test/ui_screens/fault.py). The runner
+rejects that input. Use the emulator for it.
+
+The native theme guard detects overlap with painting, and the dialog
+callbacks check balanced model access on the single host thread.
+These checks do not simulate scheduling or prove cross-task exclusion.

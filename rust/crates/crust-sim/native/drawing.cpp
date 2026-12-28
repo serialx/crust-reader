@@ -4,6 +4,7 @@
 #include <mach-o/getsect.h>
 #include <mach-o/ldsyms.h>
 
+#include "activities/RenderLock.h"
 #include "activities/RustAppResources.h"
 #include "activities/reader/RustEpubResources.h"
 #include "boot.h"
@@ -159,7 +160,23 @@ static void observeDisplay() {
   check(!std::fclose(file), "close displayed image");
   std::printf("observed %u %d %d\n", number, int(ok), int(display.isInverted()));
 }
+// The probe runs input and render on one thread. A native theme change
+// may only enter between frames. Catch blocking re-entry in either direction.
+static bool nativeLocked, painting;
+RenderLock::RenderLock(Mode mode) {
+  if (mode != Mode::Blocking) unserved("RenderLock::Try");
+  check(!nativeLocked && !painting, "recursive theme lock");
+  call("theme.lock");
+  isLocked = nativeLocked = true;
+}
+RenderLock::~RenderLock() {
+  check(nativeLocked && isLocked, "theme unlock");
+  call("theme.unlock");
+  nativeLocked = false;
+}
 void renderPower(bool take) {
+  check(!nativeLocked && painting != take, "render scope");
+  painting = take;
   static bool valid;
   auto ctx = powerManager.context();
   if (take) {
@@ -202,6 +219,7 @@ extern "C" void xp_ble_atomic_store8(uint8_t* p, uint8_t x, int order) {
 
 static const XpAppResources& app() { return rustAppResources(renderer, mappedInputManager); }
 static const XpEpubLeaves& leaves() { return rustEpubResources(renderer, mappedInputManager); }
+void reloadTheme() { UITheme::getInstance().reload(); }
 void startDrawing(XpAppResources& resources, XpAppRuntime& runtime, XpEpubLeaves& epub) {
   gpio.begin();
   BoardConfig::ACTIVE = BoardConfig::XTEINK_X3;
@@ -235,6 +253,8 @@ void startDrawing(XpAppResources& resources, XpAppRuntime& runtime, XpEpubLeaves
   BIND(epub, leaves, popup_close);
   BIND(epub, leaves, status_facts);
   BIND(epub, leaves, text_storage);
+  BIND(epub, leaves, child_list_theme);
+  BIND(epub, leaves, render_orientation);
   BIND(runtime, appRuntime, input_poll);
   BIND(runtime, appRuntime, input_mapped_query);
   BIND(runtime, appRuntime, input_power_suppressed);
@@ -267,6 +287,18 @@ void startDrawing(XpAppResources& resources, XpAppRuntime& runtime, XpEpubLeaves
     call("runtime.console_service");
     if (pending || sample.console) unserved("console");
     return 0;
+  };
+  // The utility dialog still calls the native model callbacks directly.
+  static bool dialogLocked;
+  runtime.model_lock = [] {
+    call("runtime.model_lock");
+    check(!dialogLocked, "recursive dialog lock");
+    dialogLocked = true;
+  };
+  runtime.model_unlock = [] {
+    call("runtime.model_unlock");
+    check(dialogLocked, "dialog unlock");
+    dialogLocked = false;
   };
   runtime.battery_capacity_step = []() -> uint8_t {
     call("runtime.battery_capacity_step");

@@ -13,7 +13,7 @@ BOOT = Path(__file__).parent / "x3-o0-d0-boot/case.txt"
 CONTACTS = ("back", "confirm", "left", "right", "up", "down")
 
 
-def samples(run, busy):
+def samples(run, busy, inputs):
     steps = [json.loads(line) for line in run.read_text().splitlines()]
     steps = [step for step in steps if step.get("type") == "step"]
     if steps[0]["step"] not in ("ready", "wait-log") or not all(step["ok"] for step in steps):
@@ -33,6 +33,14 @@ def samples(run, busy):
     if contacts:
         fields["buttons"] += " " + " ".join(map(str, contacts))
     fields["until"] = str(release + steps[-1]["guest_ms"] - zero)
+    # fault.py injects Grid directly into guest RAM after the X3 load
+    # discarded it. There is no corresponding board input.
+    if inputs["theme"] == 4:
+        raise ValueError("Grid requires the emulator RAM injection")
+    gauge = inputs["gauge_overrides"]
+    if gauge.keys() - {"soc"}:
+        raise ValueError(f"unserved gauge input {gauge}")
+    fields["battery_percent"] = str(gauge.get("soc", inputs["default_display_percent"]))
     fields["busy"] = busy.read_text().strip()
     return "".join(f"{k} {v}\n" for k, v in fields.items())
 
@@ -90,7 +98,7 @@ def check(args, name, parts, root):
     subprocess.run(["cp", "-c", cards / "input.img", image], check=True)
     case, events = root / "samples", root / "events"
     run = args.batch / name / name / "run/run.jsonl"
-    case.write_text(samples(run, args.samples / f"{name}.busy"))
+    case.write_text(samples(run, args.samples / f"{name}.busy", parts["inputs"]))
     env = dict(os.environ, CRUST_SIM_HEAP_BYTES=str(args.heap))
     env.pop("CRUST_SIM_REPLAY", None)
     if args.replay:

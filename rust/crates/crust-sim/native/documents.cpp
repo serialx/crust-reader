@@ -164,6 +164,7 @@ void loadDocuments() {
   xp_tokens_load();
   call("xp_passphrases_load");
   xp_passphrases_load();
+  reloadTheme();
   call("xp_plugin_refresh");
   xp_plugin_refresh(settings[Field::pluginsEnabled] != 0);
 }

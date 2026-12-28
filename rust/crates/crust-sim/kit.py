@@ -26,6 +26,8 @@ src/components/ListLeaves.cpp
 src/activities/settings/RustSettingsDrawing.cpp
 src/components/PopupPresentation.cpp
 src/activities/settings/SettingsActivity.cpp
+src/activities/util/DialogActivity.cpp
+src/activities/util/FrontlightPanelActivity.cpp
 src/activities/settings/AboutHardware.cpp
 src/activities/settings/TextSettingsStorage.cpp
 src/activities/settings/TextSettingsPreview.cpp
@@ -55,6 +57,9 @@ src/FontShaping.cpp
 # The resource units also define unrelated reader, book and network entry
 # points. Keep those private to the kit. Rust still lands on a named stop.
 PRIVATE = """
+xp_qr_bitmap_failure xp_qr_scratch_failure
+xp_panel_toggle xp_panel_brightness xp_panel_warmth xp_panel_has_warmth xp_panel_has_touch
+xp_panel_set_warmth xp_panel_promote xp_panel_log
 xp_native_sleep_capture xp_native_sleep_unpublish xp_native_replay_publish
 XP_HEADER_ICONS freeink_x3_abandon_band xp_native_definition_band_begin xp_native_dictionary_recording
 xp_native_restore_navigation xp_settings_calibrate xp_settings_clear xp_settings_disconnect
@@ -63,16 +68,18 @@ xp_boot_panic xp_end_delete xp_end_error xp_end_forget xp_end_insert xp_end_keys
 xp_end_name xp_end_new xp_end_release xp_end_reserve xp_end_rows xp_end_search xp_end_source xp_end_target
 xp_end_unlock xp_home_cache xp_home_close xp_home_epub xp_home_index xp_home_is_open xp_home_parser
 xp_home_read xp_home_release_parser xp_home_seek xp_home_size xp_home_xtc xp_native_button_duration
-xp_native_button_haptic xp_native_button_home xp_native_font_cache_diagnostic xp_native_font_diagnostic
+xp_native_button_haptic xp_native_button_home xp_native_font_diagnostic
 xp_native_header_clock xp_native_pending_baseline xp_native_prepared_close
 xp_native_prepared_lines xp_native_prepared_open xp_native_prepared_reserve xp_native_reader_white
 xp_native_screen_replace_pending xp_native_shape_can_map xp_native_shape_log xp_native_shape_map
-xp_native_shape_unmap xp_native_source_forget xp_native_splash_adopt xp_native_toolbar_prepare
+xp_native_shape_unmap xp_native_source_forget xp_native_toolbar_prepare
 xp_prepare_join_network xp_reader_battery xp_reader_charging xp_reader_format_clock
 xp_reader_shared_back xp_reader_status_offset
 xp_store_mkdir xp_store_log xp_store_acquire xp_store_release xp_store_exists xp_store_read xp_store_write xp_store_init xp_store_destroy
 """.split()
 TO_KIT = """
+xp_native_splash_adopt fiFontMalloc fiFontFree
+xp_dialog_log xp_panel_orientation xp_native_font_cache_diagnostic
 xp_native_sleep_displayed xp_settings_hardware xp_settings_sd_usage xp_settings_save_begin xp_settings_save_end xp_native_simple_current
 xp_native_front_order xp_settings_shell_metrics xp_native_screen_mark xp_native_screen_keep
 xp_settings_facts xp_settings_option xp_settings_active_font xp_settings_font_bound xp_settings_languages
@@ -119,8 +126,11 @@ def build(out, keys):
            "-DFREEINK_BAND_ONLY=1", "-DXP_SD_FONT_CATALOG", "-DEINK_DISPLAY_SINGLE_BUFFER_MODE",
            "-DCROSSPOINT_PACKED_BUILTIN_FONTS", f'-DCROSSPOINT_VERSION="{version}"',
            *(f"-I{p}" for p in dirs)]
-    return [compile_object([*cxx, *(f"-D{k}=kit_{k}" for k in PRIVATE + TO_KIT + FROM_KIT)],
-                           ROOT / path, out) for path in SOURCES]
+    font = ROOT / "freeink-sdk/libs/font/FreeInkFont"
+    allocator = compile_object(["clang", "-Os", f"-I{font}/include", "-DfiFontMalloc=kit_fiFontMalloc",
+                                "-DfiFontFree=kit_fiFontFree"], font / "src/FontAlloc.c", out)
+    cxx.extend(f"-D{k}=kit_{k}" for k in sorted(PRIVATE + TO_KIT + FROM_KIT))
+    return [allocator] + [compile_object(cxx, ROOT / path, out) for path in SOURCES]
 
 
 def traces(arch):

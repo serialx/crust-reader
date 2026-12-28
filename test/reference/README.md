@@ -1,0 +1,148 @@
+# Step 57 X3 recordings
+
+[The index](step57/index.json) describes stock X3 runs of step 57. [The group list](step57/groups.tsv)
+counts each case once, including theme, inversion and orientation variants in the full matrix.
+Run `python3 test/reference/groups.py` to reproduce the table. The selector in [groups.py](groups.py)
+uses photographed activities and named Settings children. A keyboard in a bookmark or library search
+does not make that group a Settings case. Boot includes the splash and the transfer up to the first Home
+refresh. Supplemental lanes and live protocols are outside this set.
+
+## Use a recording
+
+Run from the repository root with the [UI harness prerequisites](../ui_screens/README.md).
+The index check regenerates case definitions and public fixture hashes locally.
+It needs neither the store nor an emulator. It cannot establish blob integrity.
+
+```sh
+R=test/reference/reference.py
+python3 "$R" verify --index-only
+python3 "$R" list
+python3 -m unittest discover -s test/reference
+```
+
+The store defaults to `~/pio-slots/crust-reference`. Pass `--store DIR` and `--index FILE`
+before the verb for a separate copy. Export requires a new archive path. Import needs
+the exact index from git and the SHA-256 printed by export. It checks all referenced
+parts before publishing any. Use a new directory for each tree export.
+
+```sh
+python3 "$R" verify
+python3 "$R" export "$D/step57.zip"
+python3 "$R" --store "$D/restored" import "$D/step57.zip" "$SHA256"
+case_id=x3-o0-d0-general
+python3 "$R" show "$case_id" inputs
+python3 "$R" show "$case_id" steps
+python3 "$R" show "$case_id" manifest
+python3 "$R" export-card "$case_id" "$D/card"
+python3 "$R" export-pictures "$case_id" "$D/pictures"
+```
+
+For a comparison, capture **only the candidate** with the ordinary receipt runner.
+Its `parent` verb is the single-image capture mode. Give it a new, empty cache and
+output directory. A cache hit is refused. Use the same emulator release and binaries.
+The example takes one slot. Set BUILD, IDENTITY and GDB to the candidate build directory,
+emulator identity JSON and GDB executable. D is an existing scratch directory.
+
+```sh
+python3 test/ui_screens/receipts.py parent --build "$BUILD" --emulator-identity "$IDENTITY" \
+    --gdb "$GDB" --jobs 1 --store "$D/fresh-cache" --out "$D/candidate" --cases "$case_id"
+python3 "$R" compare "$D/candidate"
+```
+
+To make a reference from a fresh step 57 capture, use
+`python3 "$R" --index "$D/new.json" record "$D/capture"`. Both verbs take one or more
+receipt directories and optionally `--cases NAME ...`. Record appends new cases only.
+It checks the original BIN and its [allocator-trace staging](../ui_screens/guard_pair.py),
+which substitutes the complete ELF hash in the application descriptor and reseals the image.
+V1 accepts only stock X3 contracts without clipping or vocabulary time sidecars.
+It reports protocol unavailable. Use the ordinary pairs for other lanes and for network
+heap escalation. The unit heap result comes from [network_heap.py](../ui_screens/network_heap.py)
+with `record=True`. A network rise reported as record is not an acceptance at the batch tier.
+
+## Format and invalidation
+
+Every case inherits the index version, producer hashes and emulator identity. Keys are SHA-256
+of the original bytes, stored zlib-compressed at `DIR/first-two-hex/key`. JSON parts use
+UTF-8 with sorted keys, no whitespace and unescaped Unicode. Seed inventories are also
+in the index, keyed by the seed digest. Entries give the absolute card path and the pair
+of file digest and byte count. The bytes are the files used by [capture.py](../ui_screens/capture.py)
+lines 438–486, after verifying the generated contract, source files and FAT seed hashes.
+Export restores file times to local midnight on 1 January 2024. Directory order, FAT sectors
+and free space do not follow from a plain tree.
+
+Use `show CASE PART` to inspect any of these parts.
+
+| Part | Contents and judgment |
+| --- | --- |
+| inputs, steps, seed | Replay parameters, ordered portable actions and staged files. Checked before comparison. |
+| panel | Complete ordered CS stream and SDK requests. Only the RESET wall clock is removed. |
+| refresh | Per-screen requests, controller modes, counts and startup. One SDK request can trigger several physical refreshes. |
+| shots | Paths and PNG digests. Verify the files, then compare decoded pixels. |
+| frames | All sampled PNGs, including intermediate frames. Verified for integrity only. Frame sampling and filenames depend on timing. |
+| card | Final file hashes. The stock comparator preserves screenshot order, prefix and contents while ignoring validated uptime suffixes. |
+| heap | Marks, peaks and paired adjustment evidence. The raw allocation trace is not required to judge the recorded values. |
+| manifest | Portable screen observations and effective contract for [compare.py](../ui_screens/compare.py), including themes, shaping and startup checks. |
+
+The original receipt must be fresh and use the current capture sources. For a lasting entry,
+[recording.py](recording.py) hashes whole producer files or the listed functions and constants
+from mixed modules. Keep this dependency list current when moving code. Changes to capture,
+fixture generation, instrumentation, FAT staging, wire decoding, heap extraction or emulator
+identity require a new baseline. The effective contract includes navigation, waits, inputs,
+faults, gauge and screen definitions. Recompute it per case instead of using the whole suite hash.
+Paths, selection, report, store and judgment code do not invalidate a recording. Producer
+source edits are conservative, including comments inside a selected function.
+The version must change if the serialization or meaning of a part changes.
+
+## Host replay inputs
+
+The stock emulator supplied the following values. The step 57 general case's About shot
+and the RTC startup log are witnesses. A null means the capture does not establish the value.
+
+| Input | Source and interpretation |
+| --- | --- |
+| RTC and time | 2026-01-01 09:00:00, guest clock, sleep off. See capture.py:15,457–470 and src/main.cpp:999–1013. Advance guest time from this seed. There is no fixed host start time. |
+| Battery | Default displayed charge 80%. Apply BQ27220 overrides from inputs, including +80 mA when charging. Default raw current and voltage are unknown. See capture.py:31–41 and lib/hal/HalPowerManager.cpp:205–224. |
+| Identity | Station MAC 52:54:00:12:34:56. About reads src/activities/settings/AboutHardware.cpp:13–43. Device xteink_x3, ESP32-C3 rev 3, 16 MB flash, UC8253 792×528, no touch or frontlight, RTC and tilt present. SD size 2050 MiB in the run metadata. About shows 2.0 GB. The build reports 2.0.0-dev-serialx/riir-p9-o2-ui-539ebafc. |
+| Randomness | No seed recorded. Do not assume deterministic random values. Examples are src/util/PluginEventIo.cpp:52 and src/vocabulary/VocabularyStore.cpp:64–66. |
+| Settings | Export /.crosspoint/settings.json and /.crosspoint/state.json with the other seed files. Check stored and requested theme separately, including Grid injection and fault setup. Default Lyra is 1. See src/CrossPointSettings.h:306,353,495, src/components/UITheme.cpp:25–30 and src/main.cpp:699. |
+| Observations | Ghosting and animation off. The manifest includes theme observations. The fault name identifies the harness setup in [fault.py](../ui_screens/fault.py). A host must supply the corresponding state. |
+
+Follow steps in order. A press includes both edges. The default hold is 150 ms.
+The third field overrides milliseconds, for example `press:down:1600`.
+Keep explicit `wait:N` guest seconds, input quiet periods, long presses and release timing.
+Use the case pacing, including zero values. `ready`, `wait-log` and `wait-quiet` are
+emulator barriers. A wait-screen barrier waits for a display change and expect-log
+is an assertion. On a host wait for equivalent startup, state change, timeout or paint
+completion before continuing. The first watched case waits through the ten-second report.
+Marks, shots, heap snapshots and injected HMP theme probes observe the run. They are not
+button events. See capture.py:44–47,89–116,126–162 and receipts.py:74–82.
+
+## Panel proof on the Mac
+
+The [wire plugin](../panel_reference/wire.c) hashes sequential pairs of octets
+`[D/C, byte]`, with 0 for command and 1 for data. In each record the command octets
+are concatenated as lower-case hex or a dash for none, followed by decimal octet count
+and the SHA-256 of all tagged pairs. Include zero-length intervals and reset markers.
+X3 counts 0x12 commands. An X4 SSD1677 implementation would count 0x20 and use the
+driver ctrl2 observations. X4 UltraChip controllers need their own refresh observations.
+
+For [Bus](../../rust/crates/xp-display/src/lib.rs) each cmd, data8, data_span or cmd_data
+is one CS. A txn_begin through txn_end is one CS across every write. A plane has a
+command CS followed by a data CS with the specified row order. The recorder emits a
+little-endian u32 tagged byte length before each interval. The decoder hashes that
+stream in the same form as the plugin. The SDK request kind comes from the caller.
+Neither clock calls nor busy polling enter the digest.
+
+```sh
+export RUSTUP_TOOLCHAIN=1.99.1
+rustc --edition 2021 --crate-type lib --crate-name xp_display --cfg 'feature="uc8253"' \
+    rust/crates/xp-display/src/lib.rs -o "$D/libxp_display.rlib"
+rustc --edition 2021 test/reference/bus.rs --extern xp_display="$D/libxp_display.rlib" -o "$D/bus"
+python3 "$R" export-pictures x3-o0-d0-boot "$D/boot-pictures"
+python3 test/reference/panel.py "$D/bus" "$D/boot-pictures"
+```
+
+The proof checks the initial RESET and two empty GPIO intervals separately. It feeds the
+recorded splash bitmap to native Uc8253 begin and fast display. The next 66 CS rows
+include two physical refreshes and the old-plane sync. This checks controller framing
+and data for one frame. It does not exercise boot rendering or hardware timing.

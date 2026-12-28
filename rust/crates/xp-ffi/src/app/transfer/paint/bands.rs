@@ -178,6 +178,13 @@ unsafe extern "C" fn xp_transfer_replay(
     let (Some(app), Some(shown)) = (app(), shown_list::current(slot, visit, out)) else {
         return false;
     };
+    // Replay can put a screenshot border, a popup or sleep over the picture.
+    // Discard only the progress digest. A real popup has outside() == 0 and
+    // still needs its receipt to replay the whole picture.
+    let receipt = &mut shown.slot.receipt;
+    if receipt.outside() != 0 {
+        *receipt = receipt.without_popups();
+    }
     let record = &*slot.cast::<Record>();
     if !out.is_null() && (repeat || shown_list::for_sleep(out)) {
         return keep(app, record, shown, out);

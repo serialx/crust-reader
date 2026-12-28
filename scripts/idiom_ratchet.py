@@ -131,16 +131,16 @@ def fields(ts, pairs, start, counts, record):
 
 
 def positive_test(expr, positive=True):
-    """Does this cfg require a test or oracle feature, even under negation?"""
+    """Is a test or oracle feature mentioned outside an odd number of negations?"""
     if expr[:2] == ["not", "("]:
         return positive_test(expr[2:-1], not positive)
     if expr[:2] in (["any", "("], ["all", "("]):
-        # To rule out every shipping alternative, invert the quantifier under not.
-        requires_all = (expr[0] == "any") == positive
-        parts = list(arguments(expr[2:-1]))
-        return bool(parts) and (all if requires_all else any)(
-            positive_test(part, positive) for part in parts)
+        return any(positive_test(part, positive) for part in arguments(expr[2:-1]))
     return positive and expr[:2] == ["feature", "="] and bool(TEST.fullmatch(expr[2]))
+
+
+def test_condition(expr):
+    return positive_test(expr) and condition(expr, None) is False
 
 
 def item_end(ts, pairs, i, *, declarations=False):
@@ -176,7 +176,7 @@ def modules(ts, pairs):
             if ts[start:start + 2] == ["path", "="]:
                 path = ts[start + 2].strip('"')
             if ts[start] == "cfg":
-                gated |= positive_test(ts[start + 2:j - 1])
+                gated |= test_condition(ts[start + 2:j - 1])
             j = start - 3
         yield ts[i + 1], path, gated
 
@@ -253,7 +253,7 @@ def scan(source, *, links=False, sites=None):
             if any(name in attr for name in ("no_mangle", "export_name")):
                 counts["exports"] += 1
                 record("exports", ts[i:item_end(ts, pairs, end + 1, declarations=True) + 1])
-            if attr[:1] == ["cfg"] and positive_test(attr[2:-1]):
+            if attr[:1] == ["cfg"] and test_condition(attr[2:-1]):
                 last = item_end(ts, pairs, end + 1)
                 test_lines.update(lines[i:last + 1])
     counts["unsafe_lines"] = len(unsafe_lines)
@@ -261,7 +261,7 @@ def scan(source, *, links=False, sites=None):
     i = 0
     while ts[i:i + 3] == ["#", "!", "["]:
         end = pairs[i + 2]
-        if ts[i + 3] == "cfg" and positive_test(ts[i + 5:end - 1]):
+        if ts[i + 3] == "cfg" and test_condition(ts[i + 5:end - 1]):
             test_lines.update(lines)
         if ts[i + 3:i + 7] == ["forbid", "(", "unsafe_code", ")"]:
             counts["forbid"] = 1
@@ -417,6 +417,19 @@ def cargo_inputs(manifests, package, features, *, required=False):
 def condition(expr, features):
     # Three values: false on every firmware target, true on all, or possible.
     # In particular both sides of a board-dependent feature must be visited.
+    if expr and expr[0] in ("any", "all", "not"):
+        args = [condition(part, features) for part in arguments(expr[2:-1])]
+        if expr[0] == "not":
+            return None if args[0] is None else not args[0]
+        decisive = expr[0] == "any"
+        return decisive if decisive in args else None if None in args else not decisive
+    if features is None:
+        # Test-line accounting uses no board-specific feature or target assumptions.
+        if expr == ["test"] or (expr[:2] == ["feature", "="] and TEST.fullmatch(expr[2])):
+            return False
+        if expr in (["crust_shipping"], ["target_os", "=", '"none"']):
+            return True
+        return None
     if expr in (["test"], ["unix"], ["windows"]):
         return False
     if expr[:2] == ["target_os", "="]:
@@ -431,12 +444,6 @@ def condition(expr, features):
         if name in required:
             return True
         return None if name in possible else False
-    if expr and expr[0] in ("any", "all", "not"):
-        args = [condition(part, features) for part in arguments(expr[2:-1])]
-        if expr[0] == "not":
-            return None if args[0] is None else not args[0]
-        decisive = expr[0] == "any"
-        return decisive if decisive in args else None if None in args else not decisive
     return None
 
 

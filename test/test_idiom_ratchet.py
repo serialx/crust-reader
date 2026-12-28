@@ -49,7 +49,7 @@ class SourceTests(unittest.TestCase):
             "extern_c_fns": 'pub extern "C" fn f() {}',
             "fn_fields": 'struct S<T> { call: Option<unsafe extern "C" fn(*mut T, u8)> }',
             "raw_fields": "struct Handles<T>(pub *const T, Option<*mut T>);",
-            "test_lines": '#[cfg(any(feature = "app-test", feature = "ui-oracle"))]\nfn probe() {}',
+            "test_lines": '#[cfg(any(feature = "app-test", test))]\nfn probe() {}',
         }.items():
             with self.subTest(key=key):
                 errors = list(ratchet.violations(tree(""), tree(source)))
@@ -92,7 +92,16 @@ class SourceTests(unittest.TestCase):
         oracle = 'feature = "ui-oracle"'
         for condition, gated in [
             (f"any({shipping}, {test})", False),
-            (f"any({test}, test)", False),  # The Rust test harness needs no Cargo feature.
+            ("test", False),
+            (f"any({test}, test)", True),
+            (f"any(test, {test})", True),
+            ('any(test, feature = "legacy-reader-oracles")', True),
+            (f'all(not(feature = "vector-fonts"), any(test, {test}))', True),
+            (f'any(not(target_os = "none"), {test})', True),
+            (f"any(not(crust_shipping), {test})", True),
+            (f'any({test}, not(feature = "sd-font-catalog"))', False),
+            (f'any(test, {test}, feature = "vector-fonts")', False),
+            (f"any(all(test, {test}), not({test}))", False),
             (f"all({shipping}, {test})", True),
             (test, True),
             (f"any({test}, {oracle},)", True),

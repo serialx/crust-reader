@@ -98,3 +98,19 @@ unsafe extern "C" {
     #[link_name = "_Z9logPrintfPKcS0_S0_z"]
     pub fn log_printf(level: *const u8, tag: *const core::ffi::c_char, format: *const u8, ...);
 }
+
+#[cfg(target_os = "none")]
+unsafe extern "C" {
+    // SAFETY: the application is initialized before either task starts.
+    pub safe fn xp_platform_render_lock() -> core::ptr::NonNull<c_void>;
+    // SAFETY: a failed non-blocking take returns null.
+    pub safe fn xp_platform_render_try_lock() -> Option<core::ptr::NonNull<c_void>>;
+    pub fn xp_platform_render_unlock(token: core::ptr::NonNull<c_void>);
+    // SAFETY: the mutex holder query only observes the current task.
+    pub safe fn xp_platform_render_owned() -> u8;
+    // SAFETY: the static spinlock is installed before the first model access.
+    pub safe fn xp_platform_model_lock();
+    pub fn xp_platform_model_unlock();
+    // SAFETY: the caller sends only a notification and lends no data.
+    pub safe fn xp_platform_notify_render();
+}

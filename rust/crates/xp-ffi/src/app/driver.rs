@@ -1,4 +1,6 @@
-use super::{abi, facts, App, RenderGuard};
+#[cfg(not(crust_shipping))]
+use super::RenderGuard;
+use super::{abi, facts, App};
 use xp_ui::app::input::HomeAction;
 
 impl abi::Runtime {
@@ -246,12 +248,17 @@ fn prepare(app: &App, state: &mut State) -> Dispatch {
         )
     } != 0;
     if state.gauge_pending {
-        let token = unsafe { (app.runtime.render_try_lock)() };
-        if !token.is_null() {
-            let _guard = RenderGuard {
+        #[cfg(crust_shipping)]
+        let guard = crust_platform::try_render_lock();
+        #[cfg(not(crust_shipping))]
+        let guard = {
+            let token = unsafe { (app.runtime.render_try_lock)() };
+            (!token.is_null()).then(|| RenderGuard {
                 token,
                 runtime: app.runtime,
-            };
+            })
+        };
+        if let Some(_guard) = guard {
             state.gauge_pending = unsafe { (app.runtime.battery_capacity_step)() } != 0;
         }
     }
@@ -390,14 +397,19 @@ fn finish_exclusive(app: &App, state: &mut State, input: bool, fading_fix: u8) {
 
 #[inline(never)]
 fn idle(app: &App, last_activity: u32, idle_power_saving: u32) {
-    let token = unsafe { (app.runtime.render_try_lock)() };
-    if token.is_null() {
+    #[cfg(crust_shipping)]
+    let guard = crust_platform::try_render_lock();
+    #[cfg(not(crust_shipping))]
+    let guard = {
+        let token = unsafe { (app.runtime.render_try_lock)() };
+        (!token.is_null()).then(|| RenderGuard {
+            token,
+            runtime: app.runtime,
+        })
+    };
+    let Some(guard) = guard else {
         app.runtime.wait_ms(10);
         return;
-    }
-    let guard = RenderGuard {
-        token,
-        runtime: app.runtime,
     };
     let skip_delay = app.skip_delay();
     drop(guard);

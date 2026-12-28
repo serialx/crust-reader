@@ -45,30 +45,41 @@ ActivityManager::ActivityManager(GfxRenderer& renderer, MappedInputManager& mapp
 }
 ActivityManager::~ActivityManager() { assert(false); }
 
+extern "C" void* xp_platform_render_lock(void) {
+  const auto mutex = activityManager.renderingMutex;
+  const bool locked = xSemaphoreTake(mutex, portMAX_DELAY) == pdTRUE;
+  assert(locked && "Blocking render lock acquisition failed");
+  return mutex;
+}
+
+extern "C" void* xp_platform_render_try_lock(void) {
+  const auto mutex = activityManager.renderingMutex;
+  return xSemaphoreTake(mutex, 0) == pdTRUE ? mutex : nullptr;
+}
+
+extern "C" uint8_t xp_platform_render_owned(void) {
+  return xSemaphoreGetMutexHolder(activityManager.renderingMutex) == xTaskGetCurrentTaskHandle();
+}
+
+extern "C" void xp_platform_render_unlock(void* lock) { xSemaphoreGive(static_cast<SemaphoreHandle_t>(lock)); }
+
+extern "C" void xp_platform_model_lock(void) { taskENTER_CRITICAL(&appModelSpinlock); }
+
+extern "C" void xp_platform_model_unlock(void) { taskEXIT_CRITICAL(&appModelSpinlock); }
+
+extern "C" void xp_platform_notify_render(void) {
+  if (activityManager.renderTaskHandle) activityManager.notifyRenderTask();
+}
+
 void ActivityManager::begin(const XpAppRuntime& leaves) {
   static XpAppRuntime runtime = leaves;
-  runtime.render_lock = []() -> void* {
-    const auto mutex = activityManager.renderingMutex;
-    const bool locked = xSemaphoreTake(mutex, portMAX_DELAY) == pdTRUE;
-    assert(locked && "Blocking render lock acquisition failed");
-    return mutex;
-  };
-  runtime.render_try_lock = []() -> void* {
-    const auto mutex = activityManager.renderingMutex;
-    return xSemaphoreTake(mutex, 0) == pdTRUE ? mutex : nullptr;
-  };
-  // True only for this task's guard, which the synchronous facade caller retains.
-  // The facade keeps its operation lease and releases only a guard it acquired.
-  // Loading cleanup and popup recovery also need this query after the P18 facade retires.
-  runtime.render_owned_by_current_task_retire_p18 = []() -> uint8_t {
-    return xSemaphoreGetMutexHolder(activityManager.renderingMutex) == xTaskGetCurrentTaskHandle();
-  };
-  runtime.render_unlock = [](void* lock) { xSemaphoreGive(static_cast<SemaphoreHandle_t>(lock)); };
-  runtime.model_lock = [] { taskENTER_CRITICAL(&appModelSpinlock); };
-  runtime.model_unlock = [] { taskEXIT_CRITICAL(&appModelSpinlock); };
-  runtime.notify_render = [] {
-    if (activityManager.renderTaskHandle) activityManager.notifyRenderTask();
-  };
+  runtime.render_lock = xp_platform_render_lock;
+  runtime.render_try_lock = xp_platform_render_try_lock;
+  runtime.render_owned_by_current_task_retire_p18 = xp_platform_render_owned;
+  runtime.render_unlock = xp_platform_render_unlock;
+  runtime.model_lock = xp_platform_model_lock;
+  runtime.model_unlock = xp_platform_model_unlock;
+  runtime.notify_render = xp_platform_notify_render;
   const XpAppPlatform platform{&rustAppResources(renderer, mappedInput), &runtime,
                                &rustEpubResources(renderer, mappedInput)};
   const auto status = xp_app_init(&platform, &compatibility);

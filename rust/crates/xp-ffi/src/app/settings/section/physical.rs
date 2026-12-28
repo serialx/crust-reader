@@ -45,7 +45,9 @@ pub(super) fn disconnect() -> bool {
 }
 
 // The caller holds RenderLock and ends the borrow before binding another font.
-pub(super) fn active_font(_guard: &app::RenderGuard) -> &CStr {
+pub(super) fn active_font(
+    _guard: &<app::App as xp_ui::app::Services<app::Owner>>::RenderGuard,
+) -> &CStr {
     // SAFETY: activeUiFontName always returns a terminated name under the lock.
     unsafe { CStr::from_ptr(xp_settings_active_font()) }
 }

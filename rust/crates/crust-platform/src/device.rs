@@ -29,3 +29,15 @@ pub use crust_sys::{
 pub fn micros() -> u64 {
     crust_sys::esp_timer_get_time() as u64
 }
+
+pub use crust_sys::xp_platform_notify_render as notify_render;
+pub(super) use crust_sys::{
+    xp_platform_model_lock as take_model, xp_platform_model_unlock as give_model,
+    xp_platform_render_lock as take_render, xp_platform_render_try_lock as try_render,
+    xp_platform_render_unlock as give_render,
+};
+
+#[inline]
+pub fn render_owned() -> bool {
+    crust_sys::xp_platform_render_owned() != 0
+}

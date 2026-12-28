@@ -562,7 +562,12 @@ impl App {
 
     fn request(&self, immediate: bool) {
         if immediate {
-            unsafe { (self.runtime.notify_render)() };
+            #[cfg(crust_shipping)]
+            crust_platform::notify_render();
+            #[cfg(not(crust_shipping))]
+            unsafe {
+                (self.runtime.notify_render)()
+            };
         } else {
             request_update();
         }
@@ -573,7 +578,12 @@ impl App {
             .signals
             .with(|signals| core::mem::replace(&mut signals.requested, false))
         {
-            unsafe { (self.runtime.notify_render)() };
+            #[cfg(crust_shipping)]
+            crust_platform::notify_render();
+            #[cfg(not(crust_shipping))]
+            unsafe {
+                (self.runtime.notify_render)()
+            };
         }
     }
 
@@ -1190,16 +1200,21 @@ fn image_path(path: &[u8]) -> bool {
 #[inline(never)]
 fn finish_loading(app: &App) {
     unsafe {
-        let _guard = ((app.runtime.render_owned_by_current_task_retire_p18)() == 0)
-            .then(|| app.render_lock());
+        let _guard = (!crust_platform::render_owned()).then(|| app.render_lock());
         epub::children::list_navigation::finish_loading();
     }
 }
 
 impl Services<Owner> for App {
+    #[cfg(crust_shipping)]
+    type RenderGuard = crust_platform::RenderGuard;
+    #[cfg(not(crust_shipping))]
     type RenderGuard = RenderGuard;
     type Result = ActivityResult;
-    fn render_lock(&self) -> RenderGuard {
+    fn render_lock(&self) -> Self::RenderGuard {
+        #[cfg(crust_shipping)]
+        return crust_platform::render_lock();
+        #[cfg(not(crust_shipping))]
         RenderGuard {
             token: unsafe { (self.runtime.render_lock)() },
             runtime: self.runtime,
@@ -1776,6 +1791,19 @@ pub unsafe extern "C" fn xp_app_init(
         screenshot_info,
     };
     abi::OK
+}
+
+/// One turn of the single-thread Mac runner. No task interleaves the two calls.
+#[cfg(all(crust_shipping, not(target_os = "none")))]
+#[no_mangle]
+pub extern "C" fn crust_sim_turn() {
+    crust_sys::trace(b"call xp_app_loop\n");
+    xp_app_loop();
+    crust_platform::host::drain_render(|_guard, lock| {
+        crust_sys::trace(b"call xp_app_render\n");
+        // SAFETY: the runner holds the guard for this synchronous render.
+        unsafe { xp_app_render(&mut abi::RenderToken { lock }) };
+    });
 }
 
 #[no_mangle]

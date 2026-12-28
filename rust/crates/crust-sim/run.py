@@ -22,8 +22,6 @@ SERVED = {
     "radio.probe", "radio.profile", "detection.ctx", "detection.read", "detection.diagnostic",
     "wake.ctx", "resources.font_owner", "resources.language",
     "epub.clipping_physical",
-    "runtime.render_lock", "runtime.render_unlock", "runtime.model_lock", "runtime.model_unlock",
-    "runtime.notify_render",
 }
 
 

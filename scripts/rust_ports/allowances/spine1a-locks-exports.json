@@ -1,0 +1,6 @@
+{
+  "unit": "SPINE1A",
+  "counter": "exports",
+  "amount": 1,
+  "reason": "Use direct lock and notification services for the app and share their device bodies with legacy slots. Expose one host-only turn to the probe and release each guard on its acquiring task."
+}

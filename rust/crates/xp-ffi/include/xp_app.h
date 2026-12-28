@@ -530,6 +530,15 @@ typedef struct {
   const struct XpEpubLeaves* epub;
 } XpAppPlatform;
 
+// Direct operations and legacy Runtime slots share the same render mutex and model spinlock.
+void* xp_platform_render_lock(void);
+void* xp_platform_render_try_lock(void);
+uint8_t xp_platform_render_owned(void);
+void xp_platform_render_unlock(void* lock);
+void xp_platform_model_lock(void);
+void xp_platform_model_unlock(void);
+void xp_platform_notify_render(void);
+
 XpAppStatus xp_app_init(const XpAppPlatform* platform, XpAppCompatibility* compatibility);
 typedef struct XpDefinitionNativeTransfer XpDefinitionNativeTransfer;
 // Synchronous native title/text move; no transfer pointer is retained.

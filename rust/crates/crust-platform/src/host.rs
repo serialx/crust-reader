@@ -177,3 +177,84 @@ fn delays_cross_millis_wrap_without_waiting() {
     assert_eq!(now_ms().wrapping_sub(start), 7);
     assert_eq!(micros() % 1000, 42);
 }
+
+use core::{ffi::c_void, ptr::NonNull};
+
+thread_local! {
+    static RENDER: Cell<bool> = const { Cell::new(false) };
+    static MODEL: Cell<bool> = const { Cell::new(false) };
+    static PENDING: Cell<bool> = const { Cell::new(false) };
+}
+
+pub(super) fn try_render() -> Option<NonNull<c_void>> {
+    if RENDER.replace(true) {
+        return None;
+    }
+    crust_sys::trace(b"call render.lock\n");
+    Some(RENDER.with(|state| NonNull::from(state).cast()))
+}
+
+pub(super) fn take_render() -> NonNull<c_void> {
+    try_render().expect("recursive render lock")
+}
+
+pub(super) unsafe fn give_render(token: NonNull<c_void>) {
+    assert_eq!(token, RENDER.with(|state| NonNull::from(state).cast()));
+    assert!(RENDER.replace(false));
+    crust_sys::trace(b"call render.unlock\n");
+}
+
+pub fn render_owned() -> bool {
+    RENDER.get()
+}
+
+pub(super) fn take_model() {
+    assert!(!MODEL.replace(true), "recursive model lock");
+    crust_sys::trace(b"call model.lock\n");
+}
+
+pub(super) unsafe fn give_model() {
+    assert!(MODEL.replace(false));
+    crust_sys::trace(b"call model.unlock\n");
+}
+
+pub fn notify_render() {
+    crust_sys::trace(b"request refresh\n");
+    PENDING.set(true);
+}
+
+/// Run the synchronous render step at most once per turn, never while looping.
+pub fn drain_render(paint: impl FnOnce(&super::RenderGuard, *mut c_void)) {
+    if PENDING.replace(false) {
+        let guard = super::render_lock();
+        paint(&guard, guard.0.as_ptr());
+    }
+}
+
+#[test]
+fn locks_are_exclusive_and_notifications_coalesce() {
+    let guard = super::render_lock();
+    assert!(render_owned());
+    assert!(super::try_render_lock().is_none());
+    drop(guard);
+    assert!(!render_owned());
+    notify_render();
+    notify_render();
+    drain_render(|_, _| assert!(render_owned()));
+    drain_render(|_, _| panic!("duplicate refresh"));
+    assert!(!render_owned());
+}
+
+#[test]
+#[should_panic(expected = "recursive render lock")]
+fn recursive_render_lock() {
+    let _guard = super::render_lock();
+    let _again = super::render_lock();
+}
+
+#[test]
+#[should_panic(expected = "recursive model lock")]
+fn recursive_model_lock() {
+    let _guard = super::model_lock();
+    let _again = super::model_lock();
+}

@@ -40,13 +40,13 @@ physical xp_reader_battery xp_hal_power_battery # HAL battery sample.
 # RUNTIME-SLEEP exception: EPUB.restart_reader is now one-way; sleep arbitration and retained RTC/frontlight restart state remain native; Rust paints between prepare and finish.
 # Stored-pointer contracts. Function patterns are full matches; vtable targets name methods, never whole tables.
 table Runtime _ZZN12_GLOBAL__N_110appRuntimeEvE7runtime XpAppRuntime rust/crates/xp-ffi/include/xp_app.h # App loop runtime; seven zero-initialized slots patched by ActivityManager::begin.
-patch Runtime.render_lock _ZZN15ActivityManager5beginERK12XpAppRuntimeENUlvE_4_FUNEv # ActivityManager::begin overwrites this null static slot before xp_app_init; synchronous mutex/task primitive.
-patch Runtime.render_try_lock _ZZN15ActivityManager5beginERK12XpAppRuntimeENUlvE0_4_FUNEv # ActivityManager::begin overwrites this null static slot before xp_app_init; synchronous mutex/task primitive.
-patch Runtime.render_owned_by_current_task_retire_p18 _ZZN15ActivityManager5beginERK12XpAppRuntimeENUlvE1_4_FUNEv # ActivityManager::begin overwrites this null static slot before xp_app_init; synchronous mutex/task primitive.
-patch Runtime.model_lock _ZZN15ActivityManager5beginERK12XpAppRuntimeENUlvE2_4_FUNEv # ActivityManager::begin overwrites this null static slot before xp_app_init; synchronous mutex/task primitive.
-patch Runtime.model_unlock _ZZN15ActivityManager5beginERK12XpAppRuntimeENUlvE3_4_FUNEv # ActivityManager::begin overwrites this null static slot before xp_app_init; synchronous mutex/task primitive.
-patch Runtime.notify_render _ZZN15ActivityManager5beginERK12XpAppRuntimeENUlvE4_4_FUNEv # ActivityManager::begin overwrites this null static slot before xp_app_init; synchronous mutex/task primitive.
-patch Runtime.render_unlock _ZZN15ActivityManager5beginERK12XpAppRuntimeENUlPvE_4_FUNES3_ # ActivityManager::begin overwrites this null static slot before xp_app_init; synchronous mutex/task primitive.
+patch Runtime.render_lock xp_platform_render_lock # ActivityManager::begin overwrites this null static slot before xp_app_init; synchronous mutex/task primitive.
+patch Runtime.render_try_lock xp_platform_render_try_lock # ActivityManager::begin overwrites this null static slot before xp_app_init; synchronous mutex/task primitive.
+patch Runtime.render_owned_by_current_task_retire_p18 xp_platform_render_owned # ActivityManager::begin overwrites this null static slot before xp_app_init; synchronous mutex/task primitive.
+patch Runtime.model_lock xp_platform_model_lock # ActivityManager::begin overwrites this null static slot before xp_app_init; synchronous mutex/task primitive.
+patch Runtime.model_unlock xp_platform_model_unlock # ActivityManager::begin overwrites this null static slot before xp_app_init; synchronous mutex/task primitive.
+patch Runtime.notify_render xp_platform_notify_render # ActivityManager::begin overwrites this null static slot before xp_app_init; synchronous mutex/task primitive.
+patch Runtime.render_unlock xp_platform_render_unlock # ActivityManager::begin overwrites this null static slot before xp_app_init; synchronous mutex/task primitive.
 dispatch theme.battery (?:_ZNK9BaseTheme15drawBatteryLeftERK11GfxRenderer4Rectb) _ZTV(?:9BaseTheme|9LyraTheme|16Lyra3CoversTheme|16RoundedRaffTheme) .*16batteryFillStyle.* # UITheme::setTheme stores one of these four concrete themes; select only the invoked virtual method.
 dispatch panel.selectDriver (?:_ZN7freeink14FreeInkDisplay12selectDriverEv) _ZTVN7freeink15RustPanelDriverE (?:.*17setBackgroundHint.*) # FreeInkDisplay.cpp calls these named _driver methods; default X3 selectDriver installs RustPanelDriver.
 dispatch panel.begin (?:_ZN7freeink14FreeInkDisplay5beginEv) _ZTVN7freeink15RustPanelDriverE (?:.*5begin.*|.*12busyPolarity.*|.*4coCs.*|.*8geometry.*|.*5spiHz.*|.*7spiMiso.*|.*15usesExternalBus.*) # FreeInkDisplay.cpp calls these named _driver methods; default X3 selectDriver installs RustPanelDriver.
@@ -1014,3 +1014,10 @@ import xp_end_release # End-page string storage, lock and display services.
 import millis # Arduino monotonic milliseconds, no caller storage or callbacks.
 import delay # Arduino loop task delay, no caller storage or callbacks.
 import yield # Arduino scheduler yield, no caller storage or callbacks.
+import xp_platform_render_lock # Shared ActivityManager synchronization primitive, also serves legacy runtime callers.
+import xp_platform_render_try_lock # Shared ActivityManager synchronization primitive, also serves legacy runtime callers.
+import xp_platform_render_owned # Shared ActivityManager synchronization primitive, also serves legacy runtime callers.
+import xp_platform_render_unlock # Shared ActivityManager synchronization primitive, also serves legacy runtime callers.
+import xp_platform_model_lock # Shared ActivityManager synchronization primitive, also serves legacy runtime callers.
+import xp_platform_model_unlock # Shared ActivityManager synchronization primitive, also serves legacy runtime callers.
+import xp_platform_notify_render # Shared ActivityManager synchronization primitive, also serves legacy runtime callers.

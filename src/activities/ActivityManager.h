@@ -25,6 +25,11 @@ enum class HomeMenuItem { NONE, FILE_BROWSER, LIBRARY, OPDS_BROWSER, FILE_TRANSF
 // Compatibility facade. Rust owns activities, pending transitions, and visit state.
 class ActivityManager {
   friend class RenderLock;
+  friend void* xp_platform_render_lock(void);
+  friend void* xp_platform_render_try_lock(void);
+  friend uint8_t xp_platform_render_owned(void);
+  friend void xp_platform_notify_render(void);
+
   friend void xp_settings_shell_metrics(XpUiUtilityFacts*, XpUiSettingsLayout*);
 
  protected:

@@ -15,6 +15,8 @@ extern "C" [[noreturn]] void unserved(const char* name) {
   std::exit(86);
 }
 
+extern "C" void crust_sim_turn();
+
 namespace {
 void check(bool ok, const char* name) {
   if (!ok) {
@@ -108,9 +110,6 @@ void setupProbe() {
   xp_hal_verify_wake(&wake, 400);
 }
 
-bool rendering;
-bool model;
-bool pending;
 void bootProbe() {
   std::puts("Boot probe, omits setup and font discovery, no Home frame drawn");
   resources.font_owner = &fontOwner;
@@ -119,31 +118,6 @@ void bootProbe() {
     return 0;  // English on the blank public X3 card.
   };
   epub.clipping_physical = &clipping;
-  runtime.render_lock = []() -> void* {
-    check(!rendering, "recursive render lock");
-    std::puts("call render.lock");
-    rendering = true;
-    return &rendering;
-  };
-  runtime.render_unlock = [](void* token) {
-    check(rendering && token == &rendering, "render unlock");
-    std::puts("call render.unlock");
-    rendering = false;
-  };
-  runtime.model_lock = [] {
-    check(!model, "recursive model lock");
-    std::puts("call model.lock");
-    model = true;
-  };
-  runtime.model_unlock = [] {
-    check(model, "model unlock");
-    std::puts("call model.unlock");
-    model = false;
-  };
-  runtime.notify_render = [] {
-    std::puts("request refresh");
-    pending = true;
-  };
   XpAppCompatibility compatibility{};
   const XpAppPlatform platform{&resources, &runtime, &epub};
   std::puts("call xp_app_init");
@@ -153,16 +127,7 @@ void bootProbe() {
   event.value.navigate.kind = XP_APP_BOOT;
   std::puts("call xp_app_event");
   xp_app_event(&event);
-  // A continued run will drain a notification only after the loop returns.
-  std::puts("call xp_app_loop");
-  xp_app_loop();
-  if (pending) {
-    pending = false;
-    XpAppRenderToken token{runtime.render_lock()};
-    std::puts("call xp_app_render");
-    xp_app_render(&token);
-    runtime.render_unlock(token.lock);
-  }
+  crust_sim_turn();
 }
 }  // namespace
 

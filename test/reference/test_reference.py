@@ -214,5 +214,77 @@ class Dependencies(unittest.TestCase):
             rec.panel.transaction(b'\x02\0')
 
 
+class Published(unittest.TestCase):
+    def test_compare_fresh_receipt(self):
+        import crosspoint
+        import published
+        import sys
+
+        with tempfile.TemporaryDirectory() as folder:
+            directory = Path(folder)
+            root = fixture(directory)
+            path = root / 'manifest.json'
+            manifest = json.loads(path.read_bytes())
+            run, = manifest['runs']
+            shot, = run['screens']
+            shot['startup'] = dict(controller_refreshes=['full'], panel_refreshes=1)
+            save(path, manifest)
+            picture = root / shot['image']
+            sid = shot['id']
+            row = dict(contract=rec.contracts.contract_hash(run['contract'], 'x3'),
+                       shots={sid: [published.pixels(picture), shot['png_sha256']]},
+                       refresh={'total': 1, 'startup': [0], sid: [0]}, card=list(range(len(run['card_files']))))
+            index = directory / 'index'
+            data = dict(version=1, image=crosspoint.IMAGE, emulator=rec.EMULATOR, kinds=['full'],
+                        files=list(run['card_files'].items()), cases={NAME: row})
+            save(index, data)
+
+            def compare(status):
+                with patch.object(published, 'INDEX', index), redirect_stdout(io.StringIO()) as output, \
+                        patch.object(sys, 'argv', ['crosspoint.py', 'compare', folder]):
+                    self.assertEqual(crosspoint.main(), status, output.getvalue())
+                return output.getvalue()
+
+            self.assertEqual(compare(0), '')
+            with Image.open(picture) as original:
+                changed = original.convert('RGB')
+            changed.putpixel((1, 1), (1, 0, 0))
+            changed.save(picture)
+            self.assertIn('picture ' + sid, compare(1))
+            row['accepted'] = {'shots': {sid: {'pixels': published.pixels(picture)}}}
+            save(index, data)
+            self.assertEqual(compare(0), '')
+            shot['controller_refreshes'] = ['fast']
+            save(path, manifest)
+            self.assertIn('refresh ' + sid, compare(1))
+            shot['controller_refreshes'] = ['full']
+            del run['card_files']['/.crosspoint/settings.json']
+            save(path, manifest)
+            self.assertIn('card /.crosspoint/settings.json', compare(1))
+
+    def test_pixel_cache_suffix_is_narrow(self):
+        import published
+        path = '/.crosspoint/epub_25_1_42/img_1_0.'
+        files = {path + 'px2': 'a', '/user.px2': 'b'}
+        self.assertEqual(published.pixel_caches(files), {path + 'pxc': 'a', '/user.px2': 'b'})
+        with self.assertRaisesRegex(ValueError, 'duplicate'):
+            published.pixel_caches({**files, path + 'pxc': 'a'})
+
+    def test_sleep_cache_rename_still_requires_one_copy(self):
+        import published
+
+        index = {'files': [['old', 'a']]}
+        row = {'card': [0], 'accepted': {'card': {'rename': ['old', 'new']}}}
+
+        def changes(files):
+            return list(published.card_changes(index, row, None, {'card_files': files}))
+
+        self.assertFalse(changes({'old': 'a'}))
+        self.assertFalse(changes({'new': 'a'}))
+        self.assertTrue(changes({}))
+        self.assertTrue(changes({'new': 'b'}))
+        self.assertTrue(changes({'old': 'a', 'new': 'a'}))
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -399,12 +399,14 @@ keep a full framebuffer in external RAM.
   Crust refreshes the whole screen on these boards
   (`xp-ffi/src/app/transfer/paint.rs:493–526`). A change here awaits a
   check on hardware.
-- **Calibre heading on the X4 with UC8279.** A new clock minute, a battery
-  change or a rotation that changes the heading makes Crust refresh the
-  whole screen once (`xp-ffi/src/app/transfer/paint/bands.rs:144–156`,
-  `xp-ffi/src/app/scene/list/progress.rs:85–110`). By source reading,
-  CrossPoint 2.1.0 refreshes only the status area during the same visit,
-  so the old heading stays until the next full refresh
+- **Calibre status on the X4 with UC8279.** If anything outside the status
+  area has changed since the last paint of the same visit, Crust refreshes
+  the whole screen once. This can happen when the clock shows a new minute,
+  the battery indicator changes or a memory error message covers the page
+  while Crust copies a file name (`xp-ffi/src/app/transfer.rs:157–161,455–501`,
+  `xp-ffi/src/app/transfer/paint/bands.rs:144–156,181–187`).
+  By source reading, CrossPoint 2.1.0 refreshes only the status area during
+  the same visit, so the old heading stays until the next full refresh
   (`CalibreConnectActivity.cpp:176–179,195–198,240–245`).
 - **Home.** Crust keeps decoded covers in RAM while Home is open so that
   moving the selection can reuse them without reading the card again.

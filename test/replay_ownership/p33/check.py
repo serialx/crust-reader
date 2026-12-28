@@ -150,6 +150,12 @@ def stage_frame(work, change=None):
     if change:
         name = next(name for name, text in shipping.items() if change[0] in text)
         shipping[name] = replace_once(shipping[name], *change)
+    # Supply one active kerning table in place of the device font registry.
+    copy = replace_once(shipping["sleep_copy.rs"], '#[cfg(feature = "sd-font-catalog")]', '')
+    shipping["sleep_copy.rs"] = replace_once(copy, """let fonts = target().fonts;
+        let tables =
+            super::record::menu_tables(crate::font_sd::control(fonts), &(*fonts).builtin_ui);""",
+                                            "let tables = 1;")
     # The copy cannot keep a pointer into the caller's title cut. Check it before use.
     draw = "header(plan, command, clip, h, sample, Source::List)"
     shipping["leaves.rs"] = replace_once(shipping["leaves.rs"], draw, "{ assert!(h.cut.is_null()); " + draw + " }")
@@ -245,10 +251,13 @@ FRAME_FAULTS = (
     ("a sleep copy in the present orientation", "turn(copy.orientation);", ""),
     ("a sleep copy that stays turned", "    turn(current);\n", ""),
     ("a sleep copy that records twice", "if copy.pixels.is_some() {", "if false {"),
-    ("a sleep copy that keeps its pixels", "    copy.drop_pixels();\n    if let", "    if let"),
+    ("a sleep copy that keeps its pixels", "        copy.drop_pixels();", ""),
+    ("a reader copy dropped on first release", "if !core::mem::take(&mut copy.keep_for_artwork)", "if true"),
+    ("a reader copy kept on second release", "core::mem::take(&mut copy.keep_for_artwork)", "copy.keep_for_artwork"),
+    ("a Files or Library copy marked for retention", "_first == First::Reader", "_first != First::Later"),
     ("a sleep copy with live texts", "text.data = at;", ""),
     ("a sleep copy with the live title cut", "h.cut = ptr::null_mut();", ""),
-    ("a sleep copy that records too early", "first == First::Now && !", "!"),
+    ("a sleep copy that records too early", "first != First::Later && !", "!"),
     ("a sleep copy that promises pixels it cannot repeat", "if repeat { &REPEAT }", "if true { &REPEAT }"),
     ("a popup window with the list history", "screen == LIST_WINDOW", "screen != LIST_WINDOW"),
     ("settings glyphs that a choice drops", "Underlay::Settings => matches!(entry, Entry::Options(..))",

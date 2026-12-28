@@ -210,7 +210,7 @@ replay_percent(&*owner, &*parent, count, &mut request)
 list_rows(&mut request)
 list_rows(request: &mut Delivery)
 current_source() !=
-sleep_copy::described( app, commands, &record.receipt, record.status, Underlay::Standard, First::Now, self.out, &mut |c| { if labels.kind == LIBRARY && c.resource == library_view::HEADER { return library_title(labels, c, record.status?, &mut title); } labels.leaf(c) }, )
+sleep_copy::described( app, commands, &record.receipt, record.status, Underlay::Standard, match labels.kind { FILES | LIBRARY => First::Now, _ => First::Reader, }, self.out, &mut |c| { if labels.kind == LIBRARY && c.resource == library_view::HEADER { return library_title(labels, c, record.status?, &mut title); } labels.leaf(c) }, )
 layered::replay( app, &scene(commands), &recorder, style(labels), published, self.visit, self.context, self.out, )
 [rust/crates/xp-ffi/src/app/epub/children/end.rs]
 displayed::prepare(slot, shown, &labels, None, ptr::null_mut())

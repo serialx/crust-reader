@@ -745,6 +745,7 @@ mod app {
                 #[derive(PartialEq)]
                 pub enum First {
                     Now,
+                    Reader,
                 }
                 /// The texts are owned, as in the live copy, which has its own test in p33.
                 pub struct Stored {
@@ -813,7 +814,14 @@ mod app {
                     out: Raw,
                     leaf: &mut dyn FnMut(&Command) -> Option<Leaf>,
                 ) -> bool {
-                    assert!(underlay == Underlay::Standard && first == First::Now);
+                    use xp_ui::home::{file_view, library_view};
+                    // covered() uses two Files rows without the regular footer.
+                    let covered = matches!(commands, [_, a, b] if a.resource == 6 && b.resource == 6);
+                    let shelf = covered || commands.iter().any(|c| {
+                        matches!(c.resource, file_view::FOOTER | library_view::FOOTER)
+                    });
+                    assert!(underlay == Underlay::Standard);
+                    assert!(first == if shelf { First::Now } else { First::Reader });
                     if fails("commands") {
                         return false;
                     }

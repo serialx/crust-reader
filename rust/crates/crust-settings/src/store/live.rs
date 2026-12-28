@@ -26,6 +26,7 @@ impl<'a> Settings<'a> {
         }
     }
 
+    #[inline(always)]
     fn scalar(&self, field: Field) -> &AtomicU8 {
         if field == at::quickResumeSleepScreen {
             self.resume
@@ -35,10 +36,12 @@ impl<'a> Settings<'a> {
         }
     }
 
+    #[inline(always)]
     pub fn get(&self, field: Field) -> u8 {
         self.scalar(field).load(Relaxed)
     }
 
+    #[inline(always)]
     pub fn set(&self, field: Field, value: u8) {
         self.scalar(field).store(value, Relaxed)
     }

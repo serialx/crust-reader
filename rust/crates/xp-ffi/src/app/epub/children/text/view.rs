@@ -265,19 +265,23 @@ impl Owner {
         }
     }
 
+    // Keep the temporary family copy off the row-build and popup stacks.
+    #[cfg(all(feature = "display-uc8253", crust_shipping))]
+    #[inline(never)]
+    fn sample_font(&self, loaded_id: impl FnOnce(&[u8]) -> i32) -> i32 {
+        let fields = self.fields();
+        let points = fields.0.get(at::fontPointSize);
+        app()
+            .epub
+            .resolve_font(points, fields.family(&mut [0; 32]), loaded_id)
+    }
+
     unsafe fn present(&self, view: &SceneView) -> bool {
         #[cfg(all(feature = "display-uc8253", crust_shipping))]
         {
-            let fields = self.fields();
-            let points = fields.0.get(at::fontPointSize);
-            let font = app()
-                .epub
-                .resolve_font(points, fields.family(&mut [0; 32]), |family| {
-                    crate::font_sd::catalog::loaded_id(
-                        app().resources.font_owner.get().cast(),
-                        family,
-                    )
-                });
+            let font = self.sample_font(|family| {
+                crate::font_sd::catalog::loaded_id(app().resources.font_owner.get().cast(), family)
+            });
             if replay::show(self, font, view) {
                 return true;
             }

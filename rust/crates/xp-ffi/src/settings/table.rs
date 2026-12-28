@@ -36,10 +36,12 @@ pub(crate) fn record() -> Record {
 }
 /// Lend the published fields without creating a reference to the complete
 /// object. Padding and the radio region belong to the native owner.
+#[inline(always)]
 pub(crate) fn live() -> crust_app::settings::Settings<'static> {
     published().0
 }
 
+#[inline(always)]
 fn published() -> (
     crust_app::settings::Settings<'static>,
     *const crust_app::settings::store::radio::Radio,
@@ -140,16 +142,17 @@ pub(super) unsafe fn write(json: &JsonOps, span: wire::Span) {
             _ => number(row.key, r.get(*field)),
         }
     }
-    for (key, field) in FRONT_KEYS.into_iter().zip([
+    const FRONT: [Setting; 4] = [
         at::frontButtonBack,
         at::frontButtonConfirm,
         at::frontButtonLeft,
         at::frontButtonRight,
-    ]) {
+    ];
+    for (&key, &field) in FRONT_KEYS.iter().zip(&FRONT) {
         number(key, r.get(field));
     }
     number(c"fontSize", r.get(at::fontPointSize));
-    for (key, field) in [
+    for &(key, field) in &[
         (c"sdFontFamilyName", at::sdFontFamilyName),
         (c"uiFontFamilyName", at::uiFontFamilyName),
         (c"dictionaryName", at::dictionaryName),

@@ -1,33 +1,86 @@
 name: Compile Release
 
-# Build and attach firmware only after a release is published. The release tag
-# supplies both the source revision and the version in each asset name.
-
 on:
   release:
     types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Published final release tag to fill in, e.g. 2.1.0-crust.9'
+        required: true
+        type: string
 
 permissions:
   contents: read
 
+env:
+  RELEASE_TAG: ${{ github.event.release.tag_name || inputs.tag }}
+
 jobs:
-  build-release:
-    # Pre-releases use the manually dispatched candidate artifacts.
-    if: github.event.release.prerelease == false
+  check-release:
+    # Published pre-releases still use the candidate workflow.
+    if: github.event_name == 'workflow_dispatch' || github.event.release.prerelease == false
     runs-on: ubuntu-latest
-    env:
-      PIO_ENV: gh_release
-    outputs:
-      asset: ${{ steps.asset.outputs.name }}
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: refs/tags/${{ github.event.release.tag_name }}
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+
+      - name: Require a published final release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release view --repo "$GITHUB_REPOSITORY" --json tagName,isDraft,isPrerelease,publishedAt -- "$RELEASE_TAG" |
+            python3 .github/scripts/release_assets.py -- "$RELEASE_TAG"
+
+  build-release:
+    needs: check-release
+    name: Build ${{ matrix.device }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - pio_env: gh_release
+            device: x3-x4
+            mcu: esp32c3
+          - pio_env: sticky-gh_release
+            device: sticky
+            mcu: esp32s3
+          - pio_env: x4pro-gh_release
+            device: x4pro
+            mcu: esp32s3
+          - pio_env: x4c-gh_release
+            device: x4c
+            mcu: esp32s3
+          - pio_env: papermono-gh_release
+            device: papermono
+            mcu: esp32s3
+          - pio_env: metalio_eink4-gh_release
+            device: metalio_eink4
+            mcu: esp32s3
+          - pio_env: eego_a4-gh_release
+            device: eego_a4
+            mcu: esp32s3
+          - pio_env: picco-gh_release
+            device: picco
+            mcu: esp32s3
+          - pio_env: onepage-gh_release
+            device: onepage
+            mcu: esp32c61
+          - pio_env: ws397-gh_release
+            device: ws397
+            mcu: esp32s3
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: refs/tags/${{ env.RELEASE_TAG }}
           submodules: recursive
+          persist-credentials: false
 
       - name: Validate release version
-        env:
-          RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: bash .github/scripts/validate-release-version.sh "$RELEASE_TAG"
 
       - uses: actions/setup-python@v6
@@ -52,9 +105,16 @@ jobs:
             "reedsolo>=1.5.3,<1.8" "esp-idf-size>=2.0.0" "esp-coredump>=1.14.0"
 
       - name: Set up Rust
+        id: rust
         uses: ./.github/actions/setup-rust-esp
         with:
-          mcu: esp32c3
+          mcu: ${{ matrix.mcu }}
+
+      - name: Cache PlatformIO packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: pio-v4-${{ runner.os }}-${{ matrix.pio_env }}-${{ steps.rust.outputs.cache-key }}-${{ hashFiles('platformio.ini', 'scripts/patch_pioarduino_cache.py') }}
 
       - name: Pin pioarduino core inside the platform penv
         run: |
@@ -62,26 +122,33 @@ jobs:
           # Envs with custom_sdkconfig run a nested `pio run` from
           # ~/.platformio/penv. Keep that core on the same version as the outer core.
           # See https://github.com/pioarduino/platform-espressif32/issues/529
-          pio pkg install -e "$PIO_ENV"
+          pio pkg install -e "${{ matrix.pio_env }}"
           uv pip install --python ~/.platformio/penv/bin/python "pioarduino==6.1.19"
           ~/.platformio/penv/bin/pio --version
 
-      - name: Build CrossPoint
-        run: pio run -e "$PIO_ENV" -j1
+      - name: Build release firmware
+        run: pio run -e "${{ matrix.pio_env }}" -j1
 
       - name: Prepare firmware asset
-        id: asset
-        env:
-          RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
-          asset="crust-${RELEASE_TAG}-x3-x4.bin"
-          cp ".pio/build/${PIO_ENV}/firmware.bin" "$asset"
-          echo "name=$asset" >> "$GITHUB_OUTPUT"
+          mkdir -p dist
+          cp ".pio/build/${{ matrix.pio_env }}/firmware.bin" "dist/crust-${RELEASE_TAG}-${{ matrix.device }}.bin"
+
+      - name: Stage firmware asset
+        uses: actions/upload-artifact@v6
+        with:
+          name: release-${{ matrix.device }}
+          path: dist/crust-${{ env.RELEASE_TAG }}-${{ matrix.device }}.bin
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
 
       - name: Prepare license asset
-        run: python3 scripts/build_release_license.py --env "$PIO_ENV" --output dist/LICENSE
+        if: matrix.device == 'x3-x4'
+        run: python3 scripts/build_release_license.py --env gh_release --output dist/LICENSE
 
       - name: Stage license asset
+        if: matrix.device == 'x3-x4'
         uses: actions/upload-artifact@v6
         with:
           name: release-license
@@ -89,41 +156,41 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-      - name: Stage firmware asset
-        uses: actions/upload-artifact@v6
-        with:
-          name: ${{ steps.asset.outputs.name }}
-          path: ${{ steps.asset.outputs.name }}
-          if-no-files-found: error
-          retention-days: 1
-          compression-level: 0
-
   publish-release:
-    needs: build-release
+    needs: [check-release, build-release]
+    # Collect successful boards even when part of the matrix failed.
+    if: ${{ !cancelled() && needs.check-release.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
-      - name: Download firmware asset
-        uses: actions/download-artifact@v4
+      # Use the workflow revision for the helper. Older tags predate it.
+      - uses: actions/checkout@v6
         with:
-          path: dist
-          name: ${{ needs.build-release.outputs.asset }}
+          sparse-checkout: .github/scripts
+          persist-credentials: false
 
-      - name: Download license asset
-        uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v4
         with:
-          name: release-license
+          pattern: release-*
+          merge-multiple: true
           path: dist
 
-      - name: Attach firmware assets
+      - name: Attach missing assets and report incomplete builds
         env:
           GH_TOKEN: ${{ github.token }}
-          ASSET: ${{ needs.build-release.outputs.asset }}
-          RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
-          test -n "$ASSET"
-          test -s "dist/$ASSET"
-          test -s dist/LICENSE
-          gh release upload "$RELEASE_TAG" "dist/$ASSET" dist/LICENSE \
-            --repo "$GITHUB_REPOSITORY" --clobber
+          set -euo pipefail
+          mkdir -p dist
+          gh release view --repo "$GITHUB_REPOSITORY" --json tagName,isDraft,isPrerelease,publishedAt,assets \
+            -- "$RELEASE_TAG" > "$RUNNER_TEMP/release.json"
+          status=0
+          python3 .github/scripts/release_assets.py -- "$RELEASE_TAG" dist \
+            < "$RUNNER_TEMP/release.json" > "$RUNNER_TEMP/uploads" || status=1
+          while IFS= read -r file; do
+            if ! gh release upload "$RELEASE_TAG" "$file" --repo "$GITHUB_REPOSITORY" < /dev/null; then
+              echo "::error::Failed to attach $file"
+              status=1
+            fi
+          done < "$RUNNER_TEMP/uploads"
+          exit "$status"

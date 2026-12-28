@@ -66,6 +66,7 @@ unsafe extern "C" {
     // SAFETY: The heap query sums free bytes for any capability mask.
     #[cfg(not(crust_shipping))]
     pub(crate) safe fn heap_caps_get_free_size(caps: u32) -> usize;
+    #[cfg(not(crust_shipping))]
     fn esp_timer_get_time() -> i64;
 }
 #[cfg(crust_shipping)]
@@ -115,7 +116,12 @@ unsafe extern "C" fn heap(largest: bool) -> u32 {
     }
 }
 unsafe extern "C" fn clock() -> u32 {
-    (esp_timer_get_time() as u64 / 1000) as u32
+    #[cfg(crust_shipping)]
+    return (crust_platform::micros() / 1000) as u32;
+    #[cfg(not(crust_shipping))]
+    {
+        (esp_timer_get_time() as u64 / 1000) as u32
+    }
 }
 struct Physical;
 // SAFETY: native leaves construct and operate only the pinned, correctly sized slot.

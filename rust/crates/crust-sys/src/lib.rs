@@ -77,3 +77,24 @@ pub fn trace(bytes: &[u8]) {
         write(1, bytes.as_ptr(), bytes.len());
     }
 }
+
+#[cfg(target_os = "none")]
+unsafe extern "C" {
+    // SAFETY: these Arduino and IDF operations accept only value arguments.
+    pub safe fn millis() -> u32;
+    // SAFETY: called from the loop task, with no borrowed scheduler state.
+    pub safe fn delay(ms: u32);
+    // SAFETY: yields the current task without borrowing caller state.
+    #[link_name = "yield"]
+    pub safe fn yield_task();
+    // SAFETY: the monotonic counter is a read-only value.
+    pub safe fn esp_timer_get_time() -> i64;
+    // SAFETY: StartupResources consumes two booleans synchronously.
+    pub safe fn logStartupActivity(crash: bool, entering: bool);
+}
+
+// Logging.h has the same C++ ABI in the firmware and in the native driver.
+unsafe extern "C" {
+    #[link_name = "_Z9logPrintfPKcS0_S0_z"]
+    pub fn log_printf(level: *const u8, tag: *const core::ffi::c_char, format: *const u8, ...);
+}

@@ -48,7 +48,7 @@ pub(super) fn run(app: &App) {
 }
 
 fn now(app: &App) -> u32 {
-    unsafe { (app.runtime.now_ms)() }
+    app.runtime.clock_ms()
 }
 fn elapsed(app: &App, since: u32) -> u32 {
     now(app).wrapping_sub(since)
@@ -384,7 +384,7 @@ fn finish_exclusive(app: &App, state: &mut State, input: bool, fading_fix: u8) {
     poll_display(app, state, input, prevent_sleep, fading_fix);
     unsafe {
         app.runtime.power_saving(u8::from(!prevent_sleep));
-        (app.runtime.delay_ms)(if prevent_sleep { 10 } else { 50 });
+        app.runtime.wait_ms(if prevent_sleep { 10 } else { 50 });
     }
 }
 
@@ -392,7 +392,7 @@ fn finish_exclusive(app: &App, state: &mut State, input: bool, fading_fix: u8) {
 fn idle(app: &App, last_activity: u32, idle_power_saving: u32) {
     let token = unsafe { (app.runtime.render_try_lock)() };
     if token.is_null() {
-        unsafe { (app.runtime.delay_ms)(10) };
+        app.runtime.wait_ms(10);
         return;
     }
     let guard = RenderGuard {
@@ -404,6 +404,9 @@ fn idle(app: &App, last_activity: u32, idle_power_saving: u32) {
     if skip_delay {
         unsafe {
             app.runtime.power_saving(0);
+            #[cfg(crust_shipping)]
+            crust_platform::yield_task();
+            #[cfg(not(crust_shipping))]
             (app.runtime.yield_task)();
         }
     } else if elapsed(app, last_activity) >= idle_power_saving
@@ -414,6 +417,6 @@ fn idle(app: &App, last_activity: u32, idle_power_saving: u32) {
             app.runtime.idle_wait(50, 10);
         }
     } else {
-        unsafe { (app.runtime.delay_ms)(10) };
+        app.runtime.wait_ms(10);
     }
 }

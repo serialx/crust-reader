@@ -77,6 +77,7 @@ unsafe extern "C" {
     pub(super) static XP_BOOT_VERSION: *const u8;
     pub(super) static XP_BOOT_PRODUCT: *const u8;
     pub(super) safe fn xp_boot_panic() -> *const u8;
+    #[cfg(not(crust_shipping))]
     pub(super) safe fn logStartupActivity(crash: bool, entering: bool);
     pub(super) fn xp_boot_forget(slot: *mut core::ffi::c_void);
     pub(super) safe fn xp_boot_failed() -> !;

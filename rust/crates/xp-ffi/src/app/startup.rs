@@ -22,10 +22,14 @@ use xp_ui::{
     scene::{Arena, Command, Refresh},
 };
 
+#[cfg(not(crust_shipping))]
+use super::reader_layout::logStartupActivity as log_startup;
 use super::reader_layout::{
-    boot as screen_layout, logStartupActivity, xp_boot_failed, xp_boot_forget, xp_boot_panic,
-    XP_BOOT_PRODUCT, XP_BOOT_VERSION,
+    boot as screen_layout, xp_boot_failed, xp_boot_forget, xp_boot_panic, XP_BOOT_PRODUCT,
+    XP_BOOT_VERSION,
 };
+#[cfg(crust_shipping)]
+use crust_platform::log_startup;
 
 #[cfg(any(
     not(feature = "band-only"),
@@ -70,7 +74,7 @@ pub(super) fn create(kind: u8) -> Option<Owner> {
 impl Startup {
     #[inline(never)]
     pub(super) fn enter(&self, app: &App) {
-        logStartupActivity(matches!(self, Self::Crash(_)), true);
+        log_startup(matches!(self, Self::Crash(_)), true);
         match self {
             Self::Splash => {
                 let mut commands = [Command::default(); 5];
@@ -90,7 +94,7 @@ impl Startup {
     }
 
     pub(super) fn exit(&self) {
-        logStartupActivity(matches!(self, Self::Crash(_)), false);
+        log_startup(matches!(self, Self::Crash(_)), false);
         if let Self::Crash(slot) = self {
             // SAFETY: exit holds the render lock and the receipt lives through withdrawal.
             unsafe { xp_boot_forget(slot.get().cast()) };

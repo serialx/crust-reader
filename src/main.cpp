@@ -718,7 +718,6 @@ const XpAppRuntime& appRuntime() {
       .now_ms = []() -> uint32_t { return millis(); },
       .delay_ms = [](uint32_t ms) { delay(ms); },
       .raw_input_sample = [](XpHalRawInput* out) { *out = gpio.rawInputSample(); },
-      .yield_task = [] { yield(); },
       .power_context = [](XpHalPowerContext* out) { *out = powerManager.context(); },
       .tilt_context = [](XpHalTiltContext* out) { *out = halTiltSensor.context(); },
       .battery_capacity_step = []() -> uint8_t { return BatteryMonitor::loadDesignCapacity(); },

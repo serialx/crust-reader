@@ -709,6 +709,7 @@ pub struct Runtime {
     pub idle_wait: unsafe extern "C" fn(u32, u32),
     #[cfg(not(feature = "app-test"))]
     pub raw_input_sample: unsafe extern "C" fn(*mut RawInput),
+    #[cfg(not(crust_shipping))]
     pub yield_task: unsafe extern "C" fn(),
     #[cfg(feature = "app-test")]
     pub power_saving: unsafe extern "C" fn(u8),
@@ -765,10 +766,11 @@ pub struct Runtime {
 }
 
 const _: () = {
-    assert!(core::mem::size_of::<Runtime>() == 34 * core::mem::size_of::<usize>());
+    let slots = if cfg!(crust_shipping) { 33 } else { 34 };
+    assert!(core::mem::size_of::<Runtime>() == slots * core::mem::size_of::<usize>());
     assert!(
         core::mem::offset_of!(Runtime, render_owned_by_current_task_retire_p18)
-            == 33 * core::mem::size_of::<usize>()
+            == (slots - 1) * core::mem::size_of::<usize>()
     );
 };
 

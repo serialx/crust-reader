@@ -20,3 +20,12 @@ pub(super) unsafe fn release(domain: u8, data: *mut u8, _: usize) {
         crust_sys::free(data);
     }
 }
+
+pub use crust_sys::{
+    delay as delay_ms, logStartupActivity as log_startup, millis as now_ms, yield_task,
+};
+
+#[inline]
+pub fn micros() -> u64 {
+    crust_sys::esp_timer_get_time() as u64
+}

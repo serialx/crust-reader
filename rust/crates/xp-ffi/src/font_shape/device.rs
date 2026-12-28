@@ -16,6 +16,7 @@ use xp_shape::{
 unsafe extern "C" {
     fn fiFontMalloc(bytes: usize) -> *mut c_void;
     fn fiFontFree(block: *mut c_void);
+    #[cfg(not(crust_shipping))]
     fn esp_timer_get_time() -> i64;
     // SAFETY: The heap query sums free bytes for any capability mask.
     safe fn heap_caps_get_free_size(caps: u32) -> usize;
@@ -62,7 +63,12 @@ unsafe impl Host for Device {
         heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL)
     }
     fn millis() -> u32 {
-        (unsafe { esp_timer_get_time() } as u64 / 1000) as u32
+        #[cfg(crust_shipping)]
+        return (crust_platform::micros() / 1000) as u32;
+        #[cfg(not(crust_shipping))]
+        {
+            (unsafe { esp_timer_get_time() } as u64 / 1000) as u32
+        }
     }
 
     #[inline(never)]

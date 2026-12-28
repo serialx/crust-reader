@@ -168,11 +168,6 @@ void bootProbe() {
 
 extern "C" const char* const XP_BOOT_PRODUCT = CRUST_PRODUCT_NAME;
 extern "C" const char* const XP_BOOT_VERSION = CROSSPOINT_VERSION;
-extern "C" void logStartupActivity(bool crash, bool entering) {
-  std::puts("call logStartupActivity");
-  std::printf("activity %s %s\n", entering ? "enter" : "exit", crash ? "Crash" : "Boot");
-}
-
 extern "C" void protect_data();
 int main(int argc, char** argv) {
   std::setbuf(stdout, nullptr);

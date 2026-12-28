@@ -455,7 +455,9 @@ typedef struct {
 #else
   void (*raw_input_sample)(XpHalRawInput* out);
 #endif
+#if !defined(ARDUINO) || defined(XP_APP_TEST)
   void (*yield_task)(void);
+#endif
 // Fixture-only alternative (HOST-RETIRE); absent from firmware.
 #ifdef XP_APP_TEST
   void (*power_saving)(uint8_t enabled);
@@ -564,8 +566,13 @@ static_assert(offsetof(XpHalRawInput, first) == 4);
 static_assert(offsetof(XpHalRawInput, second) == 8);
 static_assert(sizeof(XpHalPowerContext) == sizeof(void*) + sizeof(XpHalPowerServices));
 static_assert(sizeof(XpHalTiltContext) == sizeof(void*) + sizeof(XpHalTiltServices));
+#if defined(ARDUINO) && !defined(XP_APP_TEST)
+static_assert(sizeof(XpAppRuntime) == 33 * sizeof(void*));
+static_assert(offsetof(XpAppRuntime, render_owned_by_current_task_retire_p18) == 32 * sizeof(void*));
+#else
 static_assert(sizeof(XpAppRuntime) == 34 * sizeof(void*));
 static_assert(offsetof(XpAppRuntime, render_owned_by_current_task_retire_p18) == 33 * sizeof(void*));
+#endif
 static_assert(offsetof(XpAppEvent, kind) == 0);
 static_assert(sizeof(XpAppSettings) == 28);
 static_assert(sizeof(XpAppDisplayGeometry) == 16);

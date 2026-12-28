@@ -1,7 +1,7 @@
 e21a923578c38a23c03ee8f7b0c17f0b58262d273a0b0353567368e13f708c8e  lib/GfxRenderer/GfxRenderer.h
 e97aa216c59ae878d149e334c28ee41b37c3581f1b02b494628f082f2f93bae6  lib/GfxRenderer/PresentationSource.h
 59e64838841b567a6079382b55cd3787858852994a9c5f3f9b6518e9a317fb30  rust/crates/xp-ffi/src/app/dialog.rs
-6516877b17d88adf7dd48013f61d441636476bf9cb564f98047a5c84f4a706ca  rust/crates/xp-ffi/src/app/driver.rs
+f98009777781d20504fde8eb9c27d34a6d6e9dee995f3baccf921c7bc555fe30  rust/crates/xp-ffi/src/app/driver.rs
 02dbd9aef619d99320ce232adcbc6bf7cde16b15bd37656ba1142d12385686d8  rust/crates/xp-ffi/src/app/epub/children/activity.rs
 00f785ce4c6a539f0003b2f1fed40c0b8327701c727d8057a7b3cc6984947ecf  rust/crates/xp-ffi/src/app/epub/children/owned.rs
 c0c3d7a332b31dceefdbb99dab753fe99cbee7b681de06ddbb5092969d0a8224  rust/crates/xp-ffi/src/app/epub/children/qr.rs
@@ -27,7 +27,7 @@ a59877513c925925ebebcf3462b26535d6afc6215ee28539f424a268e317563e  rust/crates/xp
 c184267cd9de5b8426e7bf20c6d014ea715c383c6fa1e02601f1fa9b603ecbfa  rust/crates/xp-ffi/src/app/popup.rs
 e482603385630c20fb5bef0e63057a2bd5a145cb7233d7e5dbc7635fcbf3d863  rust/crates/xp-ffi/src/app/scene.rs
 d08dc6df4d4c55054af269eaaeb2547ddcda2d6d1c3009971af2cd72da8b09ff  rust/crates/xp-ffi/src/app/stable_owner.rs
-e59e59b6efb041ac202108ff91176f03e298001e82fb9a3e6fb46cdc32fa52c4  rust/crates/xp-ffi/src/app/startup.rs
+3f20f34ed46d554efa259b1c93991080906da91343fb8028d259534922339855  rust/crates/xp-ffi/src/app/startup.rs
 a2606d413db3bf5d0cdb572a45f63ee47b1ec1deb5c19f93edc40ea76bf9dc7f  rust/crates/xp-ffi/src/app/startup/replay.rs
 dcf2e12108d6cb4c558affbf30fb92e2d406ffad420436afe16f8ca5236329fa  rust/crates/xp-ffi/src/app/transfer.rs
 9e393ec6fc4d40679b2d30f4f1b2137985a93c696b4dcacecce44efc871cba54  rust/crates/xp-ffi/src/app/updates/mod.rs
@@ -52,7 +52,7 @@ e3c4b9c36acd17855383732ffcb266ba395beb0195e077bfc8962e6fbfff5a3f  src/components
 e9e8f2d5bddfced1b8dc2481191bb3c507d5ac5141ec0ccd76ff0844b2d273ee  src/components/SimpleScreenPresentation.cpp
 8ebc2d47dae90930da90cc6404172b65efbd1e67dd57b093c47d785316fef98a  src/components/PopupPresentation.cpp
 0deec1fca7cd917a3dac0248ba62b1646a502205d16438e19881cb37ac58250c  src/components/themes/BaseTheme.cpp
-4bdb2943f9205a6b6894fe99559208afe15036439fc99fe7456efad40490f577  src/main.cpp
+57a1d8041adc7dcff425a76258ed236d88b435a9880fbc73c4d762ea40f87ac5  src/main.cpp
 4ddff3430edb5e1a4cf649552e4d825bce39732aa20c6762cab61fe3de778b48  src/util/PluginEventIo.cpp
 7ce09d600ade64e303386c00ad8e1b79aba69361cb800c47f5c507400f99378f  rust/crates/xp-ffi/src/app/viewer/device.rs
 ecf4633072aef10e86ecaac99281195cda20e52ae59eb1653e999fd9cd65474e  rust/crates/xp-ffi/src/app/viewer/device/composed.rs

@@ -15,6 +15,7 @@ use xp_core::{
 unsafe extern "C" {
     fn fiFontMalloc(bytes: usize) -> *mut c_void;
     fn fiFontFree(bytes: *mut c_void);
+    #[cfg(not(crust_shipping))]
     fn esp_timer_get_time() -> i64;
     // SAFETY: The heap query sums free bytes for any capability mask.
     safe fn heap_caps_get_free_size(caps: u32) -> usize;
@@ -124,6 +125,9 @@ unsafe extern "C" fn free(bytes: *mut u8) {
     fiFontFree(bytes.cast());
 }
 unsafe extern "C" fn clock(microseconds: bool) -> u32 {
+    #[cfg(crust_shipping)]
+    let us = crust_platform::micros();
+    #[cfg(not(crust_shipping))]
     let us = esp_timer_get_time() as u64;
     if microseconds {
         us as u32

@@ -132,3 +132,48 @@ mod tests {
         assert_eq!(heap().blocks, 0);
     }
 }
+
+thread_local! {
+    static MICROS: Cell<u64> = const { Cell::new(0) };
+}
+
+pub fn advance_us(delta: u64) {
+    MICROS.set(micros().wrapping_add(delta));
+}
+
+pub fn micros() -> u64 {
+    MICROS.get()
+}
+
+pub fn now_ms() -> u32 {
+    (micros() / 1000) as u32
+}
+
+pub fn delay_ms(ms: u32) {
+    advance_us(u64::from(ms) * 1000);
+}
+
+pub fn yield_task() {
+    crust_sys::trace(b"yield\n");
+}
+
+pub fn log_startup(crash: bool, entering: bool) {
+    crust_sys::trace(b"call logStartupActivity\n");
+    crust_sys::trace(match (crash, entering) {
+        (true, true) => b"activity enter Crash\n",
+        (true, false) => b"activity exit Crash\n",
+        (false, true) => b"activity enter Boot\n",
+        (false, false) => b"activity exit Boot\n",
+    });
+}
+
+#[test]
+fn delays_cross_millis_wrap_without_waiting() {
+    advance_us(u64::from(u32::MAX) * 1000 + 42);
+    let start = now_ms();
+    delay_ms(7);
+    yield_task();
+    assert_eq!(now_ms(), 6);
+    assert_eq!(now_ms().wrapping_sub(start), 7);
+    assert_eq!(micros() % 1000, 42);
+}

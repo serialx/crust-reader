@@ -1,6 +1,24 @@
 use super::abi::Runtime;
 
 impl Runtime {
+    pub(super) fn clock_ms(&self) -> u32 {
+        #[cfg(crust_shipping)]
+        return crust_platform::now_ms();
+        #[cfg(not(crust_shipping))]
+        unsafe {
+            (self.now_ms)()
+        }
+    }
+
+    pub(super) fn wait_ms(&self, ms: u32) {
+        #[cfg(crust_shipping)]
+        crust_platform::delay_ms(ms);
+        #[cfg(not(crust_shipping))]
+        unsafe {
+            (self.delay_ms)(ms)
+        }
+    }
+
     /// Whether a button or the screen is touched, read without an input update.
     /// On touch boards this takes the latched touch edge.
     #[cfg(not(feature = "app-test"))]
@@ -18,9 +36,9 @@ impl Runtime {
         (self.idle_wait)(duration, slice);
         #[cfg(not(feature = "app-test"))]
         {
-            let started = (self.now_ms)();
-            while (self.now_ms)().wrapping_sub(started) < duration {
-                (self.delay_ms)(slice);
+            let started = self.clock_ms();
+            while self.clock_ms().wrapping_sub(started) < duration {
+                self.wait_ms(slice);
                 if self.contact() {
                     self.power_saving(0);
                     break;

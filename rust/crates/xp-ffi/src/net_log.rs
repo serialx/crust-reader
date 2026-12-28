@@ -5,6 +5,7 @@ use crate::web::{
     lifecycle::Log as Life, Event as File, TransferEvent as Upload,
 };
 use core::ffi::{c_char, c_long, c_ulong};
+use crust_platform::log_printf as trace;
 use xp_ui::network::wifi_physical::Diagnostic as Wifi;
 
 // The native sampling leaves only accept compiled-in formats. NonNull
@@ -20,8 +21,6 @@ impl From<&'static core::ffi::CStr> for Format {
 // The ESP GCC and host Clang/GCC C++ ABI for Logging.h's variadic function.
 // Keep the logger, its format handling, queue and stack accounting unchanged.
 unsafe extern "C" {
-    #[link_name = "_Z9logPrintfPKcS0_S0_z"]
-    fn trace(level: *const u8, tag: *const c_char, format: *const u8, ...);
     safe fn xp_net_status() -> i32;
     safe fn xp_net_largest() -> u32;
     pub(crate) safe fn xp_web_heap() -> i32;

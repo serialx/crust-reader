@@ -1,0 +1,6 @@
+{
+  "unit": "SPINE1A",
+  "counter": "imports",
+  "amount": 6,
+  "reason": "Bind the Arduino and IDF clocks, yield and the two existing logging sinks through crust-sys. Preserve fixture callbacks on nonshipping builds."
+}

@@ -62,3 +62,6 @@ impl Drop for Buffer {
         unsafe { body::release(self.domain, self.data.as_ptr(), self.bytes) };
     }
 }
+
+pub use body::{delay_ms, log_startup, micros, now_ms, yield_task};
+pub use crust_sys::log_printf;

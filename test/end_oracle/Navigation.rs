@@ -90,6 +90,9 @@ impl Runtime {
     fn power_saving(&self, on: u8) {
         event!("power.saving", on, 0, 0);
     }
+    fn wait_ms(&self, ms: u32) {
+        unsafe { (self.delay_ms)(ms) }
+    }
     unsafe fn idle_wait(&self, a: u32, b: u32) {
         event!("idle.wait", a, b, 0);
     }

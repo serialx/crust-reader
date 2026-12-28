@@ -356,6 +356,17 @@ def same_picture(bmp, png, orientation, inverted=False):
         return saved.size == shown.size and saved.tobytes() == shown.tobytes()
 
 
+def check_chapter(case, cli, orientation, dark, screens):
+    """Reader BMP names include the book title and the current tick."""
+    files = saved(case, cli, [r['line'] for r in records(case / 'run/console.jsonl')])
+    if len(files) != 1:
+        raise ValueError('Expected one chapter screenshot')
+    bmp, = case.glob('*.bmp')
+    if not same_picture(bmp, case.parent / screens[0]['image'], orientation, dark):
+        raise ValueError('Screenshot differs from the chapter error page')
+    screens[-1]['screenshot_sha256'] = files[0]
+
+
 def check_overlay(case, cli, orientation, dark, screens):
     """The BMP contains the open dialog before the feedback border."""
     files = saved(case, cli, [r['line'] for r in records(case / 'run/console.jsonl')])
@@ -485,6 +496,8 @@ def main():
                         if watch and group.get('awake'):
                             check_awake(records(case / 'run/console.jsonl'), name)
                         entry['screens'] = summarize(case / 'run', group, machine, entry.get('theme_probe'))
+                        if group['id'] == 'reader-index-failed':
+                            check_chapter(case, identity['cli'], orientation, dark, entry['screens'])
                         if group['id'] in ('draw-overlay', 'draw-reader-overlay'):
                             check_overlay(case, identity['cli'], orientation, dark, entry['screens'])
                         entry['input_idle_timeouts'] = [r for r in records(case / 'run/run.jsonl')

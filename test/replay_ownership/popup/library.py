@@ -36,6 +36,14 @@ def library(work, text=Path.read_text):
     for path in (APP / "presentation_source.rs", APP / "epub/band_geometry.rs", APP / "scene/kept.rs", OVERLAY):
         body = text(path)
         if path == OVERLAY:
+            # This host library has native pointers and no reader. Any chapter
+            # hint on a plain label is a fault. popup_recording.py tests the hint.
+            body = body.replace("size_of::<Item>() == 8", "size_of::<Item>() == 2 * size_of::<usize>()")
+            body = body.replace("size_of::<Head>() + size_of::<Layer>() == 44",
+                                "size_of::<Head>() + size_of::<Layer>() == 8 * size_of::<usize>()"
+                                " + 12usize.next_multiple_of(size_of::<usize>())")
+            hint = definition(body, "unsafe fn chapter_back(")
+            body = body.replace(hint, 'unsafe fn chapter_back(_: &App, _: &mut Plan) { panic!("unexpected Back") }')
             body += (HERE.parent / "p23/frozen/record.inc").read_text()
         (layer / path.name).write_text(body.replace("use xp_core::", "use crate::xp_core::"))
         assert root.count(f'"/{path.name}"') == 1

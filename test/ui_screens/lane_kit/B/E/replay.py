@@ -40,10 +40,20 @@ add('timeout','sleep-6',0,overrides=dict(sleepTimeoutMinutes=1,quickResumeSleepS
 add('keyboard-overlay','keyboard-layers',7,'sl3-large')
 add('keyboard-alpha','keyboard-layers',7,'sl3-alpha')
 add('percent-overlay','percent',7,'sl3-percent')
+add('reader-index-failed','reader',7,'sl3-reader-index-failed')
+suite['groups'][-1]['screens'][0]['steps']=[
+    'press:confirm','press:confirm','wait-log:Failed during incremental section build',
+    'wait-quiet:1','heap:entry','press:power:1600']
 original=fixtures.prepare
 def prepare(case,kind='empty',*args):
     if not kind.startswith('sl3-'):return original(case,kind,*args)
     a=case/'assets'
+    if kind=='sl3-reader-index-failed':
+        import chapter_fixtures
+        assets=chapter_fixtures.prepare(case,'reader+malformed-chapter')
+        art=a/'sleep-overlay.png'
+        chapter_fixtures.overlay_png(art,'rgba',96,128)
+        return assets+[(art,'/')]
     if kind in ('sl3-txt','sl3-epub'):
         src=original(case,'home-cold-covers')
         keep=('.txt','.jpg') if kind=='sl3-txt' else ('.epub',)

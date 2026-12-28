@@ -137,6 +137,26 @@ class PatchTests(unittest.TestCase):
 
 
 class PictureTests(unittest.TestCase):
+    def test_chapter_requires_a_matching_reader_bmp(self):
+        with tempfile.TemporaryDirectory() as folder:
+            case = Path(folder) / 'chapter'
+            (case / 'run').mkdir(parents=True)
+            (case / 'run/console.jsonl').write_text('')
+            page = Image.new('1', (32, 8), 1)
+            page.save(case.parent / 'before.png')
+            bmp = case / 'Oracle_ch1_p0.bmp'
+            screens = [dict(image='before.png'), {}]
+            with self.assertRaisesRegex(ValueError, 'one chapter screenshot'):
+                faults.capture.check_chapter(case, 'cli', 0, False, screens)
+            with mock.patch.object(faults.capture, 'saved', return_value=['digest']):
+                page.save(bmp)
+                faults.capture.check_chapter(case, 'cli', 0, False, screens)
+                self.assertEqual(screens[-1]['screenshot_sha256'], 'digest')
+                page.putpixel((3, 2), 0)
+                page.save(bmp)
+                with self.assertRaisesRegex(ValueError, 'differs'):
+                    faults.capture.check_chapter(case, 'cli', 0, False, screens)
+
     def test_overlay_reads_the_saved_screenshot(self):
         self.assertIs(faults.saved, faults.capture.saved)
         with tempfile.TemporaryDirectory() as folder:

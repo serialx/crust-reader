@@ -83,6 +83,8 @@ def prepare(args, out):
              'clock/before/loop': args.loop, 'clock/after/loop': args.loop}
     sleep = out / 'sleep-harness'  # its screens.json gets the sleep groups of B/E/replay.py
     shutil.copytree(harness, sleep)
+    # The pinned harness predates the malformed EPUB and the RGBA generator.
+    shutil.copyfile(KIT.parent / 'fixtures.py', sleep / 'test/ui_screens/chapter_fixtures.py')
     for side in ('parent', 'candidate'):
         for name in ('test', 'scripts', 'platformio.local.ini'):
             links[f'B/W/{side}/{name}'] = sleep / name
@@ -216,6 +218,11 @@ def compare(args):
         # `frames` are the in-between pictures that the emulator samples in host time. The panel bytes,
         # refreshes and screenshots are judged.
         fields = [k for k in sorted(a.keys() | b.keys()) if k not in ('timing', 'heap', 'seconds', 'frames', 'forwarder_notes') and a.get(k) != b.get(k)]
+        if b['case'] == 'sleep/x3-o0-d0-sl3-reader-index-failed':
+            # CrossPoint 2.1.0, decoded pixels after compositing the 96 x 128 RGBA overlay.
+            expected = 'de0eb3855950e64fad1004abb7de04d2629339b1345a4ccedb405921c33069b3'
+            if b['pixels'] != [['sl3-reader-index-failed', expected]]:
+                fields.append('CrossPoint sleep picture')
         if len(a['timing']) != len(b['timing']) or any(abs(x - y) > 2 for x, y in zip(a['timing'], b['timing'])):
             fields.append('duration')
         heap = [f'{x[0]} {y[1] - x[1]:+} {y[2] - x[2]:+} {y[3] - x[3]:+}' for x, y in zip(a['heap'], b['heap']) if x != y]

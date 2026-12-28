@@ -343,5 +343,154 @@ class Published(unittest.TestCase):
         self.assertTrue(changes({'old': 'a', 'new': 'a'}))
 
 
+class Retirement(unittest.TestCase):
+    def setUp(self):
+        import crosspoint
+        import published
+
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.folder = Path(tmp.name)
+        self.index = self.folder / 'index'
+        self.root = fixture(self.folder)
+        self.meta = rec.receipts.read(self.root / 'manifest.json')
+        self.run, = self.meta['runs']
+        screen, = self.run['screens']
+        screen['startup'] = dict(controller_refreshes=['full'], panel_refreshes=1)
+        self.sid = screen['id']
+        self.pixels = published.pixels(self.root / screen['image'])
+        self.accepted = {}
+        self.row = dict(contract=rec.contracts.contract_hash(self.run['contract'], 'x3'),
+                        shots={self.sid: [self.pixels, screen['png_sha256']]},
+                        refresh={'total': 1, 'startup': [0], self.sid: [0]},
+                        card=list(range(len(self.run['card_files']))), accepted=self.accepted)
+        self.data = dict(version=1, image=crosspoint.IMAGE, emulator=rec.EMULATOR, kinds=['full'],
+                         files=list(self.run['card_files'].items()), cases={NAME: self.row},
+                         excluded={}, causes=dict.fromkeys(['01', '03', '04', 'time'], {}))
+        self.refresh_receipt()
+
+    def refresh_receipt(self):
+        save(self.root / 'manifest.json', self.meta)
+        path = self.folder / 'receipts.json'
+        summary = rec.receipts.read(path)
+        summary['cases'][0]['files_sha256'] = rec.receipts.key_digest(rec.receipts.inventory(self.root))
+        save(path, summary)
+
+    def retire(self, *args, error=None):
+        import crosspoint
+        import published
+        import sys
+        from contextlib import redirect_stderr
+
+        save(self.index, self.data)
+        original = self.index.read_bytes()
+        with patch.object(published, 'INDEX', self.index), redirect_stderr(io.StringIO()) as err, \
+                patch.object(sys, 'argv', ['crosspoint.py', 'retire', *map(str, args)]):
+            if error:
+                with self.assertRaises(SystemExit):
+                    crosspoint.main()
+                self.assertIn(error, err.getvalue())
+                self.assertEqual(original, self.index.read_bytes())
+                return
+            crosspoint.main()
+        return rec.receipts.read(self.index)
+
+    def test_retire_all_and_reject_unknown(self):
+        self.accepted.update(shots={self.sid: dict(pixels='old', causes=['01', '04'])},
+                             refresh={'total': dict(value=3, causes=['01'])},
+                             card=dict(files={}, causes=['03']))
+        self.retire('01', 'unknown', error='unknown causes')
+        self.retire('01', error='mixed causes')
+        result = self.retire('01', '03', '04')
+        self.assertNotIn('accepted', result['cases'][NAME])
+        self.assertEqual(list(result['causes']), ['time'])
+
+    def test_mixed_picture_needs_new_observation(self):
+        change = dict(pixels='old', causes=['01', '04'])
+        self.accepted['shots'] = {self.sid: change}
+        self.retire('01', '--proof', self.folder, error='distinct remaining')
+        self.row['shots'][self.sid][0] = 'published'
+        change['pixels'] = self.pixels
+        self.retire('01', '--proof', self.folder, error='distinct remaining')
+        change['pixels'] = 'old'
+        result = self.retire('01', '--proof', self.folder)
+        self.assertEqual(result['cases'][NAME]['accepted']['shots'][self.sid],
+                         dict(pixels=self.pixels, causes=['04']))
+        self.assertNotIn('01', result['causes'])
+        self.assertIn('04', result['causes'])
+
+    def test_repaired_overlay_keeps_only_uptime(self):
+        prefix = '/screenshots/screenshot-'
+        self.accepted['card'] = dict(volatile=dict(screenshots=[[prefix, 'old']]), causes=['time', '03'])
+        self.row['card'].append(len(self.data['files']))
+        self.data['files'].append([prefix + '1.bmp', 'published'])
+        self.retire('03', error='mixed causes')
+        self.run['card_files'][prefix + '2.bmp'] = 'old'
+        self.refresh_receipt()
+        self.retire('03', '--proof', self.folder, error='card /screenshots/')
+        self.run['card_files'][prefix + '2.bmp'] = 'published'
+        save(self.root / 'manifest.json', self.meta)
+        self.retire('03', '--proof', self.folder, error='inventory changed')
+        self.refresh_receipt()
+        result = self.retire('03', '--proof', self.folder)
+        self.assertEqual(result['cases'][NAME]['accepted']['card'],
+                         dict(volatile=dict(screenshots=[[prefix, 'published']]), causes=['time']))
+        self.assertNotIn('03', result['causes'])
+        self.assertIn('time', result['causes'])
+
+    def test_mixed_refresh_and_unrelated_difference(self):
+        self.accepted['refresh'] = {'total': dict(value=4, causes=['01', '04'])}
+        self.row['refresh']['total'] = 2
+        self.row['shots'][self.sid][0] = 'unexpected'
+        self.retire('04', '--proof', self.folder, error='picture ' + self.sid)
+        self.row['shots'][self.sid][0] = self.pixels
+        result = self.retire('04', '--proof', self.folder)
+        self.assertEqual(result['cases'][NAME]['accepted']['refresh']['total'],
+                         dict(value=1, causes=['01']))
+
+    def test_no_remaining_card_difference(self):
+        self.accepted['card'] = dict(volatile=dict(screenshots=[]), causes=['time', '03'])
+        self.retire('03', '--proof', self.folder, error='no remaining card difference')
+
+    def test_remove_time_keeps_only_specific_dialog_bytes(self):
+        prefix = '/screenshots/screenshot-'
+        self.accepted['card'] = dict(volatile=dict(screenshots=[[prefix, 'old']]), causes=['time', '03'])
+        self.row['card'].append(len(self.data['files']))
+        self.data['files'].append([prefix + '1.bmp', 'published'])
+        self.run['card_files'][prefix + '2.bmp'] = 'old'
+        self.refresh_receipt()
+        self.retire('time', '--proof', self.folder, error='published path')
+        self.run['card_files'][prefix + '1.bmp'] = self.run['card_files'].pop(prefix + '2.bmp')
+        self.refresh_receipt()
+        result = self.retire('time', '--proof', self.folder)
+        self.assertEqual(result['cases'][NAME]['accepted']['card'],
+                         dict(files={prefix + '1.bmp': 'old'}, causes=['03']))
+
+    def test_remove_time_keeps_only_pixel_suffix(self):
+        prefix = '/.crosspoint/epub_1/img_1_0.'
+        self.data['causes']['07'] = {}
+        self.accepted['card'] = dict(volatile=dict(screenshots=[]), pixel_cache='px2', causes=['07', 'time'])
+        self.row['card'].append(len(self.data['files']))
+        self.data['files'].append([prefix + 'pxc', 'published'])
+        self.run['card_files'][prefix + 'px2'] = 'different'
+        self.refresh_receipt()
+        self.retire('time', '--proof', self.folder, error='card ' + prefix)
+        self.run['card_files'][prefix + 'px2'] = 'published'
+        self.refresh_receipt()
+        result = self.retire('time', '--proof', self.folder)
+        self.assertEqual(result['cases'][NAME]['accepted']['card'], dict(pixel_cache='px2', causes=['07']))
+
+    def test_missing_or_cached_proof(self):
+        self.accepted['shots'] = {self.sid: dict(pixels='old', causes=['01', '04'])}
+        path = self.folder / 'receipts.json'
+        summary = rec.receipts.read(path)
+        summary['cases'][0]['source'] = 'cache'
+        save(path, summary)
+        self.retire('01', '--proof', self.folder, error='fresh Crust capture')
+        summary['cases'][0]['case'] = 'another'
+        save(path, summary)
+        self.retire('01', '--proof', self.folder, error='missing proof cases')
+
+
 if __name__ == '__main__':
     unittest.main()

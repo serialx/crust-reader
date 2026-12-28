@@ -82,6 +82,19 @@ screenshot uptime, the check build's dated sleep-cache path and image cache
 suffixes get special handling. A new version string can change
 the pixels again. Heap, SDK calls, timing and raw wire framing are outside this check.
 
+### Retire repaired causes
+
+Run `python3 test/reference/crosspoint.py retire CAUSE ...` with the codes
+from the published index. This edits the index. An exception disappears
+when you retire all its causes together. If a cause remains, add
+`--proof DIR` with fresh Crust receipts for every such case. The tool
+checks the case against the revised exceptions before writing the index.
+For a shared picture or refresh, the new observation must differ from
+both the published value and the old exception. Inspect the result to
+confirm the remaining cause explains it. For a repaired dialog, the
+saved screenshot must match the published bitmap even when the uptime
+in its name differs.
+
 ## Format and invalidation
 
 Every case inherits the index version, producer hashes and emulator identity. Keys are SHA-256

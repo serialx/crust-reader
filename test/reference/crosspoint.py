@@ -179,6 +179,9 @@ def main():
     verbs = parser.add_subparsers(required=True, dest='verb')
     verbs.add_parser('classify')
     verbs.add_parser('compare').add_argument('directory', type=Path)
+    retire = verbs.add_parser('retire')
+    retire.add_argument('causes', nargs='+')
+    retire.add_argument('--proof', type=Path)
     run = verbs.add_parser('capture')
     run.add_argument('case')
     for arg in ('image', 'identity', 'out'):
@@ -189,11 +192,13 @@ def main():
         suite = core_set.suite()
         for name, selection in stock().items():
             print(json.dumps(dict(case=name, **classify(suite, selection))))
-    elif args.verb == 'compare':
+    elif args.verb in ('compare', 'retire'):
         import published
         try:
+            if args.verb == 'retire':
+                return published.retire(IMAGE, set(args.causes), args.proof)
             return published.compare(args.directory, IMAGE)
-        except (ValueError, OSError, KeyError, TypeError) as exc:
+        except (ValueError, OSError, KeyError, TypeError, IndexError) as exc:
             parser.error(str(exc))
     else:
         try:

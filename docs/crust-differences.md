@@ -121,6 +121,24 @@ font is available (`src/components/themes/BaseTheme.cpp:1025–1030`,
 `lib/GfxRenderer/GfxRenderer.cpp:860` and
 `lib/EpdFont/EpdFontFamily.cpp:45–48`).
 
+## Letter spacing in a button hint
+
+With a menu font from the SD card, two letters in a button hint can
+sit farther apart after other screens have loaded letters of the small
+font. In our X3 landscape test with NotoSans, we opened a book, saved
+one bookmark and opened the reader menu again. Only “ow” in “Down”
+at the bottom differed from CrossPoint 2.1.0 (128 pixels in one hint).
+On the first visit to the Bookmarks list, both readers showed the wider
+spacing. Built-in fonts are unaffected.
+
+CrossPoint 2.1.0 keeps the letters it has already loaded when it adds
+more letters to the small font (`lib/EpdFont/SdCardFont.cpp:1306–1385`).
+Crust can replace them with just the letters for the current screen
+(`rust/crates/xp-ffi/src/font_runtime.rs:428–476`). That can leave
+out a spacing adjustment, but saves memory. For the small font on
+that menu, we modelled 2,942 bytes for 19 letters in Crust and 3,939
+bytes for 38 letters if Crust kept the earlier letters too.
+
 ## Cached EPUB pictures
 
 Since 2.1.0-crust.1, Crust saves decoded EPUB pictures in files ending

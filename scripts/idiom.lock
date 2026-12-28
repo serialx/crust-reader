@@ -767,7 +767,7 @@
       "rust/crates/xp-ffi/src/app/epub/render/actions.rs": {"exports": 9, "extern_c_fns": 9, "fn_fields": 3, "largest_block": 5, "raw_fields": 5, "unsafe": 51, "unsafe_blocks": 1, "unsafe_fn_types": 3, "unsafe_functions": 47, "unsafe_lines": 1},
       "rust/crates/xp-ffi/src/app/epub/render/pages.rs": {"exports": 12, "extern_c_fns": 12, "largest_block": 58, "raw_fields": 4, "unsafe": 34, "unsafe_blocks": 6, "unsafe_functions": 28, "unsafe_lines": 10, "unsafe_statements": 3},
       "rust/crates/xp-ffi/src/app/epub/render_physical.rs": {"largest_block": 22, "test_lines": 59, "unsafe": 24, "unsafe_blocks": 17, "unsafe_functions": 7, "unsafe_lines": 19},
-      "rust/crates/xp-ffi/src/app/epub/render_resources.rs": {"largest_block": 46, "raw_fields": 7, "unsafe": 25, "unsafe_blocks": 9, "unsafe_functions": 16, "unsafe_lines": 17, "unsafe_statements": 3},
+      "rust/crates/xp-ffi/src/app/epub/render_resources.rs": {"largest_block": 46, "raw_fields": 7, "unsafe": 24, "unsafe_blocks": 8, "unsafe_functions": 16, "unsafe_lines": 16, "unsafe_statements": 3},
       "rust/crates/xp-ffi/src/app/epub/render_resources/bands.rs": {"extern_c_fns": 2, "largest_block": 197, "test_lines": 5, "unsafe": 38, "unsafe_blocks": 19, "unsafe_functions": 19, "unsafe_lines": 89, "unsafe_statements": 8},
       "rust/crates/xp-ffi/src/app/epub/render_resources/logging.rs": {"forbid": 1},
       "rust/crates/xp-ffi/src/app/epub/render_resources/physical.rs": {"forbid": 1, "raw_fields": 1},

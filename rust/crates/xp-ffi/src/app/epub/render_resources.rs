@@ -698,9 +698,7 @@ impl GrayStorage {
         if bytes > self.capacity.get() {
             self.release();
             // ESP-IDF MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT. Never fall back to internal RAM.
-            let data = core::ptr::NonNull::new(unsafe {
-                crate::heap_caps_malloc(bytes, (1 << 10) | (1 << 2)).cast::<u8>()
-            })?;
+            let data = core::ptr::NonNull::new(crust_sys::allocate_psram(bytes))?;
             self.capacity.set(bytes);
             self.data.set(data.as_ptr());
         }
@@ -710,7 +708,8 @@ impl GrayStorage {
         let data = self.data.replace(core::ptr::null_mut());
         self.capacity.set(0);
         if !data.is_null() {
-            unsafe { crate::heap_caps_free(data.cast()) };
+            // SAFETY: reserve owns this PSRAM block. The swap above retires its only handle.
+            unsafe { crust_sys::release_psram(data) };
         }
     }
 }

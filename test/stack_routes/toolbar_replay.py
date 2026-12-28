@@ -14,7 +14,7 @@ from pathlib import Path
 import re
 
 from graph_inventory import reachable
-from linked import _elf_words, require
+from linked import ConfigError, _elf_words, require
 import popup_layer as popups
 
 DIRECT, ONCE, REPEAT, PENDING = GROUPS = ("Toolbar", "ToolbarOnce", "ToolbarRepeat", "ToolbarPending")
@@ -134,7 +134,33 @@ def feed_store(body, lines):
     return False
 
 
-def evidence(functions, blocks, elf):
+def table_address(block, symbols, table):
+    """Match the linked table to the load, including a zero ADDI printed as mv."""
+    name = LIVE + table
+    symbol = re.compile(r"([0-9a-f]+) 0000001c [rR] " + re.escape(name))
+    addresses = [int(m[1], 16) for line in symbols if (m := symbol.fullmatch(line))]
+    require(len(addresses) == 1, f"Missing toolbar symbol {table}")
+    address, = addresses
+    refs = set(re.findall(r"# (\w+) <" + re.escape(name) + ">", block))
+    require(not refs or refs == {f"{address:x}"}, f"Wrong toolbar table {table}")
+    high = (address + 0x800) >> 12
+    low = address - (high << 12)
+    # objdump omits the symbol comment at a 4 KiB boundary. Require the
+    # consecutive instruction words, with one register for both halves.
+    last = (rf"addi\s+\3,\3,{low} # {address:x} <{re.escape(name)}>" if low else r"mv\s+\3,\3")
+    load = re.compile(rf"^([0-9a-f]+):\s+([0-9a-f]{{8}})\s+lui\s+(\w+),0x{high:x}\n"
+                      r"([0-9a-f]+):\s+([0-9a-f]{8})\s+" + last + "$", re.M)
+    for match in load.finditer(block):
+        pc, upper, _, next_pc, lower = match.groups()
+        rd = (int(upper, 16) >> 7) & 31
+        if (rd and int(next_pc, 16) == int(pc, 16) + 4
+                and int(upper, 16) == (high << 12 | rd << 7 | 0x37)
+                and int(lower, 16) == ((low & 0xfff) << 20 | rd << 15 | rd << 7 | 0x13)):
+            return address
+    raise ConfigError(f"Missing toolbar table {table}")
+
+
+def evidence(functions, blocks, elf, symbols):
     """The writers of each stored address, both row tables and the request of each native call."""
     address = lambda name: int(functions[name]["address"], 16) if name else 0
     found = {}
@@ -157,9 +183,7 @@ def evidence(functions, blocks, elf):
         "ONCE": (band, release, None, None, None, BYTES),
         "REPEATED": (band, release, OPERATIONS["prepare"], OPERATIONS["releasePixels"], None, BYTES),
     }.items():
-        refs = set(re.findall(r"# (\w+) <" + LIVE + table + ">", blocks[ROOT]))
-        require(len(refs) == 1, f"Missing toolbar table {table}")
-        words = _elf_words(elf, int(*refs, 16), 7)
+        words = _elf_words(elf, table_address(blocks[ROOT], symbols, table), 7)
         require(words and words[:6] == [address(n) for n in names] and words[6] & 255 == 1,
                 f"Changed toolbar table {table}")
         found[table] = words

@@ -647,7 +647,8 @@ def qualify(out, prefix, native=False, in_memory=False, locations=None):
     require(digest(work / "firmware.elf") == data["elf"], "Stale replay ELF")
     rows = data["routes"]
     functions, direct, _, blocks = graph(work)
-    references = function_references(functions, blocks, (work / "symbols.txt").read_text().splitlines())
+    nm = (work / "symbols.txt").read_text().splitlines()
+    references = function_references(functions, blocks, nm)
     frames = {n: r["frame"] for n, r in functions.items()}
     polygon_sort(blocks, direct, [(ROOT / path).read_text() for path in POLYGON_SOURCES])
     native_refs = {}
@@ -726,7 +727,7 @@ def qualify(out, prefix, native=False, in_memory=False, locations=None):
         shown = dictionary.Dictionary(functions, references, (work / "firmware.elf").read_bytes(), one, bind, traces,
                                       page, work)
         receipts["DictionaryPage"] = shown.evidence
-        receipts["Toolbar"] = toolbar.evidence(functions, references, (work / "firmware.elf").read_bytes())
+        receipts["Toolbar"] = toolbar.evidence(functions, references, (work / "firmware.elf").read_bytes(), nm)
     if joined:
         frozen_band = page.native.band if composed else one("ListBandPresentation::Frozen::band(")
         frozen_release = page.native.release if composed else one("ListBandPresentation::releaseDetachedRows(", "#1}::_FUN(void*)")

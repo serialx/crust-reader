@@ -48,16 +48,12 @@ mod bitmap_file {
 mod ble;
 #[path = "../../../rust/crates/xp-ffi/src/ble_runtime.rs"]
 mod ble_runtime;
-#[path = "../../../rust/crates/xp-ffi/src/book_io.rs"]
-mod book_io;
 #[path = "../../../rust/crates/xp-ffi/src/book_cache.rs"]
 mod book_cache;
-#[path = "../../../rust/crates/xp-ffi/src/pkg.rs"]
-mod pkg;
-#[path = "../../../rust/crates/xp-ffi/src/xtc_owner/mod.rs"]
-mod xtc_owner;
 #[path = "../../../rust/crates/xp-ffi/src/book_css.rs"]
 mod book_css;
+#[path = "../../../rust/crates/xp-ffi/src/book_io.rs"]
+mod book_io;
 #[path = "../../../rust/crates/xp-ffi/src/book_limits.rs"]
 mod book_limits;
 #[path = "../../../rust/crates/xp-ffi/src/book_policy.rs"]
@@ -66,6 +62,10 @@ mod book_policy;
 mod chapter;
 #[path = "../../../rust/crates/xp-ffi/src/css.rs"]
 mod css;
+#[path = "../../../rust/crates/xp-ffi/src/pkg.rs"]
+mod pkg;
+#[path = "../../../rust/crates/xp-ffi/src/xtc_owner/mod.rs"]
+mod xtc_owner;
 // Script reader transitions independently of the in-memory HAL engine oracle.
 mod dictionary {
     #[repr(C)]
@@ -75,22 +75,36 @@ mod dictionary {
         code: u8,
     }
     pub fn result(open: bool, needs_index: bool, code: u8) -> Request {
-        Request { open, needs_index, code }
+        Request {
+            open,
+            needs_index,
+            code,
+        }
     }
     use core::{cell::Cell, ffi::c_void};
-    fn unexpected() -> Request { panic!("unexpected dictionary lookup") }
+    fn unexpected() -> Request {
+        panic!("unexpected dictionary lookup")
+    }
     std::thread_local! {
         pub static OPEN: Cell<fn() -> Request> = const { Cell::new(unexpected) };
         pub static INDEX: Cell<fn() -> Request> = const { Cell::new(unexpected) };
         pub static FIND: Cell<fn() -> Request> = const { Cell::new(unexpected) };
         pub static NESTED: Cell<fn() -> Request> = const { Cell::new(unexpected) };
     }
-    pub unsafe fn open(_: *mut c_void) -> bool { OPEN.get()().open }
+    pub unsafe fn open(_: *mut c_void) -> bool {
+        OPEN.get()().open
+    }
     pub unsafe fn index(_: *mut c_void, build: bool) -> u8 {
         let request = INDEX.get()();
-        if build { request.code } else { u8::from(request.needs_index) }
+        if build {
+            request.code
+        } else {
+            u8::from(request.needs_index)
+        }
     }
-    pub unsafe fn find(_: *mut c_void) -> u8 { FIND.get()().code }
+    pub unsafe fn find(_: *mut c_void) -> u8 {
+        FIND.get()().code
+    }
     pub unsafe fn nested(_: *mut c_void, _: u8, _: *mut c_void, _: crate::app::abi::Text) -> u8 {
         NESTED.get()().code
     }
@@ -104,16 +118,16 @@ mod dictionary {
         }
     }
 }
-#[path = "../../../rust/crates/xp-ffi/src/i18n.rs"]
-mod i18n;
-#[path = "../../../rust/crates/xp-ffi/src/section_cache.rs"]
-mod section_cache;
-#[path = "../../../rust/crates/xp-ffi/src/library.rs"]
-mod library;
-#[path = "../../../rust/crates/xp-ffi/src/system_items.rs"]
-mod system_items;
 #[path = "../../../rust/crates/xp-ffi/src/json.rs"]
 mod ffi_json;
+#[path = "../../../rust/crates/xp-ffi/src/i18n.rs"]
+mod i18n;
+#[path = "../../../rust/crates/xp-ffi/src/library.rs"]
+mod library;
+#[path = "../../../rust/crates/xp-ffi/src/section_cache.rs"]
+mod section_cache;
+#[path = "../../../rust/crates/xp-ffi/src/system_items.rs"]
+mod system_items;
 mod json {
     pub(crate) use super::ffi_json::*;
     #[cfg(test)]
@@ -122,13 +136,13 @@ mod json {
 #[cfg(test)]
 use xp_core::{utf8, xml};
 #[cfg(test)]
-#[path = "../../../rust/crates/xp-core/src/opds/mod.rs"]
-mod opds;
-#[cfg(test)]
 #[path = "../../../rust/crates/xp-core/src/catalog_list/mod.rs"]
 mod catalog_list;
 #[path = "../../../rust/crates/xp-ffi/src/json_value.rs"]
 mod json_value;
+#[cfg(test)]
+#[path = "../../../rust/crates/xp-core/src/opds/mod.rs"]
+mod opds;
 #[path = "../../../rust/crates/xp-ffi/src/saved_json.rs"]
 mod saved_json;
 #[path = "../../../rust/crates/xp-ffi/src/settings.rs"]
@@ -245,7 +259,13 @@ mod page_render {
             *mut c_void,
             bool,
         ) -> Result<bool, ()>;
-        pub(crate) unsafe fn preserve_polarity(_: &super::direct::Target, _: i32, _: i32, _: i32, _: i32) {
+        pub(crate) unsafe fn preserve_polarity(
+            _: &super::direct::Target,
+            _: i32,
+            _: i32,
+            _: i32,
+            _: i32,
+        ) {
             panic!("owner fixture must use its scene observer");
         }
         pub(crate) unsafe fn supported(_: &[u8]) -> bool {

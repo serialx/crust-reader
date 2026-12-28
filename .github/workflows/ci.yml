@@ -191,6 +191,13 @@ jobs:
           set -euo pipefail
           pio run -e ${{ matrix.env }} | tee pio.log
 
+      - name: Check Rust ports and stack bounds on the linked X3 image
+        if: matrix.env == 'default'
+        run: |
+          export PATH="$HOME/.platformio/packages/toolchain-riscv32-esp/bin:$PATH"
+          python3 scripts/check_rust_ports.py --ssd1677-resident
+          python3 test/stack_routes/audit.py --elf .pio/build/default/firmware.elf --out build/stack-audit
+
       - name: Upload firmware artifact
         uses: actions/upload-artifact@v6
         with:
@@ -282,9 +289,32 @@ jobs:
         with:
           mcu: esp32c3
 
-      - name: Run Rust tests
+      - name: Check Rust formatting and run workspace tests
         working-directory: rust
-        run: cargo test --locked -p xp-core -p xp-layout -p xp-gif -p xp-ui -p xp-display
+        run: |
+          cargo fmt --all --check
+          cargo test --locked --workspace
+
+      - name: Check C3 Clippy counts against each locked lint
+        run: |
+          python3 - <<'PYTHON'
+          import subprocess
+          from scripts import idiom_ratchet as ratchet
+
+          output = subprocess.check_output(ratchet.CLIPPY, cwd="rust")
+          counts = ratchet.clippy_counts(output.splitlines())
+          limits = ratchet.read_lock(ratchet.LOCK)["production"]["clippy"]
+          print("Clippy diagnostics:", sum(counts.values()))
+          for lint, count in counts.items():
+              limit = limits.get(lint, 0)
+              if count > limit:
+                  raise SystemExit(f"{lint}: {count} exceeds {limit}")
+          PYTHON
+
+      - name: Check Rust idioms and gate tests
+        run: |
+          python3 scripts/idiom_ratchet.py check
+          python3 test/test_gate.py
 
       - name: Cache googletest source
         uses: actions/cache@v4

@@ -130,21 +130,29 @@ Keep rustup's Cargo on `PATH`. Sourcing `~/export-esp.sh` is not required for
 this static library: it uses no bindgen, so it needs no `LIBCLANG_PATH`, and
 PlatformIO supplies the GCC linker. The script does not use espup's GCC on `PATH`.
 
-For the full [firmware checks](../../.agents/rules/testing-debugging.md), include the UI and display crates. For focused checks from the repository root use
+Run the workspace checks from the repository root as part of the
+[firmware checks](../../.agents/rules/testing-debugging.md).
 
 ```sh
 export RUSTC_BOOTSTRAP=1
 cd rust
-cargo fmt --check
+cargo fmt --all --check
 cargo clippy --offline --workspace --no-default-features --lib --locked \
   --target riscv32imc-unknown-none-elf -Zbuild-std=core,alloc \
   --features band-only,display-ssd1677,display-uc8179,display-uc8253,display-uc8279-x3,display-uc8279-x4,ssd1677-resident,sd-font-catalog,complex-shaping \
   -- --cap-lints warn
-cargo test --locked -p xp-core -p xp-layout -p xp-gif
+cargo test --locked --workspace
 ```
 
+The [xp-ffi-tests target](../../rust/test/xp-ffi/Cargo.toml) runs the same
+[host harness](../../test/home_ui/app_owner/lib.rs) as CTest's
+`home_app_owners`. Run it alone with `cargo test --locked -p xp-ffi-tests`
+from `rust/`. Its `app-test` feature selects the host services. The firmware
+static library keeps its own panic handler and allocator, so its library
+test harness stays disabled.
+
 The workspace lint table in [Cargo.toml](../../rust/Cargo.toml) applies to
-all eight local crates. The C3 command selects the firmware libraries and
+the firmware crates. The C3 command selects the firmware libraries and
 caps lint levels at warnings so that Clippy reaches all crates despite the
 existing `indexing_slicing` findings in `xp-core`. Build errors still fail.
 The [unit gate](../../scripts/gate.md#rust-idioms) runs the same command

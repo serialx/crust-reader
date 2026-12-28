@@ -1,0 +1,25 @@
+# Reuse the CTest owner harness without enabling app-test on the firmware staticlib.
+[package]
+name = "xp-ffi-tests"
+version = "0.0.0"
+edition = "2021"
+publish = false
+build = "../../../test/home_ui/app_owner/build.rs"
+
+[[test]]
+name = "app_owner"
+path = "../../../test/home_ui/app_owner/lib.rs"
+required-features = ["app-test"]
+
+[features]
+default = ["app-test"]
+app-test = []
+
+[dev-dependencies]
+xp-ui = { path = "../../crates/xp-ui" }
+xp-core = { path = "../../crates/xp-core" }
+xp-layout = { path = "../../crates/xp-layout" }
+
+[lints.rust]
+# The fixture includes firmware modules with board features absent here.
+unexpected_cfgs = "allow"

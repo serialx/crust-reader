@@ -94,7 +94,7 @@ pub(in crate::app) unsafe fn space(font: i32) -> Files {
 // kerning or ligatures. Track the tables used for layout, not the capacity
 // reserved for them by the previous prewarm.
 #[cfg(feature = "sd-font-catalog")]
-fn menu_tables(
+pub(super) fn menu_tables(
     control: &mut xp_core::sdfont::control::Control<'_>,
     menu: &[xp_core::font::loaded::Entry; 3],
 ) -> u32 {

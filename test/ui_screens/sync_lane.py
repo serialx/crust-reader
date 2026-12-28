@@ -438,7 +438,9 @@ def compared(out):
 
     if case in ('sleep', 'notes'):
         upload, = [c for c in calls if c['path'] == '/api/v1/stats/sessions']
-        session = json.loads(read('/.crosspoint/reading_sessions.jsonl'))
+        path = '/.crosspoint/reading_sessions.jsonl'
+        raw = read(path).decode()
+        session = json.loads(raw)
         batch = json.loads(upload['body'])
         item, = batch['items']
         start = session['start']
@@ -447,8 +449,20 @@ def compared(out):
             raise ValueError('Session card and upload disagree')
         if case == 'sleep':
             earliest = checked_time(end, checked_time(start, RTC, latest), latest)
+            # exchange/sessions.rs: id is the decimal start followed by the device MAC.
+            ident = item['session_id']
+            if not isinstance(ident, str) or not re.fullmatch(f'{start}-[0-9a-f]{{12}}', ident):
+                raise ValueError('Session ID does not match start')
+            files[path] = hashlib.sha256(mask(raw, 'start', start).encode()).hexdigest()
+            body = mask(mask(upload['body'], 'started_at', start), 'ended_at', end)
+            prefix = f'"session_id":"{start}-'
+            if body.count(prefix) != 1:
+                raise ValueError('Expected one canonical session ID')
+            upload['body'] = body.replace(prefix, '"session_id":"RTC-')
+            print('sync/x3-o0-d0-sleep', path, 'normalized start and upload started_at, ended_at, session_id prefix')
         device = checked_time(batch['device_time'], earliest, latest)
         upload['body'] = mask(upload['body'], 'device_time', device)
+        print(f'sync/x3-o0-d0-{case}', upload['path'], 'normalized device_time')
 
     capture.save(out / 'compared.json', result)
     return result

@@ -36,7 +36,7 @@ X3_BOOT = re.compile(r'x3-o0-d[01]-boot(?:-t[0-4])?')
 HARNESS = [HERE / name for name in (
     'receipts.py', 'receipt_store.py', 'capture.py', 'contracts.py', 'fixtures.py', 'themes.py', 'fault.py',
     'screens.json', 'core_set.py', 'guard_pair.py', 'compare.py', 'network_heap.py', 'opds_download.py',
-    'opds_download.steps', 'lane_kit/B/E/fat35.py')] + [ROOT / name for name in (
+    'opds_download.steps', 'lane_kit/B/E/fat35.py', 'stored_card.py', 'session_clock.py')] + [ROOT / name for name in (
         'test/panel_reference/reference.py', 'test/xtc_diff/generate.py', 'scripts/generate_device_control_fixtures.py',
         'scripts/git_branch.py', 'scripts/gate_store.py')]
 

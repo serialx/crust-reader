@@ -314,10 +314,10 @@ def emulator_identity(path):
     for name in ("cli", "qemu", "rom", "wire_plugin", "heap_plugin"):
         if name in identity and digest(Path(identity[name])) != identity[name + "_sha256"]:
             raise ValueError(f"{name} identity mismatch")
-    # Paths do not change a capture. No capture loads the wire plugin, and each
-    # machine compiles its own copy. Keep everything else.
+    # Guard pairs load wire. Key its source and QEMU headers when available,
+    # leaving machine-specific paths, host headers and the local build out.
     return {key: value for key, value in identity.items()
-            if key + "_sha256" not in identity and key != "wire_plugin_sha256"}
+            if key + "_sha256" not in identity and key not in ("wire_plugin_sha256", "wire_host_headers_sha256")}
 
 
 def gdb_identity(path):

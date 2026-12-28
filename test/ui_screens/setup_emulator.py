@@ -14,10 +14,11 @@ import tarfile
 import tempfile
 from urllib.request import urlopen
 
+from wire_identity import WIRE as WIRE_SOURCE, stamp
+
 
 REPO = 'serialx/eink-qemu'
 RELEASE_API = f'https://api.github.com/repos/{REPO}/releases'
-WIRE_SOURCE = Path(__file__).resolve().parent.parent / 'panel_reference/wire.c'
 
 
 def latest_version():
@@ -123,6 +124,7 @@ def install(out, version, assets, system):
         cli_asset, qemu_asset = assets
         heap = 'libheaptrace.dylib' if system == 'Darwin' else 'libheaptrace.so'
         identity = {
+            **stamp(stage / 'qemu/include'),
             'release_version': version,
             'cli_asset': cli_asset,
             'cli_asset_sha256': checksums[cli_asset],

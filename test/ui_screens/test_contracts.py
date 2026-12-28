@@ -472,6 +472,35 @@ class SelectionTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, f'Incompatible emulator identities: {key}'):
                     compare(self.a, self.b)
 
+    def test_wire_source_and_qemu_headers_decide_the_recording(self):
+        emulator = dict(release_version='1.2.3', wire_source_sha256='a' * 64,
+                        wire_qemu_headers_sha256='b' * 64, wire_plugin_sha256='c' * 64)
+        self.meta['emulator'] = emulator
+        save(self.a / 'manifest.json', self.meta)
+        self.meta['emulator'] = dict(emulator, wire_plugin_sha256='d' * 64, wire_host_headers_sha256='e' * 64)
+        save(self.b / 'manifest.json', self.meta)
+        self.assertTrue(compare(self.a, self.b)['passed'])
+        for key in ('wire_source_sha256', 'wire_qemu_headers_sha256'):
+            with self.subTest(key=key):
+                self.meta['emulator'] = dict(emulator, **{key: 'f' * 64})
+                save(self.b / 'manifest.json', self.meta)
+                with self.assertRaisesRegex(ValueError, 'wire plugin'):
+                    compare(self.a, self.b)
+                del self.meta['emulator'][key]
+                save(self.b / 'manifest.json', self.meta)
+                with self.assertRaisesRegex(ValueError, 'Incomplete wire'):
+                    compare(self.a, self.b)
+
+    def test_unknown_legacy_wire_needs_identical_binary(self):
+        self.meta['emulator'] = dict(release_version='0.12.0', wire_plugin_sha256='a' * 64)
+        for root in (self.a, self.b):
+            save(root / 'manifest.json', self.meta)
+        self.assertTrue(compare(self.a, self.b)['passed'])
+        self.meta['emulator']['wire_plugin_sha256'] = 'b' * 64
+        save(self.b / 'manifest.json', self.meta)
+        with self.assertRaisesRegex(ValueError, 'wire plugin'):
+            compare(self.a, self.b)
+
     def test_identity_excludes_paths(self):
         identity = {'cli': '/one', 'qemu': '/two', 'cli_sha256': 'a', 'qemu_sha256': 'b',
                     'cli_version': '1', 'qemu_version': '2'}

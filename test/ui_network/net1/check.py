@@ -86,7 +86,7 @@ def run(work, archive):
     calls = '\n'.join([definition(host, 'fn clock_synced('), definition(host, 'fn mark_clock_synced('),
                        manual.replace('let clock = unsafe { &wifi::XP_WIFI_PHYSICAL };', '')
                              .replace('unsafe { (clock.clock_sync)() != 0 }', 'attempt()')
-                             .replace('crate::settings::table::record()', 'record()'),
+                             .replace('crate::settings::table::live()', 'live()'),
                        'fn automatic(available: bool) {',
                        automatic.replace('(p.clock_available)() != 0', 'available')
                                 .replace('(p.clock_sync)() != 0', 'attempt()')
@@ -98,7 +98,9 @@ def run(work, archive):
     deps = archive.parent/'deps'
     lib = max(deps.glob('libxp_ui-*.rlib'), key=lambda f: f.stat().st_mtime_ns)
     sp.run(['rustc', '--edition=2021', '-Cpanic=abort', '-Clto=yes', '-Copt-level=1', '-L', 'dependency='+str(deps),
-            '--extern', 'xp_ui='+str(lib), work/'check.rs', '-o', work/'check'], check=True)
+            '--extern', 'xp_ui='+str(lib),
+            '--extern', 'crust_app='+str(max(deps.glob('libcrust_app-*.rlib'), key=lambda f: f.stat().st_mtime_ns)),
+            work/'check.rs', '-o', work/'check'], check=True)
     result = sp.check_output([work/'check'], input=records)
     assert result == b'\n'.join(expected) + b'\n'
     # Shift a hit, a Wi-Fi row, a touch row and a popup padding independently.

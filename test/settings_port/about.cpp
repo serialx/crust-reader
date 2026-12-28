@@ -52,17 +52,4 @@ void esp_read_mac(uint8_t* mac, int) {
   for (unsigned i = 0; i < 6; ++i) mac[i] = sample + i;
 }
 
-#ifdef LEGACY
-#include "AboutHardware.cpp.txt"
-int main() {
-  for (unsigned n = 0; n < 512; ++n) {
-    selectSample(n);
-    XpAboutHardware h;
-    xp_settings_hardware(&h);
-    printf("%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%d%d%d\n", h.title, h.device, h.version, h.display, h.panel ? h.panel : "",
-           h.touch, h.chip, h.flash, h.resolution, h.mac, h.uid, h.frontlight, h.rtc, h.tilt);
-  }
-}
-#else
 #include "../../src/activities/settings/AboutHardware.cpp"
-#endif

@@ -1,0 +1,6 @@
+{
+  "unit": "SPINE1D",
+  "counter": "unsafe",
+  "amount": 1,
+  "reason": "Give the native string sink one typed callback in crust-sys. It lends writable output for one append, replacing live name loans and avoiding a 128-byte stack copy."
+}

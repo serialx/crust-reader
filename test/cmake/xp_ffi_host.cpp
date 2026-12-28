@@ -347,8 +347,9 @@ extern "C" __attribute__((weak)) const XpSourceCover XP_SOURCE_COVER = {};
 extern "C" __attribute__((weak)) const XpRecentStorage XP_RECENT_STORAGE = {};
 #include "../support/xp_wifi_store.h"
 extern "C" __attribute__((weak)) const XpSettingsStorage XP_SETTINGS_STORAGE = {};
-alignas(4) static uint8_t settingsRecord[704];
-extern "C" __attribute__((weak)) uint8_t* xp_settings_record() { return settingsRecord; }
+// The first field is one byte past a word boundary in CrossPointSettings.
+alignas(4) static uint8_t settingsRecord[1 + 704];
+extern "C" __attribute__((weak)) uint8_t* xp_settings_record() { return settingsRecord + 1; }
 extern "C" __attribute__((weak)) XpSettingsProbes xp_settings_board() { return {}; }
 extern "C" __attribute__((weak)) void xp_settings_plugins_begin(void*, const char* const*, XpPluginLocationOps*) {
   std::abort();
@@ -881,8 +882,10 @@ __attribute__((weak)) void xp_servers_lock_visit(void*, bool) { std::abort(); }
 __attribute__((weak)) void xp_servers_failed(int, bool) { std::abort(); }
 }
 
-extern "C" __attribute__((weak)) void xp_settings_save_begin(void* p, XpStoreSink* sink, XpStorePersistOps* file) {
+extern "C" __attribute__((weak)) XpSettingsSpan xp_settings_save_begin(void* p, XpStoreSink* sink,
+                                                                       XpStorePersistOps* file) {
   XP_SETTINGS_STORAGE.begin(p, sink, file);
+  return [](void*, size_t) -> uint8_t* { return nullptr; };
 }
 extern "C" __attribute__((weak)) void xp_settings_save_end(void* p, bool ok) { XP_SETTINGS_STORAGE.end(p, ok); }
 

@@ -1,5 +1,5 @@
 #![forbid(unsafe_code)]
-use super::{ble, hits, settings_ffi, state, view};
+use super::{ble, hits, settings_ffi, view};
 const _: () = {
     assert!((crate::model::EffectKind::Scroll as u8) < 4);
     const P: usize = core::mem::size_of::<*const ()>();
@@ -49,22 +49,6 @@ const _: () = {
     assert!(core::mem::offset_of!(hits::Layout, gap) == 80);
     assert!(core::mem::offset_of!(hits::Layout, count) == 82);
     assert!(core::mem::offset_of!(hits::Layout, uniform) == 83);
-    assert!(core::mem::size_of::<state::QuickResume>() == 2);
-    assert!(core::mem::align_of::<state::QuickResume>() == 1);
-    assert!(core::mem::offset_of!(state::QuickResume, preserve) == 0);
-    assert!(core::mem::offset_of!(state::QuickResume, automatic) == 1);
-    assert!(core::mem::size_of::<state::LayoutSelection>() == 4);
-    assert!(core::mem::align_of::<state::LayoutSelection>() == 2);
-    assert!(core::mem::offset_of!(state::LayoutSelection, mask) == 0);
-    assert!(core::mem::offset_of!(state::LayoutSelection, edited) == 2);
-    assert!(core::mem::offset_of!(state::LayoutSelection, reserved) == 3);
-    assert!(core::mem::size_of::<state::Remap>() == 12);
-    assert!(core::mem::align_of::<state::Remap>() == 4);
-    assert!(core::mem::offset_of!(state::Remap, error_until) == 0);
-    assert!(core::mem::offset_of!(state::Remap, mapping) == 4);
-    assert!(core::mem::offset_of!(state::Remap, step) == 8);
-    assert!(core::mem::offset_of!(state::Remap, error) == 9);
-    assert!(core::mem::offset_of!(state::Remap, exit_action) == 10);
     assert!(core::mem::size_of::<ble::State>() == 24);
     assert!(core::mem::align_of::<ble::State>() == 4);
     assert!(core::mem::offset_of!(ble::State, shown_signature) == 0);

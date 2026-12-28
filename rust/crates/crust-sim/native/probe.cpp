@@ -1,4 +1,4 @@
-// One X3 cold start through the synchronous Boot viewport request.
+// One X3 cold start through the settled Home.
 // All tables use the firmware headers. No app-test members are present.
 #include <xp_display.h>
 
@@ -9,23 +9,24 @@
 #include <cstring>
 
 #include "BleRust.h"
-#include "Branding.h"
 #include "boot.h"
 #include "xp_epub_session.h"
 
 extern "C" [[noreturn]] void unserved(const char* name) {
   std::printf("stop %s\n", name);
-  std::exit(86);
+  std::_Exit(86);
 }
 
-extern "C" void crust_sim_turn();
-extern "C" void crust_sim_home_slot();
+extern "C" void crust_sim_turn(uint32_t, uint32_t, void (*)(bool), void (*)(uint32_t));
+void renderPower(bool);
+void startDrawing(XpAppResources&, XpAppRuntime&, XpEpubLeaves&);
+void finishDisplay();
+void startHome(const char*);
 extern "C" void crust_sim_settings_slot();
 
 extern XpDisplayBus bus;
 extern XpHalDetectServices detection;
 extern XpHalTiltServices imu;
-void discoverFonts(XpLoadedFonts&, std::atomic<uint32_t>&);
 void check(bool ok, const char* name) {
   if (!ok) {
     std::fprintf(stderr, "probe failed at %s\n", name);
@@ -53,19 +54,31 @@ struct Missing<Result (*)(Args...)> {
 bleturner::rust::Services radio{};
 bleturner::Config config{};
 bleturner::Config loadedConfig{};
-XpLoadedFonts fonts{};
-std::atomic<uint32_t> generation{};
 XpAppRuntime runtime{};
 XpAppResources resources{};
 XpEpubLeaves epub{};
 XpClippingPhysical clipping{};
-const void* fontOwner = &fonts;
 
 void boot(const char* samples, const char* image, const char* events, bool refuse) {
-  std::puts("continuous X3 boot, no Home frame drawn");
+  std::puts("continuous X3 boot");
   readCase(samples);
-  call("xp_font_registry_init");
-  xp_font_registry_init(&fonts, &generation, nullptr);
+  // Same radio selection as BlePageTurner/src/SdkRadio.cpp on the X3.
+  radio.compiledIn = [] {
+    call("radio.compiledIn");
+    return true;
+  };
+  radio.running = [] {
+    call("radio.running");
+    return sample.radioRunning;
+  };
+  radio.stopping = [] {
+    call("radio.stopping");
+    return sample.radioStopping;
+  };
+  radio.hold = [](bool hold) {
+    call("radio.hold");
+    if (hold) unserved("radio.hold");
+  };
   radio.profile = &bleturner::kX3Profile;
   call("xp_ble_init");
   bleturner::rust::xp_ble_init(&radio, &config);
@@ -79,38 +92,42 @@ void boot(const char* samples, const char* image, const char* events, bool refus
   call("xp_ble_init");
   bleturner::rust::xp_ble_init(&radio, &loadedConfig);
   displayBegin(events);
-  resources.font_owner = &fontOwner;
   resources.language = []() -> uint8_t {
     std::puts("call resources.language");
     return language;
   };
   epub.clipping_physical = &clipping;
-  XpAppCompatibility compatibility{};
-  const XpAppPlatform platform{&resources, &runtime, &epub};
-  std::puts("call xp_app_init");
-  check(xp_app_init(&platform, &compatibility) == XP_APP_OK, "app init");
-  discoverFonts(fonts, generation);
+  startDrawing(resources, runtime, epub);
   XpAppEvent event{};
   event.kind = XP_APP_NAVIGATE;
   event.value.navigate.kind = XP_APP_BOOT;
   std::puts("call xp_app_event");
   xp_app_event(&event);
-  crust_sim_turn();
+  if (!recovery && !refuse) {
+    startHome(events);
+    auto tick = [](uint32_t ms) { sample.loopTick = ms; };
+    crust_sim_turn(sample.loopTick, sample.loops, renderPower, tick);
+    while (sample.loopTick < endTick) {
+      const auto before = sample.loopTick;
+      crust_sim_turn(0, 0, renderPower, tick);
+      check(sample.loopTick > before, "loop made no progress");
+    }
+  }
+  finishDisplay();
 }
 }  // namespace
 
-extern "C" const char* const XP_BOOT_PRODUCT = CRUST_PRODUCT_NAME;
-extern "C" const char* const XP_BOOT_VERSION = CROSSPOINT_VERSION;
 extern "C" void protect_data();
 int main(int argc, char** argv) {
   std::setbuf(stdout, nullptr);
   protect_data();
 #include "callbacks.inc"
   check(argc == 2 || argc == 5, "boot case, image and events");
-  if (std::strcmp(argv[1], "home-slot-test") == 0) crust_sim_home_slot();
   if (std::strcmp(argv[1], "settings-slot-test") == 0) crust_sim_settings_slot();
+  if (!std::strcmp(argv[1], "declined")) sourceTest = SourceTest::Refuse;
+  if (!std::strcmp(argv[1], "stale")) sourceTest = SourceTest::Stale;
   if (argc == 5) boot(argv[2], argv[3], argv[4], std::strcmp(argv[1], "refuse") == 0);
-  return 1;  // Boot must stop at the first drawing call.
+  return argc == 5 ? 0 : 1;
 }
 
 void logPrintf(const char* level, const char* origin, const char* format, ...) {
@@ -119,4 +136,5 @@ void logPrintf(const char* level, const char* origin, const char* format, ...) {
   va_start(args, format);
   std::vprintf(format, args);
   va_end(args);
+  std::puts("");
 }

@@ -84,6 +84,12 @@ mod app {
             fn fast(_: *mut core::ffi::c_void);
         }
         use core::ptr;
+        mod crust_platform {
+            pub fn render_owned() -> bool {
+                // SAFETY: The candidate fixture links the caller-held probe.
+                unsafe { super::super::runtime::caller_held() != 0 }
+            }
+        }
         include!("popup.rs");
         include!("over_bands.rs");
     }
@@ -142,17 +148,10 @@ mod app {
         }
         pub struct App {
             pub epub: crate::Leaves,
-            pub runtime: Runtime,
-        }
-        pub struct Runtime {
-            pub render_owned_by_current_task_retire_p18: unsafe extern "C" fn() -> u8,
         }
         pub fn app() -> Option<&'static App> {
             static APP: App = App {
                 epub: crate::Leaves,
-                runtime: Runtime {
-                    render_owned_by_current_task_retire_p18: caller_held,
-                },
             };
             unsafe { app_initialized() }.then_some(&APP)
         }

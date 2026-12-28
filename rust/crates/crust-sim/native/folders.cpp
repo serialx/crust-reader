@@ -1,0 +1,63 @@
+// The Settings table and clock already use the sampled board in documents.cpp.
+#define xp_settings_set_timezone boardTimezone
+#define xp_settings_board boardProbes
+#define xp_settings_record boardRecord
+#include <xp_sd_physical.h>
+
+#include "SettingsBoard.cpp"
+#include "boot.h"
+
+// The dictionary registry reads the same mounted volume as the font catalogue.
+bool directoryNext(XpSdFileSlot*, XpSdFileSlot*);
+void directoryRewind(XpSdFileSlot*);
+bool directoryIsFolder(XpSdFileSlot*);
+size_t directoryName(XpSdFileSlot*, char*, size_t);
+bool cardExists(const char*);
+HalStorage HalStorage::instance;
+HalStorage::HalStorage() = default;
+class HalFile::Impl {
+ public:
+  Impl() { xp_native_sd_handle_init(&slot); }
+  ~Impl() { xp_native_sd_handle_destroy(&slot); }
+  XpSdFileSlot slot;
+};
+HalFile::HalFile() = default;
+HalFile::~HalFile() = default;
+HalFile::HalFile(HalFile&&) = default;
+HalFile& HalFile::operator=(HalFile&&) = default;
+HalFile::operator bool() const { return bool(impl); }
+size_t HalFile::write(uint8_t) { unserved("dictionary file write"); }
+size_t HalFile::write(const uint8_t*, size_t) { unserved("dictionary file write"); }
+bool HalFile::isDirectory() const { return impl && directoryIsFolder(&impl->slot); }
+size_t HalFile::getName(char* name, size_t len) { return directoryName(&impl->slot, name, len); }
+void HalFile::rewindDirectory() { directoryRewind(&impl->slot); }
+HalFile HalFile::openNextFile() {
+  HalFile entry;
+  entry.impl = std::make_unique<Impl>();
+  if (!directoryNext(&impl->slot, &entry.impl->slot)) entry.impl.reset();
+  return entry;
+}
+HalFile HalStorage::open(const char* path, oflag_t mode) {
+  if (mode != O_RDONLY) unserved("dictionary open mode");
+  HalFile file;
+  file.impl = std::make_unique<HalFile::Impl>();
+  if (!xp_native_sd_directory_open(&file.impl->slot, path)) file.impl.reset();
+  return file;
+}
+bool HalStorage::exists(const char* path) { return cardExists(path); }
+
+bool String::concat(const char* bytes, size_t size) {
+  append(bytes, size);
+  return true;
+}
+
+#undef xp_store_mkdir
+#undef xp_store_write
+extern "C" void xp_store_mkdir();
+extern "C" bool xp_store_write(const char*, const std::string*);
+bool HalStorage::mkdir(const char* path, bool) {
+  check(!std::strcmp(path, "/.crosspoint"), "mkdir");
+  xp_store_mkdir();
+  return exists(path);
+}
+bool HalStorage::writeFile(const char* path, const String& data) { return xp_store_write(path, &data); }

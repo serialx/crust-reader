@@ -1558,6 +1558,8 @@ if delivery not in by_name:
             assert caller.endswith("::pop::<xp_ffi::app::App>::{closure#0}")
             proof.setdefault("inlined result delivery", {})[target] = instruction_edge(caller, target)
             del chain[i]
+import settings_section
+settings_section.root_visits(spec["routes"], att["edges"], instruction_edge, proof)
 platform_names.bind(spec["routes"], att["edges"])
 proof["render unlock"] = instruction_edge(platform_names.MOVED[platform_names.UNLOCK], "xQueueGenericSend")
 

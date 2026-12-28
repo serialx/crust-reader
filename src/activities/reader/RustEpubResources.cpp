@@ -619,7 +619,7 @@ void endReaderSleepPage() {
 namespace {
 // Wire layouts and operation order mirror app/epub/toolbar_bands.rs.
 enum class ToolbarOp : uint8_t { Defer };
-static_assert(sizeof(HalDisplay::DeferredBaseline) == 8);
+static_assert(sizeof(void*) == 8 || sizeof(HalDisplay::DeferredBaseline) == 8);
 }  // namespace
 
 extern "C" bool xp_native_toolbar_prepare(ToolbarOp operation, void* request) {
@@ -658,8 +658,8 @@ struct ReaderOptionAccess {
   int32_t (*selection)(const OptionPopup*);
   int32_t uiFont;
   // Rust fills the request and visits the rows itself (option_popup/rows.rs).
-  static_assert(sizeof(PopupRequest) == 20 && offsetof(PopupRequest, options) == 16);
-  static_assert(sizeof(PresentationSource) == 8 && offsetof(PresentationSource, replay) == 4);
+  static_assert(sizeof(void*) == 8 || (sizeof(PopupRequest) == 20 && offsetof(PopupRequest, options) == 16));
+  static_assert(sizeof(void*) == 8 || (sizeof(PresentationSource) == 8 && offsetof(PresentationSource, replay) == 4));
   static_assert(sizeof(Rect) == 16);
 #if FREEINK_UC8253_RESIDENT_ONLY
   static_assert(sizeof(DetachedRows::Operations) == 7 * sizeof(void*));
@@ -667,7 +667,7 @@ struct ReaderOptionAccess {
   // Rust reads the flag of a native receiver (render/actions.rs, allows_changed_source).
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Winvalid-offsetof"
-  static_assert(sizeof(DetachedRows) == 12 && offsetof(DetachedRows, allowChangedSource) == 0);
+  static_assert(sizeof(void*) == 8 || (sizeof(DetachedRows) == 12 && offsetof(DetachedRows, allowChangedSource) == 0));
 #pragma GCC diagnostic pop
   void (*commit)(OptionPopup*, int32_t, uint8_t, PresentationSource::Replay);
   int32_t (*painted)(const OptionPopup*, uint8_t*);

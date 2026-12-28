@@ -79,7 +79,7 @@ add_test(NAME SdFontSystemSwitch COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_S
 include(${CMAKE_CURRENT_SOURCE_DIR}/../cmake/rust_test.cmake)
 xp_rust_test(SdFontCatalogFrontDoor ${REPO_ROOT}/rust/Cargo.toml
   CARGO ${XP_FFI_CARGO} WORKING_DIRECTORY ${REPO_ROOT}/rust
-  ARGS -p xp-layout --features sd-font-catalog --test font_owner_binding --offline --locked)
+  ARGS -p xp-ffi --features sd-font-catalog --test font_owner_binding --offline --locked)
 set_tests_properties(SdFontCatalogFrontDoor PROPERTIES WORKING_DIRECTORY ${REPO_ROOT}/rust)
 xp_rust_test(SdFontXtcOrder ${REPO_ROOT}/rust/Cargo.toml
   CARGO ${XP_FFI_CARGO} WORKING_DIRECTORY ${REPO_ROOT}/rust FILTER synchronous_font_effects_keep_entry_command_order_and_failures

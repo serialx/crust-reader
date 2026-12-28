@@ -48,6 +48,10 @@ def selections():
                 selected[CRATES / row["path"]][row["declaration"]] += 1
     # The profiled input getter was split into an inlined hit and a cold initializer.
     del selected[INPUT_SOURCES[0]][INPUT_SOURCES[1]]
+    # The native plan adds a width bound. Record is Copy on the device.
+    plan = selected[CRATES / "xp-ffi/src/ui_plan.rs"]
+    put = "fn put<T: Copy>(&mut self, tail: &mut Tail, value: T, budget: usize) -> Option<u16> {"
+    plan[put.replace("T: Copy", "T: Record")] = plan.pop(put)
     # The profiled scan now lives in capture. from_fonts is its wrapper.
     glyphs = selected[CRATES / "xp-ffi/src/app/status_glyphs.rs"]
     del glyphs["pub(crate) unsafe fn from_fonts(fonts: *const Owner, id: i32) -> Option<Box<Self>> {"]

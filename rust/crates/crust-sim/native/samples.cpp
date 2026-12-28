@@ -10,6 +10,8 @@
 
 #include "boot.h"
 
+CaseSamples sample{};
+uint32_t endTick;
 XpHalDetectServices detection{};
 XpHalTiltServices imu{};
 
@@ -27,18 +29,21 @@ uint32_t adopted;
 XpHalTilt tilt;
 XpHalClock clockState;
 
-uint32_t raw() {
-  auto it = std::find_if(contacts.rbegin(), contacts.rend(), [](Contact c) { return c.tick <= now; });
+uint32_t raw(uint32_t at) {
+  auto it = std::find_if(contacts.rbegin(), contacts.rend(), [at](Contact c) { return c.tick <= at; });
   if (it == contacts.rend()) unserved("buttons");
   return it->mask;
 }
-void update(void*) {
-  call("wake.update");
-  if (pending != raw()) {
-    pending = raw();
+void debounce() {
+  if (pending != raw(now)) {
+    pending = raw(now);
     changed = now;
   }
   if (now - changed > 5) stable = pending;
+}
+void update(void*) {
+  call("wake.update");
+  debounce();
 }
 void delay(uint32_t ms) {
   call("wake.delay");
@@ -144,43 +149,63 @@ void readCase(const char* path) {
   key("time");
   check(bool(in >> floorNvs >> epoch), "time");
   key("battery_percent");
-  unsigned charge;
-  check(bool(in >> charge) && charge <= 100, "battery_percent");
+  check(bool(in >> sample.charge) && sample.charge <= 100, "battery_percent");
+  key("busy");
+  std::getline(in, line);
+  row.clear();
+  row.str(line);
+  for (unsigned value; row >> value;) {
+    check(value <= 1, "busy level");
+    sample.busy.push_back(value);
+  }
+  check(row.eof() && !sample.busy.empty(), "busy");
+  key("services");
+  check(bool(in >> sample.radioRunning >> sample.radioStopping >> sample.wifi >> sample.usb >> sample.console),
+        "services");
+  key("render");
+  check(bool(in >> sample.loops >> sample.frequency >> sample.capacity), "render");
+  key("navigation");
+  check(bool(in >> sample.allowSleepAt >> sample.loopTick >> sample.powerStart), "navigation");
   key("board");
   for (int i = 0; i <= XP_SETTINGS_CLOCK; ++i) check(bool(in >> board[i]), "board");
   key("defaults");
   std::string hex;
-  check(bool(in >> hex) && hex.size() == 2 * sizeof(settings), "defaults");
+  check(bool(in >> hex) && hex.size() == 2 * settingsBytes, "defaults");
   for (size_t i = 0; i < hex.size(); i += 2) {
     auto start = hex.data() + i;
     auto result = std::from_chars(start, start + 2, settings[i / 2], 16);
     check(result.ec == std::errc{} && result.ptr == start + 2, "defaults byte");
   }
-  check(!(in >> line), "unexpected sample");
+  if (in >> line) {
+    check(line == "until" && bool(in >> endTick) && endTick > contacts.back().tick && !(in >> line), "case duration");
+  }
 }
 uint32_t wakeReason() {
   call("xp_hal_wake_reason");
   return xp_hal_wake_reason(wake[0], wake[1], wake[2], wake[3], wake[4], wake[5], wake[6]);
 }
 
-struct ButtonLayout {
-  uint8_t front[4], orientation, follow, side, sideFollow;
-};
-extern "C" ButtonLayout xp_native_button_layout() {
-  call(__func__);
-  return {{settings[Field::frontButtonBack], settings[Field::frontButtonConfirm], settings[Field::frontButtonLeft],
-           settings[Field::frontButtonRight]},
-          settings[Field::orientation],
-          uint8_t((settings[Field::frontButtonFollowOrientation] != 0) | (board[XP_SETTINGS_TOUCH] << 1)),
-          settings[Field::sideButtonLayout],
-          settings[Field::sideButtonFollowOrientation]};
+uint8_t heldButtons() { return stable; }
+uint8_t contactsAt(uint32_t at) { return raw(at); }
+static uint8_t pressed, released;
+static uint32_t started, finished;
+uint32_t buttonDuration() { return (stable ? now : finished) - started; }
+uint8_t pressedButtons() { return pressed; }
+uint8_t releasedButtons() { return released; }
+void pollButtons() {
+  now = sample.loopTick;
+  auto last = stable;
+  debounce();
+  pressed = stable & ~last;
+  released = last & ~stable;
+  if (pressed && !last) started = now;
+  if (released && !stable) finished = now;
+  if (pressed || released) std::printf("button %u %u %u\n", now, pressed, released);
 }
-extern "C" bool xp_native_button_probe(uint8_t slot, uint8_t edge) {
-  call(__func__);
-  if (edge != 3 || slot >= 7) unserved(__func__);
-  return stable & (1u << slot);
+void tiltContext(XpHalTiltContext* out) {
+  call("runtime.tilt_context");
+  *out = {&tilt, imu};
 }
-
 bool setupSamples() {
   call("xp_hal_system_begin");
   xp_hal_system_begin(nullptr, systemCall);
@@ -200,7 +225,7 @@ bool setupSamples() {
   XpHalWakeServices buttons{nullptr,
                             [](void*) {
                               call("wake.pressed");
-                              return bool(raw() & (1u << 6));
+                              return bool(raw(now) & (1u << 6));
                             },
                             [](void*) {
                               call("wake.debounce");
@@ -263,3 +288,5 @@ void adoptClock() {
   xp_hal_time_init(&time);
   check(floorNvs == utc && epoch == utc, "RTC adoption");
 }
+
+extern "C" int64_t sampledEpoch() { return epoch + (sample.loopTick - adopted) / 1000; }

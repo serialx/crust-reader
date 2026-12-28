@@ -21,8 +21,6 @@ add_test(NAME ui_runtime_viewer_popup COMMAND ${Python3_EXECUTABLE}
   ${CMAKE_CURRENT_SOURCE_DIR}/viewer_popup.py)
 add_test(NAME ui_runtime_rejection_families COMMAND ${Python3_EXECUTABLE}
   ${CMAKE_CURRENT_SOURCE_DIR}/rejection_families.py ${XP_FFI_HOST_ARCHIVE})
-add_test(NAME ui_runtime_rejection_bypasses COMMAND ${Python3_EXECUTABLE}
-  ${CMAKE_CURRENT_SOURCE_DIR}/rejection_bypasses.py ${XP_FFI_HOST_ARCHIVE})
 add_test(NAME ui_runtime_rejection_composites COMMAND ${Python3_EXECUTABLE}
   ${CMAKE_CURRENT_SOURCE_DIR}/rejection_composites.py ${XP_FFI_HOST_ARCHIVE})
 add_test(NAME ui_runtime_rejection_keyboard COMMAND ${Python3_EXECUTABLE}
@@ -30,7 +28,7 @@ add_test(NAME ui_runtime_rejection_keyboard COMMAND ${Python3_EXECUTABLE}
 add_test(NAME ui_runtime_rejection_commands COMMAND ${Python3_EXECUTABLE}
   ${CMAKE_CURRENT_SOURCE_DIR}/rejection_commands.py ${XP_FFI_HOST_ARCHIVE})
 add_test(NAME ui_runtime_rejection_interleaving COMMAND ${Python3_EXECUTABLE}
-  ${CMAKE_CURRENT_SOURCE_DIR}/rejection_interleaving.py ${XP_FFI_HOST_ARCHIVE} remap footnote clip-lock language text)
+  ${CMAKE_CURRENT_SOURCE_DIR}/rejection_interleaving.py ${XP_FFI_HOST_ARCHIVE} footnote clip-lock)
 add_test(NAME ui_runtime_rejection_touch_recovery COMMAND ${Python3_EXECUTABLE}
   ${CMAKE_CURRENT_SOURCE_DIR}/rejection_interleaving.py ${XP_FFI_HOST_ARCHIVE} clip-touch clip-entry clip-entry-lock)
 

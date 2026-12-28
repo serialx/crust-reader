@@ -39,7 +39,7 @@ def candidate(core=False):
  struct ModelLock{explicit ModelLock(WifiSelectionActivity&) {}};
  struct ResourceLock{explicit ResourceLock(WifiSelectionActivity&) {}};
  // CALL_CONTEXT
- WifiSelectionActivity(){model.flash_index=-1;model.phase=XP_UI_WIFI_PHASE_SCANNING;xp_ui_settings_list_init(&model.list,0);}
+ WifiSelectionActivity(){model.flash_index=-1;model.phase=XP_UI_WIFI_PHASE_SCANNING;model.list = {.selected = 0, .visible = 1, .active = -1, .follow = 1};}
  WifiSelectionActivity(GfxRenderer&,MappedInputManager&):WifiSelectionActivity(){}
  void onEnter();void onExit();void productionLoop();void loop(){model.count=networks.size();productionLoop();}
  void run(XpUiWifiEvent,uint32_t=0,const XpUiInput*=nullptr);

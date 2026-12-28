@@ -12,8 +12,6 @@ SOURCE = Path(os.environ.get('XP_REJECTION_SOURCE_ROOT', ROOT))
 def adapter(path):
     if 'CatalogUiActivity' in path and SOURCE == ROOT:
         return ROOT / 'test/plugin_catalog/native/activities' / Path(path).name
-    if 'SettingsUiActivity' in path and SOURCE == ROOT:
-        return ROOT / 'test/ui_settings/native_oracle' / (Path(path).name + '.txt')
     if 'KOReaderUiActivity' in path and SOURCE == ROOT:
         return ROOT / 'test/reader_children/native_oracle' / (path + '.txt')
     if 'UpdateUiActivity' in path and SOURCE == ROOT:
@@ -37,15 +35,6 @@ def method(path, signature):
 
 # Service/resource leaves are fixed; publication, interest and update are production methods.
 families = {
-    'SettingsUiActivity': {
-        'folder': 'settings',
-        'fields': '''XpUiListState state{},next{}; int renderingScroll=0;
- XpUiSettingsHits publishedHits{}; struct { XpUiSettingsHits hits{}; } building; bool longTouch=false,touchActivated=false;
- int touchX=0,touchY=0; int listCount()const{return 3;}''',
-        'init': 'state.navigation_revision=1;',
-        'snapshot': 'next=state;',
-        'stale': ['next.navigation_revision=0;'],
-    },
     'KOReaderUiActivity': {
         'folder': 'reader',
         'fields': '''XpKoState model{},painting{}; uint8_t nextHits=0; bool touchDispatched=false;''',
@@ -85,7 +74,6 @@ families = {
         'snapshot': 'resourcesChanged=false;frame.snapshot=state;frame.next.list=state.lists[state.active_tab];',
         'stale': ['frame.snapshot.active_tab=1;', 'resourcesChanged=true;'],
     },
-    # Text owner publication is exercised by text_settings/Routing.cpp.
 }
 code = r'''
 #include "RustActivityAdapter.h"

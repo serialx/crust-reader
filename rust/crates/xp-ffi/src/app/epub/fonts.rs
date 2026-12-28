@@ -22,18 +22,26 @@ impl XpEpubLeaves {
         #[cfg(all(not(feature = "app-test"), feature = "sd-font-catalog"))]
         if resolve {
             let family = settings.font_family.bytes().unwrap_or_default();
-            let loaded = if family.is_empty() {
-                0
-            } else {
+            settings.font = self.resolve_font(settings.font_size, family, |family| {
                 crate::font_sd::catalog::loaded_id(_owner.get().cast(), family)
-            };
-            settings.font = xp_core::sdfont::control::reader_font(
-                &BUILTIN_FONT_IDS,
-                settings.font_size,
-                loaded,
-            );
+            });
         }
         settings
+    }
+
+    #[cfg(all(not(feature = "app-test"), feature = "sd-font-catalog"))]
+    pub(crate) fn resolve_font(
+        &self,
+        points: u8,
+        family: &[u8],
+        loaded_id: impl FnOnce(&[u8]) -> i32,
+    ) -> i32 {
+        let loaded = if family.is_empty() {
+            0
+        } else {
+            loaded_id(family)
+        };
+        xp_core::sdfont::control::reader_font(&BUILTIN_FONT_IDS, points, loaded)
     }
 
     pub(super) unsafe fn font_variant(&self, _owner: FontOwner, font: i32, scale: f32) -> i32 {

@@ -35,6 +35,7 @@ pub fn configure_heap(budget: usize, refuse: Option<usize>) {
 fn remaining(service: &str) -> usize {
     let h = heap();
     h.budget
+        .or_else(|| std::env::var("CRUST_SIM_HEAP_BYTES").ok()?.parse().ok())
         .unwrap_or_else(|| {
             eprintln!("unserved {service}: no host heap budget");
             std::process::exit(86)
@@ -154,10 +155,12 @@ pub fn micros() -> u64 {
 }
 
 pub fn now_ms() -> u32 {
+    crust_sys::trace(b"call millis\n");
     (micros() / 1000) as u32
 }
 
 pub fn delay_ms(ms: u32) {
+    crust_sys::trace(b"call delay\n");
     advance_us(u64::from(ms) * 1000);
 }
 
@@ -195,15 +198,20 @@ thread_local! {
 }
 
 pub(super) fn try_render() -> Option<NonNull<c_void>> {
+    crust_sys::trace(b"call render.try_lock\n");
+    acquire_render()
+}
+
+fn acquire_render() -> Option<NonNull<c_void>> {
     if RENDER.replace(true) {
         return None;
     }
-    crust_sys::trace(b"call render.lock\n");
     Some(RENDER.with(|state| NonNull::from(state).cast()))
 }
 
 pub(super) fn take_render() -> NonNull<c_void> {
-    try_render().expect("recursive render lock")
+    crust_sys::trace(b"call render.lock\n");
+    acquire_render().expect("recursive render lock")
 }
 
 pub(super) unsafe fn give_render(token: NonNull<c_void>) {
@@ -213,6 +221,7 @@ pub(super) unsafe fn give_render(token: NonNull<c_void>) {
 }
 
 pub fn render_owned() -> bool {
+    crust_sys::trace(b"call render.owned\n");
     RENDER.get()
 }
 
@@ -227,7 +236,7 @@ pub(super) unsafe fn give_model() {
 }
 
 pub fn notify_render() {
-    crust_sys::trace(b"request refresh\n");
+    crust_sys::trace(b"call render.notify\n");
     PENDING.set(true);
 }
 

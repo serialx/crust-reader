@@ -1,5 +1,6 @@
 """Restore the public FAT seed, and check the mounted volume independently of SdFat."""
 from pathlib import Path
+import hashlib
 import struct
 import sys
 import zlib
@@ -101,3 +102,28 @@ def check(path, mode, before, free, stamps, trace):
         raise ValueError(f"wrong write result for {mode}")
     if ("settings defaults" in trace) != (mode == "missing"):
         raise ValueError(f"wrong settings source for {mode}")
+
+
+def sectors(path):
+    expected = (CASE / "card.sha256").read_text().strip()
+
+    def digest():
+        with path.open("rb") as image:
+            return hashlib.file_digest(image, "sha256").hexdigest()
+
+    if path.stat().st_size != 4198400 * 512 or digest() != expected:
+        raise ValueError("final card differs")
+    # A change outside the live files must be detected too.
+    with path.open("r+b") as image:
+        image.seek(-1, 2)
+        last = image.read(1)
+        image.seek(-1, 2)
+        image.write(bytes([last[0] ^ 1]))
+        image.flush()
+        try:
+            if digest() == expected:
+                raise ValueError("accepted changed card sector")
+        finally:
+            image.seek(-1, 2)
+            image.write(last)
+    print("all 4,198,400 card sectors matched, changed final sector rejected")

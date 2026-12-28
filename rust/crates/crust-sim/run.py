@@ -1,14 +1,18 @@
 """Build and run one continuous X3 shipping boot with the Mac's native C++ ABI."""
+import hashlib
+import json
 import os
 from pathlib import Path
 import platform
 import re
+import resource
+import shlex
 import subprocess
 import sys
-import resource
 import time
 
 import card
+import kit
 import wire
 
 HERE = Path(__file__).resolve().parent
@@ -30,7 +34,17 @@ SERVED = {
     "detection.ctx", "detection.read", "detection.diagnostic",
     "imu.ctx", "imu.operation", "imu.millis", "imu.diagnostic",
     "resources.font_owner", "resources.language",
-    "epub.clipping_physical",
+    "epub.clipping_physical", "radio.compiledIn", "radio.running", "radio.stopping", "radio.hold",
+    "resources.buffer_allocate", "resources.buffer_release", "resources.settings_snapshot", "resources.popup_facts", "resources.theme_snapshot", "resources.refresh",
+    "epub.log_enabled", "epub.log", "epub.display_source", "epub.render_physical_query", "epub.input_snapshot",
+    "epub.popup_open", "epub.popup_active", "epub.popup_input", "epub.popup_show", "epub.popup_close", "epub.status_facts", "epub.text_storage",
+    "epub.child_list_theme", "epub.render_orientation",
+    "runtime.model_lock", "runtime.model_unlock",
+    "runtime.input_poll", "runtime.input_mapped_query", "runtime.input_power_suppressed", "runtime.loop_settings",
+    "runtime.display_geometry", "runtime.header_back_clear", "runtime.display_poll", "runtime.diagnostic",
+    "runtime.power_context", "runtime.tilt_context", "runtime.wifi_active", "runtime.console_service",
+    "runtime.battery_capacity_step", "runtime.raw_input_sample", "runtime.memory_diagnostic",
+    "bus.cmd_data", "bus.clock_ms", "bus.delay_ms", "bus.busy_level", "bus.busy_wait", "bus.refresh_wait",
 }
 
 
@@ -62,7 +76,7 @@ def stops(functions, arch):
             raise ValueError(arch)
 
 
-def link(out, archive, libraries):
+def link(out, archive, libraries, objects):
     out.mkdir(parents=True, exist_ok=True)
     version = re.search(r"^version = (\S+)", (ROOT / "platformio.ini").read_text(), re.M)[1]
     cxx = ["clang++", "-std=c++20", "-DFREEINK_BAND_ONLY=1", "-DXP_SD_FONT_CATALOG",
@@ -73,20 +87,30 @@ def link(out, archive, libraries):
     headers = subprocess.check_output([*cxx, "-E", "-P", "-x", "c++", "-"],
                                       input='#include "xp_epub_session.h"\n#include "BleRust.h"\n#include "xp_display.h"\n', text=True)
     slots = list(callbacks(headers))
-    (out / "callbacks.inc").write_text("".join(f"STOP({key});\n" for key in slots))
+    table = out / "callbacks.inc"
+    definitions = "".join(f"STOP({key});\n" for key in slots)
+    if not table.exists() or table.read_text() != definitions:
+        table.write_text(definitions)
     binary = out / "probe"
-    objects = []
-    for name in ["probe", "documents", "samples", "panel", "fonts"]:
-        obj = out / f"{name}.o"
-        subprocess.run([*cxx, "-c", NATIVE / f"{name}.cpp", "-o", obj], check=True)
-        objects.append(obj)
+    for name in ["probe", "documents", "samples", "fonts"]:
+        objects.append(kit.compile_object(cxx, NATIVE / f"{name}.cpp", out))
+    (out / "trace.s").write_text("\n".join(kit.traces(platform.machine())) + "\n")
+    subprocess.run(["clang", "-c", out / "trace.s", "-o", out / "trace.o"], check=True)
+    objects.append(out / "trace.o")
     command = [*cxx, *objects, archive, *libraries, "-Wl,-dead_strip", "-o", binary]
-    trial = subprocess.run(command, stderr=subprocess.PIPE, text=True)
+    # Keep C++ imports in Mach-O spelling so a stop can bind the exact symbol.
+    driver = shlex.split(subprocess.run([*command, "-###"], stderr=subprocess.PIPE,
+                                       text=True, check=True).stderr.splitlines()[-1])
+    driver.remove("-demangle")
+    trial = subprocess.run(driver, stderr=subprocess.PIPE, text=True)
     missing = set(re.findall(r'^  "_(\w+)", referenced from:', trial.stderr, re.M))
     if "protect_data" not in missing:
         raise RuntimeError(trial.stderr)
     missing.remove("protect_data")
-    data = sorted(name for name in missing if name.startswith("XP_"))
+    globals_ = {"_ZN10HalStorage8instanceE", "_ZN13HalFrontlight8instanceE",
+                "_ZN3xtc13RustXtcParser14progressLeavesE", "xtcImageLeaves", "CLIPPING_PHYSICAL",
+                "WiFi", "halTiltSensor", "_ZN10Hyphenator14cachedLanguageE", "_ZN2ko7bindingE"}
+    data = sorted(name for name in missing if name.startswith("XP_") or name in globals_)
     functions = sorted(missing.difference(data))
     (out / "data.inc").write_text("".join(f"DATA({key})\n" for key in data))
     (out / "stops.s").write_text("\n".join(stops(functions, platform.machine())) + "\n")
@@ -104,11 +128,23 @@ def main():
     # Only this subprocess sees the shipping selection. Workspace tests retain their fixtures.
     env = dict(os.environ, RUSTFLAGS="--cfg crust_shipping", XP_LOG_LEVEL="1",
                XP_I18N_BUILTIN_LANGS="all", XP_I18N_STRIP_UNUSED="1", XP_I18N_EEGO_A4="0")
-    subprocess.run([*cargo, "--target", host, "-p", "xp-ffi", "--features", FEATURES],
-                   cwd=RUST, env=env, check=True)
+    # Avoid rebuilding the archive after edits which leave the used keys intact.
+    sys.path.insert(0, str(ROOT / "scripts"))
+    from gen_i18n import find_used_string_keys
+    used = find_used_string_keys([str(ROOT / name) for name in ("src", "lib", "rust/crates")])
+    env["XP_I18N_USED_KEYS"] = hashlib.sha256("\n".join(sorted(used)).encode()).hexdigest()
+    build_archive = cargo
+    if os.environ.get("CRUST_SIM_QUICK") == "1":
+        env.update(CARGO_PROFILE_RELEASE_LTO="off", CARGO_PROFILE_RELEASE_INCREMENTAL="true",
+                   CARGO_PROFILE_RELEASE_DEBUG="0", CARGO_PROFILE_RELEASE_OPT_LEVEL="0")
+        build_archive = ["cargo", "--config", "profile.release.package.xp-ffi.opt-level=0", *cargo[1:]]
+    output = subprocess.check_output([*build_archive, "--target", host, "-p", "xp-ffi", "--features", FEATURES,
+                                      "--message-format=json-render-diagnostics"], cwd=RUST, env=env, text=True)
+    keys, = (Path(msg["out_dir"]) for msg in map(json.loads, output.splitlines())
+             if msg["reason"] == "build-script-executed" and "/xp-core-" in msg["out_dir"])
     build = ROOT / "build/test"
     libraries = sys.argv[2:] or [build / "libshipping_card.a", build / "sdfat_names/libshipping_sdfat.a"]
-    binary = link(out, out / host / "release/libxp_ffi.a", libraries)
+    binary = link(out, out / host / "release/libxp_ffi.a", libraries, kit.build(out, keys))
     subprocess.run([*cargo, "-p", "crust-sim"], cwd=RUST, check=True)
     runner = out / "release/crust-sim"
     recorder = wire.build(out)
@@ -125,8 +161,9 @@ def main():
         raise ValueError("missing identity must stop at detection.probe")
     print("uncached identity stopped at detection.probe")
     first = None
-    for mode in ["missing", "refuse", "full", "held", "boot", "boot"]:
+    for mode in ["missing", "refuse", "full", "held", "declined", "stale", "boot", "boot"]:
         seed = card.restore(image, mode)
+        events.with_suffix(".replay").unlink(missing_ok=True)
         start = time.perf_counter()
         cpu = child_cpu()
         result = subprocess.run([binary, mode, held if mode == "held" else case, image, events],
@@ -134,19 +171,34 @@ def main():
         print(f"{mode} wall {time.perf_counter() - start:.6f}s CPU {child_cpu() - cpu:.6f}s")
         trace = result.stdout
         (out / f"{mode}.log").write_text(trace)
-        if result.returncode != 86 or not trace.endswith("stop xp_reader_view\n"):
+        stopped = any(line.startswith("stop ") for line in trace.splitlines())
+        if result.returncode or stopped or "log I FBF Boot bands=28" not in trace:
             raise ValueError(f"{mode} ended at {trace[-420:]}")
         if ("Recovery firmware mode" in trace) != (mode == "held"):
             raise ValueError(f"{mode} recovery button")
-        card.check(image, mode, *seed, trace)
+        fault = mode in ("declined", "stale")
+        card.check(image, "boot" if fault else mode, *seed, trace)
+        if fault:
+            if (f"source {mode}" not in trace or "Home unpublished" not in trace
+                    or "xp_native_source_publish" in trace or trace.count("call xp_display_execute_source") != 1):
+                raise ValueError(f"{mode} must leave splash displayed")
+            print(f"{mode} source left splash displayed")
+
         if mode != "boot":
             continue
+        if "Home withdrawn" not in trace or "log I FBF Home bands=35" not in trace:
+            raise ValueError("Home publication or withdrawal missing")
+        if not trace.endswith("call xp_native_shape_lock\ncall xp_native_shape_lock\ncall xp_native_sd_free\n"):
+            raise ValueError("font registry teardown")
+        replay = events.with_suffix(".replay").read_bytes()
+        current = trace, events.read_bytes(), replay
         if first is None:
-            first = trace, events.read_bytes()
-        elif first != (trace, events.read_bytes()):
+            first = current
+        elif first != current:
             raise ValueError("non-repeatable X3 boot")
     subprocess.run([runner, binary], input=trace, text=True, check=True)
-    wire.check(recorder, events)
+    wire.check(recorder, events, replay)
+    card.sectors(image)
 
 
 def child_cpu():

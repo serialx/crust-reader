@@ -134,7 +134,10 @@ extern const XpSettingsStorage XP_SETTINGS_STORAGE;
 // Read settings.json into the live settings, or write them, through the table of
 // all settings. Reading returns true when the file has an old form.
 bool xp_settings_read(const XpStoreJsonOps*);
-void xp_settings_write(const XpStoreJsonOps*);
+// Append exactly one plain string span and lend it until the next append.
+// A null result is the same short write as a rejected append.
+typedef uint8_t* (*XpSettingsSpan)(void*, size_t);
+void xp_settings_write(const XpStoreJsonOps*, XpSettingsSpan);
 float xp_setting_line_compression(bool, uint8_t);
 int32_t xp_setting_refresh(uint8_t);
 bool xp_servers_load(void);

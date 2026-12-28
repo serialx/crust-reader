@@ -1,5 +1,24 @@
 // SAFETY(unsafe_code): The host-only app harness lends mock activities and test buffers to synchronous reader calls.
 #![feature(optimize_attribute, stmt_expr_attributes)]
+// Home never serializes settings. The included writer needs its sink signature.
+extern crate self as crust_sys;
+pub type SettingsSpan = unsafe extern "C" fn(*mut core::ffi::c_void, usize) -> *mut u8;
+// The application and runtime callbacks share one nonrecursive lock.
+extern crate self as crust_platform;
+fn set_model(held: bool) {
+    std::thread_local! { static HELD: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
+    assert_ne!(HELD.replace(held), held);
+}
+fn model_lock() -> impl Drop {
+    struct Guard;
+    impl Drop for Guard {
+        fn drop(&mut self) {
+            set_model(false);
+        }
+    }
+    set_model(true);
+    Guard
+}
 // Compile the production application bridge with the host allocator and test runtime.
 #[path = "../../../rust/crates/xp-ffi/src/sync/account.rs"]
 mod account;
@@ -379,3 +398,38 @@ mod assets {
         // This UI owner fixture has no image resources.
     }
 }
+
+// These entry points keep the shared application dispatch linkable.
+// Settings itself runs in the downstream visit tests and the shipping probe.
+#[no_mangle]
+extern "C" fn xp_settings_shell_metrics(
+    _: *mut xp_ui::utility::Facts,
+    _: *mut xp_ui::settings::view::Layout,
+) {
+    panic!("unexpected Settings layout in Home")
+}
+#[no_mangle]
+extern "C" fn xp_settings_shell_theme_reload(_: bool) {
+    panic!("unexpected Settings exit in Home")
+}
+
+#[repr(C)]
+struct IconTable {
+    masks: [usize; 13],
+    delete: extern "C" fn() -> *const u8,
+    plan: extern "C" fn() -> *mut core::ffi::c_void,
+    cover: usize,
+}
+extern "C" fn no_delete_icon() -> *const u8 {
+    panic!("unexpected keyboard paint in Home")
+}
+extern "C" fn no_plan() -> *mut core::ffi::c_void {
+    panic!("unexpected icon paint in Home")
+}
+#[no_mangle]
+static XP_READER_ICONS: IconTable = IconTable {
+    masks: [0; 13],
+    delete: no_delete_icon,
+    plan: no_plan,
+    cover: 0,
+};

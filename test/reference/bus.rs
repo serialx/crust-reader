@@ -102,6 +102,13 @@ fn replay(mut input: &[u8]) {
             b'r' => bus.reset(take::<1>(&mut input)[0].into()),
             b'c' => bus.cmd(take::<1>(&mut input)[0]),
             b'd' => bus.data8(take::<1>(&mut input)[0]),
+            b'C' => {
+                let [cmd] = take(&mut input);
+                let len = u16::from_le_bytes(take(&mut input));
+                let (bytes, tail) = input.split_at(len.into());
+                bus.cmd_data(cmd, bytes);
+                input = tail;
+            }
             b'[' => bus.txn_begin(),
             b'w' => {
                 let len = u16::from_le_bytes(take(&mut input));

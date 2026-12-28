@@ -295,6 +295,7 @@ add_subdirectory(display_trace)
 add_test(NAME i18n_oracle COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/i18n_oracle/run.py
   --archives ${XP_READER_ARCHIVE_i18n_all} ${XP_READER_ARCHIVE_i18n_en_fr} ${XP_READER_ARCHIVE_i18n_stripped})
 add_subdirectory(settings_store)
+add_test(NAME settings_access COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/settings_table/access.py)
 add_test(NAME settings_table COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/settings_table/run.py
   --build ${CMAKE_CURRENT_BINARY_DIR}/settings_table --archive ${XP_FFI_HOST_ARCHIVE})
 add_subdirectory(bookmark_bytes)
@@ -336,9 +337,9 @@ add_subdirectory(book_io)
 add_test(NAME BookAllocationOracle COMMAND ${Python3_EXECUTABLE}
   ${CMAKE_CURRENT_SOURCE_DIR}/book_io/allocation_oracle.py ${XP_READER_ARCHIVE_app})
 add_subdirectory(ui_settings)
+add_subdirectory(text_settings)
 add_subdirectory(ui_network)
 add_subdirectory(section_io)
-add_subdirectory(text_settings)
 add_test(NAME i18n_rust_ids COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/i18n_oracle/test_ids.py)
 add_test(NAME i18n_index COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/i18n_oracle/test_index.py)
 add_subdirectory(dictionary_ui)

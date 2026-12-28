@@ -18,7 +18,7 @@ pub unsafe extern "C" fn xp_app_control_state(busy: *mut bool) -> *const c_char 
     *busy = app.requested() || app.navigation.pending_kind() != TransitionKind::None;
     let name = match target {
         #[cfg(any(feature = "app-test", test))]
-        Target::Legacy(_) | Target::SettingsSection(_) => return core::ptr::null(),
+        Target::Legacy(_) => return core::ptr::null(),
         #[cfg(not(feature = "app-test"))]
         Target::Sleep(_) => c"Sleep",
         #[cfg(feature = "app-test")]

@@ -89,7 +89,7 @@ def mentions(body, address, name):
     return found
 
 
-def evidence(functions, blocks, elf):
+def evidence(functions, blocks, elf, symbols=None):
     """The writers of the stored root and of its two callbacks, and the row table of an image."""
     found = {}
     for name, users in {ROOT: {SCREEN + "publish", ROOT}, BARE: {ROOT}, REMEMBER: {ROOT}, PAINT: {LEND}}.items():
@@ -98,7 +98,22 @@ def evidence(functions, blocks, elf):
         require(set(actual) == users, f"Review users of {name}: {sorted(actual)}")
         found[name] = actual
     require(f"<{PUBLISH}>" in blocks[SCREEN + "publish"], "Changed viewer publication")
-    refs = set(re.findall(r"# (\w+) <" + viewer.DEVICE + "rows::IMAGE_ROWS>", blocks[LEND]))
+    table = viewer.DEVICE + "rows::IMAGE_ROWS"
+    refs = set(re.findall(r"# (\w+) <" + re.escape(table) + ">", blocks[LEND]))
+    if not refs and symbols is not None:
+        # For a page-aligned table objdump leaves the lui/mv pair unnamed.
+        # Bind the third argument of xp_native_splash_adopt to the linked
+        # 28-byte read-only object before checking its callbacks below.
+        matches = re.findall(r"^([0-9a-f]{5}000) 0000001c r " + re.escape(table) + "$",
+                             symbols.read_text(), re.M)
+        if len(matches) == 1:
+            address, = matches
+            load = (r"\blui\s+a2,0x" + address[:-3] + r"\n[^\n]*\bmv\s+a2,a2\n"
+                    r"[^\n]*\bmv\s+a0,\w+\n[^\n]*\bmv\s+a1,\w+\n"
+                    r"[^\n]*\bauipc\s+ra,0x[0-9a-f]+\n"
+                    r"[^\n]*\bjalr\s+-?\d+\(ra\) # \w+ <xp_native_splash_adopt>")
+            if len(re.findall(load, blocks[LEND])) == 1:
+                refs.add(address)
     require(len(refs) == 1, "Missing viewer image table")
     words = _elf_words(elf, int(*refs, 16), 7)
     expected = [int(functions[n]["address"], 16) for n in (BAND, RELEASE)] + [0] * 4

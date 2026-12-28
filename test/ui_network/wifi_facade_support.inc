@@ -81,7 +81,7 @@ void checkWifiFailureAndPanel(GfxRenderer& renderer){
  safe={3,5,renderer.getScreenWidth()-8,renderer.getScreenHeight()-45};
  MappedInputManager input;Candidate candidate(renderer,input);
  candidate.model.phase=XP_UI_WIFI_PHASE_SAVE;candidate.model.count=17;candidate.model.flash_index=-1;
- xp_ui_settings_list_init(&candidate.model.list,0);candidate.selectedSSID="network";
+ candidate.model.list = {.selected = 0, .visible = 1, .active = -1, .follow = 1};candidate.selectedSSID="network";
  candidate.networks.resize(17);candidate.networkStatuses.resize(17);
  for(auto& n:candidate.networks)n.ssid="network";
  candidate.render(RenderLock{});assert(!candidate.rustSceneRejected()&&candidate.commandCapacity==13);

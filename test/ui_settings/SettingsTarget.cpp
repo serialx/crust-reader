@@ -4,12 +4,12 @@
 #include <FreeInkUIGfxRenderer.h>
 #include <GfxRenderer.h>
 #include <fontIds.h>
-#include <xp_ui_settings.h>
 
 #include <array>
 #include <cassert>
 #include <cstdio>
 
+#include "../ui_settings/View.h"
 #include "BandComparison.h"
 #include "ChromeFixture.h"
 #include "OwnerFonts.h"
@@ -50,13 +50,12 @@ void testSettingsBands(Owner& owner, HalDisplay& display, XpUiSettingsLayout lay
     layout.side_padding = 10;
     layout.flags = kind == XP_UI_SETTINGS_REMAP ? 1 : 0;
     rows.count = kind == XP_UI_SETTINGS_REMAP || kind == XP_UI_SETTINGS_SYNC ? 4 : owner.rows.size();
-    XpUiListState state{}, next{};
-    xp_ui_settings_list_init(&state, 1);
+    XpUiListState state{.selected = 1, .visible = 1, .active = -1, .follow = 1}, next{};
     XpUiCommand commands[128]{};
     const XpUiBuffer buffer{commands, nullptr, 128, 0};
     XpUiScene scene{};
     XpUiSettingsHits hits{};
-    assert(xp_ui_settings_view(&state, &layout, &rows, &buffer, &next, &scene, &hits) == 1);
+    assert(fixture_list_view(&state, &layout, &rows, &buffer, &next, &scene, &hits) == 1);
     const XpUiPaint paint{
         &owner, nullptr, nullptr, [](void*, uint32_t, uint32_t gen) -> uint8_t { return gen == 1; },
         [](void* ctx, const XpGlyphTarget*, const XpUiCommand* c, XpUiRect clip) {
@@ -73,7 +72,6 @@ void testSettingsBands(Owner& owner, HalDisplay& display, XpUiSettingsLayout lay
                        &rows);
   }
 }
-void testRowsDuringPaint(GfxRenderer&, HalDisplay&);
 int main() {
   HalDisplay display;
   GfxRenderer renderer(display);
@@ -89,7 +87,6 @@ int main() {
   FontCacheManager cache(renderer.getFontMap(), renderer.getSdCardFonts(), renderer.getTtfFonts());
   cache.setFontDecompressor(&decompressor);
   renderer.setFontCacheManager(&cache);
-  testRowsDuringPaint(renderer, display);
   unsigned cases = 0;
   for (uint8_t kind : {XP_UI_SETTINGS_SECTION, XP_UI_SETTINGS_LANGUAGE})
     for (int orientation = 0; orientation < 4; ++orientation)
@@ -190,13 +187,12 @@ int main() {
               layout.kind = kind;
               layout.flags = smallLabels ? XP_UI_SETTINGS_SMALL_LABELS_ON_TOUCH : 0;
               layout.touch = touch;
-              XpUiListState state{}, next{};
-              xp_ui_settings_list_init(&state, selected);
+              XpUiListState state{.selected = selected, .visible = 1, .active = -1, .follow = 1}, next{};
               XpUiCommand commands[128];
               XpUiBuffer buffer{commands, nullptr, 128, 0};
               XpUiScene scene{};
               XpUiSettingsHits hits{};
-              assert(xp_ui_settings_view(&state, &layout, &services, &buffer, &next, &scene, &hits) == 1);
+              assert(fixture_list_view(&state, &layout, &services, &buffer, &next, &scene, &hits) == 1);
               XpUiPaint paint{
                   &owner, nullptr, nullptr,
                   [](void*, uint32_t, uint32_t generation) -> uint8_t { return generation == 1; },

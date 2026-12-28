@@ -17,7 +17,6 @@
 #include <xp_ui_dictionary.h>
 #include <xp_ui_home.h>
 #include <xp_ui_network.h>
-#include <xp_ui_settings.h>
 
 #include <algorithm>
 #include <cassert>
@@ -34,6 +33,7 @@
 #include "../panel_reference/BandPaint.h"
 #include "../reader_lifecycle/legacy_reader_chrome_wire.h"
 #include "../ui_runtime/app_leaves.h"
+#include "../ui_settings/View.h"
 #include "ScreenHeap.h"
 #include "SdGlyphGuard.h"
 #include "Trace.h"
@@ -941,13 +941,12 @@ void settings(Fixture& f) {
       f.labels[3 + i * 4] = "Value " + std::to_string(i);
     }
     layout.kind = kind;
-    XpUiListState state{}, next{};
-    xp_ui_settings_list_init(&state, 1);
+    XpUiListState state{.selected = 1, .visible = 1, .active = -1, .follow = 1}, next{};
     XpUiCommand commands[128]{};
     const XpUiBuffer buffer{commands, nullptr, 128, 0};
     XpUiScene scene{};
     XpUiSettingsHits hits{};
-    assert(xp_ui_settings_view(&state, &layout, &rows, &buffer, &next, &scene, &hits) == 1);
+    assert(fixture_list_view(&state, &layout, &rows, &buffer, &next, &scene, &hits) == 1);
     assert(scene.command_count > 12);
     f.compare(scene, false);
     f.compareRust(scene, true);

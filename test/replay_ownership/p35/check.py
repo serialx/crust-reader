@@ -28,7 +28,7 @@ RUSTC = ("rustc", "--edition=2021", "-Awarnings", "-Cdebug-assertions=on", "-Cde
 FAULTS = (
     ("a menu in too little room", "menu", "count >= SLOTS && ", ""),
     ("a menu away from its commands", "menu", " && commands.wrapping_add(used) == spare", ""),
-    ("a title cut of another language", "menu", "        if (*cut).resource != title as usize as u32 {", "        if false {"),
+    ("a title cut of another language", "menu", "        if (*cut).resource != crust_platform::display_storage::translation_key(title.addr()) {", "        if false {"),
     ("a title cut of a short picture", "menu", "        if installed.partial() {", "        if false {"),
     ("a title cut over the record", "menu", "        && count > SLOTS\n", "        && count >= SLOTS\n"),
     ("a menu that loses its status", "menu", "        (*menu).memo.sample = labels.sample.get();\n", ""),
@@ -122,9 +122,9 @@ def build(work, target, fault=None):
     text = {name: path.read_text() for name, path in MODULES.items()}
     if fault:
         text[fault[0]] = replace_once(text[fault[0]], *fault[1:])
-    # Host pointers need more commands for the record. The firmware checks its own layout.
-    painted = replace_once(text["painted"], "const SLOTS: usize = 2;", "const SLOTS: usize = 5;")
-    text["painted"] = replace_once(painted, "    assert!(size_of::<Source>() == 8);\n", "")
+    # Test the real aligned host tail and the device's two-command admission.
+    (work / "display_storage.rs").write_text(
+        (ROOT / "rust/crates/crust-platform/src/display_storage.rs").read_text())
     for name, module in text.items():
         (work / f"{name}.rs").write_text(source(module))
     leaves = (APP / "scene/list/leaves.rs").read_text()

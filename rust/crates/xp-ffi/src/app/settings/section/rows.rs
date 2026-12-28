@@ -3,11 +3,9 @@
 use super::*;
 use crate::app::settings::PaintedList;
 use crate::settings::folders::Folders;
-use xp_ui::settings::{
-    section::rows::{ACTION_LABELS, TITLES},
-    table::{self, fact, record::at, Board, Kind, TABLE},
-};
-
+use crate::settings::table::label;
+use crust_app::settings::store::schema::{self as table, Board, Kind, TABLE};
+use crust_app::settings_widgets::menu::{ACTION_LABELS, TITLES};
 pub(super) struct Bank {
     entries: Vec<Entry>,
     fixed_count: u16,
@@ -26,7 +24,7 @@ pub(super) struct Paint {
     pub preview: Vec<app::status_preview::Preview>,
     pub rows: Vec<list::DataRow>,
     number: [u8; 32],
-    ui_font: [c_char; 128],
+    ui_font: [u8; 128],
 }
 
 impl Bank {
@@ -80,7 +78,10 @@ impl Bank {
         } else {
             None
         };
-        let board = board(folders.as_ref().is_some_and(|f| f.count() != 0));
+        let board = screen_board(
+            folders.as_ref().is_some_and(|f| f.count() != 0),
+            live().get(at::slideSwitchAction),
+        );
         let device = Device {
             caps: board.caps() | (u8::from((crate::ble_runtime::svc().compiled_in)()) * 32),
             touch: board.has(fact::TOUCH),
@@ -132,25 +133,29 @@ impl Bank {
     }
 
     pub fn set(&self, i: u16, v: u8) {
-        if let Some(row) = self.setting(i) {
-            record().set(row.at, row.store(self.board, v));
+        if let Some(&Entry::Setting(j)) = self.entries.get(i as usize) {
+            live().set(TABLE[j].at, TABLE[j].store(self.board, v));
         }
     }
+    fn dictionary_matcher() -> impl Fn(&CStr) -> bool {
+        let saved = live();
+        move |label| saved.matches(at::dictionaryName, label.to_bytes())
+    }
+
     /// The value of the dictionary row and its number of choices.
-    unsafe fn dictionary_value(&self) -> (u8, usize) {
+    unsafe fn dictionary_value(&self, matches: impl Fn(&CStr) -> bool) -> (u8, usize) {
         let Some(folders) = &self.folders else {
             return (0, 1);
         };
-        let name = CStr::from_ptr(text(at::dictionaryName));
         let selected = (0..folders.count())
-            .find(|&i| folders.name(i) == name)
+            .find(|&i| matches(folders.name(i)))
             .map_or(0, |i| i + 1);
         (selected as u8, folders.count() + 1)
     }
 
     pub unsafe fn live(&self, i: u16) -> Option<Row> {
         Some(match *self.entries.get(i as usize)? {
-            Entry::Action(ACTION_PLUGINS) => Row::Plugins(record().get(at::pluginsEnabled) != 0),
+            Entry::Action(ACTION_PLUGINS) => Row::Plugins(live().get(at::pluginsEnabled) != 0),
             Entry::Action(a) => Row::Action(a),
             Entry::Group(g) => Row::Group(g),
             Entry::RebuildLibrary => Row::RebuildLibrary,
@@ -160,23 +165,23 @@ impl Bank {
                 let row = &TABLE[j];
                 match row.kind {
                     Kind::Dictionary => {
-                        let (v, n) = self.dictionary_value();
+                        let (v, n) = self.dictionary_value(Self::dictionary_matcher());
                         Row::Choice(Field::Dictionary, v, n)
                     }
-                    Kind::Toggle => Row::Toggle(row.value(self.board, record())),
+                    Kind::Toggle => Row::Toggle(row.display(self.board, live().get(TABLE[j].at))),
                     Kind::Choice(_) | Kind::Theme(_) | Kind::Coded(_) => {
-                        let which = match row.at {
+                        let which = match TABLE[j].at {
                             at::sleepScreen => Field::SleepScreen,
                             at::quickResumeSleepScreen => Field::ResumeTimeout,
                             at::uiTheme => Field::Theme,
                             _ => Field::Ordinary,
                         };
-                        let value = row.value(self.board, record());
+                        let value = row.display(self.board, live().get(TABLE[j].at));
                         Row::Choice(which, value, row.count(self.board).into())
                     }
-                    Kind::Range(..) if row.at == at::sleepTimeoutMinutes => Row::Interval,
+                    Kind::Range(..) if TABLE[j].at == at::sleepTimeoutMinutes => Row::Interval,
                     Kind::Range(min, max, step) => Row::Range {
-                        value: record().get(row.at),
+                        value: live().get(TABLE[j].at),
                         min,
                         max,
                         step,
@@ -208,7 +213,7 @@ impl Bank {
                     _ => STR_NONE_OPT,
                 }
             }
-            Some(row) => row.label(self.board, index).unwrap_or(STR_NONE_OPT),
+            Some(row) => row.label(self.board, index).map_or(STR_NONE_OPT, label),
             None => [STR_ENABLED, STR_DISABLED, STR_CANCEL][index],
         };
         host.translate(label).as_ptr()
@@ -239,27 +244,25 @@ impl Bank {
             row.toggle = 0;
             row.checked = 0;
             row.value = match self.entries[i] {
-                Entry::Action(ACTION_PLUGINS) => tr(if record().get(at::pluginsEnabled) != 0 {
+                Entry::Action(ACTION_PLUGINS) => tr(if live().get(at::pluginsEnabled) != 0 {
                     STR_ENABLED
                 } else {
                     STR_DISABLED
                 }),
-                Entry::UiFont if record().get(at::uiFontFamilyName) == 0 => tr(STR_DEFAULT_VALUE),
+                Entry::UiFont if live().is_empty(at::uiFontFamilyName) => tr(STR_DEFAULT_VALUE),
                 Entry::UiFont => {
-                    ptr::copy_nonoverlapping(
-                        text(at::uiFontFamilyName),
-                        paint.ui_font.as_mut_ptr(),
-                        128,
-                    );
-                    paint.ui_font.as_ptr()
+                    live().copy_name(at::uiFontFamilyName, &mut paint.ui_font);
+                    paint.ui_font.as_ptr().cast()
                 }
                 Entry::Setting(j) => {
                     let setting = &TABLE[j];
-                    let value = || setting.value(self.board, record());
+                    let value = || setting.display(self.board, live().get(TABLE[j].at));
                     match setting.kind {
-                        Kind::Dictionary => {
-                            self.option(i as u16, self.dictionary_value().0.into(), host)
-                        }
+                        Kind::Dictionary => self.option(
+                            i as u16,
+                            self.dictionary_value(Self::dictionary_matcher()).0.into(),
+                            host,
+                        ),
                         _ if setting.is_switch() => {
                             row.toggle = 1;
                             row.checked = u8::from(value() != 0);
@@ -267,7 +270,7 @@ impl Bank {
                         }
                         Kind::Range(..) => {
                             let value = value();
-                            let sleep = setting.at == at::sleepTimeoutMinutes;
+                            let sleep = TABLE[j].at == at::sleepTimeoutMinutes;
                             if sleep && value >= 31 {
                                 tr(STR_SLEEP_NEVER)
                             } else {
@@ -286,6 +289,7 @@ impl Bank {
                         }
                         _ => setting
                             .label(self.board, value().into())
+                            .map(label)
                             .map_or(ptr::null(), tr),
                     }
                 }
@@ -297,10 +301,10 @@ impl Bank {
 }
 /// Both button groups show the long press of the page buttons under its own title.
 fn name(row: &'static table::Row) -> u16 {
-    if row.control == Control::LongPress {
+    if row.control == table::Control::LongPress {
         STR_PAGE_TURN_LONG_PRESS
     } else {
-        row.name
+        label(row.name)
     }
 }
 fn group_label(group: Group) -> u16 {

@@ -29,7 +29,7 @@ type Raw = *mut c_void;
 
 /// The shown Home. The render lock pins it in the arena of Home until `forget`.
 #[repr(C)]
-struct Slot {
+pub(super) struct Slot {
     source: Source,
     memo: Memo,
 }
@@ -181,8 +181,8 @@ pub(super) unsafe fn prepare(
     history: &mut History,
     cut: Option<(&mut Command, &Metrics)>,
 ) -> Option<Presentation> {
-    #[cfg(all(crust_shipping, target_pointer_width = "64"))]
-    crust_sim_home_slot();
+    // Receipt reserves the complete Slot on both pointer widths. The source
+    // remains pinned in Home until withdrawal.
     let slot = home.receipt.get().cast::<Slot>();
     slot.write(Slot {
         source: Source {
@@ -322,10 +322,11 @@ unsafe fn replay(
     .is_ok()
 }
 
-/// The native probe exercises this same check before any pointer cast or write.
-#[cfg(all(crust_shipping, target_pointer_width = "64"))]
-#[no_mangle]
-pub extern "C" fn crust_sim_home_slot() {
-    const _: () = assert!(!crate::fits::<Slot, [Command; 2]>());
-    crate::require_slot::<Slot, [Command; 2]>("Home.receipt");
-}
+// Keep the device's arena budget. A native pointer must never be squeezed
+// into the two 32-byte commands reserved by the 32-bit firmware.
+#[cfg(target_pointer_width = "32")]
+pub(super) type Receipt = [Command; 2];
+#[cfg(target_pointer_width = "64")]
+pub(super) type Receipt = Slot;
+#[cfg(target_pointer_width = "64")]
+crate::app::scene::shown_list::starts_with_source!(Slot: source);

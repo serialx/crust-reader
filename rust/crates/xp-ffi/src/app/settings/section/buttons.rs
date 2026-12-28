@@ -5,25 +5,14 @@ use crate::app::{
     epub::manual_sync::paint::metrics,
     settings::{painted::Frame, PaintedList},
 };
-use xp_ui::{
-    keyboard::LAYOUT_CODES,
-    runtime::Publication,
-    settings::buttons::{Change, Choice},
+use crust_app::{
+    settings::buttons::{self as policy, Change, Choice},
+    settings_widgets::buttons::input as button_input,
 };
+use xp_ui::{keyboard::LAYOUT_CODES, runtime::Publication};
 
-const FRONT_FIELDS: [At; 4] = [
-    at::frontButtonBack,
-    at::frontButtonConfirm,
-    at::frontButtonLeft,
-    at::frontButtonRight,
-];
 pub(super) fn layouts() -> u16 {
-    unsafe {
-        record()
-            .field(at::keyboardLayouts)
-            .cast::<u16>()
-            .read_unaligned()
-    }
+    live().layouts()
 }
 
 struct Model {
@@ -188,7 +177,7 @@ impl Session for Child {
         } else {
             b"Entering activity: KeyboardLayouts"
         });
-        if !unsafe { (*self.commands.get()).reserve(if self.remap { 24 } else { 48 }) } {
+        if !unsafe { (*self.commands.get()).reserve(policy::commands(self.remap)) } {
             return self.back();
         }
         self.ready.store(true, Ordering::Release);
@@ -206,7 +195,7 @@ impl Session for Child {
         };
         match self
             .model
-            .with(|m| m.choice.input(&mut m.nav, input, front))
+            .with(|m| button_input(&mut m.choice, &mut m.nav, input, front))
         {
             Change::Idle => {}
             Change::Back => self.back(),
@@ -217,10 +206,7 @@ impl Session for Child {
                 app.request(false);
             }
             Change::Assign(mapping) => {
-                for (dst, value) in FRONT_FIELDS.into_iter().zip(mapping) {
-                    record().set(dst, value)
-                }
-                crate::settings::save::save();
+                policy::assign(mapping, live, super::super::save_edit);
                 self.back();
             }
         }
@@ -239,11 +225,8 @@ impl Session for Child {
         self.ready.store(false, Ordering::Release);
         unsafe {
             if let Some(mask) = self.model.with(|m| m.choice.save_on_exit(layouts())) {
-                record()
-                    .field(at::keyboardLayouts)
-                    .cast::<u16>()
-                    .write_unaligned(mask);
-                crate::settings::save::save();
+                live().set_layouts(mask);
+                super::super::save_edit();
             }
             self.forget();
             (*self.commands.get()).clear();
@@ -255,7 +238,7 @@ impl Session for Child {
         });
     }
     fn take_result(&self) -> ActivityResult {
-        ActivityResult::SectionComplete
+        completion(VisitScreen::Buttons { remap: self.remap })
     }
     fn returned(&self, _: &App, _: ActivityResult) {}
     fn failed_push(&self) {}

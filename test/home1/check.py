@@ -116,7 +116,7 @@ unsafe extern "C" fn xp_test_book_labels(folder:*const i8, current:*const i8, ou
     lib = work / "port.a"
     sp.run(["rustc", "--edition=2021", "--crate-type=staticlib", "-Cpanic=abort", "-O",
             "--cfg", 'feature="app-test"', "-L", f"dependency={deps}",
-            *[arg for name in ("xp_core", "xp_ui") for arg in ("--extern", f"{name}={deps.parent}/lib{name}.rlib")],
+            *[arg for name in ("xp_core", "xp_ui", "crust_app", "crust_sys") for arg in ("--extern", f"{name}={deps.parent}/lib{name}.rlib")],
             source / "lib.rs", "-o", lib], check=True, cwd=ROOT / "rust")
     return lib
 
@@ -173,7 +173,7 @@ def compare(expected, actual):
 
 def main():
     target = ROOT / "build/home1"
-    sp.run(["cargo", "build", "--locked", "--target-dir", target, "-p", "xp-core", "-p", "xp-ui"],
+    sp.run(["cargo", "build", "--locked", "--target-dir", target, "-p", "xp-core", "-p", "xp-ui", "-p", "crust-app", "-p", "crust-sys"],
            cwd=ROOT / "rust", check=True)
     with TemporaryDirectory() as directory:
         tmp = Path(directory)

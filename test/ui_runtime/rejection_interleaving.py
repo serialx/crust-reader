@@ -24,26 +24,15 @@ def method(path, signature, *, frozen=False):
 
 code = '#include "' + str(ROOT / "test/reader_children/selection_legacy_wire.h") + '"\n' + r'''
 #include "RustActivityAdapter.h"
-#include <xp_ui_settings.h>
 #include <xp_ui_reader_chrome.h>
 #include <xp_ui_dictionary.h>
-#include <xp_ui_text_settings.h>
 #include <vector>
 #include <cassert>
 #include <cstring>
 #include <cstdio>
 #include <cstdlib>
-struct CrossPointSettings { enum {FRONT_HW_BACK,FRONT_HW_CONFIRM,FRONT_HW_LEFT,FRONT_HW_RIGHT}; };
-struct Settings {
- int frontButtonBack=3,frontButtonConfirm=2,frontButtonLeft=1,frontButtonRight=0;
- uint8_t fontFamily=0,fontPointSize=12,language=0;
- char sdFontFamilyName[16]{};
- unsigned writes=0;
- void saveToFile(){++writes;}
-} SETTINGS;
-#include "FontSave.h"
 struct ActivityResult {bool isCancelled=false;};
-class SettingsUiActivity:public RustActivityAdapter {
+class ListFixture:public RustActivityAdapter {
  public:
  using RustActivityAdapter::RustActivityAdapter;
  bool buildOk=true;
@@ -53,16 +42,9 @@ class SettingsUiActivity:public RustActivityAdapter {
  bool buildRustScene(XpUiScene&) override{return buildOk;}
  void applyRustEffect(const XpUiEffect& e) override{if(e.kind==XP_UI_CANCEL)finish();}
 };
-class ButtonRemapActivity:public SettingsUiActivity {
+class EpubReaderFootnoteSelectActivity:public ListFixture {
  public:
- using SettingsUiActivity::SettingsUiActivity;
- XpUiSettingsRemap remap{};
- void loop() override;
- void cancelRejectedInput(const XpUiInput&) override;
-};
-class EpubReaderFootnoteSelectActivity:public SettingsUiActivity {
- public:
- using SettingsUiActivity::SettingsUiActivity;
+ using ListFixture::ListFixture;
  XpUiReaderFootnoteState state{};
  int footnoteLinkCount=1;
  unsigned jumps=0;
@@ -73,34 +55,14 @@ class EpubReaderFootnoteSelectActivity:public SettingsUiActivity {
  void applyRustEffect(const XpUiEffect&) override;
 };
 '''
-code += method('test/ui_settings/native_oracle/ButtonRemapActivity.cpp.txt', 'void ButtonRemapActivity::loop()')
-code += method('test/ui_settings/native_oracle/ButtonRemapActivity.h.txt', '  void cancelRejectedInput(').replace(
-    '  void cancelRejectedInput(', 'void ButtonRemapActivity::cancelRejectedInput(').replace(' override', '')
 for signature in ['XpUiEffect EpubReaderFootnoteSelectActivity::updateRust(',
                   'void EpubReaderFootnoteSelectActivity::applyRustEffect(']:
     code += method('src/activities/reader/EpubReaderFootnoteSelectActivity.cpp', signature)
-code += r'''
-enum class Language {English,Arabic};
-constexpr uint8_t SORTED_LANGUAGE_INDICES[]={0,1};
-struct {
- unsigned changes=0;
- Language current=Language::English;
- void applySelectedLanguage(Language value){current=value;++changes;}
- Language getLanguage(){return current;}
-} I18N;
-class LanguageSelectActivity:public SettingsUiActivity {
- public:
- using SettingsUiActivity::SettingsUiActivity;
- void activateIndex(int);
- void loop() override{if(!consumeRejectedInput())activateIndex(1);}
-};
-'''
-code += method('test/ui_settings/native_oracle/LanguageSelectActivity.cpp.txt', 'void LanguageSelectActivity::activateIndex(')
 code += method('src/activities/reader/DictionaryUiBindings.cpp', 'XpUiInput dictionaryUiInput(', frozen=SOURCE == ROOT)
 code += r'''
-class ClipSelectionActivity:public SettingsUiActivity {
+class ClipSelectionActivity:public ListFixture {
  public:
- using SettingsUiActivity::SettingsUiActivity;
+ using ListFixture::ListFixture;
  XpUiSelectionState state{};
  XpUiSelectionPainted painted{};
  XpUiSelectionLayout layout{};
@@ -161,33 +123,6 @@ int main(int argc,char** argv){
  assert(argc==5);
  for(bool first:{false,true})for(bool buildFailure:{false,true}){
   if(first!=bool(atoi(argv[2])) || buildFailure!=bool(atoi(argv[3])))continue;
-  if(std::string(argv[1])=="remap")for(int action:{0,1,2}){
-   if(action!=atoi(argv[4]))continue;
-   GfxRenderer r;MappedInputManager input;ButtonRemapActivity a("remap",r,input);
-   xp_ui_settings_remap_init(&a.remap);
-   if(first)paint(a);
-   a.remap.step=3;a.remap.mapping[0]=0;a.remap.mapping[1]=1;a.remap.mapping[2]=2;
-   const auto before=a.remap;const auto settings=SETTINGS;
-   if(action==0)input.pressed=1u<<unsigned(MappedInputManager::Button::Up);
-   if(action==1)input.rawPressed=3;
-   if(action==2)input.pressed=1u<<unsigned(MappedInputManager::Button::Down);
-   rejectWhileWaiting(a,r,buildFailure);
-   assert(memcmp(&a.remap,&before,sizeof(before))==0);
-   assert(SETTINGS.writes==settings.writes);
-   assert(SETTINGS.frontButtonBack==settings.frontButtonBack &&
-          SETTINGS.frontButtonConfirm==settings.frontButtonConfirm &&
-          SETTINGS.frontButtonLeft==settings.frontButtonLeft &&
-          SETTINGS.frontButtonRight==settings.frontButtonRight);
-   assert(a.finished==unsigned(action==2));
-   input={};a.buildOk=r.paintOk=true;paint(a);
-   if(action==0)input.pressed=1u<<unsigned(MappedInputManager::Button::Up);
-   else input.rawPressed=3;
-   a.loop();assert(SETTINGS.writes==settings.writes);
-   input={};
-   input.released=1u<<unsigned(action==0?MappedInputManager::Button::Up:MappedInputManager::Button::Right);
-   a.loop();assert(SETTINGS.writes==settings.writes+1);
-   assert(a.finished==unsigned(action==2)+1);
-  }
   if(std::string(argv[1])=="clip-lock"){
    GfxRenderer r;MappedInputManager input;ClipSelectionActivity a("clip",r,input);a.setup();
    if(first)paint(a);
@@ -263,17 +198,6 @@ int main(int argc,char** argv){
    input.touchFlags=XP_UI_TOUCH_PRESSED|XP_UI_TOUCH_HELD;a.loop();
    assert(a.state.range_start==0 && a.selections==1);
   }
-  if(std::string(argv[1])=="language"){
-   GfxRenderer r;MappedInputManager input;LanguageSelectActivity a("language",r,input);
-   if(first)paint(a);
-   const auto writes=SETTINGS.writes,changes=I18N.changes;
-   rejectWhileWaiting(a,r,buildFailure);
-   assert(SETTINGS.writes==writes && I18N.changes==changes && !a.finished);
-   assert(I18N.getLanguage()==Language::English && SETTINGS.language==0);
-   a.buildOk=r.paintOk=true;paint(a);a.loop();
-   assert(SETTINGS.writes==writes+1 && I18N.changes==changes+1 && a.finished==1);
-   assert(I18N.getLanguage()==Language::Arabic && SETTINGS.language==1);
-  }
   if(std::string(argv[1])=="footnote"){
    GfxRenderer r;MappedInputManager input;EpubReaderFootnoteSelectActivity a("footnote",r,input);
    if(first)paint(a);
@@ -324,10 +248,10 @@ class Activity;""")
                     str(out/'interleaving.cpp'), str(out/'RustActivityAdapter.cpp'),
                     str(ROOT/'test/cmake/xp_ffi_host.cpp'), sys.argv[1], '-o', str(out/'interleaving')], check=True)
     results = []
-    for case in (sys.argv[2:] or ['remap', 'footnote', 'clip-lock', 'clip-touch', 'clip-entry', 'clip-entry-lock', 'language']):
+    for case in (sys.argv[2:] or ['footnote', 'clip-lock', 'clip-touch', 'clip-entry', 'clip-entry-lock']):
         for first in [0, 1]:
             for build_failure in [0, 1]:
-                for action in (range(3) if case in ['remap', 'clip-entry-lock'] else range(2) if case in ['clip-touch'] else range(1)):
+                for action in (range(3) if case == 'clip-entry-lock' else range(2) if case in ['clip-touch'] else range(1)):
                     label = f'{case}: published={first}, build_failure={build_failure}, action/contact={action}'
                     result = subprocess.run([str(out/'interleaving'), case, str(first), str(build_failure), str(action)], timeout=30)
                     print(label, 'exit='+str(result.returncode), flush=True)

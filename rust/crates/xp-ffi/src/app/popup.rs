@@ -43,7 +43,7 @@ pub(super) fn book_index_complete() {
         return;
     };
     // The caller may already hold the non-recursive render mutex.
-    let _guard = (!render_held(app)).then(|| app.render_lock());
+    let _guard = (!crust_platform::render_owned()).then(|| app.render_lock());
     unsafe { super::scene::overlay::clear_canvas() };
 }
 
@@ -56,14 +56,8 @@ pub(super) fn restore_navigation() -> bool {
         return false;
     };
     // Keep the origin lookup, install and publication under the same guard.
-    let _guard = (!render_held(app)).then(|| app.render_lock());
+    let _guard = (!crust_platform::render_owned()).then(|| app.render_lock());
     unsafe { xp_native_restore_navigation(super::startup::splash::xp_splash_replay) }
-}
-
-#[cfg(all(feature = "display-uc8253", crust_shipping, not(feature = "app-test")))]
-fn render_held(app: &super::App) -> bool {
-    // SAFETY: The runtime and its non-recursive render lock live with the app.
-    unsafe { (app.runtime.render_owned_by_current_task_retire_p18)() != 0 }
 }
 
 /// Send the screen below the shown popup again. A refusal keeps the last picture.
@@ -93,7 +87,7 @@ pub(super) unsafe fn white_popup(text: Text) -> bool {
     if let Some(app) = super::app() {
         let text = text.bytes().unwrap_or_default();
         measure_notice(app.resources, text, None);
-        if (app.runtime.render_owned_by_current_task_retire_p18)() != 0 {
+        if crust_platform::render_owned() {
             let _ = super::epub::option_popup::white::notice(app, text);
         }
     }

@@ -117,25 +117,3 @@ def check(args, flags, parent=False):
             for source, row, reference in zip(corpus(), rows, expected[mode]):
                 assert row == reference, f'{mode} {source}\nexpected {reference}\nactual {row}'
         print(f'{sum(map(len, effects.values()))} settings files load as in the parent', flush=True)
-        # Use the firmware mapping and the Rust owner with instrumented panel and storage leaves.
-        text = (src/'activities/settings/TextSettingsStorage.cpp').read_text()
-        (build/'TextRows.inc').write_text(
-            text[text.index('enum class Operation'):text.index('static_assert(sizeof(SETTINGS.sdFontFamilyName)')]
-            + '''extern "C" void storage(uint8_t op, void* slot, void* data) {
-                switch (static_cast<Operation>(op)) {
-                case Operation::Construct: *static_cast<void**>(data) = slot; return;
-                case Operation::Release: return;
-                case Operation::VectorFont: io.emplace_back("load"); return;
-                default: assert(false);
-            }}''')
-        import os
-        archive = os.environ.get('XP_TEST_TEXT_ARCHIVE')
-        if not archive:
-            import sys
-            sys.path.insert(0, str(HERE.parent/'text_settings'))
-            import owner
-            archive = owner.build(build.resolve()/'owner')
-        subprocess.run([*compiler, '-DCROSSPOINT_VECTOR_FONTS=1', HERE/'TextRows.cpp',
-                        *(str(archive if x == args.archive else x) for x in sources[1:]),
-                        '-o', build/'text-rows'], check=True)
-        subprocess.run([build/'text-rows'], check=True)

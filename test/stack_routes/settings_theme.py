@@ -80,7 +80,7 @@ def qualify(im, ph, render_chain, input_prefixes, logger_bytes, limits):
     if session:
         # Toggle and picker confirmation now share Visit::commit. The root
         # also reloads the current theme on section return, without a change.
-        owners = {im.one("<xp_ui::settings::section::Visit>::commit::")}
+        owners = {im.one("<crust_settings::section::Visit>::commit::")}
         assert len(input_prefixes) == 2 and {p[-1] for p in input_prefixes} == owners
         prefixes = [p + [apply] for p in input_prefixes]
     else:

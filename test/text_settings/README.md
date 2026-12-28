@@ -1,13 +1,12 @@
-# Text settings oracle
+# Text Settings tests
 
-`Oracle.cpp` freezes the production Text Settings layout and shared tab/list
-geometry at `dc21f50f`, using the pinned SDK widgets and real built-in metrics.
-`layout.golden` records 353 cases across board profiles, four orientations,
-Lyra/RoundedRaff metrics, tab focus, checked rows and partial trailing rows.
-The runner also verifies that changing a tab inset by one pixel is detected.
+The native layout checks cover the ABI used by the preview painter.
+Run the downstream tests from the rust directory with
+    cargo test --locked -p xp-ffi-tests --no-default-features --tests
 
-`NavigationOracle.cpp` freezes tab selection and hold behavior at the same
-revision. Its 300 records cover all four initial tabs, five ring positions,
-press/release, repeat boundaries, confirmation and cancellation.
-
-Run `python3 test/text_settings/run.py`. The oracle has no firmware effect.
+The geometry inputs and fingerprints are in
+rust/test/xp-ffi/tests/settings_geometry.txt. Each line has the device
+and theme metrics in the order read by settings_geometry.rs, then the
+checksum of the 24 corresponding SDK outputs captured before removal of
+the old activity. Each output contains the tab, focus, toggle, first and
+drawn rows, then clipped rectangles and bold flags in paint order.

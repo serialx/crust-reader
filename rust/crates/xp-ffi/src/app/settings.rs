@@ -18,7 +18,7 @@ use xp_ui::{
     model::Input,
     scene::{Command, Rect, Refresh, Scene},
     settings::{
-        root::{self, Host, Log, Memory, Resources, Section},
+        root::{Commands, Host, Log, Memory, Resources},
         view::Layout,
     },
 };
@@ -63,14 +63,14 @@ pub(super) struct NativeMemory;
 #[cfg(all(feature = "display-uc8253", crust_shipping))]
 unsafe impl super::scene::shown_list::Record for xp_ui::settings::root::Commands<NativeMemory> {
     unsafe fn extent(this: *const Self) -> (*const u8, usize) {
-        let bytes = usize::from((*this).capacity()) * size_of::<xp_ui::scene::Command>();
+        let bytes = (*this).allocation().size();
         ((*this).pointer().cast_const().cast(), bytes)
     }
 }
 unsafe impl Memory for NativeMemory {
-    #[cfg(test)]
-    fn owner(layout: Allocation) -> *mut u8 {
-        super::settings_tests::allocate_shell(layout)
+    #[cfg(all(crust_shipping, feature = "display-uc8253"))]
+    fn list_layout(commands: Allocation) -> Allocation {
+        painted::recorded::storage(commands).0
     }
     fn allocate(layout: Allocation) -> *mut u8 {
         assert!(layout.align() <= core::mem::align_of::<usize>());
@@ -89,7 +89,41 @@ unsafe impl Memory for NativeMemory {
         unsafe { (app().expect("settings App").resources.buffer_release)(abi::MEMORY_DEFAULT, p) };
     }
 }
-pub(super) type Settings = root::Root<NativeHost>;
+use core::{cell::UnsafeCell, ptr};
+use crust_app::{
+    settings::section::Section,
+    settings_widgets::root::{Frame, Model, Root},
+};
+
+pub(super) struct Settings {
+    host: NativeHost,
+    model: UnsafeCell<Model>,
+    frame: UnsafeCell<Frame>,
+    commands: UnsafeCell<Commands<NativeMemory>>,
+}
+
+impl Root for Settings {
+    type Services = NativeHost;
+    fn host(&self) -> &NativeHost {
+        &self.host
+    }
+    fn model<R>(&self, f: impl FnOnce(&mut Model) -> R) -> R {
+        let _guard = self.host.lock();
+        // SAFETY: the model lock is held for the whole loan.
+        f(unsafe { &mut *self.model.get() })
+    }
+    fn open_section(&self, section: Section) {
+        let launch = abi::Launch::new(
+            abi::SETTINGS_SECTION,
+            abi::LaunchPayload::SettingsSection(section as u8),
+        );
+        let Some(owner) = self.host.app.create(&launch) else {
+            return;
+        };
+        self.host.app.input.borrow_mut().reset();
+        self.host.app.navigation.queue(Transition::Push(owner));
+    }
+}
 pub(super) struct NativeHost {
     pub(super) app: &'static App,
 }
@@ -109,11 +143,8 @@ pub(super) fn sample_layout(out: &mut Layout) {
 
 unsafe impl Host for NativeHost {
     type Memory = NativeMemory;
-    fn lock(&self) {
-        unsafe { (self.app.runtime.model_lock)() };
-    }
-    fn unlock(&self) {
-        unsafe { (self.app.runtime.model_unlock)() };
+    fn lock(&self) -> impl Drop + '_ {
+        crust_platform::model_lock()
     }
     fn translate(&self, id: u16) -> &'static CStr {
         // I18n::get delegates to the immutable built-in Rust translation table.
@@ -167,7 +198,7 @@ unsafe impl Host for NativeHost {
             c: *const Command,
             clip: Rect,
         ) {
-            unsafe { &mut *p.cast::<R>() }.paint(unsafe { &*c }, clip);
+            unsafe { (&mut *p.cast::<R>()).paint(&*c, clip) };
         }
         fn bindings<R: Resources>(resources: &mut R) -> Paint {
             Paint {
@@ -226,19 +257,9 @@ unsafe impl Host for NativeHost {
                     text(super::startup::version()),
                 )
             };
-            // The frozen screen fixture uses the same version for band and buffered draws.
-            #[cfg(any(test, feature = "app-test"))]
-            unsafe {
-                (self.app.resources.header_draw)(command.rect, text(_title), text(c"1.2.3"), 1)
-            };
         } else {
             // The render lock covers the active plan or writable target.
-            #[cfg(not(test))]
-            unsafe {
-                super::icons::settings(icon, command.rect, clip, command.paint)
-            };
-            #[cfg(test)]
-            super::settings_tests::icon(icon, command);
+            unsafe { super::icons::settings(icon, command.rect, clip, command.paint) };
         }
     }
     // Keep the footer label array off the shared header resource callback stack.
@@ -259,17 +280,6 @@ unsafe impl Host for NativeHost {
     }
     fn home(&self) {
         self.app.go_home(0, false);
-    }
-    fn open_section(&self, section: Section) {
-        let launch = abi::Launch::new(
-            abi::SETTINGS_SECTION,
-            abi::LaunchPayload::SettingsSection(section as u8),
-        );
-        let Some(owner) = self.app.create(&launch) else {
-            return;
-        };
-        self.app.input.borrow_mut().reset();
-        self.app.navigation.queue(Transition::Push(owner));
     }
     fn theme_reload(&self) {
         unsafe { xp_settings_shell_theme_reload(false) };
@@ -326,9 +336,27 @@ impl LogBuffer {
 }
 #[inline(never)]
 pub(super) fn create(app: &'static App, section: u8) -> Option<Owner> {
-    Settings::try_new(NativeHost { app }, section)
-        .map(StableOwner::from)
-        .map(Owner::Settings)
+    if section > 6 {
+        return None;
+    }
+    let out = NativeMemory::owner(Allocation::new::<Settings>()).cast::<Settings>();
+    if out.is_null() {
+        return None;
+    }
+    // SAFETY: owner supplies one fresh zeroed allocation. The layout and hit
+    // fields accept zero. Initialize every reference before forming the Box.
+    unsafe {
+        ptr::addr_of_mut!((*out).host).write(NativeHost { app });
+        ptr::addr_of_mut!((*out).model).write(UnsafeCell::new(Model::new(section).unwrap()));
+        let frame = ptr::addr_of_mut!((*out).frame).cast::<Frame>();
+        // Both list states accept zero. Preparation overwrites snapshot
+        // from the model and writes next before any successful publication.
+        ptr::addr_of_mut!((*frame).labels).write([c""; 6]);
+        ptr::addr_of_mut!((*out).commands).write(UnsafeCell::new(Commands::new()));
+        Some(Owner::Settings(StableOwner::from(
+            super::alloc::boxed::Box::from_raw(out),
+        )))
+    }
 }
 pub(super) fn facts() -> abi::LegacyFacts {
     abi::LegacyFacts {
@@ -338,7 +366,8 @@ pub(super) fn facts() -> abi::LegacyFacts {
 }
 #[inline(never)]
 pub(super) fn enter(root: &Settings) {
-    root.enter();
+    // Entry and exit exclude rendering.
+    root.enter(unsafe { &mut *root.commands.get() });
 }
 #[inline(never)]
 pub(super) fn input(root: &Settings, input: Input) {
@@ -351,8 +380,16 @@ pub(super) fn render(root: &Settings) -> bool {
         crust_shipping,
         not(feature = "simple-band-compare")
     ))]
-    super::scene::shown_list::withdraw(root.commands());
-    root.render()
+    super::scene::shown_list::withdraw(root.commands.get());
+    // RenderLock excludes preparation and teardown. Paint reads the
+    // command tail only after the mutable preparation loan has ended.
+    unsafe {
+        let frame = &mut *root.frame.get();
+        let Some(prepared) = root.prepare(frame, &mut *root.commands.get()) else {
+            return false;
+        };
+        root.present(frame, &*root.commands.get(), prepared)
+    }
 }
 
 #[cfg(all(
@@ -369,14 +406,17 @@ unsafe fn command_tail(
         return None;
     };
     let root = root.as_ref();
-    let arena = &*root.commands();
+    let arena = &*root.commands.get();
     let (commands, capacity) = (arena.pointer(), usize::from(arena.capacity()));
     let used = scene.commands.len();
     if commands.is_null() || commands.cast_const() != scene.commands.as_ptr() || used > capacity {
         return None;
     }
-    let spare = (commands.add(used), capacity - used);
-    Some((spare, root.label_pointers()))
+    let spare = (
+        commands.add(used),
+        super::startup::replay::menu::root_spare::<painted::recorded::Recorded>(capacity - used),
+    );
+    Some((spare, root.model(|m| m.labels.map(CStr::as_ptr))))
 }
 
 pub(super) fn exit(root: &Settings) {
@@ -385,20 +425,8 @@ pub(super) fn exit(root: &Settings) {
         crust_shipping,
         not(feature = "simple-band-compare")
     ))]
-    super::scene::shown_list::withdraw(root.commands());
-    root.exit();
-}
-
-// Frozen root tests supply a fake child at the old adoption seam.
-#[cfg(feature = "app-test")]
-#[inline(never)]
-pub(super) fn create_section(app: &App, launch: &abi::Launch) -> Option<Owner> {
-    Section::from_byte(unsafe { launch.value.settings_section })?;
-    let mut owner = app.adopt_fixture(unsafe { (app.legacy.create)(launch) })?;
-    if let Owner::Legacy { section, .. } = &mut owner {
-        *section = true;
-    }
-    Some(owner)
+    super::scene::shown_list::withdraw(root.commands.get());
+    root.exit(unsafe { &mut *root.commands.get() });
 }
 
 #[cfg(not(feature = "app-test"))]
@@ -463,4 +491,10 @@ pub(super) fn sleep_timeout(minutes: u8, edge_buttons: bool) -> Option<Owner> {
         abi::DIALOG,
         abi::LaunchPayload::Dialog(&d),
     ))
+}
+
+// Existing edits continue even if writing the settings document fails.
+#[cfg(not(feature = "app-test"))]
+pub(in crate::app) fn save_edit() {
+    crate::settings::save::save();
 }

@@ -1,6 +1,6 @@
 use super::*;
 use crate::app::settings::actions::sync_clock;
-use xp_ui::settings::clock::{sync_input, SyncInput};
+use crust_app::settings::clock::{sync_input, SyncInput, SyncResult};
 
 impl Clock {
     pub(super) fn connected(&self) -> bool {
@@ -13,7 +13,11 @@ impl Clock {
         // A touch release alone may be a swipe. Use the mapped tap recognizer.
         let tapped = unsafe { (self.app.epub.input_screen_tap)(&mut x, &mut y) != 0 };
         let pending = self.model.with(|m| m.nav.state.selected == 0);
-        match sync_input(pending, input.pressed, tapped && x >= 0 && y >= 0) {
+        match sync_input(
+            pending,
+            input.pressed & xp_ui::model::BACK != 0,
+            tapped && x >= 0 && y >= 0,
+        ) {
             SyncInput::Idle => {}
             SyncInput::Back => self.back(),
             SyncInput::Start => {
@@ -21,12 +25,12 @@ impl Clock {
                 unsafe { (self.app.epub.child_selection_physical.wait_paint)() };
                 let result = sync_clock(self.connected());
                 let mut time = [0; 9];
-                if result.kind == COMMIT {
+                if result == SyncResult::Synced {
                     self.synced_time(&mut time);
                 }
                 self.model.with(|m| {
                     m.synced = time;
-                    m.nav.select(result.value, self.count);
+                    m.nav.select(result.row(), self.count);
                 });
                 self.app.request(false);
             }

@@ -88,11 +88,11 @@ owner: load, additional-size loads, current-name/ID queries, unregister and
 unload, cache preparation, I/O/allocation failures and corruption notices.
 `runtime_tests.rs` checks stable slots and tagged callbacks across cache mutation;
 `layout.rs` checks the C3 storage layout. The production-front-door retained-name
-cases are in `rust/crates/xp-core/tests/font_owner_binding.rs`:
+cases are in `rust/crates/xp-ffi/tests/font_owner_binding.rs`:
 
 ```sh
-cargo test --manifest-path rust/Cargo.toml -p xp-core --test font_owner_binding --offline --locked
-MIRIFLAGS='-Zmiri-strict-provenance' cargo +nightly miri test --manifest-path rust/Cargo.toml -p xp-core --test font_owner_binding --offline --locked
+cargo test --manifest-path rust/Cargo.toml -p xp-ffi --test font_owner_binding --offline --locked
+MIRIFLAGS='-Zmiri-strict-provenance' cargo +nightly miri test --manifest-path rust/Cargo.toml -p xp-ffi --test font_owner_binding --offline --locked
 ```
 
 `SdFontSystemSwitch` compares the frozen native system with the active Rust
@@ -114,7 +114,7 @@ and failure. Run both through CTest:
 
 ```sh
 ctest --test-dir build/sdfont-owner -R '^(SdFontCatalogFrontDoor|SdFontXtcOrder)$' --output-on-failure
-MIRIFLAGS='-Zmiri-strict-provenance' cargo +nightly miri test --manifest-path rust/Cargo.toml -p xp-core --features sd-font-catalog --test font_owner_binding --offline --locked
+MIRIFLAGS='-Zmiri-strict-provenance' cargo +nightly miri test --manifest-path rust/Cargo.toml -p xp-ffi --features sd-font-catalog --test font_owner_binding --offline --locked
 ```
 
 The growth cases in `HalContract.sd_rust_slots` exercise bitmap growth through `FaceOwner` with real

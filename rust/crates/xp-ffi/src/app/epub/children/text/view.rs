@@ -1,14 +1,17 @@
+use super::services::Metrics;
 use super::*;
 use crate::app::{epub::option_popup::text_settings, scene};
+use crust_app::settings_widgets::{
+    labels::{self, Label},
+    text_view::{self, PREVIEW, TAB_BASE},
+};
 use xp_ui::{
-    ffi::{Buffer, SceneView},
+    ffi::SceneView,
     reader_chrome::{
-        list::{Row, FOOTER, HEADER},
+        list::{FOOTER, HEADER},
         runtime::ThemeMode,
     },
-    reader_chrome_ffi::Rows,
     runtime::Publication,
-    text_settings::view::{PREVIEW, TAB_BASE},
 };
 
 pub(super) unsafe fn label(
@@ -18,31 +21,30 @@ pub(super) unsafe fn label(
     value: u8,
     scratch: *mut u8,
 ) -> abi::Text {
-    let p = policy::ffi::label(
-        language,
-        kind,
-        index,
-        value,
-        scratch.cast(),
-        if scratch.is_null() { 0 } else { 16 },
-    );
-    if p.is_null() {
-        return abi::Text::from_terminated(b"\0");
-    }
+    let storage = if scratch.is_null() {
+        &mut [][..]
+    } else {
+        core::slice::from_raw_parts_mut(scratch, 16)
+    };
+    let p = match labels::label(kind, index, value, storage) {
+        Label::Message(id) => xp_core::i18n::get(language, id),
+        Label::Number => storage.as_ptr().cast(),
+        Label::Missing | Label::Empty => return abi::Text::from_terminated(b"\0"),
+    };
     abi::Text::from_bytes(CStr::from_ptr(p).to_bytes())
 }
 
 impl Owner {
-    unsafe fn text(&self, h: u32) -> Option<abi::Text> {
-        let f = &*self.frame.get();
-        let s = &f.rendering;
+    pub(super) unsafe fn text(&self, h: u32) -> Option<abi::Text> {
+        let f = self.frame.get();
+        let s = &(*f).rendering;
         let name = |kind, index| label(s.language, kind, index, 0, ptr::null_mut());
         if h == FOOTER {
             return Some(label(
                 s.language,
                 5,
                 s.tab,
-                s.tabs[s.tab as usize].selected as u8,
+                s.tabs[s.tab as usize].0.selected as u8,
                 ptr::null_mut(),
             ));
         }
@@ -60,86 +62,19 @@ impl Owner {
             1 => abi::Text::from_bytes(
                 CStr::from_ptr((&*self.sizes.get()).get(i)?.label.as_ptr().cast()).to_bytes(),
             ),
-            2 if value => *f.labels.get(i)?,
+            2 if value => *<[abi::Text]>::get(&(*f).labels, i)?,
             2 => name(1, i as u8),
             3 if i < 4 => name(2, i as u8),
             #[cfg(feature = "vector-fonts")]
             3 if i == 4 => {
                 if value {
-                    publisher(f.publisher)
+                    publisher((*f).publisher)
                 } else {
                     app().resources.translate(ids::STR_PUBLISHER_FONTS)
                 }
             }
             _ => return None,
         })
-    }
-
-    unsafe fn rows(&self) -> Rows {
-        unsafe extern "C" fn row(p: *mut c_void, i: u16, out: *mut Row) -> u8 {
-            let f = &*(*p.cast::<Owner>()).frame.get();
-            let s = &f.rendering;
-            let h = u32::from(i) * 4 + 1;
-            let mut r = Row {
-                label: h,
-                ..Default::default()
-            };
-            let i = i as usize;
-            let toggle = match s.tab {
-                0 if i != s.family as usize => None,
-                1 if i != s.size as usize => None,
-                2 if i == 3 => Some(i),
-                3 if i < 4 => Some(i + 7),
-                _ => {
-                    r.value = h + 2;
-                    None
-                }
-            };
-            if let Some(index) = toggle {
-                r.toggle = 1;
-                r.checked = u8::from(f.values.fields[index] != 0);
-            }
-            out.write(r);
-            1
-        }
-        unsafe extern "C" fn width(p: *mut c_void, h: u32, font: i32, bold: u8) -> i32 {
-            (*p.cast::<Owner>())
-                .text(h)
-                .map_or(-1, |t| app().resources.text_width(t, font, bold))
-        }
-        unsafe extern "C" fn height(
-            p: *mut c_void,
-            h: u32,
-            font: i32,
-            bold: u8,
-            lines: u8,
-            w: i16,
-        ) -> i32 {
-            (*p.cast::<Owner>()).text(h).map_or(-1, |t| {
-                app()
-                    .resources
-                    .wrapped_height(t, font, w, bold, lines)
-                    .into()
-            })
-        }
-        unsafe extern "C" fn line(_: *mut c_void, font: i32) -> i32 {
-            app().resources.line_height(font)
-        }
-        unsafe extern "C" fn window(_: *mut c_void, _: u16, _: u16) -> u8 {
-            1
-        }
-        let s = &(*self.frame.get()).rendering;
-        Rows {
-            context: ptr::from_ref(self).cast_mut().cast(),
-            row: Some(row),
-            text_width: Some(width),
-            text_height: Some(height),
-            line_height: Some(line),
-            window: Some(window),
-            count: s.count() as u16,
-            window_capacity: 64,
-            generation: u32::from(s.tab) + 1,
-        }
     }
 
     #[inline(never)]
@@ -155,7 +90,7 @@ impl Owner {
         (*f).values = fields.sample();
         #[cfg(feature = "vector-fonts")]
         {
-            (*f).publisher = *fields.publisher;
+            (*f).publisher = fields.0.get(at::publisherFonts);
         }
         for i in 0..7 {
             (*f).labels[i] = label(
@@ -189,27 +124,32 @@ impl Owner {
             n += len;
         }
         caption[n] = 0;
-        let rows = self.rows();
+        let generation = u32::from(s.tab) + 1;
         loop {
             let commands = (*f).commands.as_mut_slice();
-            let buffer = Buffer {
-                commands: commands.as_mut_ptr(),
-                hits: ptr::null_mut(),
-                command_capacity: commands.len() as u16,
-                hit_capacity: 0,
-            };
-            let mut out = MaybeUninit::uninit();
-            match crate::ui_text_settings::xp_ui_text_view(
+            match text_view::prepare(
                 &(*f).rendering,
                 &(*f).layout,
-                &rows,
-                &buffer,
-                &raw mut (*f).next,
-                out.as_mut_ptr(),
-                self.scratch.get().cast(),
+                &(*f).values,
+                &Metrics(self),
+                commands,
+                &mut (*f).next,
+                &mut (*self.scratch.get()).0,
             ) {
-                1 => return Some(out.assume_init()),
-                2 if (*f).commands.grow(services) => (),
+                Ok(command_count) => {
+                    return Some(SceneView {
+                        commands: commands.as_ptr(),
+                        text: ptr::null(),
+                        interactions: ptr::null(),
+                        generation,
+                        command_count,
+                        text_len: 0,
+                        interaction_count: 0,
+                        refresh: xp_ui::scene::Refresh::Fast as u8,
+                        reserved: 0,
+                    })
+                }
+                Err(xp_ui::scene::Error::Capacity) if (*f).commands.grow(services) => (),
                 _ => return None,
             }
         }
@@ -265,10 +205,23 @@ impl Owner {
         }
     }
 
+    // Keep the temporary family copy off the row-build and popup stacks.
+    #[cfg(all(feature = "display-uc8253", crust_shipping))]
+    #[inline(never)]
+    fn sample_font(&self, loaded_id: impl FnOnce(&[u8]) -> i32) -> i32 {
+        let fields = self.fields();
+        let points = fields.0.get(at::fontPointSize);
+        app()
+            .epub
+            .resolve_font(points, fields.family(&mut [0; 32]), loaded_id)
+    }
+
     unsafe fn present(&self, view: &SceneView) -> bool {
         #[cfg(all(feature = "display-uc8253", crust_shipping))]
         {
-            let font = app().epub.settings(app().resources.font_owner, true).font;
+            let font = self.sample_font(|family| {
+                crate::font_sd::catalog::loaded_id(app().resources.font_owner.get().cast(), family)
+            });
             if replay::show(self, font, view) {
                 return true;
             }
@@ -296,10 +249,11 @@ unsafe fn publish_hits(raw: *mut c_void) {
         m.ready = m.gate.publish(m.state.tab == f.rendering.tab) == Publication::Current;
         if m.ready {
             m.state.publish(
-                &f.next,
-                f.rendering.tabs[f.rendering.tab as usize].pending_scroll,
+                // Only a successful view can publish its pending state.
+                f.next.assume_init_ref(),
+                f.rendering.tabs[f.rendering.tab as usize].0.pending_scroll,
             );
-            m.hits = (*owner.scratch.get()).assume_init_read();
+            m.hits = (*owner.scratch.get()).0.assume_init_read();
         }
         m.ready
     });

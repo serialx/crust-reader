@@ -13,7 +13,7 @@ use crate::{
     },
     scene::{Arena, Command, Error, Interaction, Kind, Rect, Refresh, MAX_COMMAND_BYTES, MAX_HITS},
     settings::{protocol, view as settings},
-    text_settings, theme, utility,
+    theme, utility,
 };
 
 mod services;
@@ -327,24 +327,6 @@ impl Pages {
         for kind in protocol::ROOT..=protocol::TIMEZONE {
             self.check(|a| {
                 settings::view(a, state, settings::Layout { kind, ..layout }, &mut Rows, 2)
-            });
-        }
-        let m = self.metrics;
-        let text = text_settings::view::Layout {
-            theme,
-            bezel: screen,
-            preview_percent: m.preview_height_percent(),
-            preview_padding: m.preview_padding(),
-            side_padding: layout.side_padding,
-            tab_spacing: m.tab_spacing(),
-            underline: m.header_underline_size(),
-            full_slot: m.tab_pill_full_slot().into(),
-            reserved: 0,
-        };
-        for tab in 0..4 {
-            let s = text_settings::State::new(tab, 0, 0, 2, 2, 0);
-            self.check(|a| {
-                text_settings::view::view(a, s, text, &mut Rows, s.count() as u16, 16, 1)
             });
         }
         for view in 0..=boot::view::XTC_PAGE {

@@ -315,7 +315,8 @@ PROOFS = {
         "app/viewer/device/bands": r"WHITE|rows::white",
         "src/components/UiAppHelpers.h": r"pool\[|cell\.(load|store)",
         "app/epub/toolbar_bands/pending": r"\bours\b|baseline_release",
-        "app/startup/replay/menu": r"let title|title as usize",
+        "app/startup/replay/menu": r"let title|translation_key",
+        "crust-platform/display_storage": ("translation_key",),
         "app/sleep_device/rows": r"replay as|xp_sleep_replay",
         "xp-ui/boot/sleep": r"==|!=",
     },
@@ -513,13 +514,11 @@ app/mod Sync Storage tasks-review 0625b8287dc111b4
 app/result adapter bytes caller-bound 9c1de4345d9255ff
 app/scene/kept tag from function-address 979604134cabd618
 app/scene/list/leaves adapter terminated caller-bound 021e50fffaa48aaf
-app/session_name loan name table e68e187a9666a80d
+app/session_name loan name table 69cbd8acdca4d512
 app/settings/painted/recorded tag loan function-address bfc877ffb37e004f
 app/settings loan translate translation fecd8a51d3a5a053
 app/sleep_device/rows tag identity function-address df6b1202a03860f2
 app/sleep_device/rows tag displayed function-address 8960ae0f46a39481
-app/startup/replay/menu tag show static-address 79e7ac1aa55ab144
-app/startup/replay/menu tag show static-address 3e36570a13f1a29d
 app/startup loan version C-static f14107fd32184320
 app/transfer/paint loan bytes translation 6475dbb477af7552
 app/updates/content loan label translation 5a0b3500df56121d
@@ -605,9 +604,14 @@ xp-ui/catalog/presentation tag commit payload f0e9e789ede8838a
 xp-ui/keyboard adapter bytes caller-bound 9db64ccc65213330
 xp-ui/keyboard_view loan translated translation 262f16a43b983762
 xp-ui/network/wifi_owner/view loan bytes translation 8776012ea6e15c83
-xp-ui/settings/clock/zones loan text table 78f4af3f21ef7cdf
-xp-ui/settings/clock/zones loan name table 5ba9faf62af8687a
-xp-ui/settings/menu loan log table ba948a04468116b2
+crust-settings/clock loan log table 02583862662ff5d2
+crust-settings/store/mod loan name table 914349a5f3c25c6a
+crust-settings/store/mod loan terminated table 51d2f6b6e0553828
+settings/table loan key table 761fe589fc4dbb7f
+settings/table loan published C-static c3ec4d0ba91a59eb
+crust-settings/clock/zones loan text table 78f4af3f21ef7cdf
+crust-settings/clock/zones loan name table 5ba9faf62af8687a
+crust-settings/menu loan log table ba948a04468116b2
 xp-ui/settings/table/record adapter text caller-bound b44b6f82e1ac53ee
 src/components/UiAppHelpers.h tag pool static-address a7d5c334eebff521
 lib/GfxRenderer/GfxRenderer.h tag replay function-address 8bce7ad455b7d112
@@ -625,7 +629,7 @@ PROOF_HASHES = {
     "font": "2e57bd3bd32c8e74",
     "physical": "878ad4ce13925261",
     "shared": "f07eb417fed19883",
-    "markers": "52a39e3cd1378f91",
+    "markers": "1702ba1be709e556",
 }
 
 

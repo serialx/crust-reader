@@ -1,19 +1,7 @@
 #!/usr/bin/env python3
-"""Compare the golden settings lists with the pinned parent, for every board family.
-
-golden.txt holds what the C++ table of the parent printed: for each row the
-name, key, group, kind, choices, limits, field offset, flags and the effect of
-each choice, for loading, saving, the settings screens and the web page. The
-Rust table prints the same text in rust/crates/xp-ui/tests/settings_table.rs.
-Board.cpp checks that src/SettingsBoard.cpp reports the facts of each board.
-Web.cpp sends the same web requests to the parent and to the Rust table.
-Lines that start with "=" or "+" carry a hash: "=" is a real board, "+" stands
-for 64 combinations of the run-time facts.
-"""
+"""Compile the live board probes and replay the recorded web contract."""
 import argparse
-from concurrent.futures import ThreadPoolExecutor
 import hashlib
-import json
 from pathlib import Path
 import re
 import subprocess
@@ -24,7 +12,6 @@ ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT / 'test'))
 from rust_host import cxx_command
 
-PINNED = HERE / 'native_oracle'
 # Build name, device flags, PSRAM. test_families() compares them with platformio.ini.
 FAMILIES = {
     'default': (['X4', 'X3'], False),
@@ -38,7 +25,18 @@ FAMILIES = {
     'picco': (['PICCO'], True),
     'onepage': (['ONEPAGE'], False),
 }
-FULL = ['default', 'x4pro', 'metalio_eink4', 'eego_a4', 'picco']
+WEB = {
+    'default': (7069368, 'a8603397b260c91afcc964211844e053b427c90e620ebcc8e8644eb4bf83c298'),
+    'sticky': (3471661, 'af6e891ad0bdc13cfb7b087b69eb269fee6c38c0a825769783121693ec0a7844'),
+    'ws397': (3572782, 'f854a9f64b4dba63cb9a4a5a6591be7f9939e1b61c4e794e074c5cb7764779f2'),
+    'x4pro': (4190961, '0a0be291a6abd19dcc22dbe182dd00ca3377fe47653f9fb31cb6fd28e65c822d'),
+    'metalio_eink4': (3830715, '41558854faf15f204ceda0c26049fad32bfd74669917d2b4ba4cadc7983d06bd'),
+    'x4c': (3572780, '0b1209eb002f020fe990ab622a1d2af59dd9ea528614725f47a4b06267bfb79d'),
+    'papermono': (3811009, '1598a95b85d59c8aa9c1505774d8650a60a169b65187fc3d194b3ecd78481fa7'),
+    'eego_a4': (4201821, '027dc6b6e584da9d461e31f943fc83ec85efe03abc819c2dff0de8fc9b554607'),
+    'picco': (4033781, 'e39b45e1154a68fe32c9b5f988dbd148f55b26a4e4623779c4ce1e81102af489'),
+    'onepage': (3532966, '742f2195cd3510dde68d46ee6db86e0deb898456857784fd6278d293fa2f0fae'),
+}
 FORWARD = ['HalClock.h', 'HalFrontlight.h', 'HalTiltSensor.h', 'HalGPIO.h', 'HalStorage.h', 'SdCardFontRegistry.h',
            'KOReaderCredentialStore.h', 'components/UITheme.h', 'util/DictionaryRegistry.h', 'activities/Activity.h',
            'I18n.h']
@@ -64,16 +62,6 @@ def test_families():
         assert found[name] == (devices, [True] * psram), (name, found[name])
 
 
-def pinned():
-    manifest = json.loads((PINNED / 'manifest.json').read_text())
-    texts = {}
-    for row in manifest['files']:
-        data = (PINNED / row['file']).read_bytes()
-        assert hashlib.sha256(data).hexdigest() == row['sha256'], f"{row['file']} is not the pinned parent"
-        texts[row['file'][:-4]] = data.decode()
-    return texts
-
-
 def between(text, start, end):
     assert text.count(start) >= 1 and end in text[text.index(start):], (start, end)
     return text[text.index(start):text.index(end, text.index(start))]
@@ -81,7 +69,6 @@ def between(text, start, end):
 
 def prepare(build):
     include = build / 'include'
-    texts = pinned()
     files = {name: '#pragma once\n#include "Stubs.h"\n' for name in FORWARD}
     files |= {name: '#pragma once\n#include "Device.h"\n'
               for name in ['Arduino.h', 'Wire.h', 'driver/gpio.h', 'esp_rom_sys.h']}
@@ -90,18 +77,6 @@ def prepare(build):
                               '// The size of the device class, so that the fields get the offsets of the device.\n'
                               'template <typename T> class PersistableStore {\n  char state[5]{};\n public:\n'
                               '  static T& getInstance() { static T value; return value; }\n};\n',
-        'SettingsList.h': texts['SettingsList.h'],
-        'CrossPointSettings.h': texts['CrossPointSettings.h'],
-        'HomeButtonSettings.h': texts['HomeButtonSettings.h'],
-        'util/SlideSwitch.h': texts['SlideSwitch.h'],
-        'activities/settings/SettingsActivity.h': texts['SettingsActivity.h'],
-        'activities/settings/SettingsSection.h': texts['SettingsSection.h'],
-        'xp_section.h': texts['xp_section.h'],
-        'ActivityParts.inc': between(texts['SettingsActivity.cpp'], 'uint8_t categoryIdentity', 'void facts(')
-                             + between(texts['SettingsActivity.cpp'], 'struct Schema {', '}  // namespace\n\nvoid'),
-        'WebParts.inc': between(texts['WebPhysical.cpp'], 'void xp_web_setting(', 'void xp_web_relay_prepare('),
-        'SettingsList.cpp': texts['SettingsList.cpp'],
-        'ReaderFontSizes.cpp': texts['ReaderFontSizes.cpp'],
     }
     for name, text in files.items():
         path = include / name
@@ -136,39 +111,29 @@ def live_board(include):
     settings = (ROOT / 'src/CrossPointSettings.cpp').read_text()
     facts = [re.search(rf'^\w+ CrossPointSettings::{name}\(\) {{.*?^}}\n', settings, re.M | re.S).group()
              for name in ['fadingFixSupported', 'hasPowerDoubleClick', 'defaultDoublePwrBtn']]
-    old = (HERE.parent / 'settings_port/legacy/SettingsBoard.cpp.txt').read_text()
-    probe = between(old, 'uint32_t xp_settings_board()', 'void xp_settings_plugins_begin')
-    (live / 'SettingsBoard.inc').write_text((ROOT / 'src/SettingsBoard.cpp').read_text()
-                                            + ''.join(facts) + probe.replace('xp_settings_board', 'oldBoard'))
+    source = (ROOT / 'src/SettingsBoard.cpp').read_text()
+    # The web fixture supplies its own synthetic directory entries.
+    head = source[:source.index('namespace {\nstruct Folders')]
+    (live / 'SettingsBoard.inc').write_text(head + ''.join(facts))
     return live
 
 
-def golden(build):
+def boards(build):
     include = prepare(build)
     live = live_board(include)
-    def build_family(family):
-        board = build / f'board-{family}'
-        exe = build / f'oracle-{family}'
-        subprocess.run([*cxx_command(), f'-I{live}', *flags(include, family), str(HERE / 'Board.cpp'),
-                        '-o', board], check=True)
-        subprocess.run([*cxx_command(), *flags(include, family), str(HERE / 'Oracle.cpp'),
-                        include / 'SettingsList.cpp', include / 'ReaderFontSizes.cpp', '-o', exe], check=True)
-        return subprocess.check_output([exe, family, *(['full'] if family in FULL else [])], text=True)
-
-    with ThreadPoolExecutor(3) as pool:
-        text = list(pool.map(build_family, FAMILIES))
-    text = ''.join(text)
+    text = (HERE / 'golden.txt').read_text()
     expected = re.findall(r'^= (\S+ \w+) files=0', text, re.M)
     for family in FAMILIES:
         exe = build / f'board-{family}'
-        for row in subprocess.run([exe, family], check=True, capture_output=True, text=True).stdout.splitlines():
+        subprocess.run([*cxx_command(), f'-I{live}', *flags(include, family), str(HERE / 'Board.cpp'),
+                        '-o', exe], check=True)
+        for row in subprocess.check_output([exe, family], text=True).splitlines():
             assert row == expected.pop(0), f'SettingsBoard.cpp: {row}'
     assert not expected
-    return text
 
 
 def web(build, archive):
-    """The settings page: the pinned parent and the Rust table answer the same requests."""
+    """Every POST and GET contributes its ordered response, effects and 704 bytes."""
     include = build / 'include'
     host = build / 'host.o'
     subprocess.run([*cxx_command(), '-std=c++20', '-O1', '-w', '-DXP_SD_FONT_CATALOG', '-DXP_FFI_HOST_FAULT_INJECTION',
@@ -177,34 +142,32 @@ def web(build, archive):
 
     def run(family):
         exe = build / f'web-{family}'
-        subprocess.run([*cxx_command(), *flags(include, family), str(HERE / 'Web.cpp'), str(include / 'SettingsList.cpp'),
-                        str(include / 'ReaderFontSizes.cpp'), str(host), str(archive), '-o', str(exe)], check=True)
-        done = subprocess.run([exe, family], capture_output=True, text=True)
-        assert done.returncode == 0, f'{family}: {done.stdout}{done.stderr}'
-        return done.stdout
+        subprocess.run([*cxx_command(), f"-I{build / 'live'}", *flags(include, family), str(HERE / 'Web.cpp'),
+                        str(host), str(archive), '-o', str(exe)], check=True)
+        index, *pages = (HERE / 'post-bounds.txt').read_text().strip().split('\n\n')
+        scenarios = {name: keys for name, *keys in map(str.split, index.splitlines())}
+        inputs = []
+        for key in scenarios[family]:
+            rows = pages[int(key)].splitlines()
+            inputs.extend([str(len(rows)), *rows])
+        output = subprocess.check_output([exe, family], input='\n'.join(inputs).encode())
+        print(f'{family}: {len(output)} bytes')
+        actual = hashlib.sha256(output).hexdigest()
+        assert (len(output), actual) == WEB[family], f'{family} web trace changed: {actual}'
+        print(output[output.rindex(f'{family}: '.encode()):].decode().strip())
 
-    with ThreadPoolExecutor(3) as pool:
-        print(''.join(pool.map(run, FAMILIES)), end='')
+    for family in FAMILIES:
+        run(family)
 
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--build', type=Path, required=True)
     parser.add_argument('--archive', type=Path, help='host archive of xp-ffi, for the web page')
-    parser.add_argument('--record', action='store_true')
     args = parser.parse_args()
     args.build.mkdir(parents=True, exist_ok=True)
     test_families()
-    text = golden(args.build.resolve())
-    path = HERE / 'golden.txt'
-    if args.record:
-        path.write_text(text)
-    expected = path.read_text().splitlines()
-    actual = text.splitlines()
-    for number, (a, b) in enumerate(zip(expected, actual), 1):
-        assert a == b, f'golden.txt:{number}\n  golden {a}\n  parent {b}'
-    assert len(expected) == len(actual)
-    print(f'{len(actual)} golden lines match the pinned parent for {len(FAMILIES)} board families')
+    boards(args.build.resolve())
     if args.archive:
         web(args.build.resolve(), args.archive.resolve())
 

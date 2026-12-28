@@ -2,6 +2,7 @@
 extern crate alloc;
 use super::*;
 use core::{marker::PhantomPinned, mem::MaybeUninit, sync::atomic::Ordering};
+use crust_app::settings::store::font::{Correction, Edit as FontEdit};
 use xp_core::sdfont::{
     catalog::{Catalog, Directory, Family, File},
     control::{self, Update},
@@ -705,18 +706,21 @@ unsafe fn emit(owner: *const Owner, token: &mut Continuation, next: u32, action:
     token.step = next;
     action
 }
-unsafe fn snap(s: &Settings, points: u8) -> bool {
-    if points == 0 || *s.points == points {
+unsafe fn snap(s: &Settings, correction: Option<Correction<'_>>, points: u8) -> bool {
+    if points == 0 || correction.map_or_else(|| *s.points, Correction::points) == points {
         return false;
     }
     log(
         Event::Snap,
         c"",
-        u32::from(*s.points),
+        u32::from(correction.map_or_else(|| *s.points, Correction::points)),
         u32::from(points),
         false,
     );
-    *s.points = points;
+    match correction {
+        Some(edit) => edit.snap(points),
+        None => *s.points = points,
+    }
     true
 }
 /// # Safety
@@ -755,18 +759,43 @@ pub unsafe extern "C" fn xp_sd_fonts_begin(
         return emit(owner, &mut *token, PLAN, Action::PrepareVector);
     }
     emit(owner, &mut *token, PLAN, Action::Complete);
-    resume(owner, settings, &mut *token)
+    resume(owner, settings, &mut *token, None)
 }
 /// # Safety
-/// The host holds the render lock and lends the live font owner and settings
-/// for the entire operation. No catalog loan crosses a settings save.
+/// The caller holds the render lock throughout. A Text edit lends its own
+/// name buffers and correction port. Legacy requests retain their own fields.
+/// No catalog loan crosses a save. The native caller consumes a recovered
+/// menu name before returning the edit to its owner.
 #[cfg(not(test))]
 #[no_mangle]
-pub unsafe extern "C" fn xp_sd_fonts_apply(owner: *const Owner, settings: *mut Settings) -> bool {
+pub unsafe extern "C" fn xp_sd_fonts_apply(
+    owner: *const Owner,
+    settings: *mut Settings,
+    text: *mut c_void,
+) -> bool {
+    let mut edit = text.cast::<FontEdit<'_>>().as_mut();
+    if edit.is_some() {
+        // The native facade also serves the reader. Discard its legacy
+        // addresses before touching the catalog or running a continuation.
+        (*settings).points = ptr::null_mut();
+        (*settings).family = ptr::null_mut();
+        #[cfg(feature = "vector-fonts")]
+        {
+            (*settings).ui_family = ptr::null();
+        }
+    }
     let mut token = MaybeUninit::<Continuation>::zeroed();
     loop {
-        match xp_sd_fonts_ensure(owner, settings, token.as_mut_ptr()) {
-            Action::Complete => return true,
+        match ensure(owner, settings, token.as_mut_ptr(), edit.as_deref_mut()) {
+            Action::Complete => {
+                #[cfg(feature = "vector-fonts")]
+                if (*settings).recover_ui {
+                    if let Some(edit) = edit {
+                        (*settings).ui_family = edit.menu().as_ptr().cast();
+                    }
+                }
+                return true;
+            }
             Action::PersistSettings => {
                 // A failed correction write still resumes loading the selected font.
                 crate::settings::save::save();
@@ -785,6 +814,19 @@ pub unsafe extern "C" fn xp_sd_fonts_ensure(
     settings: *mut Settings,
     token: *mut Continuation,
 ) -> Action {
+    ensure(owner, settings, token, None)
+}
+
+fn terminated(bytes: &[u8]) -> &CStr {
+    CStr::from_bytes_until_nul(bytes).expect("terminated settings sample")
+}
+
+unsafe fn ensure(
+    owner: *const Owner,
+    settings: *mut Settings,
+    token: *mut Continuation,
+    mut edit: Option<&mut FontEdit<'_>>,
+) -> Action {
     let t = &mut *token;
     if t.owner.is_null() && t.step == 0 {
         let dirty = take_dirty(owner);
@@ -792,26 +834,36 @@ pub unsafe extern "C" fn xp_sd_fonts_ensure(
             log(Event::Dirty, c"", 0, 0, false);
         }
         #[cfg(feature = "vector-fonts")]
-        let retry_ui =
-            (*owner).catalog.ui_unavailable.get() && !(*settings).saved_ui().to_bytes().is_empty();
+        let retry_ui = (*owner).catalog.ui_unavailable.get()
+            && match edit.as_deref_mut() {
+                Some(sample) => sample.menu()[0] != 0,
+                None => !(*settings).saved_ui().to_bytes().is_empty(),
+            };
         #[cfg(feature = "vector-fonts")]
         let retry =
             (retry_ui || (*owner).catalog.unavailable.get()) && !(*owner).catalog.retried.get();
         #[cfg(not(feature = "vector-fonts"))]
         let retry = false;
         if dirty || retry {
-            discover(
-                owner,
-                (*settings).vectors,
-                CStr::from_ptr((*settings).family),
-                (*settings).saved_ui(),
-            );
+            let (family, menu) = match edit.as_deref_mut() {
+                Some(sample) => {
+                    let (family, menu) = sample.discover(cfg!(feature = "vector-fonts"));
+                    (terminated(family), terminated(menu))
+                }
+                None => (CStr::from_ptr((*settings).family), (*settings).saved_ui()),
+            };
+            discover(owner, (*settings).vectors, family, menu);
             #[cfg(feature = "vector-fonts")]
             {
                 (*owner).catalog.retried.set(!dirty);
                 // The caller rebinds only after the reader has taken its memory.
-                (*settings).recover_ui =
-                    retry_ui && catalog(owner).find((*settings).saved_ui()).is_some();
+                (*settings).recover_ui = retry_ui
+                    && catalog(owner)
+                        .find(match edit.as_deref_mut() {
+                            Some(sample) => terminated(sample.menu()),
+                            None => (*settings).saved_ui(),
+                        })
+                        .is_some();
             }
         }
         *t = Continuation {
@@ -833,11 +885,23 @@ pub unsafe extern "C" fn xp_sd_fonts_ensure(
     {
         return Action::Rejected;
     }
-    resume(owner, settings, t)
+    resume(owner, settings, t, edit)
 }
-unsafe fn resume(owner: *const Owner, settings: *const Settings, t: &mut Continuation) -> Action {
+unsafe fn resume(
+    owner: *const Owner,
+    settings: *const Settings,
+    t: &mut Continuation,
+    edit: Option<&mut FontEdit<'_>>,
+) -> Action {
     let s = &*settings;
-    let wanted = CStr::from_ptr(s.family);
+    let (wanted, correction) = match edit {
+        Some(sample) => {
+            let (family, correction) = sample.resume();
+            (terminated(family), Some(correction))
+        }
+        None => (CStr::from_ptr(s.family), None),
+    };
+    let points_now = || correction.map_or_else(|| *s.points, Correction::points);
     loop {
         match t.step {
             PLAN => {
@@ -857,7 +921,7 @@ unsafe fn resume(owner: *const Owner, settings: *const Settings, t: &mut Continu
                     t.step = DONE;
                     continue;
                 }
-                let update = control(owner).update(catalog(owner), wanted, *s.points, t.dirty);
+                let update = control(owner).update(catalog(owner), wanted, points_now(), t.dirty);
                 #[cfg(feature = "vector-fonts")]
                 if crate::font_vector::loaded(owner) && !matches!(update, Update::Vector { .. }) {
                     crate::font_vector::unload(owner);
@@ -876,8 +940,8 @@ unsafe fn resume(owner: *const Owner, settings: *const Settings, t: &mut Continu
                         }
                         #[cfg(feature = "vector-fonts")]
                         {
-                            let points = (*s.points).clamp(8, 22);
-                            if snap(s, points) {
+                            let points = (points_now()).clamp(8, 22);
+                            if snap(s, correction, points) {
                                 return emit(owner, t, VECTOR, Action::PersistSettings);
                             }
                             t.step = VECTOR;
@@ -905,13 +969,13 @@ unsafe fn resume(owner: *const Owner, settings: *const Settings, t: &mut Continu
                         if unload {
                             super::unload(owner, None);
                         }
-                        if snap(s, points) {
+                        if snap(s, correction, points) {
                             return emit(owner, t, DONE, Action::PersistSettings);
                         }
                         t.step = DONE;
                     }
                     Update::Keep { points } => {
-                        if snap(s, points) {
+                        if snap(s, correction, points) {
                             return emit(owner, t, DONE, Action::PersistSettings);
                         }
                         t.step = DONE;
@@ -919,7 +983,7 @@ unsafe fn resume(owner: *const Owner, settings: *const Settings, t: &mut Continu
                     Update::Reload { snap_before, .. } => {
                         t.step = LOAD;
                         if let Some(points) = snap_before {
-                            if snap(s, points) {
+                            if snap(s, correction, points) {
                                 return emit(owner, t, LOAD, Action::PersistSettings);
                             }
                         }
@@ -927,7 +991,7 @@ unsafe fn resume(owner: *const Owner, settings: *const Settings, t: &mut Continu
                     Update::Disappeared => {
                         log(Event::Disappeared, wanted, 0, 0, false);
                         super::unload(owner, None);
-                        return clear(owner, s, t);
+                        return clear(owner, s, t, correction);
                     }
                     Update::Missing { unload } => {
                         if unload {
@@ -944,19 +1008,19 @@ unsafe fn resume(owner: *const Owner, settings: *const Settings, t: &mut Continu
                             0,
                             false,
                         );
-                        return clear(owner, s, t);
+                        return clear(owner, s, t, correction);
                     }
                 }
             }
             #[cfg(feature = "vector-fonts")]
             VECTOR => {
                 let Some(family) = catalog(owner).find(wanted) else {
-                    return clear(owner, s, t);
+                    return clear(owner, s, t, correction);
                 };
                 if family.files().is_empty() {
-                    return clear(owner, s, t);
+                    return clear(owner, s, t, correction);
                 }
-                crate::font_vector::load(owner, family, *s.points, s.ui, t.dirty);
+                crate::font_vector::load(owner, family, points_now(), s.ui, t.dirty);
                 t.step = DONE;
             }
             LOAD => {
@@ -965,14 +1029,14 @@ unsafe fn resume(owner: *const Owner, settings: *const Settings, t: &mut Continu
                         Event::Reload,
                         wanted,
                         u32::from(control(owner).points()),
-                        u32::from(*s.points),
+                        u32::from(points_now()),
                         t.dirty,
                     );
                 }
                 let Some(family) = catalog(owner).find(wanted) else {
-                    return clear(owner, s, t);
+                    return clear(owner, s, t, correction);
                 };
-                if load(owner, family, *s.points, 0, Mode::Replace) == 0 {
+                if load(owner, family, points_now(), 0, Mode::Replace) == 0 {
                     log(
                         if t.boot {
                             Event::FailedBoot
@@ -984,16 +1048,16 @@ unsafe fn resume(owner: *const Owner, settings: *const Settings, t: &mut Continu
                         0,
                         false,
                     );
-                    return clear(owner, s, t);
+                    return clear(owner, s, t, correction);
                 }
                 t.step = FALLBACK;
-                if snap(s, control(owner).points()) {
+                if snap(s, correction, control(owner).points()) {
                     return emit(owner, t, FALLBACK, Action::PersistSettings);
                 }
             }
             FALLBACK => {
                 let Some(family) = catalog(owner).find(wanted) else {
-                    return clear(owner, s, t);
+                    return clear(owner, s, t, correction);
                 };
                 let id = control(owner).get(wanted, 0);
                 if (*owner).builtin_ui[0].id == 0 {
@@ -1028,13 +1092,29 @@ unsafe fn resume(owner: *const Owner, settings: *const Settings, t: &mut Continu
         }
     }
 }
-unsafe fn clear(owner: *const Owner, s: &Settings, t: &mut Continuation) -> Action {
-    *s.family = 0;
-    let points = match control(owner).update(catalog(owner), c"", *s.points, false) {
+unsafe fn clear(
+    owner: *const Owner,
+    s: &Settings,
+    t: &mut Continuation,
+    correction: Option<Correction<'_>>,
+) -> Action {
+    match correction {
+        Some(edit) => edit.clear(),
+        None => *s.family = 0,
+    }
+    let points = match control(owner).update(
+        catalog(owner),
+        c"",
+        correction.map_or_else(|| *s.points, Correction::points),
+        false,
+    ) {
         Update::Builtin { points, .. } => points,
         _ => unreachable!(),
     };
-    *s.points = points;
+    match correction {
+        Some(edit) => edit.snap(points),
+        None => *s.points = points,
+    }
     emit(owner, t, DONE, Action::PersistSettings)
 }
 

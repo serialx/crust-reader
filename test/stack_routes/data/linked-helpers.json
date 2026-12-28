@@ -593,7 +593,7 @@
   ],
   [
     "<xp_ui::app::Application<xp_ffi::app::Owner>>::pop::<xp_ffi::app::App>::{closure#0}",
-    "<xp_ui::settings::root::Root<xp_ffi::app::settings::NativeHost>>::rebuild_rows",
+    "<xp_ffi::app::settings::Settings as crust_app::settings_widgets::root::Root>::rebuild_rows",
     [
       [
         "<xp_ffi::app::App as xp_ui::app::Services<xp_ffi::app::Owner>>::deliver_result"

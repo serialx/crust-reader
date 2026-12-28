@@ -5,16 +5,17 @@ use super::{
     config::{Setting, REFUSED},
     Span,
 };
+use crate::settings::table::label;
 use crate::settings::{
     folders::Folders,
-    table::{board, record},
+    table::{board, record, Web},
 };
 use core::ffi::{c_char, CStr};
-use xp_ui::settings::table::{
+use crust_app::settings::store::{
     files::{Files, Label},
-    Board, Kind, Row, NO_GROUP, TABLE,
+    schema::{Board, Kind, Row, NO_GROUP, TABLE},
+    values::Read,
 };
-
 /// The names of the font families, each with a final NUL.
 #[derive(Default)]
 struct Names {
@@ -103,10 +104,10 @@ impl Rows {
             out.hidden = true;
             return;
         };
-        out.key = Span::new(row.key.to_bytes());
-        out.name = text(tr, row.name);
+        out.key = Span::new(row.key.name().as_bytes());
+        out.name = text(tr, label(row.name));
         if row.group != NO_GROUP {
-            out.category = text(tr, row.group);
+            out.category = text(tr, label(row.group));
         }
         out.kind = 1;
         match row.kind {
@@ -119,7 +120,7 @@ impl Rows {
                 out.kind = 3;
                 out.string_capacity = capacity.into();
                 if read {
-                    out.text = Span::new(record().text(row.at, capacity));
+                    out.text = Span::new(Web(record()).text(row.at));
                     out.has_value = true;
                 }
                 return;
@@ -135,16 +136,16 @@ impl Rows {
             }
         }
         if read && !matches!(row.kind, Kind::SyncChoice(_)) {
-            out.value = row.read(self.board, self, record()).into();
+            out.value = row.read(self.board, self, &Web(record())).into();
             out.has_value = true;
         }
     }
     pub fn option(&mut self, index: usize, choice: usize, tr: Translate) -> Span {
-        let label = self
+        let choice = self
             .row(index)
             .and_then(|row| row.choice(self.board, self, choice));
-        let mut size = match label {
-            Some(Label::Id(id)) => return text(tr, id),
+        let mut size = match choice {
+            Some(Label::Id(id)) => return text(tr, label(id)),
             Some(Label::Text(text)) => return Span::new(text),
             Some(Label::Points(size)) => size,
             None => return Span::new(b""),
@@ -162,7 +163,7 @@ impl Rows {
     }
     pub fn set(&self, index: usize, value: i32, text: &[u8]) {
         if let Some(row) = self.row(index) {
-            row.write(self.board, self, record(), value as u8, text);
+            row.write(self.board, self, &mut Web(record()), value as u8, text);
         }
     }
 }

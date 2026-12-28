@@ -73,8 +73,11 @@ pub(in crate::app::epub) mod preview {
         sd: bool,
         prewarm: bool,
     }
-    #[cfg(target_pointer_width = "32")]
-    const _: () = assert!(size_of::<Sample>() == 24);
+    const _: () = {
+        assert!(size_of::<Sample>() == 4 * size_of::<usize>() + 8);
+        assert!(align_of::<Sample>() == align_of::<usize>());
+        assert!(core::mem::offset_of!(Sample, language) == 4 * size_of::<usize>());
+    };
 
     extern "C" {
         /// Read the settings of the preview. `storage` is the native part of the visit.

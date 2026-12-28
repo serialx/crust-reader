@@ -912,7 +912,7 @@
       "<xp_ffi::app::home::PaintContext>::paint",
       "<xp_ffi::app::keyboard::NativeHost as xp_ui::keyboard::owner::Host>::paint::paint::<xp_ui::keyboard::owner::PaintResources<xp_ffi::app::keyboard::NativeHost>>",
       "<xp_ffi::app::network_modes::NativeHost as xp_ui::network::modes_owner::Host>::paint::paint",
-      "<xp_ffi::app::settings::NativeHost as xp_ui::settings::root::Host>::paint::paint::<xp_ui::settings::root::rows::Rows<xp_ffi::app::settings::NativeHost>>",
+      "<xp_ffi::app::settings::NativeHost as xp_ui::settings::root::Host>::paint::paint::<crust_app::settings_widgets::root::rows::Rows<xp_ffi::app::settings::NativeHost>>",
       "GfxRenderer::uiPaint() const::{lambda(void*, XpGlyphTarget const*, XpUiCommand const*, XpUiRect, char const*)#1}::_FUN(void*, XpGlyphTarget const*, XpUiCommand const*, XpUiRect, char const*)",
       "xp_ffi::app::dialog::paint::<xp_ui::utility::owner::labels::View<xp_ffi::app::dialog::NativeHost>>",
       "xp_ffi::app::scene::text",
@@ -924,7 +924,7 @@
     "targets": [
       "<xp_ffi::app::epub::children::definition_view::Drawing>::valid",
       "<xp_ffi::app::keyboard::NativeHost as xp_ui::keyboard::owner::Host>::paint::valid::<xp_ui::keyboard::owner::PaintResources<xp_ffi::app::keyboard::NativeHost>>",
-      "<xp_ffi::app::settings::NativeHost as xp_ui::settings::root::Host>::paint::valid::<xp_ui::settings::root::rows::Rows<xp_ffi::app::settings::NativeHost>>"
+      "<xp_ffi::app::settings::NativeHost as xp_ui::settings::root::Host>::paint::valid::<crust_app::settings_widgets::root::rows::Rows<xp_ffi::app::settings::NativeHost>>"
     ]
   },
   "<xp_ui::home::rows::Content as xp_ui::list::Rows>::height": {
@@ -981,26 +981,26 @@
       "<xp_ffi::app::epub::children::clipping_view::ClippingRows as xp_ui::reader_chrome::list::Resources>::window",
       "<xp_ffi::app::epub::children::menu_view::MenuRows as xp_ui::reader_chrome::list::Resources>::height",
       "<xp_ffi::app::epub::children::toolbar_view::Rows as xp_ui::reader_chrome::list::Resources>::window",
-      "<xp_ui::text_settings::ffi::Adapter as xp_ui::reader_chrome::list::Resources>::height"
+      "<crust_app::settings_widgets::text_view::Rows<xp_ffi::app::epub::children::text::services::Metrics> as xp_ui::reader_chrome::list::Resources>::height"
     ]
   },
-  "<xp_ui::settings::root::Root<xp_ffi::app::settings::NativeHost>>::rebuild_rows": {
-    "source": "rust/crates/xp-ffi/src/app/settings.rs:60",
+  "<xp_ffi::app::settings::Settings as crust_app::settings_widgets::root::Root>::rebuild_rows": {
+    "source": "rust/crates/crust-app/src/settings_widgets/root.rs: Root",
     "targets": [
       "ActivityManager::begin(XpAppRuntime const&)::{lambda()#4}::_FUN()",
       "ActivityManager::begin(XpAppRuntime const&)::{lambda()#5}::_FUN()"
     ]
   },
-  "<xp_ui::settings::root::Root<xp_ffi::app::settings::NativeHost>>::render": {
-    "source": "rust/crates/xp-ffi/src/app/settings.rs:60",
+  "xp_ffi::app::settings::render": {
+    "source": "rust/crates/crust-app/src/settings_widgets/root.rs: Root",
     "targets": [
       "ActivityManager::begin(XpAppRuntime const&)::{lambda()#4}::_FUN()",
       "ActivityManager::begin(XpAppRuntime const&)::{lambda()#5}::_FUN()",
       "rustAppResources(GfxRenderer&, MappedInputManager&)::{lambda(unsigned char)#1}::_FUN(unsigned char)"
     ]
   },
-  "<xp_ui::settings::root::Root<xp_ffi::app::settings::NativeHost>>::reserve": {
-    "source": "rust/crates/xp-ffi/src/app/settings.rs:47",
+  "<xp_ffi::app::settings::Settings as crust_app::settings_widgets::root::Root>::reserve": {
+    "source": "rust/crates/crust-app/src/settings_widgets/root.rs: reserve",
     "targets": [
       "rustAppResources(GfxRenderer&, MappedInputManager&)::{lambda(unsigned char, unsigned char*)#1}::_FUN(unsigned char, unsigned char*)",
       "rustAppResources(GfxRenderer&, MappedInputManager&)::{lambda(unsigned char, unsigned int)#1}::_FUN(unsigned char, unsigned int)"
@@ -1019,12 +1019,6 @@
     "targets": [
       "<xp_ffi::app::network_modes::Labels as xp_ui::settings::view::Resources>::height",
       "<xp_ui::settings::settings_ffi::Services as xp_ui::settings::view::Resources>::height"
-    ]
-  },
-  "<xp_ui::text_settings::ffi::Adapter as xp_ui::reader_chrome::list::Resources>::height": {
-    "source": "rust/crates/xp-ui/src/text_settings/ffi.rs:60",
-    "targets": [
-      "<xp_ffi::app::epub::children::text::Owner>::rows::height"
     ]
   },
   "<xp_ui::utility::owner::labels::Labels<xp_ffi::app::dialog::NativeHost, xp_ui::utility::owner::labels::Confirmation<xp_ffi::app::dialog::NativeMemory>> as xp_ui::utility::owner::labels::Source>::text": {
@@ -1597,14 +1591,14 @@
     ]
   },
   "xp_ffi::app::settings::enter": {
-    "source": "rust/crates/xp-ffi/src/app/settings.rs:60",
+    "source": "rust/crates/crust-app/src/settings_widgets/root.rs: Root",
     "targets": [
       "ActivityManager::begin(XpAppRuntime const&)::{lambda()#4}::_FUN()",
       "ActivityManager::begin(XpAppRuntime const&)::{lambda()#5}::_FUN()"
     ]
   },
   "xp_ffi::app::settings::input": {
-    "source": "rust/crates/xp-ffi/src/app/settings.rs:60",
+    "source": "rust/crates/crust-app/src/settings_widgets/root.rs: Root",
     "targets": [
       "(anonymous namespace)::appRuntime()::{lambda(unsigned char)#1}::_FUN(unsigned char)",
       "ActivityManager::begin(XpAppRuntime const&)::{lambda()#4}::_FUN()",
@@ -1786,7 +1780,7 @@
   "xp_ui::settings::view::prepare": {
     "source": "rust/crates/xp-ui/src/settings/view.rs:655",
     "targets": [
-      "<xp_ui::settings::root::rows::Rows<xp_ffi::app::settings::NativeHost> as xp_ui::settings::view::Resources>::line"
+      "<crust_app::settings_widgets::root::rows::Rows<xp_ffi::app::settings::NativeHost> as xp_ui::settings::view::Resources>::line"
     ]
   },
   "xp_ui::utility::view::view": {

@@ -3,8 +3,13 @@
 //! check.py makes a library of it. The harnesses of the kept screens and of the popup sources use
 //! that library in place of the firmware crate. The C++ side of each harness has the `layer_*`
 //! functions, so one world decides what a label draws and which memory is refused.
+// SAFETY(unsafe_code): this host fixture borrows the C++ layer's lock and panel for one synchronous call.
 #![allow(warnings)]
 extern crate alloc;
+extern crate self as crust_platform;
+pub fn render_owned() -> bool {
+    unsafe { app::layer_held() != 0 }
+}
 use core::ffi::c_void;
 type Raw = *mut c_void;
 
@@ -47,7 +52,7 @@ mod app {
         fn layer_release_fonts();
         fn layer_detach(source: Raw);
         fn layer_log(text: *const u8, len: usize);
-        fn layer_held() -> i32;
+        pub(super) fn layer_held() -> i32;
         fn layer_lock() -> Raw;
         fn layer_unlock(token: Raw);
         fn layer_renderer() -> Raw;
@@ -80,7 +85,6 @@ mod app {
         }
     }
     pub struct Runtime {
-        pub render_owned_by_current_task_retire_p18: unsafe extern "C" fn() -> i32,
         pub render_try_lock: unsafe extern "C" fn() -> Raw,
         pub render_unlock: unsafe extern "C" fn(Raw),
     }
@@ -98,7 +102,6 @@ mod app {
             render_orientation: layer_turn,
         },
         runtime: Runtime {
-            render_owned_by_current_task_retire_p18: layer_held,
             render_try_lock: layer_lock,
             render_unlock: layer_unlock,
         },

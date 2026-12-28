@@ -1,7 +1,5 @@
-//! Verify the trace of one continuous cold boot. Each case owns its process.
-//! The native driver schedules one loop, then a pending render, on one thread. It cannot
-//! reproduce preemption. The X3 entered the loop 14 times during the first Home transfer.
-//! Boot stops on entry to the first viewport request, before that transfer.
+//! Verify the cold boot and the loop task preempting its render on X3.
+//! Preserve each task's complete order without reentering a live display request.
 #![forbid(unsafe_code)]
 
 use std::{io::Read, process::Command};
@@ -32,32 +30,62 @@ fn verify(trace: &str, interval: &str) -> Result<(), String> {
     Ok(())
 }
 
+fn settled(trace: &str) -> Result<(), String> {
+    // Completion precedes the separate replay, withdrawal and process teardown tests.
+    let (boot, _) = trace.split_once("render complete\n").ok_or("no render")?;
+    let (start, rest) = boot.split_once("loop begin\n").ok_or("no loop task")?;
+    let (loops, render) = rest
+        .split_once("loop end\n")
+        .ok_or("unfinished loop task")?;
+    let mut expected = String::from(include_str!("../x3-o0-d0-boot/release.tsv"));
+    expected.push_str(&include_str!("../x3-o0-d0-boot/idle.tsv").repeat(198));
+    verify(loops, &expected)?;
+
+    // On X3 the render task takes this lock in C++ before calling Rust.
+    // The native scheduler takes it in Rust. Require that exact extra event.
+    let (setup, power) = start
+        .split_once("call render.lock\ncall xp_hal_power_lock\n")
+        .ok_or("no scheduler lock")?;
+    let main = format!("{setup}call xp_hal_power_lock\n{power}{render}");
+    verify(&main, include_str!("../x3-o0-d0-boot/way.tsv"))
+}
+
 fn main() {
     let binary = std::env::args_os()
         .nth(1)
         .expect("pass the native probe binary");
-    for (mode, name) in [
-        ("home-slot-test", "Home.receipt"),
-        ("settings-slot-test", "Settings.recorded"),
-    ] {
-        let result = Command::new(&binary)
-            .arg(mode)
-            .output()
-            .expect("run slot check");
-        assert_eq!(result.status.code(), Some(86), "{result:?}");
-        let reason = String::from_utf8(result.stderr).unwrap();
-        assert!(
-            reason.starts_with(&format!("unserved {name}: record ")),
-            "{reason}"
-        );
-        assert!(reason.contains(" exceeds slot "), "{reason}");
-        print!("{reason}");
-    }
+    let name = "Settings.recorded";
+    let result = Command::new(&binary)
+        .arg("settings-slot-test")
+        .output()
+        .expect("run slot check");
+    assert_eq!(result.status.code(), Some(86), "{result:?}");
+    let reason = String::from_utf8(result.stderr).unwrap();
+    assert!(
+        reason.starts_with(&format!("unserved {name}: record ")),
+        "{reason}"
+    );
+    assert!(reason.contains(" exceeds slot "), "{reason}");
+    print!("{reason}");
     let mut trace = String::new();
     std::io::stdin().read_to_string(&mut trace).unwrap();
-    assert!(trace.ends_with("stop xp_reader_view\n"));
-    verify(&trace, include_str!("../x3-o0-d0-boot/way.tsv")).unwrap();
-    print!("{trace}");
+    settled(&trace).unwrap();
+    for call in [
+        "xp_reader_view",
+        "xp_app_loop",
+        "xp_app_render",
+        "xp_hal_power_unlock",
+    ] {
+        let changed = trace.replacen(call, &format!("X{}", &call[1..]), 1);
+        assert!(settled(&changed).is_err(), "accepted changed {call}");
+    }
+    let changed = trace.replacen(
+        "loop begin\ncall xp_app_loop",
+        "loop begin\ncall Xp_app_loop",
+        1,
+    );
+    assert!(settled(&changed).is_err(), "accepted changed loop task");
+    println!("Home order matched including 199 loop turns. Changed calls rejected.");
 }
 
 #[test]

@@ -1,6 +1,9 @@
+// Keep these private store objects distinct from the firmware class in the drawing units.
+#define PersistableStoreBase HostStore
 // Native owners used by the shipping persistence entry points during cold setup.
 #include <KOReaderCredentialStore.h>
 #include <xp_settings.h>
+#undef PersistableStoreBase
 
 #include <algorithm>
 #include <atomic>
@@ -9,7 +12,7 @@
 
 #include "boot.h"
 
-struct PersistableStoreBase {
+struct HostStore {
   std::mutex mutex;
   bool resave = false;
 };
@@ -23,7 +26,7 @@ struct State {
 };
 static_assert(offsetof(State, path) == 24);
 State state;
-PersistableStoreBase stateFile, settingsFile, syncFile;
+HostStore stateFile, settingsFile, syncFile;
 std::mutex recent, credentials[3];
 XpPluginSubscriber subscribers[XP_PLUGIN_MAX_EVENT_PLUGINS]{};
 constexpr auto settingsPath = "/.crosspoint/settings.json";
@@ -35,7 +38,7 @@ bool append(void* ctx, const uint8_t* bytes, size_t n) {
 }  // namespace
 
 uint8_t language;
-alignas(uintptr_t) uint8_t settings[704];
+
 bool board[XP_SETTINGS_CLOCK + 1];
 
 extern "C" {
@@ -44,12 +47,12 @@ bool xp_state_persist(const XpStoreJsonOps*);
 void xp_settings_apply_timezone();
 bool xp_recent_load();
 
-void xp_store_acquire(PersistableStoreBase* store) {
+void xp_store_acquire(HostStore* store) {
   call(__func__);
   store->mutex.lock();
   store->resave = false;
 }
-bool xp_store_release(PersistableStoreBase* store, bool) {
+bool xp_store_release(HostStore* store, bool) {
   call(__func__);
   const bool requested = std::exchange(store->resave, false);
   store->mutex.unlock();
@@ -130,7 +133,13 @@ void loadDocuments() {
       call("xp_store_output");
       xp_store_output(&storage, &bytes, append, &doc);
       call("xp_settings_write");
-      xp_settings_write(&doc);
+      xp_settings_write(&doc, [](void* ctx, size_t n) {
+        call("store.append");
+        auto& out = *static_cast<std::string*>(ctx);
+        const auto offset = out.size();
+        out.resize(offset + n);
+        return reinterpret_cast<uint8_t*>(out.data() + offset);
+      });
       call("xp_store_write_document");
       if (!xp_store_write_document(settingsPath, &bytes, &doc))
         std::puts("log Failed to resave /.crosspoint/settings.json after format update");
@@ -155,6 +164,8 @@ void loadDocuments() {
   xp_tokens_load();
   call("xp_passphrases_load");
   xp_passphrases_load();
+  reloadTheme();
   call("xp_plugin_refresh");
   xp_plugin_refresh(settings[Field::pluginsEnabled] != 0);
 }
+extern "C" size_t xp_servers_count() { return XP_SERVER_LEN.load(std::memory_order_relaxed); }

@@ -1,4 +1,4 @@
-"""Compare actual CS bytes through panel start, then check the recorded splash separately."""
+"""Compare the complete X3 trace, the first Home plane and the published picture."""
 from pathlib import Path
 import subprocess
 import sys
@@ -33,43 +33,52 @@ def compare(rows, first, last):
             raise ValueError(f"panel row {i}: {actual} differs from {guest}")
 
 
-def corrupt(data, index):
-    # Flip a payload byte, leaving the D/C bit and length untouched.
+def interval(data, row):
+    # Reset is row one. All other rows are length-prefixed D/C and byte pairs.
     pos = 0
-    for _ in range(index):
+    for _ in range(row - 2):
         pos += 4 + int.from_bytes(data[pos:pos + 4], "little")
-    size = int.from_bytes(data[pos:pos + 4], "little")
+    return pos + 4, pos + 4 + int.from_bytes(data[pos:pos + 4], "little")
+
+
+def rejects(check, data, pos, reason):
     changed = bytearray(data)
-    changed[pos + 4 + size - 1] ^= 1
-    return changed
-
-
-def must_reject(check, data, index, row):
+    changed[pos] ^= 1
     try:
-        check(corrupt(data, index))
+        check(changed)
     except ValueError as error:
-        if str(error).startswith(f"panel row {row}:"):
-            print(f"changed byte rejected at panel row {row}")
+        if str(error).startswith(reason):
+            print(f"changed byte rejected at {reason}")
             return
         raise
-    raise ValueError(f"accepted corrupt panel row {row}")
+    raise ValueError(f"accepted corrupt {reason}")
 
 
-def check(exe, events):
+def check(exe, events, replay):
     reset, data = subprocess.check_output([exe, events]).split(b"\n", 1)
 
-    def start(raw):
-        compare([reset.decode(), *host_rows(raw)], 1, 41)
+    def transactions(raw):
+        rows = [reset.decode(), *host_rows(raw)]
+        compare(rows[:81], 1, 81)
+        compare(rows, 1, 108)
+        if [i for i, row in enumerate(rows, 1) if row.startswith("12 1 ")] != [54, 66, 81, 93, 105]:
+            raise ValueError("unexpected refreshes")
 
-    start(data)
-    must_reject(start, data, 3, 5)
-    print("panel rows 1 to 41 from continuous run")
+    transactions(data)
+    for row in (5, 52, 80, 107):
+        _, end = interval(data, row)
+        rejects(transactions, data, end - 1, f"panel row {row}:")
 
-    def splash(raw):
-        compare(list(host_rows(raw))[38:51], 42, 54)
+    start, end = interval(data, 80)
+    pixels = data[start + 1:end:2]
+    shot = zlib.decompress((CASE / "home.z").read_bytes())
 
-    frame = zlib.decompress((CASE / "splash.z").read_bytes())
-    data = subprocess.check_output([exe], input=frame)
-    splash(data)
-    must_reject(splash, data, 39, 43)
-    print("panel rows 42 to 54 from recorded picture, not from the continuous run")
+    def picture(frame):
+        if frame != shot or len(frame) != 99 * 528:
+            raise ValueError("settled Home differs")
+
+    picture(pixels)
+    rejects(picture, pixels, 0, "settled Home")
+    # Replay visits ascending native rows. X3 transmits the bottom row first.
+    picture(b"".join(replay[i:i + 99] for i in reversed(range(0, len(replay), 99))))
+    print("panel rows 1–81 and 1–108, five refreshes, Home plane, replay and shot matched")

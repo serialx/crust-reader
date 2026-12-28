@@ -4,11 +4,11 @@ fce0b0ca2972f9a1ee261df31b23ece0308d19395efb0ce48ddb50d27838d82b  rust/crates/xp
 c4bcd3212f8dfa2c6ddcc153ba977eaefeb77998260b4b00ecc262f71b69992a  rust/crates/xp-ffi/src/app/epub/toolbar_bands.rs
 fe557e148128d1a451785c18fb6eaa3cd0e0ed83f589ebbd5922b11bc978f654  rust/crates/xp-ffi/src/app/epub/render/pages.rs
 374861b29a3c5eab84a568ec6727969b9b63e953a5ba58ad772f0ac4fe5f8b81  rust/crates/xp-ffi/src/app/epub/render_resources/bands.rs
-f4474b2fe49382d06ac89424221655d3f72c9f6e507342ee0a62984eb88681e0  rust/crates/xp-ffi/src/app/mod.rs
+1d49dabc5df753f98ecccbf8f4ffeb4d23b7bcc0c543072082d9ef7dff9ff3ac  rust/crates/xp-ffi/src/app/mod.rs
 2774230e29eeb7ca767a346b2d459d900d5682da7698093d1dfe52f073475f0b  rust/crates/xp-ui/src/app/mod.rs
 592f6ded2d283d3b6244bc027967a92050f7d08877303d13463b4917a0173598  rust/crates/xp-ffi/src/app/epub/render/actions.rs
-c184267cd9de5b8426e7bf20c6d014ea715c383c6fa1e02601f1fa9b603ecbfa  rust/crates/xp-ffi/src/app/popup.rs
+ed8a7915a9c6307be4682c715ed2fc78e0ac8bcef9936c3401f94a3f39913de4  rust/crates/xp-ffi/src/app/popup.rs
 2c1351f120ded313c9d79082abecb4d2260c5a2ea1a3747f0bf1acaa85d0ecc4  rust/crates/xp-ffi/src/page_render/images/resident/history.rs
 d1314687631a7af821e0362ce3f5fbf7bcd228c0b213f01307c7ac0f24275be0  src/activities/boot_sleep/SleepRows.cpp
-543d3f206f4f3288ec3c2396bc74c648f1b9b6c653bb9c59f5d55a13a71c0b79  src/activities/reader/RustEpubResources.cpp
+93f01724113ff89d4cf9793b060f361807b287a8ce286da92aa55d47e5ef59cd  src/activities/reader/RustEpubResources.cpp
 ecf4633072aef10e86ecaac99281195cda20e52ae59eb1653e999fd9cd65474e  rust/crates/xp-ffi/src/app/viewer/device/composed.rs

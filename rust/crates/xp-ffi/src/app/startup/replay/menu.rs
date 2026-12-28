@@ -48,6 +48,10 @@ struct Menu {
     used: usize,
 }
 const SLOTS: usize = size_of::<Menu>().div_ceil(size_of::<Command>());
+
+pub(in crate::app) fn root_spare<R>(logical: usize) -> usize {
+    crust_platform::display_storage::root_spare::<Command, Menu, R>(logical)
+}
 #[cfg(target_pointer_width = "32")]
 const _: () = {
     assert!(SLOTS == 3 && align_of::<Menu>() <= align_of::<Command>());
@@ -114,6 +118,9 @@ unsafe fn show(
     let mut menu = ptr::null_mut::<Menu>();
     if count >= SLOTS && commands.wrapping_add(used) == spare {
         menu = spare.cast();
+        if !menu.is_aligned() {
+            return None;
+        }
         menu.write(Menu {
             source: Source {
                 owner: menu.cast(),
@@ -134,7 +141,7 @@ unsafe fn show(
     {
         cut = spare.add(count - 1);
         // A language change selects a different immutable translation address.
-        if (*cut).resource != title as usize as u32 {
+        if (*cut).resource != crust_platform::display_storage::translation_key(title.addr()) {
             cut.write(Command::default());
         }
     }
@@ -154,7 +161,7 @@ unsafe fn show(
         if installed.partial() {
             *cut = Command::default();
         }
-        cut.resource = title as usize as u32;
+        cut.resource = crust_platform::display_storage::translation_key(title.addr());
         cut.generation = record::generation(fonts);
     }
     if !menu.is_null() {

@@ -211,6 +211,52 @@ unsafe extern "C" fn get_text(ctx: *mut c_void, p: *const JsonPath) -> Bytes {
     bytes(&input.text[..input.text.len() - 1])
 }
 
+/// Reserve one writable span in a settings save. A null result is an append failure.
+pub(super) use crust_sys::SettingsSpan as Span;
+
+// Only the settings writer uses this path. Give ordinary runs exactly the
+// same append boundaries as write_content, copying into the sink itself.
+// This avoids borrowing the published array or staging a 128-byte name.
+#[inline(never)]
+pub(super) unsafe fn name(
+    json: &JsonOps,
+    key: &CStr,
+    settings: &crust_app::settings::Settings<'_>,
+    field: crust_app::settings::store::values::Field,
+    reserve: Span,
+) {
+    let out = &mut *json.ctx.cast::<Output>();
+    out.close(1);
+    out.field(key.to_bytes());
+    out.raw(b"\"");
+    let mut start = 0;
+    for i in 0..=field.len() {
+        let byte = settings.name_byte(field, i);
+        if !matches!(byte, 0..=31 | b'"' | b'\\') {
+            continue;
+        }
+        if out.ok && start < i {
+            let dest = reserve(out.ctx, i - start);
+            if dest.is_null() {
+                out.ok = false;
+            } else {
+                for j in start..i {
+                    dest.add(j - start).write(settings.name_byte(field, j));
+                }
+            }
+        }
+        if byte == 0 {
+            break;
+        }
+        let _ = xp_core::json::write_content(&[byte], &mut |s| {
+            out.raw(s);
+            Ok::<_, core::convert::Infallible>(())
+        });
+        start = i + 1;
+    }
+    out.raw(b"\"");
+}
+
 type Sink = unsafe extern "C" fn(*mut c_void, *const u8, usize) -> bool;
 #[repr(C)]
 pub struct OutputSink {
@@ -324,13 +370,13 @@ impl Output {
 unsafe extern "C" fn put(ctx: *mut c_void, p: *const JsonPath, k: u32, n: u64, v: Bytes) {
     (*ctx.cast::<Output>()).put(&*p, k, n, v)
 }
-unsafe extern "C" fn unused_read(_: *mut c_void, _: *const JsonPath, _: u32, d: u64) -> u64 {
+extern "C" fn unused_read(_: *mut c_void, _: *const JsonPath, _: u32, d: u64) -> u64 {
     d
 }
-unsafe extern "C" fn unused_text(_: *mut c_void, _: *const JsonPath) -> Bytes {
+extern "C" fn unused_text(_: *mut c_void, _: *const JsonPath) -> Bytes {
     empty()
 }
-unsafe extern "C" fn unused_put(_: *mut c_void, _: *const JsonPath, _: u32, _: u64, _: Bytes) {}
+extern "C" fn unused_put(_: *mut c_void, _: *const JsonPath, _: u32, _: u64, _: Bytes) {}
 
 #[repr(C)]
 pub struct Storage([usize; 40]);

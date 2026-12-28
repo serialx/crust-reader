@@ -152,9 +152,9 @@ for (const row of [edit.renderWifiNetwork({ssid: 'saved'}, 1),
   assert.equal(save.disabled, false);
 }
 
-const rows = readFileSync(new URL('../../rust/crates/xp-ui/src/settings/table.rs', import.meta.url), 'utf8').split('    row(');
+const rows = readFileSync(new URL('../../rust/crates/crust-settings/src/store/schema.rs', import.meta.url), 'utf8').split('    row(');
 for (const key of ['clockUtcOffsetQ', 'clockTimezone']) {
-  assert.match(rows.find(row => row.startsWith('c"' + key + '"')) ?? '', /\.web\(NEVER\)/);
+  assert.match(rows.find(row => row.startsWith('key!("' + key + '")')) ?? '', /\.web\(NEVER\)/);
 }
 
 let uploaded;

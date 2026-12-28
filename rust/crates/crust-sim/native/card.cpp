@@ -121,7 +121,7 @@ void xp_store_mkdir() {
   call(__func__);
   std::printf("mkdir existing %d\n", volume.mkdir("/.crosspoint"));
 }
-bool xp_store_write(const char* path, std::string* data) {
+bool xp_store_write(const char* path, const std::string* data) {
   call(__func__);
   const auto backup = std::string(path) + ".bak";
   const auto tmp = std::string(path) + ".tmp";
@@ -152,9 +152,49 @@ int32_t xp_native_sd_directory_open(XpSdFileSlot* slot, const char* path) {
   dir = volume.open(path);
   return !dir ? 0 : dir.isDirectory() ? 1 : -1;
 }
+bool xp_native_sd_directory_next(XpSdFileSlot* slot, char* name, bool* directory, bool nameDirectories) {
+  call(__func__);
+  FsFile entry;
+  if (!entry.openNext(handle(slot), O_RDONLY)) return false;
+  *directory = entry.isDirectory();
+  if (nameDirectories || !*directory) entry.getName(name, 128);
+  entry.close();
+  return true;
+}
+uint8_t xp_native_sd_file_open(XpSdFileSlot* slot, const char* path, uint32_t* size) {
+  call(__func__);
+  auto& file = *handle(slot);
+  if (!file.open(&volume, path, O_RDONLY)) return 0;
+  *size = file.size();
+  return 1;
+}
+int32_t xp_native_sd_file_read(XpSdFileSlot* slot, uint8_t* bytes, size_t length) {
+  call(__func__);
+  return handle(slot)->read(bytes, length);
+}
+uint8_t xp_native_sd_file_seek(XpSdFileSlot* slot, uint32_t offset) {
+  call(__func__);
+  return handle(slot)->seekSet(offset);
+}
 bool xp_web_sd_open(XpSdFileSlot* slot, const char* path) {
   call(__func__);
   *handle(slot) = volume.open(path);
   return bool(*handle(slot));
 }
+}
+
+bool directoryNext(XpSdFileSlot* parent, XpSdFileSlot* entry) {
+  return handle(entry)->openNext(handle(parent), O_RDONLY);
+}
+void directoryRewind(XpSdFileSlot* slot) { handle(slot)->rewind(); }
+bool directoryIsFolder(XpSdFileSlot* slot) { return handle(slot)->isDirectory(); }
+size_t directoryName(XpSdFileSlot* slot, char* name, size_t len) { return handle(slot)->getName(name, len); }
+bool cardExists(const char* path) { return volume.exists(path); }
+
+uint64_t cardCapacity() { return uint64_t(volume.clusterCount()) * volume.bytesPerCluster(); }
+bool cardUsage(uint64_t& out) {
+  const int32_t free = volume.freeClusterCount();
+  if (free < 0) return false;
+  out = cardCapacity() - uint64_t(free) * volume.bytesPerCluster();
+  return true;
 }

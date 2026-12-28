@@ -115,7 +115,10 @@ def build(directory, source, side, archive):
                                           (source / 'selection.inc').read_text())
     text = (HERE / 'dict/rows.in').read_text()
     for label, body in {
-        'HEAP': part((FFI / 'lib.rs').read_text(), 'use core::panic::PanicInfo;', '#[no_mangle]'),
+        # rows.in is a no_std staticlib even on Darwin. Link the device's
+        # abort handler with the fixture allocator.
+        'HEAP': part((FFI / 'lib.rs').read_text(), 'use core::panic::PanicInfo;', '#[no_mangle]').replace(
+            '#[cfg(target_os = "none")]\n#[panic_handler]', '#[panic_handler]'),
         'ABI': FFI / 'dictionary/abi.rs',
         'RECORD': FFI.parent.parent / 'xp-ui/src/settings/table/record.rs',
         'READ': (source / 'read.inc').read_text(),
@@ -123,6 +126,11 @@ def build(directory, source, side, archive):
         'BYTES': part((FFI / 'dictionary/mod.rs').read_text(), 'unsafe fn bytes', '\nmod definition;'),
     }.items():
         text = text.replace('@' + label + '@', str(body))
+    if side == 'new':
+        # This fixture owns only the dictionary prefix. It lends the current
+        # choice to the matcher without forming a complete Settings view.
+        text = text.replace('bank.dictionary_value()',
+                            'bank.dictionary_value(|name| name == CStr::from_ptr(text(at::dictionaryName)))')
     # Both generated owners use the allocator extracted from the current runtime.
     deps = archive.resolve().parent / 'deps'
     crates = ['crust_sys']

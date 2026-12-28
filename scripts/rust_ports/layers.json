@@ -2,8 +2,9 @@
   "pilot": "crust-sim links the xp-ffi native archive. This edge ends with the pilot.",
   "allowed": {
     "xp-ffi": ["crust-app", "crust-platform", "crust-sys", "crust-firmware"],
-    "crust-app": ["xp-ui", "xp-core", "xp-layout", "xp-shape", "xp-display", "crust-platform"],
+    "crust-app": ["crust-settings", "xp-ui", "xp-core", "xp-layout", "xp-shape", "xp-display", "crust-platform"],
     "crust-platform": ["crust-sys", "xp-core", "xp-display", "xp-layout", "xp-shape", "xp-ui"],
+    "crust-settings": [],
     "crust-sys": [],
     "crust-firmware": ["crust-app", "crust-platform"],
     "crust-sim": ["crust-app", "crust-platform", "xp-ffi"]

@@ -72,7 +72,7 @@ unsafe extern "C" fn option(p: *mut c_void, i: usize, j: usize) -> Span {
 unsafe extern "C" fn set(p: *mut c_void, i: usize, value: i32, text: Span) {
     let rows = rows(p);
     let Some(row) = rows.row(i) else { return };
-    let Some(field) = sync_field(row.key.to_bytes()) else {
+    let Some(field) = sync_field(row.key.name().as_bytes()) else {
         rows.set(i, value, text.bytes());
         return;
     };

@@ -98,7 +98,7 @@ add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/family_methods.inc
           clock_methods.py ListLeaves.inc ${REPO_ROOT}/src/activities/RustHeader.cpp ${RECORDER}/components/ScreenHeaderBands.cpp ${RECORDER}/components/SimpleBands.cpp ${REPO_ROOT}/src/components/ListLeaves.cpp
           ${THEME_ORACLE_INPUTS} ${REPO_ROOT}/test/keyboard_oracle/layout_instrument.py
           ${REPO_ROOT}/src/activities/util/KeyboardEntryActivity.cpp ${REPO_ROOT}/src/activities/util/KeyboardLayoutSet.h ${REPO_ROOT}/src/activities/RustActivityAdapter.cpp
-          ${REPO_ROOT}/test/ui_settings/native_oracle/SettingsUiActivity.cpp.txt ${REPO_ROOT}/src/components/SimpleScreenPresentation.h
+          ${REPO_ROOT}/src/components/SimpleScreenPresentation.h
           ${REPO_ROOT}/src/components/SimpleScreenPresentation.cpp ${CMAKE_CURRENT_SOURCE_DIR}/sync_row.inc VERBATIM)
 add_executable(ClockRolloverPixels ClockRolloverPixels.cpp ${CMAKE_CURRENT_BINARY_DIR}/clock_methods.inc
   ${INSTRUMENTED}/ParentHeader.cpp ${TEXT_GOLDEN_SOURCES}
@@ -185,6 +185,19 @@ add_custom_target(simple_compare_archive
     --manifest-path ${XP_FFI_HOST_WORKSPACE}/Cargo.toml -p xp-ffi --release --locked
     --target ${XP_FFI_HOST_TRIPLE} --features "${XP_FFI_HOST_FEATURES},simple-band-compare,xp-ui/host-publish-observer" ${XP_FFI_HOST_CARGO_ARGS}
   BYPRODUCTS ${COMPARE_ARCHIVE} VERBATIM)
+# A downstream binding for the production shared list kit, independent of app-test.
+set(view_dir "${CMAKE_CURRENT_BINARY_DIR}/list-view")
+set(view_archive "${view_dir}/release/libfixture_list_view.a")
+add_custom_target(fixture_list_archive
+  COMMAND ${CMAKE_COMMAND} -E env --unset=MAKEFLAGS --unset=MFLAGS --unset=CARGO_MAKEFLAGS
+    ${XP_FFI_HOST_PROFILE} ${XP_FFI_CARGO} build --release --locked
+    --manifest-path ${REPO_ROOT}/test/ui_settings/view/Cargo.toml --target-dir ${view_dir}
+  WORKING_DIRECTORY ${REPO_ROOT}/rust
+  BYPRODUCTS ${view_archive} VERBATIM)
+add_library(fixture_list_view INTERFACE)
+add_dependencies(fixture_list_view fixture_list_archive)
+target_link_libraries(fixture_list_view INTERFACE ${view_archive})
+
 add_library(simple_compare_host INTERFACE)
 add_dependencies(simple_compare_host simple_compare_archive xp_ffi_host_i18n)
 target_sources(simple_compare_host INTERFACE $<TARGET_PROPERTY:xp_ffi_host,INTERFACE_SOURCES>)
@@ -335,7 +348,7 @@ if(NOT CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
     XP_FFI_HOST_FAULT_INJECTION XP_FBF_COMPARE=1 XP_HOME_BAND_TEST TEST_DISPLAY_WIDTH=792 TEST_DISPLAY_HEIGHT=528)
   target_compile_options(HomeListBands PRIVATE $<TARGET_PROPERTY:UiSceneTarget,COMPILE_OPTIONS>)
   target_link_options(HomeListBands PRIVATE $<TARGET_PROPERTY:BootSplashPixels,LINK_OPTIONS>)
-  target_link_libraries(HomeListBands PRIVATE simple_compare_host)
+  target_link_libraries(HomeListBands PRIVATE simple_compare_host fixture_list_view)
   add_dependencies(HomeListBands home_test_bins)
   add_test(NAME SdGlyphLists COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/home_band_pixels.py
     ${CMAKE_BINARY_DIR}/home_ui/rust-bins/debug/home-view $<TARGET_FILE:HomeListBands> guard)

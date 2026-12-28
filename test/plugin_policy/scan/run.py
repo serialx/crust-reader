@@ -116,11 +116,12 @@ def check(args):
     start = main.index('ButtonNavigator::setMappedInputManager(mappedInputManager);')
     boot = main[start:main.index('if (halClock.localTime(rtcLocal))', start)]
     assert boot.count('xp_plugin_refresh(SETTINGS.pluginsEnabled);') == 1
-    for name in ('edits.rs', '../section.rs'):
-        source = (FFI / 'app/settings/section' / name).read_text()
-        assert 'crate::plugin::scan::refresh(record().get(at::pluginsEnabled) != 0)' in source
+    edits = (FFI / 'app/settings/section/edits.rs').read_text()
+    assert 'crate::plugin::scan::refresh(live().get(at::pluginsEnabled) != 0)' in edits
+    update = ''.join((FFI / 'app/settings/section.rs').read_text().split())
+    assert 'crate::plugin::scan::refresh(crate::settings::table::record().get(xp_ui::settings::table::record::at::pluginsEnabled)!=0' in update
     assert 'list.web_entry(index)' in (FFI / 'web/plugins.rs').read_text()
-    assert 'scan::installed().into()' in (FFI / 'settings/table.rs').read_text()
+    assert 'scan::installed,' in (FFI / 'settings/table.rs').read_text()
     frozen = gzip.decompress((HERE / 'order.txt.gz').read_bytes())
     if run(args, False) != frozen:
         raise SystemExit('native baseline differs from the frozen transcript')

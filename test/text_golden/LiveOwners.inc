@@ -130,19 +130,6 @@ struct RustActivityAdapter {
   void finishPaintedScene(const XpUiScene&, bool);
   void render(RenderLock&&);
 };
-struct SettingsUiActivity : RustActivityAdapter {
-  int kind;
-  const XpUiSettingsResources* rows;
-  XpUiSettingsRow row{};
-  const XpUiSettingsRow* rowAt(int index) {
-    assert(rows->row(rows->context, index, &row));
-    return &row;
-  }
-  const char* headerTitle() { return title; }
-  const char* headerTrailing() { return nullptr; }
-  MappedInputManager::Labels footerLabels() const { return labels; }
-  void render(RenderLock&&);
-};
 static void logComparison(const char* tag, const char* format, ...) {
   if (strcmp(tag, "FBF") || strncmp(format, "Compared bands=", 15)) return;
   char text[128], expected[128];
@@ -242,7 +229,7 @@ static void runOwner(GfxRenderer& renderer, HalDisplay& panel, XpUiScene scene, 
     return paintFallback(s, p);
   };
   RustActivityAdapter base{renderer, scene, resources, title, labels};
-  SettingsUiActivity settings{base, kind, rows};
+  (void)rows;
   auto update = [&](Fault attempt) {
     fault = attempt;
     injected = comparisons = equalBands = fallback = completed = errors = 0;
@@ -260,9 +247,24 @@ static void runOwner(GfxRenderer& renderer, HalDisplay& panel, XpUiScene scene, 
       require(result == accepted, "Rust buffered result");
       checkRestored();
     } else {
-      auto& owner = settings;
+      auto& owner = base;
       const auto prior = owner.published;
-      settings.render({});
+      // Exercise the comparison kit directly on a prepared list. End the
+      // presentation before checking restoration or drawing a fallback.
+      const auto painted = [&]() -> std::optional<bool> {
+        SimpleScreenPresentation frame(
+            renderer, scene, resources, header, footer,
+            {&labels, [](const void* p) { return *static_cast<const MappedInputManager::Labels*>(p); }});
+        if (!frame.prepareHeader(title, nullptr, true)) return std::nullopt;
+        return frame.paintBuffered();
+      }();
+      if (!painted.has_value()) {
+        owner.paintRustScene(scene);
+      } else if (*painted) {
+        owner.finishPaintedScene(scene, true);
+      } else {
+        owner.rejectRustScene();
+      }
       require(owner.publication.ready == accepted && bool(owner.gate.failed) == !accepted, "owner publication gate");
       require(owner.published - prior == unsigned(accepted) && panel.refreshes - before == unsigned(accepted),
               "publication/refresh");

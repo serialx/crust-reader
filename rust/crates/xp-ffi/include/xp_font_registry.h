@@ -243,7 +243,8 @@ XpSdAction xp_sd_fonts_begin(const XpLoadedFonts*, XpSdSettings*, XpSdContinuati
 XpSdAction xp_sd_fonts_ensure(const XpLoadedFonts*, XpSdSettings*, XpSdContinuation*);
 // Text Settings holds the render lock. Apply synchronously, saving each font
 // correction before resuming. False signals a rejected continuation.
-bool xp_sd_fonts_apply(const XpLoadedFonts*, XpSdSettings*);
+// The optional Text edit and its sampled names live until the caller returns.
+bool xp_sd_fonts_apply(const XpLoadedFonts*, XpSdSettings*, void* textEdit);
 int32_t xp_sd_font_variant(const XpLoadedFonts*, int32_t, float scale);
 #endif
 void xp_native_font_cache_diagnostic(const void* font, uint32_t event, uint32_t a, uint32_t b, uint32_t c, uint32_t d);

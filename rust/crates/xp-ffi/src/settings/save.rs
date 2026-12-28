@@ -3,7 +3,11 @@ use super::{table, wire, PersistOps};
 use core::mem::MaybeUninit;
 
 unsafe extern "C" {
-    fn xp_settings_save_begin(p: *mut usize, sink: *mut wire::OutputSink, file: *mut PersistOps);
+    fn xp_settings_save_begin(
+        p: *mut usize,
+        sink: *mut wire::OutputSink,
+        file: *mut PersistOps,
+    ) -> wire::Span;
     fn xp_settings_save_end(p: *mut usize, ok: bool);
     fn xp_state_save_end(p: *mut usize, ok: bool);
 }
@@ -20,11 +24,11 @@ pub(crate) fn save() -> bool {
     let mut out = MaybeUninit::uninit();
     let mut ops = MaybeUninit::uninit();
     unsafe {
-        xp_settings_save_begin(p, sink.as_mut_ptr(), file.as_mut_ptr());
+        let span = xp_settings_save_begin(p, sink.as_mut_ptr(), file.as_mut_ptr());
         let sink = sink.assume_init_ref();
         wire::xp_store_output(out.as_mut_ptr(), sink.ctx, sink.append, ops.as_mut_ptr());
         let json = ops.assume_init_ref();
-        table::write(json);
+        table::write(json, span);
         let ok = file
             .assume_init_ref()
             .save(|| wire::xp_store_output_finish(json));

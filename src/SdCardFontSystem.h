@@ -24,7 +24,7 @@ class SdCardFontSystem {
   /// Ensure the correct SD font family is loaded for the current settings.
   /// Call before entering the reader or after settings change.
   /// Also re-discovers if the registry has been marked dirty (e.g. by web upload).
-  void ensureLoaded(const GfxRenderer& renderer);
+  void ensureLoaded(const GfxRenderer& renderer, void* textEdit = nullptr);
   static void fontSettingsEffect(XpSdAction action, XpSdSettings& settings);
   static void fontEffect(XpSdAction action, XpSdSettings& settings, XpSdContinuation& token, GfxRenderer& renderer);
 

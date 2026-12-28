@@ -28,6 +28,9 @@
                 sizeof(CrossPointSettings::field) == size);
 XP_SETTINGS_FIELDS(XP_CHECK_FIELD)
 #undef XP_CHECK_FIELD
+static_assert(offsetof(CrossPointSettings, vibration) % 4 == 1);
+static_assert(offsetof(CrossPointSettings, keyboardLayouts) % alignof(uint16_t) == 0);
+static_assert(offsetof(CrossPointSettings, ble) % alignof(uint32_t) == 0);
 #pragma GCC diagnostic pop
 static_assert(sizeof(CrossPointSettings::dictionaryName) >= DictionaryRegistry::MAX_NAME_BYTES,
               "dictionaryName must hold any folder name DictionaryRegistry lists");

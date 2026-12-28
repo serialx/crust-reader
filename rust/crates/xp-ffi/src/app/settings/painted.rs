@@ -298,7 +298,7 @@ unsafe fn caption(
         bold: false,
         width,
     };
-    let mut line = [0; xp_ui::settings::buttons::CAPTION_BYTES];
+    let mut line = [0; crust_app::settings_widgets::buttons::CAPTION_BYTES];
     if source.len() + 4 > line.len() {
         return;
     }

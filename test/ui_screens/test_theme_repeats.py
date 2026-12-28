@@ -13,7 +13,7 @@ ROOT = HERE.parents[1]
 SOURCES = ('src', 'lib', 'rust/crates')
 RAW = re.compile(r'\b(?:uiTheme|ui_theme|COVER_GRID|hasCoverGridHome|supportsCoverGrid|installed_theme::styles|coverGrid)\b')
 # Every line that reads or maps the stored theme. On a C3 each of them must treat an
-# injected 4 like 1, or belong to the settings table and the picker (table.rs).
+# injected 4 like 1, or belong to the settings table and the picker (schema.rs).
 READERS = {
     'src/CrossPointSettings.h': [
         'enum UI_THEME { CLASSIC = 0, LYRA = 1, LYRA_3_COVERS = 2, ROUNDEDRAFF = 3, COVER_GRID = 4 };',
@@ -24,14 +24,14 @@ READERS = {
         'X(uiTheme, 115, 1)                       \\'],
     'rust/crates/xp-ffi/src/app/settings/section/rows.rs': [
         'at::uiTheme => Field::Theme,'],
-    'rust/crates/xp-ui/src/settings/table.rs': [
+    'rust/crates/crust-settings/src/store/schema.rs': [
         'pub const COVER_GRID: Fact = 4;',
         'Kind::Theme(labels) => labels.len() as u8 - u8::from(!board.has(COVER_GRID)),',
-        'row(c"uiTheme", STR_UI_THEME, DISPLAY, uiTheme, Kind::Theme(&['],
+        'row(key!("uiTheme"), STR_UI_THEME, DISPLAY, uiTheme, Kind::Theme(&['],
     'rust/crates/xp-ui/src/settings/table/record.rs': [
         'uiTheme 115 1'],
-    'rust/crates/xp-ui/tests/settings_table.rs': [
-        '("COVER_GRID", fact::COVER_GRID),'],
+    'rust/crates/crust-settings/src/store/values.rs': [
+        'uiTheme 115 1 1'],
     'src/activities/RustAppResources.cpp': [
         'static_cast<uint8_t>(UITheme::getInstance().hasCoverGridHome())};'],
     'src/activities/reader/XtcPhysical.cpp': [

@@ -1,6 +1,8 @@
 //! The shipping records of four screens with a double of the list frame. It asks the recorder
 //! for each command, as the real frame does, and logs what it gets.
 #![allow(dead_code)]
+extern crate self as crust_platform;
+pub mod display_storage;
 use core::ffi::{c_char, c_void};
 use std::cell::{Cell, RefCell};
 use std::ptr;
@@ -829,7 +831,7 @@ unsafe fn menus() {
         world(|w| w.title = title);
         drop(menu::present(app, &scene(used, Refresh::Fast), root, (at.add(5), SLOTS + 2), &paint));
         log();
-        ((*cut).text_len, (*cut).generation, (*cut).resource == title.as_ptr() as usize as u32)
+        ((*cut).text_len, (*cut).generation, (*cut).resource == display_storage::translation_key(title.as_ptr().addr()))
     };
     assert_eq!(show(8, c"Settings"), (3, 7, true));
     assert_eq!(show(8, c"Settings"), (8, 7, true));
@@ -867,7 +869,7 @@ unsafe fn painted() {
         for capacity in 8u16..15 {
             let preview = kind == "StatusBarSettings";
             let remap = kind == "Remap";
-            let mut arena = commands::<16>(&ids);
+            let mut arena = commands::<20>(&ids);
             if preview {
                 arena[7] = command(Kind::TextHandle, 0x8000_0003);
             } else if remap {
@@ -890,7 +892,7 @@ unsafe fn painted() {
             let view = SceneView { commands: arena.as_ptr(), command_count: 8, ..std::mem::zeroed() };
             world(|w| (w.source, w.battery) = (ptr::null(), 70));
             let upload = recorded::prepare(app, &mut list, &view).unwrap();
-            let kept = capacity >= 13;
+            let kept = capacity >= 10;
             let underlay = if kind == "Settings" { "Settings" } else { "Standard" };
             let window = if kept && !preview { "Popups" } else { "None" };
             let footer = if remap { "(a,b,c,d)=" } else { "(d,c,b,a)=" };
@@ -910,7 +912,7 @@ unsafe fn painted() {
                 assert!(WORLD.get().source.is_null());
                 continue;
             }
-            let slot = arena.as_mut_ptr().add(usize::from(capacity) - 5).cast::<Source>();
+            let slot = arena.as_mut_ptr().add(usize::from(capacity)).cast::<Source>();
             assert!(WORLD.get().source == slot.cast_const().cast());
             let owner: Raw = ptr::from_mut(&mut list).cast();
             assert!((*slot).owner == owner);

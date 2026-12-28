@@ -1,6 +1,29 @@
 #![feature(allocator_api, optimize_attribute, stmt_expr_attributes)]
 #![no_std]
 
+#[cfg(all(crust_shipping, target_pointer_width = "64"))]
+extern crate std;
+
+#[cfg(all(crust_shipping, target_pointer_width = "64"))]
+const fn fits<T, Storage>() -> bool {
+    size_of::<T>() <= size_of::<Storage>() && align_of::<T>() <= align_of::<Storage>()
+}
+
+/// Device replay records borrow fixed wire storage. Never give a wider record that loan.
+#[cfg(all(crust_shipping, target_pointer_width = "64"))]
+fn require_slot<T, Storage>(name: &str) {
+    if !fits::<T, Storage>() {
+        std::eprintln!(
+            "unserved {name}: record {}/{} exceeds slot {}/{}",
+            size_of::<T>(),
+            align_of::<T>(),
+            size_of::<Storage>(),
+            align_of::<Storage>()
+        );
+        std::process::exit(86);
+    }
+}
+
 mod app;
 #[path = "display/source.rs"]
 mod display_source;
@@ -91,6 +114,7 @@ mod ui_home;
 
 use core::alloc::{GlobalAlloc, Layout};
 use core::ffi::c_void;
+#[cfg(any(not(crust_shipping), target_os = "none"))]
 use core::panic::PanicInfo;
 
 unsafe extern "C" {
@@ -134,9 +158,11 @@ unsafe impl GlobalAlloc for InternalHeap {
     }
 }
 
+#[cfg(any(not(crust_shipping), target_os = "none"))]
 #[global_allocator]
 static ALLOCATOR: InternalHeap = InternalHeap;
 
+#[cfg(any(not(crust_shipping), target_os = "none"))]
 #[panic_handler]
 fn panic(_info: &PanicInfo<'_>) -> ! {
     abort()

@@ -11,4 +11,4 @@ c184267cd9de5b8426e7bf20c6d014ea715c383c6fa1e02601f1fa9b603ecbfa  rust/crates/xp
 2c1351f120ded313c9d79082abecb4d2260c5a2ea1a3747f0bf1acaa85d0ecc4  rust/crates/xp-ffi/src/page_render/images/resident/history.rs
 d1314687631a7af821e0362ce3f5fbf7bcd228c0b213f01307c7ac0f24275be0  src/activities/boot_sleep/SleepRows.cpp
 543d3f206f4f3288ec3c2396bc74c648f1b9b6c653bb9c59f5d55a13a71c0b79  src/activities/reader/RustEpubResources.cpp
-60b6700157f5de342d80db92e905671720ddc641f2d1eff4c89b38956cb5638a  rust/crates/xp-ffi/src/app/viewer/device/composed.rs
+ecf4633072aef10e86ecaac99281195cda20e52ae59eb1653e999fd9cd65474e  rust/crates/xp-ffi/src/app/viewer/device/composed.rs

@@ -4,7 +4,7 @@ e97aa216c59ae878d149e334c28ee41b37c3581f1b02b494628f082f2f93bae6  lib/GfxRendere
 6516877b17d88adf7dd48013f61d441636476bf9cb564f98047a5c84f4a706ca  rust/crates/xp-ffi/src/app/driver.rs
 02dbd9aef619d99320ce232adcbc6bf7cde16b15bd37656ba1142d12385686d8  rust/crates/xp-ffi/src/app/epub/children/activity.rs
 00f785ce4c6a539f0003b2f1fed40c0b8327701c727d8057a7b3cc6984947ecf  rust/crates/xp-ffi/src/app/epub/children/owned.rs
-42daca4f6682f0ee17f020ea1b978b3bde84ce8919bab02050bbe3400cfc9f4e  rust/crates/xp-ffi/src/app/epub/children/qr.rs
+c0c3d7a332b31dceefdbb99dab753fe99cbee7b681de06ddbb5092969d0a8224  rust/crates/xp-ffi/src/app/epub/children/qr.rs
 10e296596f346ba95484b28422c057fb4c19e3ac87225502ef4426cc822b33a3  rust/crates/xp-ffi/src/app/epub/children/selection_render.rs
 4b10eef45230b52df547225c383b3dd31d7d848c4d0bdb7b54951645a632c0a8  rust/crates/xp-ffi/src/app/epub/children/text.rs
 eab4937ed703725e894906a47f4705dcdd30ed40a3ca1ad957c620abc5a6f425  rust/crates/xp-ffi/src/app/epub/children/text/view.rs
@@ -18,7 +18,7 @@ eab4937ed703725e894906a47f4705dcdd30ed40a3ca1ad957c620abc5a6f425  rust/crates/xp
 88ef63ae7d350291700550140af696ba1d69d5eb530a6d621e5b507f6de26457  rust/crates/xp-ffi/src/app/epub/xtc.rs
 60bff45601979992f1af842b2ddc70b552b45d27d97621173d5a1a5e452fb01a  rust/crates/xp-ffi/src/app/epub/xtc/chapters.rs
 707c4a3a03a5505226470b21b4abfb7bcc7660ea00b535e7c2b80156ea485483  rust/crates/xp-ffi/src/app/epub/xtc/chapters/cuts.rs
-0a232b4b33375bf16b7eb426799feba8293f656d404f7b81f09e8903e425df0a  rust/crates/xp-ffi/src/app/epub/xtc/chapters/replay.rs
+7ac66794709617353df30e10386e59a2d13983d57710d0ce2f8babfaef2436ca  rust/crates/xp-ffi/src/app/epub/xtc/chapters/replay.rs
 5110ee198074388cfa2208c670d8b6586b584010d764952fbdaa90d1e2713e28  rust/crates/xp-ffi/src/app/files/mod.rs
 ca187320ec5127b684ad807d89c55df53f758461d50775372445cd63eadfa32e  rust/crates/xp-ffi/src/app/frontlight.rs
 aebaeaa53968874bd14295eef81bbf5f62cd71951192c4f2bfd4c20fb94fa2ad  rust/crates/xp-ffi/src/app/library_list/session.rs
@@ -28,7 +28,7 @@ c184267cd9de5b8426e7bf20c6d014ea715c383c6fa1e02601f1fa9b603ecbfa  rust/crates/xp
 e482603385630c20fb5bef0e63057a2bd5a145cb7233d7e5dbc7635fcbf3d863  rust/crates/xp-ffi/src/app/scene.rs
 d08dc6df4d4c55054af269eaaeb2547ddcda2d6d1c3009971af2cd72da8b09ff  rust/crates/xp-ffi/src/app/stable_owner.rs
 e59e59b6efb041ac202108ff91176f03e298001e82fb9a3e6fb46cdc32fa52c4  rust/crates/xp-ffi/src/app/startup.rs
-3d75a505e76d2ce07e73e2ca54fb916bb5f947b3a978b63ca86f0a4609c3a99f  rust/crates/xp-ffi/src/app/startup/replay.rs
+a2606d413db3bf5d0cdb572a45f63ee47b1ec1deb5c19f93edc40ea76bf9dc7f  rust/crates/xp-ffi/src/app/startup/replay.rs
 dcf2e12108d6cb4c558affbf30fb92e2d406ffad420436afe16f8ca5236329fa  rust/crates/xp-ffi/src/app/transfer.rs
 9e393ec6fc4d40679b2d30f4f1b2137985a93c696b4dcacecce44efc871cba54  rust/crates/xp-ffi/src/app/updates/mod.rs
 076b2203416aef251ffdd5980f5e4913f6d42589f6ee18e793f10caa62667249  rust/crates/xp-ffi/src/app/viewer/device/bands.rs
@@ -55,12 +55,12 @@ e9e8f2d5bddfced1b8dc2481191bb3c507d5ac5141ec0ccd76ff0844b2d273ee  src/components
 4bdb2943f9205a6b6894fe99559208afe15036439fc99fe7456efad40490f577  src/main.cpp
 4ddff3430edb5e1a4cf649552e4d825bce39732aa20c6762cab61fe3de778b48  src/util/PluginEventIo.cpp
 7ce09d600ade64e303386c00ad8e1b79aba69361cb800c47f5c507400f99378f  rust/crates/xp-ffi/src/app/viewer/device.rs
-60b6700157f5de342d80db92e905671720ddc641f2d1eff4c89b38956cb5638a  rust/crates/xp-ffi/src/app/viewer/device/composed.rs
+ecf4633072aef10e86ecaac99281195cda20e52ae59eb1653e999fd9cd65474e  rust/crates/xp-ffi/src/app/viewer/device/composed.rs
 fe5dd4e06418c08c1cee34c94c186709a19f29faa81e1166046c1db7f7e065a5  rust/crates/xp-ffi/src/app/viewer/device/pages.rs
 099a94a6b8ddb1d4e48896970fc3630acfa40eb96976e684bb2a5b0eaf0282b8  src/activities/util/ViewerPhysical.cpp
 8f6a507cc4dda99d69bdf3d73c3eb8ade4e97cc9b442721c52b547c78d878156  rust/crates/xp-ffi/src/app/startup/replay/dialog.rs
 277726ecafac2cfe9d6b651b49cc91bcacc44e2892fb7ce12e7e3e19bb7a505a  rust/crates/xp-ui/src/utility/owner.rs
 ee9442443c2b9fddeebecb53f56115b789ae0a22b8e7decbbc5bf5852754048f  rust/crates/xp-ffi/src/app/viewer/device/rows.rs
 379444c1e2c517798301f925a3c8815d54d6c5a751667d28a64abe6a7adedcbe  rust/crates/xp-ffi/src/app/viewer/device/diagnostic.rs
-ce58290d96671ea68bee52db932da85838995e29c8168ff580e2b6a3ca44f905  rust/crates/xp-ffi/src/app/scene/overlay.rs
-af98fd90fbcef693a1bed8852217f47ccccbc80bf54d2718eeeda3804f516bd9  rust/crates/xp-ffi/src/app/home/bands.rs
+dff3673246405247eb595591eb818d53667337e2b52469edadb12c6167099f32  rust/crates/xp-ffi/src/app/scene/overlay.rs
+1018b46373b61e17fd3e25c0a350cd21fa0aa7f8f7aef1f975b0520dc2381598  rust/crates/xp-ffi/src/app/home/bands.rs

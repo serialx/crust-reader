@@ -45,6 +45,7 @@ pub(super) struct Shown {
     frame: *const Frame,
 }
 type Bank = [Interaction; 32];
+#[cfg(any(not(crust_shipping), target_pointer_width = "32"))]
 const _: () = {
     assert!(size_of::<Shown>() <= size_of::<Bank>() && align_of::<Shown>() <= align_of::<Bank>());
 };
@@ -212,6 +213,8 @@ impl Chapters {
         // A picture without all its glyphs has no usable lengths.
         let valid = measured && !done.receipt.partial();
         cuts.lengths().generation = if valid { generation } else { 0 };
+        #[cfg(all(crust_shipping, target_pointer_width = "64"))]
+        crate::require_slot::<Shown, Bank>("xtc.chapters");
         let shown = frame.hits[bank ^ 1].get().cast::<Shown>();
         shown.write(Shown {
             source: Source {

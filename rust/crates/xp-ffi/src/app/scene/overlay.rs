@@ -127,9 +127,16 @@ pub(in crate::app) struct Layer {
     bounds: [i16; 4],
     items: Option<Bytes>,
 }
+#[cfg(any(not(crust_shipping), target_pointer_width = "32"))]
 const _: () = {
     assert!(size_of::<Item>() == 8);
     assert!(size_of::<Head>() + size_of::<Layer>() == 44);
+};
+#[cfg(all(crust_shipping, target_pointer_width = "64"))]
+const _: () = {
+    // Bytes uses the native size and alignment of Item. Copied bars follow the array.
+    assert!(align_of::<Item>() >= align_of::<i32>());
+    assert!(size_of::<Item>().is_multiple_of(align_of::<i32>()));
 };
 static LAYER: kept::Operations = kept::Operations {
     rows: xp_popup_layer_rows,

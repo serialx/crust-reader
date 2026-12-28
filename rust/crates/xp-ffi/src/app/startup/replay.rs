@@ -81,6 +81,8 @@ pub(super) unsafe fn crash(scene: &Scene<'_>, labels: &Labels, storage: Raw) {
     let Some(app) = crate::app::app() else {
         xp_boot_failed()
     };
+    #[cfg(all(crust_shipping, target_pointer_width = "64"))]
+    crate::require_slot::<Crash, [u32; 20]>("Crash.receipt");
     let record = storage.cast::<Crash>();
     let describe = |handle| crash_leaf(app.resources, labels, handle);
     let Some(update) = shown_list::show(app, scene, &describe, None, storage.cast(), &CRASH) else {
@@ -124,6 +126,7 @@ unsafe extern "C" fn xp_crash_replay(
 
 // The record takes the place of the two commands of the message.
 #[cfg(not(feature = "simple-band-compare"))]
+#[cfg(any(not(crust_shipping), target_pointer_width = "32"))]
 const _: () = {
     assert!(size_of::<Message>() == size_of::<[Command; 2]>());
     assert!(align_of::<Message>() == align_of::<Command>());
@@ -146,6 +149,8 @@ pub(in crate::app) unsafe fn message<'a>(
     scene: &'a Scene<'_>,
     storage: *mut [Command; 2],
 ) -> Option<shown_list::Painted<'a>> {
+    #[cfg(all(crust_shipping, target_pointer_width = "64"))]
+    crate::require_slot::<Message, [Command; 2]>("Message.receipt");
     let [_, label] = scene.commands else {
         return None;
     };

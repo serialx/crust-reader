@@ -30,6 +30,7 @@ struct Record {
     footer: Footer,
 }
 // UpdateCanvas::completed keeps 18 words for it.
+#[cfg(any(not(crust_shipping), target_pointer_width = "32"))]
 const _: () = assert!(mem::size_of::<Record>() == 72 && mem::offset_of!(Record, shown) == 0);
 
 #[repr(C)]
@@ -110,6 +111,8 @@ pub(super) struct Update {
 /// The digest of the shown list around its progress region. The next build ends the list.
 pub(super) unsafe fn previous(canvas: Raw) -> u32 {
     let mut bank = MaybeUninit::uninit();
+    #[cfg(all(crust_shipping, target_pointer_width = "64"))]
+    crate::require_slot::<Record, [u32; 18]>("xp_update_loan");
     let record = xp_update_loan(canvas, bank.as_mut_ptr(), false);
     if xp_native_sleep_displayed().cast() != record.cast_const() {
         return 0;
@@ -143,7 +146,11 @@ pub(super) unsafe fn install(canvas: Raw, scene: &SceneView, previous: u32) -> O
     let mut bank = MaybeUninit::uninit();
     Some(Update {
         list,
-        record: xp_update_loan(canvas, bank.as_mut_ptr(), false),
+        record: {
+            #[cfg(all(crust_shipping, target_pointer_width = "64"))]
+            crate::require_slot::<Record, [u32; 18]>("xp_update_loan");
+            xp_update_loan(canvas, bank.as_mut_ptr(), false)
+        },
         footer: leaves.chrome.footer,
         region,
     })
@@ -176,6 +183,8 @@ unsafe extern "C" fn xp_update_replay(
     xp_update_lock(canvas);
     let _guard = Lock(canvas);
     let mut bank = MaybeUninit::<Buffer>::uninit();
+    #[cfg(all(crust_shipping, target_pointer_width = "64"))]
+    crate::require_slot::<Record, [u32; 18]>("xp_update_loan");
     let record = xp_update_loan(canvas, bank.as_mut_ptr(), true);
     if !record.is_null() && (*canvas.cast::<Content>()).view.painting.kind == FONTS {
         let c = canvas.cast::<Content>();

@@ -10,6 +10,6 @@ ef691f62d9e10a457bfa490df509cef0cc9ee79c883f42a435154ed35a4923e6  rust/crates/xp
 9f21cbc37966733f848da49d6da9856ab4225eebf180beee82061ea78e899a90  rust/crates/xp-ffi/src/app/epub/option_popup.rs
 d8ac4844ea8ac2a7c3f1a66e410b311b18b63a8fbcd05e49f54f1e19118a835d  rust/crates/xp-ffi/src/app/epub/option_popup/page.rs
 78fdb2b2ddf66bb012a15b5bb5d2e407b74cb7a93c9432730244ef5db222a024  rust/crates/xp-ffi/src/app/epub/option_popup/selection.rs
-d95354a511ac4308cc8f5861590f20e0bd3e49701b814d7df8239a38ed2a28ff  rust/crates/xp-ffi/src/app/epub/option_popup/white.rs
+c7644fdd26776a6d826780f0368852c3278bee6f111f4e6a7e1e82fcf19d97ad  rust/crates/xp-ffi/src/app/epub/option_popup/white.rs
 d1314687631a7af821e0362ce3f5fbf7bcd228c0b213f01307c7ac0f24275be0  src/activities/boot_sleep/SleepRows.cpp
 543d3f206f4f3288ec3c2396bc74c648f1b9b6c653bb9c59f5d55a13a71c0b79  src/activities/reader/RustEpubResources.cpp

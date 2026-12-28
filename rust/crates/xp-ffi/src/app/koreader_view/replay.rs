@@ -39,6 +39,7 @@ const SLOT: usize = 56;
 #[cfg(target_pointer_width = "32")]
 const _: () = assert!(size_of::<[xp_ui::scene::Interaction; 4]>() >= SLOT);
 #[cfg(all(feature = "display-uc8253", crust_shipping))]
+#[cfg(any(not(crust_shipping), target_pointer_width = "32"))]
 const _: () = assert!(size_of::<ShownList>() == SLOT);
 
 impl Bands {
@@ -143,6 +144,8 @@ impl Bands {
         screen: &mut impl Describe,
         sample: Option<HeaderSample>,
     ) -> Option<Update> {
+        #[cfg(all(crust_shipping, target_pointer_width = "64"))]
+        crate::require_slot::<ShownList, [u8; SLOT]>("koreader.shown_list");
         let window = if self.settings && !self.slot.is_null() {
             Window::Popups
         } else {

@@ -420,6 +420,9 @@ def condition(expr, features):
     # In particular both sides of a board-dependent feature must be visited.
     if expr in (["test"], ["unix"], ["windows"]):
         return False
+    # xp-ffi/build.rs selects shipping on every firmware target, including ui_oracle.
+    if expr == ["crust_shipping"]:
+        return True
     if expr[:2] == ["target_os", "="]:
         return expr[2] == '"none"'
     if expr[:2] == ["target_pointer_width", "="]:

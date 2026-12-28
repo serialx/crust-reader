@@ -203,6 +203,7 @@ pub struct Receipt {
     reopen_title: bool,
 }
 
+#[cfg(any(not(crust_shipping), target_pointer_width = "32"))]
 const _: () = {
     assert!(size_of::<Command>() == 24 && size_of::<Receipt>() == 36);
     assert!(align_of::<Command>() == 4 && align_of::<Receipt>() == 4);
@@ -374,6 +375,8 @@ impl Receipt {
         request: Request<'_>,
         image_state: u32,
     ) -> Option<NonNull<Self>> {
+        #[cfg(all(crust_shipping, target_pointer_width = "64"))]
+        crate::require_slot::<Receipt, [u32; 9]>("epub.toolbar.receipt");
         let count = usize::from(arena.count);
         let identity = font_identity(
             ports,

@@ -75,9 +75,20 @@ struct Storage<const N: usize> {
     frame: Frame,
     reserved: [MaybeUninit<u8>; N],
 }
+#[cfg(all(crust_shipping, target_pointer_width = "64"))]
+const _: () = {
+    // Each owner allocates Storage itself, including alignment padding.
+    assert!(offset_of!(Boot, frame) == 0 && size_of::<Boot>() >= 388);
+    assert!(offset_of!(Screen, frame) == 0 && size_of::<Screen>() >= 328);
+    assert!(offset_of!(ReplayFrame, frame) == 0 && size_of::<ReplayFrame>() >= 248);
+    assert!(size_of::<Operations>() == 7 * size_of::<usize>());
+    assert!(size_of::<Rows>() == 4 * size_of::<usize>());
+    assert!(offset_of!(DisplaySource, ctx) == size_of::<usize>());
+};
 type Boot = Storage<{ 388 - size_of::<Frame>() }>;
 type Screen = Storage<{ 328 - size_of::<Frame>() }>;
 type ReplayFrame = Storage<{ 248 - size_of::<Frame>() }>;
+#[cfg(any(not(crust_shipping), target_pointer_width = "32"))]
 const _: () = {
     assert!(
         size_of::<Boot>() == 388

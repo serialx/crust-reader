@@ -313,6 +313,7 @@ mod replay {
         payload: abi::Text,
     }
     shown_list::starts_with_source!(Shown: slot);
+    #[cfg(any(not(crust_shipping), target_pointer_width = "32"))]
     const _: () = {
         assert!(size_of::<Shown>() <= size_of::<utility::Layout>());
         assert!(align_of::<Shown>() <= align_of::<utility::Layout>());
@@ -362,6 +363,8 @@ mod replay {
     ) -> Option<Loan<'a>> {
         let app = crate::app::app()?;
         let commands: &[Command; 4] = scene.commands.try_into().ok()?;
+        #[cfg(all(crust_shipping, target_pointer_width = "64"))]
+        crate::require_slot::<Shown, utility::Layout>("epub.children.qr");
         let shown = layout.cast::<Shown>();
         ptr::addr_of_mut!((*shown).commands).write(commands);
         ptr::addr_of_mut!((*shown).payload).write(payload);

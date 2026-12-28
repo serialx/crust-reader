@@ -143,10 +143,13 @@ impl Composed {
         let (base, generation) = if let Some((view, contents)) = scene {
             // The owner has no live frame until recording is complete. Borrow its
             // storage for the label scratch, then replace it with the finished frame.
+            #[cfg(any(not(crust_shipping), target_pointer_width = "32"))]
             const _: () = assert!(
                 size_of::<Capture>() <= size_of::<Storage>()
                     && align_of::<Capture>() <= align_of::<Storage>()
             );
+            #[cfg(all(crust_shipping, target_pointer_width = "64"))]
+            crate::require_slot::<Capture, Storage>("viewer.capture");
             let capture = slot.as_mut_ptr().cast::<Capture>();
             capture.write(Capture {
                 contents,

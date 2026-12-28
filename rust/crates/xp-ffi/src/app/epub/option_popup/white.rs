@@ -147,6 +147,7 @@ impl Drop for DialogFrame {
 // NothrowAllocation.cpp uses malloc for both the native frame and the
 // one-element array. Keep those requests, including the array count word.
 const NOTICE_BYTES: usize = 248;
+#[cfg(any(not(crust_shipping), target_pointer_width = "32"))]
 const _: () = {
     assert!(core::mem::size_of::<Frame>() <= NOTICE_BYTES);
     assert!(core::mem::align_of::<Frame>() == 4);
@@ -223,6 +224,8 @@ unsafe fn record_notice(app: &crate::app::App, text: &[u8], mut captured: u32) -
 
 #[inline(never)]
 pub(in crate::app) unsafe fn notice(app: &crate::app::App, text: &[u8]) -> Option<()> {
+    #[cfg(all(crust_shipping, target_pointer_width = "64"))]
+    crate::require_slot::<Frame, [u32; NOTICE_BYTES / 4]>("epub.white.notice");
     let owner = Buffer::allocate(app.resources, abi::MEMORY_DEFAULT, NOTICE_BYTES)?;
     let page = Frame::target()?;
     let generation = (*(*page.fonts).registry.generation).load(Ordering::Acquire);

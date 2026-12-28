@@ -54,6 +54,7 @@ struct Recorded {
 }
 
 const SLOTS: usize = 2;
+#[cfg(any(not(crust_shipping), target_pointer_width = "32"))]
 const _: () = {
     assert!(size_of::<Source>() == 8);
     assert!(size_of::<Recorded>() <= SLOTS * size_of::<Command>());
@@ -61,6 +62,11 @@ const _: () = {
 };
 
 fn slot(commands: *mut Command, capacity: u16) -> Option<*mut Recorded> {
+    #[cfg(all(crust_shipping, target_pointer_width = "64"))]
+    {
+        const _: () = assert!(!crate::fits::<Recorded, [Command; SLOTS]>());
+        crate::require_slot::<Recorded, [Command; SLOTS]>("Settings.recorded");
+    }
     if commands.is_null() || capacity as usize <= SLOTS {
         return None;
     }

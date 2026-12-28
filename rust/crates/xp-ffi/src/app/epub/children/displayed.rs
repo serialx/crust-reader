@@ -94,6 +94,7 @@ pub(in crate::app) struct Record {
     rows: Rows,
 }
 crate::app::scene::shown_list::starts_with_source!(Record: source);
+#[cfg(target_pointer_width = "32")]
 const _: () = {
     assert!(size_of::<Record>() <= size_of::<[u32; 18]>());
     assert!(size_of::<Record>() <= size_of::<list::Theme>());
@@ -601,6 +602,8 @@ unsafe fn install(
     window: Window,
     shown: &mut Option<Live>,
 ) {
+    #[cfg(all(crust_shipping, target_pointer_width = "64"))]
+    crate::require_slot::<Record, [u32; 18]>("epub.children.displayed");
     *shown = None;
     let Some(app) = crate::app::app() else {
         return;

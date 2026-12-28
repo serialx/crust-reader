@@ -69,10 +69,6 @@ def run(work, name, displayed, compare=False):
     out = work / name
     out.mkdir()
     public = lambda text: re.sub(r"\bpub\((?:in [\w:]+|super|crate)\)", "pub", text)
-    # The firmware build checks the size of the record. Host pointers are wider.
-    displayed, count = re.subn(r"const _: \(\) = \{\n    assert!\(size_of::<Record>.*?\n\};\n", "", displayed, flags=re.S)
-    if count != 1:
-        raise SystemExit("rebind the record assertion")
     (out / "displayed.rs").write_text(public(displayed))
     for cuts in ("cuts.rs", "chapter_cuts.rs"):
         text = (APP / "row_presenter" / cuts).read_text().replace("#[cfg(test)]\nmod tests;\n", "")

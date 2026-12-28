@@ -34,6 +34,7 @@ struct Slot {
     source: Source,
     memo: Memo,
 }
+#[cfg(any(not(crust_shipping), target_pointer_width = "32"))]
 const _: () = {
     assert!(size_of::<Slot>() <= size_of::<[Command; 2]>());
     assert!(align_of::<Slot>() <= align_of::<Command>());
@@ -189,6 +190,11 @@ pub(super) unsafe fn prepare(
     history: &mut History,
     cut: Option<(&mut Command, &Metrics)>,
 ) -> Option<Presentation> {
+    #[cfg(all(crust_shipping, target_pointer_width = "64"))]
+    {
+        const _: () = assert!(!crate::fits::<Slot, [Command; 2]>());
+        crate::require_slot::<Slot, [Command; 2]>("Home.receipt");
+    }
     let slot = home.receipt.get().cast::<Slot>();
     slot.write(Slot {
         source: Source {

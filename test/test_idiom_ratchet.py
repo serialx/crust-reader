@@ -17,6 +17,10 @@ def tree(source):
 
 
 class SourceTests(unittest.TestCase):
+    def test_shipping_is_enabled_in_all_firmware_profiles(self):
+        self.assertIs(ratchet.condition(["crust_shipping"], (set(), set())), True)
+        self.assertIs(ratchet.condition(["not", "(", "crust_shipping", ")"], (set(), set())), False)
+
     def test_step_label_only_change_obeys_crate_and_scope(self):
         def source(label, crate="x", shipping=True):
             return ratchet.budget.Source(b"", [("unsafe", label, "same digest")], crate, shipping)

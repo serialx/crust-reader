@@ -289,6 +289,34 @@ small as the compressed file. This can let a book open when
 memory is short. If the smaller request also fails, the reader handles
 the error as before.
 
+## Very long comments and words in an EPUB
+
+A very long XML comment, attribute value or processing instruction can
+stop either reader from opening a chapter. Both show
+“Failed to index - invalid book”.
+
+In the X3 emulator, Crust 2.1.0-crust.9 could open a chapter with a comment
+about twice as long as CrossPoint 2.1.0 could handle. The longest comment
+that worked contained 65,438 bytes of text in Crust and 32,670 bytes in
+CrossPoint. One more byte made the chapter fail to open in each reader.
+The limits depend on free memory and where the comment starts.
+
+<!-- CMT56, cmt56-proof.tar.gz, run/shots/first.png in rel-comment65438-small,
+rel-comment65439-small, pub-comment32670-small and pub-comment32671-small.
+See also {ui,cp}-{attr,pi}100000-small and {rel,pub}-original-steps. -->
+
+NEXT restores the **Back** hint on the reader’s error page on the X3 and X4.
+It had been missing since 2.1.0-crust.1.
+
+<!-- HINT56, reader-index-failed (test/ui_screens/README.md, lines 93–98).
+In 2.1.0-crust.1 see book_render.rs lines 650–662 and GfxRenderer.cpp lines 133–140. -->
+
+When we tried to open a chapter with a single word of 100,000 letters in
+the X3 emulator, Crust returned to the file list. CrossPoint 2.1.0 restarted.
+
+<!-- CMT56, cmt56-proof.tar.gz, rel-word100000-extended/run/console.jsonl
+lines 52–55 and pub-word100000-extended/run/console.jsonl line 97. -->
+
 ## Rust and C++
 
 The rewrite is gradual. The [Rust crates](../rust/crates/) divide the work as follows.

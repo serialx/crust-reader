@@ -1,6 +1,9 @@
 """Judge stock X3 receipts against the published BIN's named observations."""
 from contextlib import redirect_stdout
 import io
+import json
+from pathlib import Path
+import tempfile
 import re
 
 from PIL import Image
@@ -109,36 +112,52 @@ def differences(index, row, case, run, count):
     yield from card_changes(index, row, case, run)
 
 
-def compare(folder, image):
+def read_index(image):
     index = receipts.read(INDEX)
     if index['version'] != 1 or index['image'] != image or index['emulator'] != rec.EMULATOR:
         raise ValueError('unsupported CrossPoint reference')
+    return index
+
+
+def read_summary(folder):
     summary = receipts.read(folder / 'receipts.json')
     rec.check_source(summary, False)
     names = [r['case'] for r in summary['cases']]
     if not names or len(names) != len(set(names)):
         raise ValueError('expected distinct cases')
+    return summary
+
+
+def read_case(index, folder, summary, record):
+    name = record['case']
+    if name not in index['cases']:
+        raise ValueError('no comparison: ' + index['excluded'].get(name, 'unknown case'))
+    if record['source'] != 'capture':
+        raise ValueError('expected a fresh Crust capture')
+    row = index['cases'][name]
+    root = folder / name
+    case = root / name
+    meta, _ = rec.compare.read_capture(root)
+    run, = meta['runs']
+    if run['name'] != name or run['machine'] != 'x3' or meta['rtc'] != rec.capture.RTC:
+        raise ValueError('wrong case, board or RTC')
+    if rec.emulator(meta['emulator']) != rec.emulator(summary['environment']['emulator']):
+        raise ValueError('emulator mismatch')
+    if contracts.contract_hash(run['contract'], 'x3') != row['contract']:
+        raise ValueError('changed fixture or steps')
+    contracts.validate_recording(case, run, run['contract'])
+    count = receipts.read(root / 'receipt.json')['refreshes']
+    return row, case, run, count
+
+
+def compare(folder, image):
+    index = read_index(image)
+    summary = read_summary(folder)
     failed = False
     for record in summary['cases']:
         name = record['case']
         try:
-            if name not in index['cases']:
-                raise ValueError('no comparison: ' + index['excluded'].get(name, 'unknown case'))
-            if record['source'] != 'capture':
-                raise ValueError('expected a fresh Crust capture')
-            row = index['cases'][name]
-            root = folder / name
-            case = root / name
-            meta, _ = rec.compare.read_capture(root)
-            run, = meta['runs']
-            if run['name'] != name or run['machine'] != 'x3' or meta['rtc'] != rec.capture.RTC:
-                raise ValueError('wrong case, board or RTC')
-            if rec.emulator(meta['emulator']) != rec.emulator(summary['environment']['emulator']):
-                raise ValueError('emulator mismatch')
-            if contracts.contract_hash(run['contract'], 'x3') != row['contract']:
-                raise ValueError('changed fixture or steps')
-            contracts.validate_recording(case, run, run['contract'])
-            count = receipts.read(root / 'receipt.json')['refreshes']
+            row, case, run, count = read_case(index, folder, summary, record)
             for problem in differences(index, row, case, run, count):
                 print(f'{name}: {problem}')
                 failed = True
@@ -146,3 +165,118 @@ def compare(folder, image):
             print(f'{name}: {exc}')
             failed = True
     return int(failed)
+
+
+def exceptions(row):
+    accepted = row.get('accepted', {})
+    for part in ('shots', 'refresh'):
+        for key, change in list(accepted.get(part, {}).items()):
+            yield part, key, change
+    if 'card' in accepted:
+        yield 'card', None, accepted['card']
+
+
+def narrow_card(index, row, run, change):
+    expected = dict(index['files'][i] for i in row['card'])
+    actual = run['card_files']
+    if actual == expected:
+        raise ValueError('no remaining card difference')
+    # A repaired dialog may still have a different screenshot uptime. Never
+    # keep accepting the old dialog bitmap under the time exception.
+    if change['causes'] == ['time']:
+        with redirect_stdout(io.StringIO()):
+            _, original = stored_card.split_screenshots(run['name'], expected)
+        change.pop('pixel_cache', None)
+        change['volatile']['screenshots'] = [list(p) for p in original]
+    elif change['causes'] == ['07']:
+        change.pop('volatile')
+    elif change['causes'] == ['03']:
+        # Without the uptime exception, even the screenshot path must match.
+        with redirect_stdout(io.StringIO()):
+            _, photos = stored_card.split_screenshots(run['name'], actual)
+        if actual.keys() != expected.keys() or [list(p) for p in photos] != change['volatile']['screenshots']:
+            raise ValueError('expected just the shifted dialog at the published path')
+        change.pop('volatile')
+        change['files'] = {p: v for p, v in actual.items()
+                           if stored_card.SCREENSHOT.fullmatch(p) and expected[p] != v}
+    else:
+        raise ValueError('no proof rule for remaining card causes')
+
+
+def prove(index, folder, pending):
+    if not folder:
+        raise ValueError('mixed causes require --proof DIR for ' + ', '.join(sorted(pending)))
+    summary = read_summary(folder)
+    records = {r['case']: r for r in summary['cases']}
+    missing = pending.keys() - records.keys()
+    if missing:
+        raise ValueError(f'missing proof cases: {sorted(missing)}')
+    for name, changes in pending.items():
+        record = records[name]
+        row, case, run, count = read_case(index, folder, summary, record)
+        rec.check_inventory(folder / name, record)
+        for part, key, change in changes:
+            if part == 'card':
+                narrow_card(index, row, run, change)
+                continue
+            if part == 'shots':
+                field = 'pixels'
+                expected = row[part][key][0]
+                observed = pixels(case / 'run/shots' / (key + '.png'))
+            else:
+                field = 'value'
+                expected = row[part][key]
+                if key != 'total':
+                    expected = [index['kinds'][i] for i in expected]
+                observed = refreshes(run, count)[key]
+            if observed == expected or observed == change[field]:
+                raise ValueError(f'{name} {key}: expected a distinct remaining difference')
+            change[field] = observed
+        for problem in differences(index, row, case, run, count):
+            raise ValueError(f'{name}: {problem}')
+
+
+def write_index(index):
+    # Keep screen order and one reviewable line per case.
+    def compact(value):
+        return json.dumps(value, ensure_ascii=False, separators=(',', ':'))
+
+    fields = ('cases', 'excluded')
+    header = {k: v for k, v in index.items() if k not in fields}
+    with tempfile.NamedTemporaryFile('w', dir=INDEX.parent, delete=False, encoding='utf8') as out:
+        out.write(compact(header)[:-1])
+        for field in fields:
+            out.write(',\n"' + field + '":{\n')
+            out.write(',\n'.join(compact(k) + ':' + compact(v) for k, v in index[field].items()))
+            out.write('\n}')
+        out.write('}\n')
+    Path(out.name).replace(INDEX)
+
+
+def retire(image, causes, proof):
+    index = read_index(image)
+    unknown = causes - index['causes'].keys()
+    if unknown:
+        raise ValueError(f'unknown causes: {sorted(unknown)}')
+    pending = {}
+    for name, row in index['cases'].items():
+        for part, key, change in exceptions(row):
+            if causes.isdisjoint(change['causes']):
+                continue
+            remaining = [c for c in change['causes'] if c not in causes]
+            if remaining:
+                change['causes'] = remaining
+                pending.setdefault(name, []).append((part, key, change))
+                continue
+            accepted = row['accepted']
+            if key is not None:
+                del accepted[part][key]
+            if key is None or not accepted[part]:
+                del accepted[part]
+            if not accepted:
+                del row['accepted']
+    if pending:
+        prove(index, proof, pending)
+    for code in causes:
+        del index['causes'][code]
+    write_index(index)

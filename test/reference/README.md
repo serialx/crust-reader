@@ -82,6 +82,19 @@ screenshot uptime, the check build's dated sleep-cache path and image cache
 suffixes get special handling. A new version string can change
 the pixels again. Heap, SDK calls, timing and raw wire framing are outside this check.
 
+### Retire repaired causes
+
+Run `python3 test/reference/crosspoint.py retire CAUSE ...` with the codes
+from the published index. This edits the index. An exception disappears
+when you retire all its causes together. If a cause remains, add
+`--proof DIR` with fresh Crust receipts for every such case. The tool
+checks the case against the revised exceptions before writing the index.
+For a shared picture or refresh, the new observation must differ from
+both the published value and the old exception. Inspect the result to
+confirm the remaining cause explains it. For a repaired dialog, the
+saved screenshot must match the published bitmap even when the uptime
+in its name differs.
+
 ## Format and invalidation
 
 Every case inherits the index version, producer hashes and emulator identity. Keys are SHA-256
@@ -110,7 +123,32 @@ The original receipt must be fresh and use the current capture sources. For a la
 [recording.py](recording.py) hashes whole producer files or the listed functions and constants
 from mixed modules. Keep this dependency list current when moving code. Changes to capture,
 fixture generation, instrumentation, FAT staging, wire decoding, heap extraction or emulator
-identity require a new baseline. The effective contract includes navigation, waits, inputs,
+identity invalidate the index. To prove a producer edit leaves observations unchanged,
+run `python3 test/reference/reference.py restamp DIR` with fresh step 57 receipt
+directories (one or more, without case filters). The comparison rules above still apply.
+Supply every indexed case unless the exact change has a reviewed caller analysis.
+For PIC58, supply one case per group in the group list and every indexed
+`reader-index-failed` case. The minimum is always 60. A successful proof records
+the old and new keys, count and SHA-256 of the sorted JSON array of case names.
+
+The wire observer key covers `wire.c` and all headers it uses from the
+emulator’s own `include` directory, including transitive dependencies.
+Each machine compiles the observer with its own tool chain. GLib,
+compiler and system headers can differ even when the observer produces
+the same result. New capture metadata keeps their combined digest and
+the compiled plugin digest for diagnostics only. To check that a machine
+observes the same results, reproduce indexed cases on it. FIX59B
+reproduced 38 cases on the Mac mini.
+
+For raw receipts, keep the QEMU include directory in place and use the
+compiler and GLib development files from `setup_emulator.py`. The index
+alone checks `wire.c` and the recorded QEMU header digest without the
+installed emulator. To migrate the old binary or combined header key,
+`restamp` requires the same group coverage as PIC58. It checks the
+other emulator fields, updates the pin in recording.py and both indexes,
+and records the old and new digests in the proof.
+
+Other emulator changes need a new baseline. The effective contract includes navigation, waits, inputs,
 faults, gauge and screen definitions. Recompute it per case instead of using the whole suite hash.
 Paths, selection, report, store and judgment code do not invalidate a recording. Producer
 source edits are conservative, including comments inside a selected function.

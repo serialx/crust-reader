@@ -83,12 +83,12 @@ def entry(index, name):
         return row
 
 
-def validate(index, names):
+def validate(index, names, pin=None):
     if index['version'] != VERSION or not names:
         raise ValueError('empty selection or unsupported index version')
     if index['producers'] != rec.producers():
         raise ValueError('capture producer changed')
-    if digest(encode(rec.emulator(index['emulator']))) != rec.EMULATOR:
+    if digest(encode(rec.emulator(index['emulator']))) != (pin or rec.EMULATOR):
         raise ValueError('emulator identity changed')
     for name in names:
         entry(index, name)
@@ -124,6 +124,9 @@ def load(index, name, store, keys=None):
         run, = meta['runs']
         if run['name'] != name or run['artifact_dir'] != name:
             raise ValueError('case mismatch')
+        if 'wire_plugin_sha256' in meta['emulator']:
+            meta['wire_plugin_sha256'] = meta['emulator']['wire_plugin_sha256']
+        meta['emulator'] = rec.stored_emulator(meta['emulator'], index['emulator'])
         if meta['artifacts']['firmware.bin'] != rec.TRACED or meta['emulator'] != index['emulator']:
             raise ValueError('image or emulator mismatch')
         if rec.contracts.contract_hash(run['contract'], 'x3') != row['contract']:
@@ -160,12 +163,88 @@ def add(index, name, root, parts, store):
                                 contract=rec.contracts.contract_hash(contract, 'x3'), parts=keys)
 
 
+# Only this reviewed transition has bounded reach. In capture.py the chapter
+# check only runs for reader-index-failed. The stock run_with_breakpoint
+# caller never supplies "after", so it cannot enter fault.py's changed arm.
+PIC58 = {
+    'capture.py': ('3dbc80ac281eef97b2227b22429973cf8f82c54916dd05752c80400a9fde1841',
+                   '75ec043a6903d3c646e6602f7c57dea67a41a558ab318d79ab8a1c50869412b6'),
+    'fault.py': ('4a508cb5df859d643b75425afef61463574ae1e69614229e988b3a33c8784ca6',
+                 'f34ce6786377ffee745cb5c5cce04db1a714e066246c4855504eeacf143042a4'),
+}
+MIN_PROOF = 60
+
+
+def group(name):
+    return re.sub(r'-t[0-4]$', '', name.split('-', 3)[3])
+
+
+def wire_migration(index, identity):
+    # A one-time change of representation, never permission to change QEMU.
+    old = index['emulator']
+    before = digest(encode(old))
+    after = digest(encode(identity))
+    if before not in {
+        'f9d53e84a5ac2e3de7368bacdabb4cf3a9b7d79e0bbda471344bd2bdc939c645',  # local binary
+        '3dcf030134a785e266667b8aa072cdf51b0541398375c42e090c8a1a783a40a2',  # all headers
+    }:
+        raise ValueError('unknown legacy emulator')
+    # Neither legacy key lets us extract the QEMU header digest separately.
+    # Bind the migration to the reviewed headers from the pinned release.
+    if identity['wire_qemu_headers_sha256'] != '2a637486365ca2f013d1eba26cec54c2ce4b838f04b0895b8696b05d4d3cdf57':
+        raise ValueError('QEMU wire plugin headers changed')
+    if rec.EMULATOR not in (before, after) or rec.stored_emulator(old, identity) != identity:
+        raise ValueError('emulator changed beyond wire plugin identity')
+    return dict(old=before, new=after)
+
+
+def pin_updates(migration):
+    import published
+    old, new = migration['old'], migration['new']
+    source = Path(rec.__file__)
+    code = source.read_text()
+    if f"EMULATOR = '{rec.EMULATOR}'" not in code:
+        raise ValueError('missing emulator pin')
+    other = published.INDEX.read_text()
+    if json.loads(other)['emulator'] != old or other.count(f'"emulator":"{old}"') != 1:
+        raise ValueError('wrong CrossPoint emulator pin')
+    return {source: code.replace(f"EMULATOR = '{old}'", f"EMULATOR = '{new}'"),
+            published.INDEX: other.replace(f'"emulator":"{old}"', f'"emulator":"{new}"')}
+
+
+def restamp(index, names, migration=None):
+    old, new = index['producers'], rec.producers()
+    changes = {k: (old.get(k), new.get(k)) for k in old.keys() | new.keys() if old.get(k) != new.get(k)}
+    if not changes and not migration:
+        raise ValueError('capture producers already current')
+    required = set(index['cases'])
+    if changes == PIC58 or not changes:
+        required = {n for n in required if group(n) == 'reader-index-failed'}
+    missing = required - names
+    if missing:
+        raise ValueError(f'missing required cases: {sorted(missing)}')
+    groups = {group(n) for n in index['cases']}
+    if len(names) < MIN_PROOF or {group(n) for n in names} != groups:
+        raise ValueError(f'expected at least {MIN_PROOF} cases covering every group')
+    # Validate the entire proposed index. Publish only after all comparisons.
+    proof = dict(old=old, new=new, count=len(names), cases_sha256=digest(encode(sorted(names))))
+    if migration:
+        proof['emulator'] = migration
+    return dict(index, producers=new, restamps=[*index.get('restamps', []), proof])
+
+
 def ingest(args, index, store):
     recording = args.command == 'record'
+    stamping = args.command == 'restamp'
+    legacy = stamping and 'wire_qemu_headers_sha256' not in index['emulator']
+    migration = None
     sources = {}
     for folder in args.receipts:
         summary = rec.receipts.read(folder / 'receipts.json')
-        identity = rec.check_source(summary, recording)
+        identity = rec.check_source(summary, recording or stamping, migrating=legacy)
+        if legacy and not migration:
+            migration = wire_migration(index, identity)
+            index['emulator'] = identity
         if identity != index.setdefault('emulator', identity):
             raise ValueError(f'{folder}: wrong emulator')
         for row in summary['cases']:
@@ -177,12 +256,15 @@ def ingest(args, index, store):
             sources[name] = (folder / name, summary, row)
     if not sources or (args.cases and set(args.cases) != sources.keys()):
         raise ValueError(f'missing receipt cases: {set(args.cases or []) - sources.keys()}')
-    if not recording:
+    if stamping:
+        index = restamp(index, set(sources), migration)
+        validate(index, index['cases'], migration['new'] if migration else None)
+    elif not recording:
         validate(index, sources)
     for name, contract in rec.definitions(sources):
         root, summary, row = sources[name]
         with context(name, 'capture'):
-            parts = rec.collect(root, summary, row, contract, recording)
+            parts = rec.collect(root, summary, row, contract, recording or stamping)
             if recording:
                 rec.check_inventory(root, row)
                 add(index, name, root, parts, store)
@@ -194,7 +276,7 @@ def ingest(args, index, store):
                 rec.check_inventory(root, row)
                 print(f'{name}: panel CS, SDK kinds, refresh counts, startup, themes, '
                       f'{count} named pictures and stored files match')
-    if recording:
+    if recording or stamping:
         # One line per case for review, with seed inventories shared across cases.
         header = {k: v for k, v in index.items() if k not in ('seeds', 'cases')}
         data = encode(header).decode()[:-1]
@@ -205,9 +287,19 @@ def ingest(args, index, store):
         if len(data.encode()) > 2_000_000:
             raise ValueError('index exceeds 2 MB')
         args.index.parent.mkdir(parents=True, exist_ok=True)
-        with tempfile.NamedTemporaryFile(dir=args.index.parent, delete=False) as tmp:
-            tmp.write(data.encode())
-        os.replace(tmp.name, args.index)
+        updates = {}
+        if migration:
+            if args.index.resolve() != INDEX.resolve():
+                raise ValueError('wire migration requires the repository index')
+            updates = pin_updates(migration)
+        updates[args.index] = data
+        pending = {}
+        for path, content in updates.items():
+            with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as tmp:
+                tmp.write(content.encode())
+            pending[path] = tmp.name
+        for path, staged in pending.items():
+            os.replace(staged, path)
     else:
         print('Protocol unavailable for stock cases. Sampled frames are diagnostic only, not judged. '
               'Normalized RESET wall times and seed FAT mtime. Ignored host paths, timing and '
@@ -238,7 +330,7 @@ def check_counts(index):
     lines = INDEX.with_name('groups.tsv').read_text().splitlines()
     expected = {group: int(count) for _, group, count in
                 (line.split('\t') for line in lines if not line.startswith('#'))}
-    actual = Counter(re.sub(r'-t[0-4]$', '', n.split('-', 3)[3]) for n in index['cases'])
+    actual = Counter(group(n) for n in index['cases'])
     if actual != expected:
         raise ValueError(f'index group counts differ: {actual.items() ^ expected.items()}')
 
@@ -284,10 +376,13 @@ def main(argv=None):
     parser.add_argument('--index', type=Path, default=INDEX)
     parser.add_argument('--store', type=Path, default=STORE)
     modes = parser.add_subparsers(dest='command', required=True)
-    for mode in ('record', 'compare'):
+    for mode in ('record', 'compare', 'restamp'):
         p = modes.add_parser(mode)
         p.add_argument('receipts', type=Path, nargs='+')
-        p.add_argument('--cases', nargs='+')
+        if mode == 'restamp':
+            p.set_defaults(cases=None)
+        else:
+            p.add_argument('--cases', nargs='+')
     modes.add_parser('verify').add_argument('--index-only', action='store_true')
     modes.add_parser('list')
     p = modes.add_parser('show')
@@ -308,7 +403,7 @@ def main(argv=None):
         index = dict(version=VERSION, producers=rec.producers(), seeds={}, cases={})
     else:
         index = rec.receipts.read(args.index)
-    if args.command in ('record', 'compare'):
+    if args.command in ('record', 'compare', 'restamp'):
         if args.command == 'record' and index['cases']:
             validate(index, index['cases'])
         return ingest(args, index, store)

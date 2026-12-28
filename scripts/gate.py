@@ -156,8 +156,7 @@ class Gate:
         self.command("cargo", "fmt", "--check", cwd="rust")
 
     def rust(self):
-        self.command("cargo", "test", "--locked", "-p", "xp-core", "-p", "xp-layout",
-                     "-p", "xp-gif", "-p", "xp-ui", "-p", "xp-display", cwd="rust")
+        self.command("cargo", "test", "--locked", "--workspace", cwd="rust")
 
     def idiom(self):
         self.command(*idiom_ratchet.CLIPPY, cwd="rust", output="clippy.jsonl")

@@ -1,3 +1,4 @@
+// SAFETY(unsafe_code): The host recorder passes null to Uc8253::new to use static LUTs, so no custom config must stay valid.
 // Host proof for the stock X3 boot frame. Emit one length-prefixed record
 // of (D/C, byte) pairs per CS interval for panel.py. No QEMU or device SDK.
 use std::io::{self, Read, Write};

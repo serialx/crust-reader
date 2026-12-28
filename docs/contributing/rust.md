@@ -191,6 +191,11 @@ During the redesign, report the ratchet results for each unit. The
 coordinator [judges the counters once per step](../decisions/05-budgets.md).
 A rise expected by the task card does not hold the unit.
 
+Use the strict `check` for the worktree and `step BASE HEAD` for an
+integration step. Each deleted source item can account for one identical
+item moved elsewhere. Record each expected increase in a new allowance
+card and verify the port inventory on the linked image.
+
 The ratchet rejects increases in existing production files. New production
 files start at zero exports, named C functions and function-pointer fields.
 They can take other counts from a split within the old totals. Put

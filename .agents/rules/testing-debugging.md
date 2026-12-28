@@ -63,7 +63,7 @@ git diff --exit-code
 (cd rust && cargo fmt --check)
 python3 -m unittest discover -s test -p test_firmware_stats.py
 node --test test/firmware_comment.test.js
-(cd rust && cargo test --locked -p xp-core -p xp-layout -p xp-gif -p xp-ui -p xp-display)
+(cd rust && cargo test --locked --workspace)
 cmake -S test -B build/test -G Ninja -DCMAKE_BUILD_TYPE=Release
 test/run_host_tests.sh default build/test
 ```

@@ -120,16 +120,18 @@ unsafe fn title_layouts(
     f: &Facts,
     initial: &Layout,
     alphabet: Option<&Alphabet>,
+    battery: Option<&Alphabet>,
     width: i32,
     bookmark: bool,
     mut record: impl FnMut(&Layout, TitleSpace, usize) -> Option<()>,
 ) -> Option<()> {
+    let battery = battery.or(alphabet);
     let percent = f.show_battery != 0 && f.show_battery_percent != 0;
     let clock = f.clock_available != 0 && f.clock_mode != 0;
     // Short titles have exactly the same centered pixels for every possible sample.
     let mut layout = *initial;
     if f.show_battery != 0 {
-        let bw = if percent { alphabet?.max_width(4) } else { 0 };
+        let bw = if percent { battery?.max_width(4) } else { 0 };
         layout.battery(f.battery_width, bw, percent);
     }
     if clock {
@@ -149,7 +151,7 @@ unsafe fn title_layouts(
     let mut battery_widths = Vec::new();
     let mut clock_widths = Vec::new();
     if percent {
-        percent_widths(alphabet?, &mut battery_widths)?;
+        percent_widths(battery?, &mut battery_widths)?;
     } else {
         unique(&mut battery_widths, 0)?;
     }
@@ -260,6 +262,7 @@ impl Prepared {
             f,
             &self.layout,
             self.alphabet.as_deref(),
+            None,
             self.title_width,
             self.bookmark,
             |layout, key, _| {

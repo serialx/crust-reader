@@ -52,9 +52,9 @@ PATH. On macOS install Rust's llvm-tools for the toolchain selected in
 `rust/`. Initialize the pinned SDK with `git submodule update --init --recursive`.
 
 Follow the [emulator setup](../test/ui_screens/README.md#prerequisites-and-build)
-once. Use the same emulator identity on both sides. Install the
-[complete UI fixture section](../test/ui_screens/README.md#local-activity-entry-fixtures)
-in each checkout's ignored `platformio.local.ini`, including the update hooks.
+once. Use the same emulator identity on both sides. The tracked `ui_oracle`
+profile includes the [UI fixtures](../test/ui_screens/README.md#local-activity-entry-fixtures)
+and update hooks. Check for overrides in `platformio.local.ini`.
 Follow the [version and build rules](../.agents/rules/testing-debugging.md#build-size-and-stack).
 Match the version text, tool versions, package paths and overrides. Absolute
 framework paths can appear in the image. Only check builds
@@ -106,7 +106,7 @@ CRUST_CHECK_BUILD=1 python3 scripts/gate.py --out "$run" --parent HEAD^ \
 With `--store` the driver first takes the images of the parent from
 [the store](#the-store) and fails if they are missing. After that the
 default order is
-`format rust idiom host default ports analysis stack boards ui_oracle capture compare heap`.
+`format rust idiom host default ports analysis stack release_stack boards ui_oracle capture compare heap`.
 The host stage includes the Python and Node firmware statistics tests,
 [the gate and store tests](../test/test_gate.py), the unit tests of the capture
 tools (`test/ui_screens/test_*.py`, which need Pillow) and the default
@@ -119,8 +119,18 @@ so the build's log level applies to every call.
 The next PlatformIO command after the default build is the full static analysis.
 It runs [pio_check.py](pio_check.py), which is `pio check` with `-j` cppcheck
 processes at a time and a [result cache](#repeat-less-work).
-The stack stage compares linked route and sleep totals. All nine additional
-[CI boards](../.github/workflows/ci.yml) build in order. The UI build regenerates
+Use `stack` for the unit's linked `default` route and sleep totals. Once per
+step, `release_stack` builds `gh_release` and runs the
+[release audit](../test/stack_routes/README.md#qualifying-the-shipped-x3-image).
+If the join already built that image, reuse its ELF and adjacent map in
+the matching checkout with the X3 translation header still in place.
+
+```sh
+python3 scripts/gate.py --out "$run" --stages release_stack --release-elf .pio/build/gh_release/firmware.elf
+```
+
+All nine additional [CI boards](../.github/workflows/ci.yml) build in order.
+The UI build regenerates
 the normal translations after the board builds. The full capture uses
 [the matrix](../test/ui_screens/matrix.py) on X3 in both polarities.
 `--machines x3 x4` adds X4 to the captures, the comparison and the heap pairs.

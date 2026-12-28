@@ -1,4 +1,5 @@
 """Keep the selector's host-only exclusions independent of the build and capture inputs."""
+from configparser import ConfigParser
 import json
 import posixpath
 from pathlib import Path
@@ -145,6 +146,18 @@ def check_reader(path, text):
 
 
 class BuildInputTests(unittest.TestCase):
+    def test_oracle_hooks_are_isolated(self):
+        config = ConfigParser(interpolation=None)
+        config.read(ROOT / 'platformio.ini')
+        self.assertEqual(config['platformio']['default_envs'], 'default')
+        self.assertEqual(config['env:ui_oracle']['extends'], 'env:default')
+        for section in config:
+            flags = ' '.join(config[section].values())
+            for hook in ('CROSSPOINT_UI_ORACLE', 'CROSSPOINT_UPDATE_UI_ORACLE', 'SSD1677_PROBE_DEBUG',
+                         'UiOracleEntry.cpp', 'UiUpdateOracle.cpp', 'UiOracleOverride.h', 'oracle_flags.py'):
+                self.assertEqual(hook in flags, section == 'env:ui_oracle', (section, hook))
+            self.assertNotIn('env:ui_oracle', flags, section)
+
     def test_native_and_rust_includes(self):
         guarded = set()
         for path, (owner, module) in TEST_MODULES.items():
@@ -202,15 +215,14 @@ class BuildInputTests(unittest.TestCase):
 
     def test_build_and_fixture_readers(self):
         ini = (ROOT / 'platformio.ini').read_text()
-        oracle = (plan.HERE / 'README.md').read_text().split('### Local activity-entry fixtures')[1].split('```')[1]
-        self.assertEqual(set(re.findall(r'test/[\w./-]+', oracle + ini)),
+        self.assertEqual(set(re.findall(r'test/[\w./-]+', ini)),
                          plan.ORACLE_INPUTS | {'test/ui_screens/firmware/UiOracleEntry.cpp',
                                                'test/ui_screens/firmware/UiOracleOverride.h'})
-        config = ini + oracle
+        config = ini
         for target in plan.ORACLE_INPUTS:
             config = config.replace(target, '')
         check_reader('PlatformIO', re.sub(r'(?m)^\s*[;#].*$', '', config))
-        scripts = set(re.findall(r'(?:pre|post):([\w./-]+\.py)', ini + oracle))
+        scripts = set(re.findall(r'(?:pre|post):([\w./-]+\.py)', ini))
         scripts.update(['scripts/branding.py', 'scripts/rust_display_features.py', 'scripts/rust_sysroot.py',
                         'scripts/generate_device_control_fixtures.py', 'test/xtc_diff/generate.py',
                         'lib/EpdFont/scripts/fontconvert_sdcard.py', 'scripts/vendor/rjsmin.py',
@@ -259,5 +271,5 @@ class BuildInputTests(unittest.TestCase):
                     text = text.replace(name, '')
                 self.assertTrue(plan.shared_harness('test/epubs/test_tables.epub'))
             check_reader(path, text)
-        self.assertNotRegex((ROOT / 'scripts/build_rust.py').read_text() + ini + oracle,
+        self.assertNotRegex((ROOT / 'scripts/build_rust.py').read_text() + ini,
                             r'app-test|web-session-test|XP_APP_TEST')

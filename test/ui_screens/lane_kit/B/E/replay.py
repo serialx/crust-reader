@@ -107,7 +107,6 @@ def steps(group,machine):
     return run+['heap:last']
 capture.steps_for=steps
 if __name__=='__main__':
-    assert (root/'../../platformio.local.ini').exists()
     if '--shard' not in sys.argv:
         tmp=root/'screens.sl3.json'
         tmp.write_text(json.dumps(suite,indent=2)+'\n')

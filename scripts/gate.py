@@ -18,7 +18,7 @@ import gate_store
 import idiom_ratchet
 
 STAGES = ("format", "rust", "idiom", "host", "default", "ports", "analysis", "stack",
-          "boards", "ui_oracle", "capture", "compare", "heap")
+          "release_stack", "boards", "ui_oracle", "capture", "compare", "heap")
 BOARDS = ("sticky", "x4pro", "x4c", "papermono", "metalio_eink4", "eego_a4",
           "picco", "onepage", "ws397")
 UI = Path("test/ui_screens")
@@ -248,6 +248,14 @@ class Gate:
             self.stage["changed_routes"] = evidence.differences(before, after)
             self.stage["routes"] = len(after)
 
+    def release_stack(self):
+        elf = self.args.release_elf
+        if elf is None:
+            self.build("gh_release", "gh_release.log")
+            elf = BUILD / "gh_release/firmware.elf"
+        self.command("python3", "test/stack_routes/audit.py", "--gh-release", "--elf", elf,
+                     "--out", self.out / "stack-gh-release", log="release-stack.log")
+
     def ui_oracle(self):
         self.build("ui_oracle", "ui.log")
         self.stage["check_build"] = os.getenv("CRUST_CHECK_BUILD") == "1"
@@ -422,6 +430,8 @@ def main():
     parser.add_argument("--jobs", "-j", type=int, default=3)
     parser.add_argument("--cores", type=Path, default=Path.home() / ".platformio/crust-gate")
     parser.add_argument("--board-dir", type=Path)
+    parser.add_argument("--release-elf", type=Path,
+                        help="reuse the join's gh_release ELF and adjacent map in release_stack")
     parser.add_argument("--groups", nargs="+")
     parser.add_argument("--machines", choices=("x3", "x4"), nargs="+", help="emulated boards (default: x3)")
     parser.add_argument("--store", type=Path, help="shared store of parent images and captures")

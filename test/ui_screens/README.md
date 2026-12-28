@@ -281,36 +281,21 @@ The historical screen recordings used the executables below.
 | eink-qemu 0.9.1, source `133cc53021735c5b48558f72a0a3fc2b4ab92887` | `af12104e0fcd1c9ee22fd7e1db5c9085cde212f50843975cbcb5973a15fa91f7` |
 | QEMU 11.1.2, `v11.1.2-304-gcae7e68ef0` | `7b3d85928d792b1a64adcd550f378a34297c2b30516fb7b50586872ee058bad9` |
 
-The `default` firmware detects X3/X4 at runtime. For refresh instrumentation, use
-the existing SDK `SSD1677_PROBE_DEBUG` flag in an **ignored local** environment.
-SSD1677 refresh events come from Rust and keep the existing SDK log strings.
-A value of zero disables diagnostics without changing the selected driver.
-No firmware source or checked-in build configuration changes are needed:
+The [tracked `ui_oracle` profile](../../platformio.ini#L971) extends `default`
+with the full matrix fixtures and SSD1677 refresh logging. It detects X3/X4
+at runtime. Settings, About and Boot show the fixed version string from the
+reference captures. Keep that value when comparing images. Check that
+`platformio.local.ini` does not override the profile.
 
-```ini
-[env:ui_oracle]
-extends = env:default
-build_flags =
-  ${env:default.build_flags}
-  -DSSD1677_PROBE_DEBUG=1
-  -DCROSSPOINT_VERSION=\"2.0.0-dev-serialx/riir-p9-o2-ui-539ebafc\"
-```
-
-Settings, About, and Boot include the fixed version string in their pixels.
-Preserve it when comparing a port against these goldens. Build the two
-environments in order. In the shared Phase 9 environment, prefix each
-PlatformIO command with `/usr/bin/lockf -k "$EVIDENCE/harness/pio-global.lock"`.
+Build `default` first on macOS to populate the Arduino framework cache.
+Its temporary sketch lacks the firmware HAL dependencies used by the
+oracle header. Use check builds on both sides for reproducible bytes.
 
 ```sh
 export PATH="$HOME/.platformio/penv/bin:$PATH"
-pio run -e default -j 6
-pio run -e ui_oracle -j 6
+CRUST_CHECK_BUILD=1 pio run --disable-auto-clean -e default -j 6
+CRUST_CHECK_BUILD=1 pio run --disable-auto-clean -e ui_oracle -j 6
 ```
-
-On macOS, build `default` first to populate the Arduino framework cache.
-The framework rebuild compiles a temporary sketch without the firmware HAL
-dependencies and cannot use the forced include below. For the full matrix,
-use the complete environment below before running these commands.
 
 The build directory must contain `firmware.bin`, `firmware.elf`, `bootloader.bin`,
 and `partitions.bin`. Boot, SD error, Crash and `wifi-populated` need PlatformIO's
@@ -320,32 +305,13 @@ with a release build.
 
 ### Local activity-entry fixtures
 
-For the full matrix replace the entire `[env:ui_oracle]` section above with
-this one. The update fixture needs access to private activity fields to stage
-canned states without running real downloads, writes or cache deletion.
-
-```ini
-[env:ui_oracle]
-extends = env:default
-build_src_filter = ${base.build_src_filter} +<../test/ui_screens/firmware/UiOracleEntry.cpp> +<../test/ui_updates/UiUpdateOracle.cpp>
-build_flags =
-  ${env:default.build_flags}
-  -DSSD1677_PROBE_DEBUG=1
-  -DCROSSPOINT_VERSION=\"2.0.0-dev-serialx/riir-p9-o2-ui-539ebafc\"
-  -DCROSSPOINT_UI_ORACLE=1
-  -DCROSSPOINT_UPDATE_UI_ORACLE=1
-  -include $PROJECT_DIR/test/ui_screens/firmware/UiOracleOverride.h
-extra_scripts =
-  ${base.extra_scripts}
-  pre:test/ui_updates/oracle_flags.py
-```
-
-Keep this in `platformio.local.ini` and out of shipped environments.
-For [byte comparisons of the default firmware](../../.agents/rules/testing-debugging.md#build-size-and-stack),
-use `CRUST_CHECK_BUILD=1` on both `default` builds and run
-`scripts/compare_firmware.py` on the resulting files. With the variable
-`ui_oracle` also gives the same bytes in each folder. It keeps the explicit
-version above, because the captures show it.
+Only `ui_oracle` compiles [the selector](firmware/UiOracleEntry.cpp) and
+[update fixture](../ui_updates/UiUpdateOracle.cpp). Its
+[override header](firmware/UiOracleOverride.h) supplies the frontlight stub.
+The [update build hook](../ui_updates/oracle_flags.py) allows access to
+private fields to stage canned states without real downloads, writes or
+cache deletion. For [byte comparisons](../../.agents/rules/testing-debugging.md#firmware-identical-builds),
+compare the BIN and ELF of each profile separately.
 
 The guarded call at the end of `setup()` invokes the test source. No selector
 file means normal routing. The harness stages `/.crosspoint/ui-oracle-case.txt`

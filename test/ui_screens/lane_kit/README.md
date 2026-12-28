@@ -10,10 +10,12 @@ harness so all transfer guards use the same fixture.
 ## Build a test image
 
 Run from the root of a clean, dedicated validation worktree. Check out its
-pinned SDK, provide the validation machine's `platformio.local.ini`, and put
-Python 3.11 or newer, PlatformIO, Rust and the RISC-V tools on PATH. To test
+pinned SDK and put Python 3.11 or newer, PlatformIO, Rust and the RISC-V
+tools on PATH. To test
 an older revision, set KIT to the absolute path of this directory in the
-checkout that has the runner. Keep the output outside both worktrees.
+checkout that has the runner. Only older revisions without the tracked
+`ui_oracle` profile need a local profile definition to build the images.
+Keep the output outside both worktrees.
 Use a sibling worktree in the workspaces folder. The tool refuses a symlinked
 working directory such as macOS `/tmp` because ccache can retain that spelling
 while the compiler maps the physical path. Use `cd -P` to enter the real path.

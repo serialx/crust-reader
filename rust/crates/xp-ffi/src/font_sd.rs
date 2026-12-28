@@ -61,11 +61,17 @@ unsafe extern "C" {
         #[cfg(any(test, feature = "sd-font-catalog"))] other: *const c_char,
     );
     // SAFETY: The heap query reports a size for any capability mask.
+    #[cfg(not(crust_shipping))]
     pub(crate) safe fn heap_caps_get_largest_free_block(caps: u32) -> usize;
     // SAFETY: The heap query sums free bytes for any capability mask.
+    #[cfg(not(crust_shipping))]
     pub(crate) safe fn heap_caps_get_free_size(caps: u32) -> usize;
     fn esp_timer_get_time() -> i64;
 }
+#[cfg(crust_shipping)]
+pub(crate) use crust_platform::{
+    free_bytes as heap_caps_get_free_size, largest_block as heap_caps_get_largest_free_block,
+};
 static CORRUPT_NOTICE: AtomicBool = AtomicBool::new(false);
 pub(crate) static MEMORY: Allocator = Allocator {
     styles: allocate_internal,

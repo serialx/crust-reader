@@ -68,7 +68,18 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "790eea4361631c5e7d22598ecd5723ff611904e3344ce8720784c93e3d83d40b"
 
 [[package]]
+name = "crust-platform"
+version = "0.1.0"
+dependencies = [
+ "crust-sys",
+]
+
+[[package]]
 name = "crust-sim"
+version = "0.1.0"
+
+[[package]]
+name = "crust-sys"
 version = "0.1.0"
 
 [[package]]
@@ -350,6 +361,8 @@ version = "0.1.0"
 name = "xp-ffi"
 version = "0.1.0"
 dependencies = [
+ "crust-platform",
+ "crust-sys",
  "embedded-graphics-core",
  "xp-core",
  "xp-display",

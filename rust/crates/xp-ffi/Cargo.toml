@@ -10,6 +10,8 @@ test = false
 bench = false
 
 [dependencies]
+crust-platform = { path = "../crust-platform" }
+crust-sys = { path = "../crust-sys" }
 xp-ui = { path = "../xp-ui" }
 embedded-graphics-core = { workspace = true, optional = true }
 xp-core = { path = "../xp-core", features = ["web-wire"] }

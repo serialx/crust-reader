@@ -18,6 +18,7 @@ fn verify(trace: &str, interval: &str) -> Result<(), String> {
             "xp_app_init",
             "model.lock",
             "model.unlock",
+            "heap_caps_malloc",
             "model.lock",
             "model.unlock",
         ] {
@@ -28,10 +29,6 @@ fn verify(trace: &str, interval: &str) -> Result<(), String> {
     }
     for edge in interval.lines() {
         let name = edge.rsplit_once('\t').unwrap().1;
-        if name == "heap_caps_malloc" {
-            // The native System allocator currently has no callback at this boundary.
-            continue;
-        }
         let observed = actual.next();
         if observed != Some(name) {
             return Err(format!("chip edge {edge}, observed {observed:?}"));

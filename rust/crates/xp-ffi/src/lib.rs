@@ -112,53 +112,20 @@ mod zip;
 pub use xp_ui::ffi;
 mod ui_home;
 
+#[cfg(feature = "chapter-test")]
 use core::alloc::{GlobalAlloc, Layout};
-use core::ffi::c_void;
 #[cfg(any(not(crust_shipping), target_os = "none"))]
 use core::panic::PanicInfo;
+#[cfg(crust_shipping)]
+use crust_platform::InternalHeap;
+#[cfg(not(crust_shipping))]
+use crust_sys::InternalHeap;
 
 unsafe extern "C" {
     // SAFETY: C abort terminates the process without reading caller state.
     safe fn abort() -> !;
-    fn heap_caps_malloc(size: usize, caps: u32) -> *mut c_void;
-    fn heap_caps_aligned_alloc(alignment: usize, size: usize, caps: u32) -> *mut c_void;
-    fn heap_caps_free(ptr: *mut c_void);
-    fn heap_caps_realloc(ptr: *mut c_void, size: usize, caps: u32) -> *mut c_void;
 }
 
-struct InternalHeap;
-
-// ESP-IDF esp_heap_caps.h: byte-addressable internal RAM, including on S3.
-const HEAP_CAPS: u32 = (1 << 2) | (1 << 11);
-
-unsafe impl GlobalAlloc for InternalHeap {
-    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-        // The Rust owner releases this allocation through dealloc; null means OOM.
-        if layout.align() > 4 {
-            heap_caps_aligned_alloc(layout.align(), layout.pad_to_align().size(), HEAP_CAPS).cast()
-        } else {
-            heap_caps_malloc(layout.size(), HEAP_CAPS).cast()
-        }
-    }
-
-    unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, size: usize) -> *mut u8 {
-        if layout.align() <= 4 {
-            return heap_caps_realloc(ptr.cast(), size, HEAP_CAPS).cast();
-        }
-        let replacement = self.alloc(Layout::from_size_align_unchecked(size, layout.align()));
-        if !replacement.is_null() {
-            core::ptr::copy_nonoverlapping(ptr, replacement, layout.size().min(size));
-            self.dealloc(ptr, layout);
-        }
-        replacement
-    }
-
-    unsafe fn dealloc(&self, ptr: *mut u8, _layout: Layout) {
-        heap_caps_free(ptr.cast());
-    }
-}
-
-#[cfg(any(not(crust_shipping), target_os = "none"))]
 #[global_allocator]
 static ALLOCATOR: InternalHeap = InternalHeap;
 

@@ -1,0 +1,11 @@
+[package]
+name = "crust-platform"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+crust-sys = { path = "../crust-sys" }
+
+[lints]
+workspace = true

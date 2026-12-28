@@ -1,0 +1,134 @@
+// SAFETY(unsafe_code): forward exact layouts to System and account only successful allocations.
+//! Single-thread probe services. Counts cover requested bytes, not allocator overhead.
+//! Free space is a runner-supplied contiguous budget, never a reading of the Mac's RAM.
+use std::alloc::{GlobalAlloc, Layout, System};
+use std::cell::Cell;
+
+#[derive(Default, Copy, Clone, Debug, PartialEq, Eq)]
+pub struct Heap {
+    pub blocks: usize,
+    pub bytes: usize,
+    pub attempts: usize,
+    refuse: Option<usize>,
+    budget: Option<usize>,
+}
+
+thread_local! {
+    static HEAP: Cell<Heap> = const { Cell::new(Heap {
+        blocks: 0, bytes: 0, attempts: 0, refuse: None, budget: None
+    }) };
+}
+
+pub fn heap() -> Heap {
+    HEAP.get()
+}
+
+pub fn configure_heap(budget: usize, refuse: Option<usize>) {
+    assert_eq!(heap().blocks, 0);
+    HEAP.set(Heap {
+        budget: Some(budget),
+        refuse,
+        ..Heap::default()
+    });
+}
+
+pub fn free_bytes(_caps: u32) -> usize {
+    let h = heap();
+    h.budget
+        .expect("free_bytes requires a host heap budget")
+        .saturating_sub(h.bytes)
+}
+
+pub fn largest_block(caps: u32) -> usize {
+    free_bytes(caps)
+}
+
+fn reserve(old: usize, bytes: usize) -> Option<Heap> {
+    let mut h = heap();
+    h.attempts = h.attempts.wrapping_add(1);
+    HEAP.set(h);
+    h.bytes = h.bytes.checked_sub(old)?.checked_add(bytes)?;
+    if h.refuse == Some(h.attempts) || h.budget.is_some_and(|limit| h.bytes > limit) {
+        return None;
+    }
+    Some(h)
+}
+
+pub struct InternalHeap;
+
+// SAFETY: System receives the original layouts. A failed realloc leaves its input live.
+unsafe impl GlobalAlloc for InternalHeap {
+    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+        crust_sys::trace(b"call heap_caps_malloc\n");
+        let Some(mut h) = reserve(0, layout.size()) else {
+            return std::ptr::null_mut();
+        };
+        let ptr = System.alloc(layout);
+        if !ptr.is_null() {
+            h.blocks += 1;
+            HEAP.set(h);
+        }
+        ptr
+    }
+
+    unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
+        let mut h = heap();
+        System.dealloc(ptr, layout);
+        h.blocks -= 1;
+        h.bytes -= layout.size();
+        HEAP.set(h);
+    }
+
+    unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, size: usize) -> *mut u8 {
+        let Some(h) = reserve(layout.size(), size) else {
+            return std::ptr::null_mut();
+        };
+        let next = System.realloc(ptr, layout, size);
+        if !next.is_null() {
+            HEAP.set(h);
+        }
+        next
+    }
+}
+
+pub(super) fn allocate(_: u8, bytes: usize) -> *mut u8 {
+    let Ok(layout) = Layout::from_size_align(bytes, 16) else {
+        return std::ptr::null_mut();
+    };
+    // SAFETY: the caller excludes zero size and release reconstructs this layout.
+    unsafe { InternalHeap.alloc(layout) }
+}
+
+pub(super) unsafe fn release(_: u8, data: *mut u8, bytes: usize) {
+    InternalHeap.dealloc(data, Layout::from_size_align_unchecked(bytes, 16));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn refuse_second_preserves_first() {
+        configure_heap(100, Some(2));
+        let live = crate::Buffer::allocate(0, 64).unwrap();
+        assert!(crate::Buffer::allocate(0, 8).is_none());
+        assert_eq!((heap().blocks, heap().bytes, free_bytes(0)), (1, 64, 36));
+        assert!(crate::Buffer::allocate(0, 37).is_none());
+        drop(live);
+        assert_eq!((heap().blocks, heap().bytes), (0, 0));
+    }
+
+    #[test]
+    fn failed_growth_leaves_block_live() {
+        configure_heap(100, Some(2));
+        let live = crate::Buffer::allocate(0, 48).unwrap();
+        // SAFETY: this is the layout of the still live Buffer and this attempt must fail.
+        let ptr = unsafe {
+            InternalHeap.realloc(live.as_ptr(), Layout::from_size_align(48, 16).unwrap(), 80)
+        };
+        assert!(ptr.is_null());
+        assert_eq!(heap().bytes, 48);
+        drop(live);
+        assert_eq!(heap().blocks, 0);
+    }
+}

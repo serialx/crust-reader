@@ -1,0 +1,6 @@
+{
+  "unit": "SPINE1A",
+  "counter": "imports",
+  "amount": 5,
+  "reason": "Own hardware buffers and capability readings in the platform and sys crates. The Mac allocator counts blocks and can refuse allocation without losing the old block."
+}

@@ -1,0 +1,79 @@
+// SAFETY(unsafe_code): owns SDK heap imports and the capability allocator shared by native ABI fixtures.
+#![no_std]
+
+use core::alloc::{GlobalAlloc, Layout};
+use core::ffi::c_void;
+
+unsafe extern "C" {
+    fn heap_caps_malloc(size: usize, caps: u32) -> *mut c_void;
+    fn heap_caps_aligned_alloc(alignment: usize, size: usize, caps: u32) -> *mut c_void;
+    fn heap_caps_free(ptr: *mut c_void);
+    fn heap_caps_realloc(ptr: *mut c_void, size: usize, caps: u32) -> *mut c_void;
+}
+
+pub struct InternalHeap;
+
+// ESP-IDF esp_heap_caps.h: byte-addressable internal RAM, including on S3.
+const HEAP_CAPS: u32 = (1 << 2) | (1 << 11);
+
+unsafe impl GlobalAlloc for InternalHeap {
+    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+        // The Rust owner releases this allocation through dealloc; null means OOM.
+        if layout.align() > 4 {
+            heap_caps_aligned_alloc(layout.align(), layout.pad_to_align().size(), HEAP_CAPS).cast()
+        } else {
+            heap_caps_malloc(layout.size(), HEAP_CAPS).cast()
+        }
+    }
+
+    unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, size: usize) -> *mut u8 {
+        if layout.align() <= 4 {
+            return heap_caps_realloc(ptr.cast(), size, HEAP_CAPS).cast();
+        }
+        let replacement = self.alloc(Layout::from_size_align_unchecked(size, layout.align()));
+        if !replacement.is_null() {
+            core::ptr::copy_nonoverlapping(ptr, replacement, layout.size().min(size));
+            self.dealloc(ptr, layout);
+        }
+        replacement
+    }
+
+    unsafe fn dealloc(&self, ptr: *mut u8, _layout: Layout) {
+        heap_caps_free(ptr.cast());
+    }
+}
+
+#[cfg(target_os = "none")]
+unsafe extern "C" {
+    pub fn malloc(bytes: usize) -> *mut u8;
+    pub fn free(data: *mut u8);
+    // SAFETY: The heap queries report sizes for any capability mask.
+    pub safe fn heap_caps_get_free_size(caps: u32) -> usize;
+    // SAFETY: A capability mask does not borrow any caller state.
+    pub safe fn heap_caps_get_largest_free_block(caps: u32) -> usize;
+}
+
+#[cfg(target_os = "none")]
+pub fn allocate_psram(bytes: usize) -> *mut u8 {
+    // SAFETY: HalMemory::allocatePsram uses SPIRAM | 8BIT, no caller pointers.
+    unsafe { heap_caps_malloc(bytes, (1 << 10) | (1 << 2)).cast() }
+}
+
+#[cfg(target_os = "none")]
+/// # Safety
+/// The block must have come from allocate_psram and still be exclusively owned.
+pub unsafe fn release_psram(data: *mut u8) {
+    heap_caps_free(data.cast())
+}
+
+#[cfg(not(target_os = "none"))]
+pub fn trace(bytes: &[u8]) {
+    // Use an unbuffered write even from the allocator. No recursion through stdio.
+    unsafe extern "C" {
+        fn write(fd: i32, data: *const u8, len: usize) -> isize;
+    }
+    // SAFETY: stdout consumes this complete borrow synchronously.
+    unsafe {
+        write(1, bytes.as_ptr(), bytes.len());
+    }
+}

@@ -2,7 +2,9 @@ extern crate alloc;
 
 use super::abi;
 use alloc::{collections::TryReserveError, vec::Vec};
-use core::{ffi::c_void, ptr::NonNull};
+use core::ffi::c_void;
+#[cfg(not(crust_shipping))]
+use core::ptr::NonNull;
 
 /// Owned text has one trailing NUL so native painting borrows without allocating.
 #[derive(Default)]
@@ -177,8 +179,13 @@ impl Recent {
 }
 
 pub struct Buffer {
+    #[cfg(crust_shipping)]
+    memory: crust_platform::Buffer,
+    #[cfg(not(crust_shipping))]
     data: NonNull<u8>,
+    #[cfg(not(crust_shipping))]
     len: usize,
+    #[cfg(not(crust_shipping))]
     domain: abi::MemoryDomain,
     services: &'static abi::Resources,
 }
@@ -195,6 +202,12 @@ impl Buffer {
         data: *mut u8,
         len: usize,
     ) -> Option<Self> {
+        #[cfg(crust_shipping)]
+        return Some(Self {
+            memory: crust_platform::Buffer::from_raw(data, len, domain)?,
+            services,
+        });
+        #[cfg(not(crust_shipping))]
         Some(Self {
             data: NonNull::new(data)?,
             len,
@@ -204,6 +217,9 @@ impl Buffer {
     }
 
     pub(crate) fn as_ptr(&self) -> *mut u8 {
+        #[cfg(crust_shipping)]
+        return self.memory.as_ptr();
+        #[cfg(not(crust_shipping))]
         self.data.as_ptr()
     }
 
@@ -212,27 +228,37 @@ impl Buffer {
         domain: abi::MemoryDomain,
         len: usize,
     ) -> Option<Self> {
-        if len == 0 {
-            return None;
-        }
-        let data = NonNull::new(unsafe { (services.buffer_allocate)(domain, len) })?;
-        Some(Self {
-            data,
-            len,
-            domain,
+        #[cfg(crust_shipping)]
+        return Some(Self {
+            memory: crust_platform::Buffer::allocate(domain, len)?,
             services,
-        })
+        });
+        #[cfg(not(crust_shipping))]
+        {
+            if len == 0 {
+                return None;
+            }
+            let data = NonNull::new(unsafe { (services.buffer_allocate)(domain, len) })?;
+            Some(Self {
+                data,
+                len,
+                domain,
+                services,
+            })
+        }
     }
-
     pub fn len(&self) -> usize {
+        #[cfg(crust_shipping)]
+        return self.memory.byte_len();
+        #[cfg(not(crust_shipping))]
         self.len
     }
 
     fn span(&self, offset: usize, bytes: usize) -> Option<*mut u8> {
-        if bytes == 0 || offset.checked_add(bytes)? > self.len {
+        if bytes == 0 || offset.checked_add(bytes)? > self.len() {
             return None;
         }
-        Some(unsafe { self.data.as_ptr().add(offset) })
+        Some(unsafe { self.as_ptr().add(offset) })
     }
 
     pub fn read(&mut self, rect: xp_ui::scene::Rect, offset: usize, bytes: usize) -> bool {
@@ -246,6 +272,7 @@ impl Buffer {
     }
 }
 
+#[cfg(not(crust_shipping))]
 impl Drop for Buffer {
     fn drop(&mut self) {
         unsafe { (self.services.buffer_release)(self.domain, self.data.as_ptr()) };

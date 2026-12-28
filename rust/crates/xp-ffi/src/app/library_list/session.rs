@@ -241,13 +241,7 @@ impl Screen {
     }
     fn read(&self, s: &mut Shelf, path: Text) {
         s.close();
-        current().navigate(abi::Launch::new(
-            abi::READER,
-            abi::LaunchPayload::Reader(abi::ReaderLaunch {
-                path: path.wire(),
-                fast_initial: 0,
-            }),
-        ));
+        current().open_path(path.bytes(), false);
     }
     #[inline(never)]
     fn confirm(&self, s: &mut Shelf, book: Book, delete: bool) {

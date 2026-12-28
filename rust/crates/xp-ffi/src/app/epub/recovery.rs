@@ -68,13 +68,7 @@ impl EpubSession {
             return;
         }
         let app = super::super::app().expect("application initialized");
-        app.navigate(app_abi::Launch::new(
-            app_abi::READER,
-            app_abi::LaunchPayload::Reader(app_abi::ReaderLaunch {
-                path: self.path().wire(),
-                fast_initial: 0,
-            }),
-        ));
+        app.open_path(self.path().bytes(), false);
     }
 
     fn show_failure_choices(

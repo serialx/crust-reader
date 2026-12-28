@@ -439,3 +439,75 @@ fn home_result_callback_completes_before_table_teardown() {
     drop(fixture);
     assert_eq!(state(|s| s.children), 1);
 }
+
+#[test]
+fn open_path_routes_borrowed_bytes() {
+    use Destination::*;
+    assert_eq!(Destination::for_path(b""), Files(b"/"));
+    for path in [b"/a.BmP".as_slice(), b"/a.PNG", b"/a.jpg", b"/a.JpeG"] {
+        assert_eq!(Destination::for_path(path), Bitmap(path));
+    }
+    for path in [b"/a.xTC".as_slice(), b"/a.XtCH"] {
+        assert_eq!(Destination::for_path(path), Xtc(path));
+    }
+    for path in [
+        b"/a.ePub".as_slice(),
+        b"/a.TXT",
+        b"/a.Md",
+        b"/a.jpg.old",
+        b"x",
+    ] {
+        assert_eq!(Destination::for_path(path), Reflowable(path));
+    }
+
+    // CLX1 has two one-byte lengths and one separating slash. Files can go longer.
+    for len in [255 + 1 + 255, 4096] {
+        let mut path = std::vec![0xff; len];
+        path[0] = b'/';
+        path[255] = b'/';
+        path[len - 5..].copy_from_slice(b".xtch");
+        let Xtc(borrowed) = Destination::for_path(&path) else {
+            panic!("long XTC path")
+        };
+        assert!(ptr::eq(borrowed, path.as_slice()));
+    }
+}
+
+#[test]
+fn open_path_keeps_current_screen_and_deferred_input_on_failure() {
+    let _serial = super::dialog_tests::APP_LOCK.lock().unwrap();
+    let _fixture = Fixture::new();
+    let app = app().unwrap();
+    app.replace(app.new_home(0, false).unwrap());
+    let Some(Target::Home(first)) = app.navigation.current() else {
+        panic!("Home")
+    };
+    let mut path = [b'x'; 511];
+    path[0] = b'/';
+    path[255] = b'/';
+    path[506..].copy_from_slice(b".epub");
+    let probe = home_test_allocator::Probe::new(Layout::array::<u8>(path.len() + 1).unwrap());
+    for skip in 0..=1 {
+        app.input
+            .borrow_mut()
+            .classified_action(HomeAction::NextPage);
+        app.input
+            .borrow_mut()
+            .finish_frame(HomeAction::Ignore, true);
+        probe.fail_after(skip, 1);
+        assert!(!app.open_path(&path, false));
+        assert_eq!(probe.counts(), (skip + 1, skip, skip, 0, skip + 1));
+        assert_eq!(app.navigation.pending_kind(), TransitionKind::None);
+        assert!(matches!(app.navigation.current(), Some(Target::Home(p)) if p == first));
+        let mut input = app.input.borrow_mut();
+        input.classified_action(HomeAction::Refresh);
+        input.finish_frame(HomeAction::Ignore, false);
+        assert_eq!(input.action(), HomeAction::NextPage);
+    }
+
+    assert!(app.open_path(b"", false));
+    assert_eq!(app.navigation.pending_kind(), TransitionKind::Replace);
+    assert!(matches!(app.navigation.current(), Some(Target::Home(p)) if p == first));
+    assert!(app.navigation.drain(app));
+    assert!(matches!(app.navigation.current(), Some(Target::Legacy(_))));
+}

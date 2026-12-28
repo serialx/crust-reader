@@ -157,13 +157,7 @@ impl Screen {
                 app.go_home(0, false);
             }
             Some(Route::Read(path)) => {
-                app.navigate(abi::Launch::new(
-                    abi::READER,
-                    abi::LaunchPayload::Reader(abi::ReaderLaunch {
-                        path: path.wire(),
-                        fast_initial: 0,
-                    }),
-                ));
+                app.open_path(path.bytes(), false);
             }
             Some(Route::Firmware(path)) => {
                 self.result.set(path);

@@ -42,7 +42,7 @@ unsafe extern "C-unwind" fn test_action(p: NonNull<c_void>) {
         test_dispatch(
             action,
             (*p.as_ptr().cast::<End>()).state.list.selected as i32,
-            path,
+            Text::from_bytes(path),
         );
         true
     });

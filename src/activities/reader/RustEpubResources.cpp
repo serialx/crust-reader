@@ -619,7 +619,9 @@ void endReaderSleepPage() {
 namespace {
 // Wire layouts and operation order mirror app/epub/toolbar_bands.rs.
 enum class ToolbarOp : uint8_t { Defer };
+#if UINTPTR_MAX == UINT32_MAX
 static_assert(sizeof(HalDisplay::DeferredBaseline) == 8);
+#endif
 }  // namespace
 
 extern "C" bool xp_native_toolbar_prepare(ToolbarOp operation, void* request) {
@@ -658,17 +660,21 @@ struct ReaderOptionAccess {
   int32_t (*selection)(const OptionPopup*);
   int32_t uiFont;
   // Rust fills the request and visits the rows itself (option_popup/rows.rs).
+#if UINTPTR_MAX == UINT32_MAX
   static_assert(sizeof(PopupRequest) == 20 && offsetof(PopupRequest, options) == 16);
   static_assert(sizeof(PresentationSource) == 8 && offsetof(PresentationSource, replay) == 4);
+#endif
   static_assert(sizeof(Rect) == 16);
 #if FREEINK_UC8253_RESIDENT_ONLY
   static_assert(sizeof(DetachedRows::Operations) == 7 * sizeof(void*));
   static_assert(offsetof(DetachedRows::Operations, planBytes) == 5 * sizeof(void*));
+#if UINTPTR_MAX == UINT32_MAX
   // Rust reads the flag of a native receiver (render/actions.rs, allows_changed_source).
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Winvalid-offsetof"
   static_assert(sizeof(DetachedRows) == 12 && offsetof(DetachedRows, allowChangedSource) == 0);
 #pragma GCC diagnostic pop
+#endif
   void (*commit)(OptionPopup*, int32_t, uint8_t, PresentationSource::Replay);
   int32_t (*painted)(const OptionPopup*, uint8_t*);
   int32_t (*visible)(const OptionPopup*, int32_t*);
@@ -1326,7 +1332,8 @@ const XpEpubLeaves& rustEpubResources(GfxRenderer& renderer, MappedInputManager&
       .child_definition_heap =
           [](XpEpubHeap* out) {
             const auto heap = HalMemory::getDefaultHeap();
-            *out = {heap.freeBytes, heap.largestBlockBytes};
+            if (heap.freeBytes > UINT32_MAX || heap.largestBlockBytes > UINT32_MAX) abort();
+            *out = {static_cast<uint32_t>(heap.freeBytes), static_cast<uint32_t>(heap.largestBlockBytes)};
           },
       .child_definition_payload_clear_text =
           [](XpDefinitionPayloadStorage* storage, uint8_t slot) {

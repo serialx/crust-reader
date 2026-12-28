@@ -12,6 +12,7 @@ import replay
 import replay_owners as owners
 import toolbar_replay as toolbar
 
+TABLES = [f"3c000000 0000001c r {toolbar.LIVE}ONCE", f"3c000020 0000001c r {toolbar.LIVE}REPEATED"]
 WRITERS = {
     toolbar.ROOT: (toolbar.MODULE + "record", toolbar.SESSION + "prepare_toolbar"),
     toolbar.PAINT: (toolbar.DELIVER,),
@@ -46,8 +47,10 @@ def linked(requests=toolbar.REQUESTS, writers_of=WRITERS):
                 blocks[writer] += f'10: 03070713 addi a4,a4,48 # {functions[name]["address"]} <{name}>\n14: c838 sw a4,80(s0)\n'
             else:
                 blocks[writer] += f'1: addi a0,a0,2 # {functions[name]["address"]} <{name}>\n'
-    blocks[toolbar.ROOT] += "".join(f"1: addi a0,a0,2 # {at} <{toolbar.LIVE}{table}>\n"
-                                    for at, table in (("3c000000", "ONCE"), ("3c000020", "REPEATED")))
+    blocks[toolbar.ROOT] += ("20: 3c000637 lui a2,0x3c000\n"
+                             "24: 00060613 mv a2,a2\n"
+                             "28: 3c000637 lui a2,0x3c000\n"
+                             f"2c: 02060613 addi a2,a2,32 # 3c000020 <{toolbar.LIVE}REPEATED>\n")
     for caller, op in requests.items():
         blocks[caller] += f"1: li\ta0,{op}\n2: jal\t42001000 <{toolbar.PREPARE}>\n"
     blocks[toolbar.MODULE + "pending::pending"] += f"2: jal\t42002000 <{toolbar.QUERY}>\n"
@@ -62,6 +65,27 @@ def linked(requests=toolbar.REQUESTS, writers_of=WRITERS):
 
 
 class ToolbarReplay(unittest.TestCase):
+    def test_table_below_the_page_boundary(self):
+        name = toolbar.LIVE + "ONCE"
+        body = f"10: 3c001637 lui a2,0x3c001\n14: f8060613 addi a2,a2,-128 # 3c000f80 <{name}>\n"
+        symbols = [f"3c000f80 0000001c r {name}"]
+        self.assertEqual(toolbar.table_address(body, symbols, "ONCE"), 0x3c000f80)
+        with self.assertRaises(ConfigError):
+            toolbar.table_address(body.replace("f8060613", "f8460613"), symbols, "ONCE")
+
+    def test_table_address_must_match_the_load(self):
+        functions, blocks, words = linked()
+        body = blocks[toolbar.ROOT]
+        with patch.object(toolbar, "_elf_words", lambda elf, at, count: words[at]):
+            for old, new in (("3c000637 lui a2,0x3c000", "3c001637 lui a2,0x3c001"),
+                             ("00060613", "00160613"), ("mv a2,a2", "mv a2,a1"),
+                             ("24:", "26:"), ("02060613 addi a2,a2,32", "02460613 addi a2,a2,36")):
+                with self.subTest(change=new), self.assertRaisesRegex(ConfigError, "Missing toolbar table"):
+                    toolbar.evidence(functions, {**blocks, toolbar.ROOT: body.replace(old, new, 1)}, b"", TABLES)
+            wrong = [TABLES[0].replace("3c000000", "3c001000"), TABLES[1]]
+            with self.assertRaisesRegex(ConfigError, "Missing toolbar table"):
+                toolbar.evidence(functions, blocks, b"", wrong)
+
     def test_aligned_feed_writer(self):
         functions, blocks, words = linked()
         writer, = WRITERS[toolbar.FEED]
@@ -80,7 +104,7 @@ class ToolbarReplay(unittest.TestCase):
         def prove(candidate, extra=""):
             listing = {**blocks, writer: candidate, "other": extra}
             refs = replay.function_references(functions, listing, symbols)
-            return toolbar.evidence(functions, refs, b"")[toolbar.FEED]
+            return toolbar.evidence(functions, refs, b"", TABLES)[toolbar.FEED]
 
         with patch.object(toolbar, "_elf_words", lambda elf, at, count: words[at]):
             self.assertEqual(set(prove(body)), {writer})
@@ -128,29 +152,29 @@ class ToolbarReplay(unittest.TestCase):
     def test_writers_and_tables(self):
         functions, blocks, words = linked()
         with patch.object(toolbar, "_elf_words", lambda elf, at, count: words[at]):
-            found = toolbar.evidence(functions, blocks, b"")
+            found = toolbar.evidence(functions, blocks, b"", TABLES)
             self.assertEqual((found["ONCE"], found["REPEATED"]), (words[0x3c000000], words[0x3c000020]))
             for row in words.values():
                 for i in range(7):
                     original, row[i] = row[i], 2
                     with self.subTest(word=i), self.assertRaisesRegex(ConfigError, "Changed toolbar table"):
-                        toolbar.evidence(functions, blocks, b"")
+                        toolbar.evidence(functions, blocks, b"", TABLES)
                     row[i] = original
             for name in WRITERS:
                 extra = f'1: addi a0,a0,2 # {functions[name]["address"]} <{name}>\n'
                 with self.subTest(new=name), self.assertRaisesRegex(ConfigError, "Review writers of"):
-                    toolbar.evidence(functions, {**blocks, "other": extra}, b"")
+                    toolbar.evidence(functions, {**blocks, "other": extra}, b"", TABLES)
             with self.assertRaisesRegex(ConfigError, "Missing toolbar table"):
                 # The receipt also holds the inlined writer of the pending rows.
                 kept = "\n".join(line for line in blocks[toolbar.ROOT].splitlines() if toolbar.PENDING_PAINT in line)
-                toolbar.evidence(functions, {**blocks, toolbar.ROOT: kept}, b"")
+                toolbar.evidence(functions, {**blocks, toolbar.ROOT: kept}, b"", TABLES)
 
     def test_the_receipt_can_hold_the_delivery(self):
         functions, blocks, words = linked(writers_of=INLINED)
         with patch.object(toolbar, "_elf_words", lambda elf, at, count: words[at]):
-            toolbar.evidence(functions, blocks, b"")
+            toolbar.evidence(functions, blocks, b"", TABLES)
             with self.assertRaisesRegex(ConfigError, "Review writers of"):
-                toolbar.evidence({**functions, toolbar.DELIVER: dict(address="42000900")}, blocks, b"")
+                toolbar.evidence({**functions, toolbar.DELIVER: dict(address="42000900")}, blocks, b"", TABLES)
         drop = "10:\t4250\tlw\ta2,4(a2)\n12:\t852e\tmv\ta0,a1\n14:\t9602\tjalr\ta2\n"
         self.assertEqual(toolbar.drops(drop), {"14"})
         self.assertEqual(toolbar.drops(drop.replace("4(a2)", "16(a2)")), set())
@@ -163,25 +187,25 @@ class ToolbarReplay(unittest.TestCase):
     def test_every_request_is_pinned(self):
         functions, blocks, words = linked(toolbar.REQUESTS)
         with patch.object(toolbar, "_elf_words", lambda elf, at, count: words[at]):
-            toolbar.evidence(functions, blocks, b"")
+            toolbar.evidence(functions, blocks, b"", TABLES)
             for caller, op in toolbar.REQUESTS.items():
                 changed = blocks[caller].replace(f"li\ta0,{op}", f"li\ta0,{op + 1}")
                 missing = blocks[caller].replace(f"<{toolbar.PREPARE}>", "<other>")
                 for block in (changed, missing):
                     with self.subTest(caller, block=block), self.assertRaisesRegex(
                             ConfigError, "Review toolbar requests"):
-                        toolbar.evidence(functions, {**blocks, caller: block}, b"")
+                        toolbar.evidence(functions, {**blocks, caller: block}, b"", TABLES)
 
     def test_the_release_may_defer_the_update_itself(self):
         release = f"<{toolbar.MODULE}pending::Frame>::release"
         functions, blocks, words = linked({release: 0})
         with patch.object(toolbar, "_elf_words", lambda elf, at, count: words[at]):
-            toolbar.evidence(functions, blocks, b"")
+            toolbar.evidence(functions, blocks, b"", TABLES)
             # The request may not be missing, and no other one may take its place or join it.
             once = blocks[release]
             for body in ("", once.replace("li\ta0,0", "li\ta0,1"), once + once.replace("li\ta0,0", "li\ta0,1")):
                 with self.subTest(body=body), self.assertRaisesRegex(ConfigError, "Review toolbar requests"):
-                    toolbar.evidence(functions, {**blocks, release: body}, b"")
+                    toolbar.evidence(functions, {**blocks, release: body}, b"", TABLES)
 
     def test_each_request_is_one_known_constant(self):
         functions, blocks, words = linked()
@@ -189,14 +213,14 @@ class ToolbarReplay(unittest.TestCase):
             for caller, op in toolbar.REQUESTS.items():
                 changed = blocks[caller].replace(f"li\ta0,{op}", f"li\ta0,{op + 1}")
                 with self.subTest(caller), self.assertRaisesRegex(ConfigError, "Review toolbar requests"):
-                    toolbar.evidence(functions, {**blocks, caller: changed}, b"")
+                    toolbar.evidence(functions, {**blocks, caller: changed}, b"", TABLES)
             pending = toolbar.MODULE + "pending::pending"
             # Only this function asks, and the leaf calls nothing.
             ask = f"2: jal\t42002000 <{toolbar.QUERY}>\n"
             for change in ({pending: blocks[pending].replace(ask, "")}, {"other": ask},
                            {toolbar.QUERY: "1: jal\t42003000 <other>\n"}, {toolbar.QUERY: "1: jalr\ta5\n"}):
                 with self.subTest(change), self.assertRaisesRegex(ConfigError, "Review toolbar baseline query"):
-                    toolbar.evidence(functions, {**blocks, **change}, b"")
+                    toolbar.evidence(functions, {**blocks, **change}, b"", TABLES)
         call = "2: jal\t10 <entry>\n"
         self.assertEqual(popups.requests({"a": "1: li\ta0,3\n" + call, "entry": call}, "entry"), {("a", 3)})
         for body in (call, "1: li\ta0,3\n1: mv\ta0,s1\n" + call):

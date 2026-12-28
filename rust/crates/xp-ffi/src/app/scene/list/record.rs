@@ -90,6 +90,30 @@ pub(in crate::app) unsafe fn space(font: i32) -> Files {
     files
 }
 
+// Pixel binding can replace an SD menu style with a table built without
+// kerning or ligatures. Track the tables used for layout, not the capacity
+// reserved for them by the previous prewarm.
+#[cfg(feature = "sd-font-catalog")]
+fn menu_tables(
+    control: &mut xp_core::sdfont::control::Control<'_>,
+    menu: &[xp_core::font::loaded::Entry; 3],
+) -> u32 {
+    let mut tables = 0;
+    for entry in menu {
+        let Some(face) = control.face(entry.id) else {
+            continue;
+        };
+        for style in 0..4 {
+            tables <<= 2;
+            if let Some(s) = face.parsed().style(style) {
+                tables |= u32::from(s.mini.kern_left_entry_count != 0);
+                tables |= u32::from(s.mini.ligature_pair_count != 0) << 1;
+            }
+        }
+    }
+    tables
+}
+
 /// Record a scene that starts with a clear. The recorder and its labels are not
 /// used after this call.
 #[inline(never)]
@@ -102,11 +126,12 @@ pub(in crate::app) unsafe fn list(
 ) -> Result<Recorded, Refusal> {
     let t = &page.glyphs;
     let fonts = page.fonts;
-    let _files = Files::begin(fonts);
-    for retry in [false, true] {
+    let mut pin = false;
+    for _ in 0..2 {
+        let _files = (!pin).then(|| Files::begin(fonts));
         let mut plan = create(&page.glyphs, budget).ok_or(Refusal::Memory)?;
         let raw = ptr::from_mut(&mut *plan);
-        if !(if retry {
+        if !(if pin {
             xp_font_screen_pin_resident(fonts)
         } else {
             xp_font_screen_scan_pixels(fonts)
@@ -125,7 +150,7 @@ pub(in crate::app) unsafe fn list(
         );
         // Read this before the binding, which also moves the font table.
         let stable = captured == generation(fonts);
-        if retry {
+        if pin {
             if !xp_font_screen_end(fonts) {
                 return Err(Refusal::Memory);
             }
@@ -135,14 +160,26 @@ pub(in crate::app) unsafe fn list(
             } else {
                 ptr::null_mut()
             };
+            #[cfg(feature = "sd-font-catalog")]
+            let tables = || menu_tables(crate::font_sd::control(fonts), &(*fonts).builtin_ui);
+            #[cfg(feature = "sd-font-catalog")]
+            let measured = tables();
             match xp_font_screen_load_pixels(fonts, KERNING, bound) {
-                // Only an independent reader face needs another recording.
-                ScreenPixels::Reloaded => continue,
+                ScreenPixels::Reloaded => {
+                    pin = true;
+                    continue;
+                }
                 ScreenPixels::Resident => {}
                 admission @ (ScreenPixels::Bound | ScreenPixels::Degraded) => {
                     if matches!(admission, ScreenPixels::Degraded) {
                         log(b"List used built-in glyphs for unavailable SD characters");
                         partial = true;
+                    }
+                    // Replay will measure with the new tables. Drop this plan
+                    // and repeat with fresh file metrics before any transfer.
+                    #[cfg(feature = "sd-font-catalog")]
+                    if !partial && measured != 0 && measured != tables() {
+                        continue;
                     }
                     captured = generation(fonts);
                 }

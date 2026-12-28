@@ -39,9 +39,21 @@ TextSettings TimezonePicker UsbDrive WifiSelection XtcReader XtcReaderChapterSel
 """.split())
 
 
+def supplemental(suite):
+    """Published-image guards outside the stock coverage and step 57 matrices."""
+    home = receipts.read(rec.HERE / 'roundedraff-home-clock.json')
+    preview = next(g for g in suite['groups'] if g['id'] == 'draw-sd-preview')
+    percentage = dict(preview, id='draw-sd-preview-percentage',
+                      settings=dict(preview['settings'], statusBarBattery=1, hideBatteryPercentage=0))
+    return [home, percentage]
+
+
 def stock():
     names = sorted(n for group in select_cases.inventory().values() for n in group if n.startswith('x3-'))
-    return dict(receipts.selections(names))
+    cases = dict(receipts.selections(names))
+    for group in supplemental(core_set.suite()):
+        cases[themes.case_name(group, 'x3', 0, 0)] = (group, 'x3', 0, 0)
+    return cases
 
 
 def classify(suite, selection):

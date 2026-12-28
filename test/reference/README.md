@@ -82,6 +82,25 @@ screenshot uptime, the check build's dated sleep-cache path and image cache
 suffixes get special handling. A new version string can change
 the pixels again. Heap, SDK calls, timing and raw wire framing are outside this check.
 
+### Home and status bar guards
+
+The published index also covers [RoundedRaff Home with the clock](roundedraff-home-clock.json),
+the SD font status preview with a battery percentage, and the dark preview.
+The first two are supplemental so the stock coverage matrix and step 57
+inventory stay unchanged. The percentage case inherits the stock preview
+with only the battery settings changed. The dark case uses the stock group.
+
+Use the same build and emulator arguments as for a stock receipt.
+`guard_receipts.py` enables the extra groups for the Crust capture.
+The ordinary `crosspoint.py capture` accepts each name for the published BIN.
+
+```sh
+python3 test/reference/guard_receipts.py parent --build "$BUILD" --emulator-identity "$IDENTITY" \
+    --gdb "$GDB" --jobs 1 --store "$D/guard-cache" --out "$D/guards" --cases \
+    x3-o0-d0-roundedraff-home-clock x3-o0-d0-draw-sd-preview-percentage x3-o0-d1-draw-sd-preview
+python3 test/reference/crosspoint.py compare "$D/guards"
+```
+
 ### Retire repaired causes
 
 Run `python3 test/reference/crosspoint.py retire CAUSE ...` with the codes

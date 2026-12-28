@@ -7,7 +7,7 @@ use core::{
     ptr, slice,
 };
 use xp_core::{
-    font::Font,
+    font::{raw::FontData, Font},
     glyph::{GlyphTarget, Surface},
     textm::to_pixel,
 };
@@ -58,8 +58,12 @@ pub(crate) struct Alphabet {
 impl Alphabet {
     // The clock and battery may change after the scan. Prepare the complete
     // alphabet and detach mutable bitmap bytes before releasing the font loan.
-    #[optimize(speed)]
     pub(crate) unsafe fn from_fonts(fonts: *const Owner, id: i32) -> Option<Box<Self>> {
+        Self::capture(fonts, id, false)
+    }
+
+    #[optimize(speed)]
+    pub(crate) unsafe fn capture(fonts: *const Owner, id: i32, clock: bool) -> Option<Box<Self>> {
         #[cfg(all(
             feature = "sd-font-catalog",
             any(feature = "display-uc8253", feature = "app-test")
@@ -82,6 +86,21 @@ impl Alphabet {
         if !data.groups.is_null() || data.vector_bitmap_handler.is_some() {
             return None;
         }
+        Self::freeze(fonts, id, data, fallback, clock)
+    }
+
+    #[inline(always)]
+    pub(crate) unsafe fn freeze(
+        _fonts: *const Owner,
+        _id: i32,
+        data: &FontData,
+        fallback: Option<&FontData>,
+        _clock: bool,
+    ) -> Option<Box<Self>> {
+        #[cfg(all(feature = "sd-font-catalog", feature = "display-uc8253"))]
+        let file = _clock && fallback.is_some() && (*(*_fonts).cache.get()).file_metrics();
+        #[cfg(all(feature = "sd-font-catalog", feature = "display-uc8253"))]
+        let style = data.glyph_miss_ctx.addr() & 3;
         let mut table = stable_owner::allocate(|p: *mut Self| {
             p.write_bytes(0, 1);
             ptr::addr_of_mut!((*p).pixels).write(alloc::vec::Vec::new());
@@ -89,14 +108,33 @@ impl Alphabet {
         })?;
         let mut total = 0;
         for (i, &ch) in CHARS.iter().enumerate() {
-            let (face, index) = if let Some(index) = Font::new(data).glyph_index(ch.into()) {
-                (data, index)
+            let cp = u32::from(ch);
+            let resident = Font::new(data).glyph_index(cp);
+            // The list borrows the current tables until binding. Consult the
+            // full SD intervals before treating a resident miss as absent.
+            #[cfg(all(feature = "sd-font-catalog", feature = "display-uc8253"))]
+            let missing = if file && resident.is_none() && ch != b'%' {
+                let sd = crate::font_sd::control(_fonts).face(_id)?;
+                if sd.metric_offset(style, cp).is_some() {
+                    Some(crate::font_sd::metrics::glyph(sd, style, cp)?.read())
+                } else {
+                    None
+                }
+            } else {
+                None
+            };
+            #[cfg(not(all(feature = "sd-font-catalog", feature = "display-uc8253")))]
+            let missing: Option<xp_core::font::raw::Glyph> = None;
+            let (face, index, g) = if let Some(index) = resident {
+                (data, Some(index), data.glyph_at(index))
+            } else if let Some(g) = missing {
+                (data, None, g)
             } else {
                 let saved = fallback?;
-                (saved, Font::new(saved).glyph_index(ch.into())?)
+                let index = Font::new(saved).glyph_index(cp)?;
+                (saved, Some(index), saved.glyph_at(index))
             };
             let font = Font::new(face);
-            let g = face.glyph_at(index);
             let digit = &mut table.digits[i];
             digit.two_bit = face.is2_bit;
             digit.glyph = Ink {
@@ -111,16 +149,18 @@ impl Alphabet {
             }
             digit.pixels = if bytes == 0 {
                 ptr::NonNull::<u8>::dangling().as_ptr()
+            } else if index.is_none() {
+                ptr::null() // Filled directly in the detached buffer below.
             } else if !face.glyph_miss_ctx.is_null() {
                 #[cfg(not(feature = "sd-font-catalog"))]
                 return None;
                 #[cfg(feature = "sd-font-catalog")]
                 {
-                    let sd = crate::font_sd::control(fonts).face(id)?;
+                    let sd = crate::font_sd::control(_fonts).face(_id)?;
                     sd.screen_glyph_bitmap(
                         face.glyph_miss_ctx.addr() & 3,
                         face,
-                        face.record(index).cast(),
+                        face.record(index?).cast(),
                     )?
                 }
             } else {
@@ -142,7 +182,23 @@ impl Alphabet {
         }
         if fallback.is_some() {
             table.pixels.try_reserve_exact(total).ok()?;
-            for digit in &mut table.digits {
+            for (&_ch, digit) in CHARS.iter().zip(&table.digits) {
+                if digit.pixels.is_null() {
+                    #[cfg(all(feature = "sd-font-catalog", feature = "display-uc8253"))]
+                    {
+                        let start = table.pixels.len();
+                        table.pixels.resize(start + digit.size(), 0);
+                        crate::font_sd::metrics::clock_pixels(
+                            crate::font_sd::control(_fonts).face(_id)?,
+                            style,
+                            _ch.into(),
+                            &mut table.pixels[start..],
+                        )?;
+                        continue;
+                    }
+                    #[cfg(not(all(feature = "sd-font-catalog", feature = "display-uc8253")))]
+                    return None;
+                }
                 table
                     .pixels
                     .extend_from_slice(slice::from_raw_parts(digit.pixels, digit.size()));

@@ -28,7 +28,18 @@ class LiveReaderTests(unittest.TestCase):
         self.assertIn("popup_show", layouts["EPUB"][1])
         self.assertIn("thumbnail_path", layouts["App"][1])
         self.assertIn("screenshot_source", layouts["Runtime"][1])
+        self.assertNotIn("yield_task", layouts["Runtime"][1])
         self.assertIn("Runtime.render_lock", policy["patch"])
+
+    def test_lost_runtime_slot(self):
+        spec = self.config["root_tables"]["Runtime"]
+        text = (ROOT / spec["source"]).read_text()
+        with tempfile.TemporaryDirectory() as directory:
+            path = pathlib.Path(directory) / "runtime.cpp"
+            path.write_text(text.replace(".raw_input_sample =", ".old_raw_input_sample ="))
+            spec["source"] = str(path)
+            with self.assertRaisesRegex(ValueError, "Runtime: .*missing .*raw_input_sample"):
+                guard.source_layouts(ROOT, self.config)
 
     def test_missing_named_root(self):
         del self.config["root_tables"]["Runtime"]

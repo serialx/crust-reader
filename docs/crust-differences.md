@@ -305,11 +305,14 @@ The limits depend on free memory and where the comment starts.
 rel-comment65439-small, pub-comment32670-small and pub-comment32671-small.
 See also {ui,cp}-{attr,pi}100000-small and {rel,pub}-original-steps. -->
 
-NEXT restores the **Back** hint on the reader’s error page on the X3 and X4.
-It had been missing since 2.1.0-crust.1.
+On the X3 and X4, CrossPoint shows a **Back** hint on this error page and
+when it says “Bluetooth still busy. Reopen the book”. Crust has omitted the
+hint on both pages since 2.1.0-crust.1. The **Back** button still works.
 
-<!-- HINT56, reader-index-failed (test/ui_screens/README.md, lines 93–98).
-In 2.1.0-crust.1 see book_render.rs lines 650–662 and GfxRenderer.cpp lines 133–140. -->
+<!-- Crust book_render.rs lines 466, 539, 721–734 and 949, popup.rs lines 365–387
+and 410–437. In 2.1.0-crust.1 see book_render.rs lines 650–662 and GfxRenderer.cpp
+lines 133–140. CrossPoint 2.1.0 EpubReaderActivity.cpp lines 1775–1781, 1853,
+1905 and 1988. -->
 
 When we tried to open a chapter with a single word of 100,000 letters in
 the X3 emulator, Crust returned to the file list. CrossPoint 2.1.0 restarted.

@@ -64,7 +64,7 @@ def borrowers():
     }
 
 
-def reference(tmp, source, text, archive):
+def reference(tmp, source, text):
     # The frozen native callbacks must run the old Rust owner even after
     # production stops exporting XpDictionaryRequest. Keep the five ABI
     # names private to this executable. Both copies share the byte algorithms.
@@ -79,7 +79,6 @@ def reference(tmp, source, text, archive):
                 prefix = f'{visibility} unsafe extern "C" fn xp_dictionary_{entry}('
                 code = code.replace(prefix, f'#[export_name = "frozen_{entry}"]\n' + prefix)
         (tmp / 'dictionary' / (name + '.rs')).write_text(code)
-    deps = archive.resolve().parent / 'deps'
     # Pull only the shared codecs. Linking the whole core twice duplicates
     # its exported language tables in the same executable.
     core = FFI.parent.parent / 'xp-core/src'
@@ -92,11 +91,7 @@ mod book_io {{ #[path = "{core}/book_io/txt.rs"] pub mod txt; }}
 mod dictionary;
 """
     text = '#![feature(optimize_attribute)]\n' + text.replace(part(text, 'mod dictionary {', 'mod settings {'), modules)
-    extra = ['-L', f'dependency={deps}']
-    for dep in ('miniz_oxide', 'lexical_parse_float'):
-        path = max(deps.glob(f'lib{dep}-*.rlib'), key=lambda f: f.stat().st_mtime_ns)
-        extra.extend(['--extern', f'{dep}={path}'])
-    return text, extra
+    return text
 
 
 def build(directory, source, side, archive):
@@ -128,11 +123,18 @@ def build(directory, source, side, archive):
         'BYTES': part((FFI / 'dictionary/mod.rs').read_text(), 'unsafe fn bytes', '\nmod definition;'),
     }.items():
         text = text.replace('@' + label + '@', str(body))
-    extra = []
+    # Both generated owners use the allocator extracted from the current runtime.
+    deps = archive.resolve().parent / 'deps'
+    crates = ['crust_sys']
     if side == 'old':
-        text, extra = reference(tmp, source, text, archive)
-    if side == 'new':
+        text = reference(tmp, source, text)
+        crates.extend(['miniz_oxide', 'lexical_parse_float'])
+    else:
         text = '#![feature(optimize_attribute)]\n' + text
+    extra = ['-L', f'dependency={deps}']
+    for dep in crates:
+        path = max(deps.glob(f'lib{dep}-*.rlib'), key=lambda f: f.stat().st_mtime_ns)
+        extra.extend(['--extern', f'{dep}={path}'])
     (tmp / 'rows.rs').write_text(text + page_probe(tmp, source))
     obj = tmp / 'librows.a'
     subprocess.run(['rustc', '--edition=2021', '--crate-type=staticlib', '-Clto=fat', '-O',

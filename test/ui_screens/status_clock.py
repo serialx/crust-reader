@@ -5,7 +5,6 @@ from pathlib import Path
 
 import capture
 import contracts
-import core_set
 import fault
 import fixtures
 from presentation_faults import CHORD
@@ -14,7 +13,7 @@ from sd_ui_sleep import check_picture
 
 
 def run(args):
-    suite = core_set.suite()
+    suite = json.loads(Path(__file__).with_name('screens.json').read_text())
     group = next(g for g in suite['groups'] if g['id'] == 'draw-sd-' + args.screen)
     contract = contracts.expected_contract(suite, group, 'x3', 0, 0)
     root = args.out.resolve()

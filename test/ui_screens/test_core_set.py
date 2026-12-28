@@ -294,6 +294,17 @@ class Derivation(unittest.TestCase):
                 core_set.derive(args)
             self.assertFalse(args.out.exists())
 
+    def test_exercise_rows_in_a_stock_plan(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'plan'
+            index = select_cases.inventory()
+            names = ['x3-o0-d0-files-t2', 'exercise/x3-epub-png-cover']
+            path.write_text('\n'.join(names))
+            self.assertEqual(core_set.planned(path, index), set(names))
+            path.write_text('exercise/x3-unknown\n')
+            with self.assertRaisesRegex(ValueError, 'Undeclared cases.*exercise/x3-unknown'):
+                core_set.planned(path, index)
+
     def test_plan_and_batches(self):
         index = select_cases.inventory()
         groups = core_set.matrix(index, core_set.suite())

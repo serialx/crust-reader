@@ -76,7 +76,7 @@ af98fd90fbcef693a1bed8852217f47ccccbc80bf54d2718eeeda3804f516bd9  rust/crates/xp
 bcc21956c4512bb6c0c111e9fbd00bcf2a85152a13da3aed4ae6699eba7a25fd  rust/crates/xp-ffi/src/app/home/masks.rs
 f6397f3a7283ab631baa6668566d638e2b10583dc49f67f61ed7a3a0b877a879  rust/crates/xp-ffi/src/app/home_books.rs
 6ab4eebe119bf9475280ce6b911fa5c0c1337719ab67ed54d65efc646ef5065e  rust/crates/xp-ffi/src/app/home_thumbnail.rs
-94435ffb80c6b46c08162bcd7fb1755d383c36ae73203de2a3ff53b838b38aa3  rust/crates/xp-ffi/src/app/resources.rs
+52acb5a3d89f9cd38af466dad0c2feefab6ae5cb8b205ce14364be7228a0c6d5  rust/crates/xp-ffi/src/app/resources.rs
 41f1c932eacf16aa3a5f1c409cf24dd652e9a2523971d3f58a9a6c51f39435ce  rust/crates/xp-ffi/src/app/epub/recovery.rs
 5a9070584982b36343297a53b684348fc1a1d65476f9ec2726d9eb951f122bb2  rust/crates/xp-ffi/include/xp_app.h
 68ff0f8a65a7906df8cf8998cf64a60c225d095b178f40c185099e479f26ade3  src/activities/RustAppResources.cpp

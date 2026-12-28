@@ -157,14 +157,19 @@ impl View<'_, '_> {
     }
     fn popup(&mut self, state: &State, feedback: &mut Feedback) -> Result<(), Error> {
         let l = *self.layout;
-        let screen = l.list.list.screen;
+        use crate::utility::{centered, dialog_width, option_rows};
+        let bounds = if l.list.safe.h > 0 {
+            l.list.safe
+        } else {
+            l.list.list.area
+        };
         let font = l.list.list.font;
         let line = self.rows.line(font)?;
         if !(1..=512).contains(&line) {
             return Err(Error::Invalid);
         }
         let line = line as i16;
-        let width = (screen.w * 3 / 4).min(screen.w - 2 * l.popup_side_margin);
+        let width = dialog_width(bounds, l.popup_side_margin);
         let inner = width - 2 * l.popup_padding;
         if inner <= 0 {
             return Err(Error::Invalid);
@@ -176,20 +181,15 @@ impl View<'_, '_> {
             0
         };
         let button_h = line + 2 * l.selection_padding;
-        let height = (2 * l.popup_padding
-            + title_h
-            + l.popup_gap
-            + body_h
-            + l.popup_gap
-            + 2 * button_h
-            + l.popup_gap)
-            .min(screen.h);
-        let card = rect(
-            (screen.w - width) / 2,
-            (screen.h - height) / 2,
-            width,
-            height,
+        let chrome = 2 * l.popup_padding + title_h + l.popup_gap + body_h;
+        let step = button_h + l.popup_gap;
+        let rows = option_rows(
+            bounds.h - 2 * l.popup_side_margin - chrome,
+            step,
+            2,
+            state.popup_selected.into(),
         );
+        let card = centered(bounds, width, chrome + rows.len() as i16 * step);
         feedback.popup = card;
         self.arena.push(Command {
             rect: card,
@@ -219,21 +219,18 @@ impl View<'_, '_> {
                 1,
             )?;
         }
-        let top = card.y + card.h - l.popup_padding - 2 * button_h - l.popup_gap;
-        for (index, handle) in [CANCEL, ACCEPT].into_iter().enumerate() {
-            let r = rect(
-                x,
-                top + index as i16 * (button_h + l.popup_gap),
-                inner,
-                button_h,
-            );
+        let top = card.y + chrome - l.popup_padding + l.popup_gap;
+        feedback.options = [Rect::default(); 2];
+        for (row, index) in rows.enumerate() {
+            let index = index as usize;
+            let r = rect(x, top + row as i16 * step, inner, button_h);
             feedback.options[index] = rect(r.x, r.y - (44 - r.h).max(0) / 2, r.w, r.h.max(44));
             let selected = state.popup_selected == index as u8;
             let invert = selected && l.list.list.selection == 0 && l.list.list.radius > 0;
             crate::settings::view::button(
                 self.arena,
                 r,
-                handle,
+                [CANCEL, ACCEPT][index],
                 font,
                 if invert {
                     0

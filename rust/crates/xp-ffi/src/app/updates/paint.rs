@@ -105,6 +105,13 @@ impl Screen {
         );
         let count = data.rows.len() as u16;
         let l = &mut layout.list;
+        if s.popup() {
+            l.safe = xp_ui::utility::option_area(
+                l.list.area,
+                l.hints_height,
+                crate::app::frontlight::xp_panel_orientation(),
+            );
+        }
         let style = &mut l.list;
         let tokens = crate::app::theme_tokens::refresh(style.row_height);
         if l.touch != 0 {

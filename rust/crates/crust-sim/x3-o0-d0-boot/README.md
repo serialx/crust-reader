@@ -1,0 +1,32 @@
+# X3 cold boot, parent bfadf3b8b, ui_oracle
+
+The input and result are independent. Seed a fresh card from `seed.z`, never
+from the expected `settings.json`. The seed is the image staged by
+test/ui_screens/capture.py for x3-o0-d0-boot, before launching the guest.
+Inflate with zlib. Read a little-endian u64 image length, then records of
+a little-endian u32 sector index and 512 bytes. All omitted sectors are zero.
+The final card from the same run changed only /.crosspoint/settings.json.
+The initial file was 274 bytes. The guest resaved 1,619 bytes.
+
+`case.txt` comes from the public cold-start boundary arguments and returns.
+Times are guest milliseconds, with the wake clock sampled in call order.
+The first 1 ms RTOS delay ended in the same millisecond. Button rows give
+tick and down mask, bit 6 for Power. No release was observed before Boot.
+The IMU fields mean begin, standby, has gyro and tick. The RTC fields are
+tick and UTC calendar. Time gives persisted floor and initial system epoch.
+The gauge percentage comes from the stock case contract. Raw voltage and
+current are unknown. The last two rows are the 18 board probes and the
+704 bytes starting at vibration before xp_settings_read changes them.
+They contain only fields from xp_settings_table.h and no native addresses.
+
+`way.tsv` records the first edge number, consecutive count and target.
+The boundary trace selected entries into or out of the linked Rust archive
+[4216972a,42313a50) through xp_reader_view, including the constructor calls.
+Use setup names for aliased FNV and ABI addresses and field names for
+lambda slots. Eight xp_platform lock entries use the same names as the
+host guards. Returns, interior jumps and logging text are outside the list.
+
+`wire` is the first 54 rows from the guest wire plugin with the RESET
+timestamp removed. `splash.z` holds the guest boot shot in native order
+using the conversion in test/reference/panel.py. Only the separate
+controller check may read that image. It is never an application input.

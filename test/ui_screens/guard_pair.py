@@ -352,7 +352,7 @@ def main():
     def take(side, number):
         root = args.out / (side if number == 1 else f'{side}-{number}')
         result = run(args, staged[builds[side]], root, identity)
-        heap = network_heap.read(root)
+        heap = network_heap.read(root, builds[side] / 'firmware.elf')
         if heap.peaks is None:
             raise ValueError(f'Missing allocation trace in {root}')
         return result, heap

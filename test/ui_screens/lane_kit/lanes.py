@@ -207,10 +207,15 @@ def compare(args):
         print(name[:-5].replace('+', '/'), 'is missing on one side')
     for name in sorted(sides[0].keys() & sides[1].keys()):
         a, b = sides[0][name], sides[1][name]
+        for side, result in [('parent', a), ('candidate', b)]:
+            for note in result.get('forwarder_notes', []):
+                print(side, note)
+            for path in result.get('normalized_overlays', []):
+                print(side, result['case'], path, 'normalized source FAT time and trailing CRC')
         # A panel duration may move by 2 ms. Heap and clock times are printed and not judged here.
         # `frames` are the in-between pictures that the emulator samples in host time. The panel bytes,
         # refreshes and screenshots are judged.
-        fields = [k for k in sorted(a.keys() | b.keys()) if k not in ('timing', 'heap', 'seconds', 'frames') and a.get(k) != b.get(k)]
+        fields = [k for k in sorted(a.keys() | b.keys()) if k not in ('timing', 'heap', 'seconds', 'frames', 'forwarder_notes') and a.get(k) != b.get(k)]
         if len(a['timing']) != len(b['timing']) or any(abs(x - y) > 2 for x, y in zip(a['timing'], b['timing'])):
             fields.append('duration')
         heap = [f'{x[0]} {y[1] - x[1]:+} {y[2] - x[2]:+} {y[3] - x[3]:+}' for x, y in zip(a['heap'], b['heap']) if x != y]

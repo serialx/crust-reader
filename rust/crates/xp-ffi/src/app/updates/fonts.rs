@@ -171,7 +171,12 @@ impl Screen {
         );
         self.cancel
             .set(self.model.with(|m| m.state.cancel_requested != 0));
-        self.request(true)
+        // One clock per visit, shared by all files. Only progress paints are limited.
+        let now = app.runtime.now_ms;
+        if now().wrapping_sub(self.last_font_paint_ms.get()) >= 5_000 {
+            self.last_font_paint_ms.set(now());
+            self.request(true)
+        }
     }
     // Only the loop changes the catalogue. A render can read it at the
     // same time. Every mutation excludes the renderer with the resource lock.

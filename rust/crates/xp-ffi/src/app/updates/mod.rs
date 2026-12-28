@@ -59,6 +59,7 @@ pub(super) struct Screen {
     path: Cell<Option<Text>>,
     size: Cell<u32>,
     suspended: Cell<bool>,
+    last_font_paint_ms: Cell<u32>,
     #[cfg(feature = "ui-oracle")]
     fixture: bool,
 }
@@ -146,6 +147,7 @@ fn make(app: &'static App, kind: Kind, recovery: bool, fixture: Option<u8>) -> O
             (&raw mut (*p).path).write(Cell::new(None));
             (&raw mut (*p).size).write(Cell::new(0));
             (&raw mut (*p).suspended).write(Cell::new(false));
+            (&raw mut (*p).last_font_paint_ms).write(Cell::new(0));
             #[cfg(feature = "ui-oracle")]
             (&raw mut (*p).fixture).write(fixture.is_some());
             ModelCell::initialize(&raw mut (*p).model, app.runtime, |m| {

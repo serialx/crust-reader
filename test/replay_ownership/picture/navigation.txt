@@ -1,0 +1,36 @@
+action                   displayed/owner  root       origin  | reference events in order
+prepared                 -                -          -       |
+Home                     list/Home        Home       -       |
+capture Home             list/Home        Home       -       |
+prepared                 list/Home        Home       -       |
+push Settings            list/Settings    Settings   -       |
+old Home withdraws       list/Settings    Settings   -       |
+prepared                 list/Settings    Settings   -       |
+push Display             list/Display     Display    -       |
+capture list             list/Display     Display    -       |
+value popup              options/Display  Display    -       |
+move value               options/Display  Display    -       |
+capture options          options/Display  Display    -       |
+prepared                 options/Display  Display    -       |
+cancel value             list/Display     Display    -       |
+prepared                 list/Display     Display    -       |
+push picker              list/Picker      Picker     -       |
+picker exits             -                -          -       |
+prepared                 -                -          -       |
+Back to Display          list/Display     Display    -       |
+keep Display             kept/#1          #1         #1      | new#1 +#1=2
+release arena            kept/#1          #1         #1      |
+popup                    popup/#2         #1         #1      | new#2 +#1=3 +#2=2 +#1=4 -#1=3 -#1=2 +#2=3 -#2=2 -#2=1
+capture popup            popup/#2         #1         #1      | +#2=2 +#2=3 +#2=4 +#1=3 -#1=2 -#2=3 +#2=4 -#2=3 -#2=2 -#2=1
+replace popup            popup/#3         #1         #1      | new#3 +#1=3 +#3=2 +#1=4 -#1=3 -#2=0 drop#2 -#1=2 +#3=3 -#3=2 -#3=1
+dismiss popup            kept/#1          #1         #1      | +#1=3 -#3=0 drop#3 -#1=2 +#1=3 -#1=2
+first page fails         -                -          #1      | -#1=1
+restore origin           kept/#1          #1         #1      | +#1=2 +#1=3 -#1=2
+prepared                 kept/#1          #1         #1      |
+Back to Settings         list/Settings    Settings   -       | -#1=1 -#1=0 drop#1
+prepared                 list/Settings    Settings   -       |
+Back to Home             list/Home        Home       -       |
+popup over kept Home     popup/#5         #4         #4      | new#4 +#4=2 new#5 +#4=3 +#5=2 +#4=4 -#4=3 -#4=2 +#5=3 -#5=2 -#5=1
+release origin early     popup/#5         #4         -       | -#4=1
+popup still pins Home    popup/#5         #4         -       | +#5=2 +#5=3 +#5=4 +#4=2 -#4=1 -#5=3 +#5=4 -#5=3 -#5=2 -#5=1
+end                      -                -          -       | -#5=0 drop#5 -#4=0 drop#4

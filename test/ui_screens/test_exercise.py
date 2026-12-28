@@ -27,7 +27,9 @@ class ExerciseTests(unittest.TestCase):
              [exercise.OTA, exercise.FONT, exercise.CANCEL, exercise.REPLAY]),
             ('rust/crates/xp-ffi/src/plugin/outbox.rs', [exercise.ROTATE, exercise.SHORT]),
             ('rust/crates/xp-ffi/src/web/server/device.rs', [exercise.WEB]),
-            ('rust/crates/xp-ffi/src/app/home.rs', [exercise.WEB]),
+            ('rust/crates/xp-ffi/src/app/home.rs', [exercise.WEB, *exercise.PICTURES]),
+            ('rust/crates/xp-ffi/src/app/settings/painted/recorded.rs', exercise.PICTURES),
+            ('lib/GfxRenderer/GfxRenderer.h', exercise.PICTURES),
             ('src/activities/RustAppResources.cpp', [exercise.WEB]),
             ('rust/crates/xp-ui/src/boot/mod.rs', [exercise.XTC]),
             ('rust/crates/xp-ffi/src/xtc_owner/resident.rs', [exercise.XTC]),
@@ -40,6 +42,44 @@ class ExerciseTests(unittest.TestCase):
         self.assertTrue(all(select_cases.runner(case) == 'guard_pair.py' for case in cases))
         self.assertEqual({case for case in cases if network_heap.is_network(case)},
                          {exercise.OTA, exercise.FONT, exercise.WEB})
+
+    def test_picture_stops_capture_once_after_navigation(self):
+        from presentation_faults import CHORD
+        with tempfile.TemporaryDirectory() as folder:
+            for name in exercise.PICTURES:
+                root = Path(folder)
+                _, steps = exercise.prepare(name, root, 18080)
+                start = steps.index(CHORD[0])
+                self.assertEqual(steps.count(CHORD[0]), 1)
+                self.assertEqual(steps[start:start + len(CHORD)], CHORD)
+                self.assertLess(steps.index('heap:before'), start)
+                self.assertLess(start, steps.index('shot:restored'))
+                self.assertFalse(any(step.startswith('press:') for step in steps[start:]))
+                if name.endswith('back-home'):
+                    self.assertEqual(steps.count('press:back'), 3)
+
+    def test_source_file_and_feedback_are_independent_checks(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            case = 'exercise/x3-picture-root'
+            shots = [('before', 'A', 'SettingsList'), ('restored', 'A', 'SettingsList')]
+            probe = root / 'gdb.log'
+            probe.write_text('')
+            with self.assertRaisesRegex(ValueError, 'Missing or ambiguous'):
+                exercise.check_picture(root, case, None, shots, [])
+            probe.write_text('displayed-source=0\n')
+            with self.assertRaisesRegex(ValueError, 'no displayed source'):
+                exercise.check_picture(root, case, None, shots, [])
+            self.assertEqual(json.loads((root / 'source.json').read_text()), {'displayed_source': False})
+            probe.write_text('displayed-source=1\n')
+            with self.assertRaisesRegex(ValueError, 'found 0'):
+                exercise.check_picture(root, case, None, shots, [])
+            with patch('capture.check_picture', return_value='bmp'):
+                self.assertEqual(exercise.check_picture(root, case, None, shots, []),
+                                 dict(displayed_source=True, screenshot_sha256='bmp'))
+                shots[1] = ('restored', 'B', 'SettingsList')
+                with self.assertRaisesRegex(ValueError, 'after screenshot feedback'):
+                    exercise.check_picture(root, case, None, shots, [])
 
     def test_xtc_matches_panel_and_turns(self):
         with tempfile.TemporaryDirectory() as folder:

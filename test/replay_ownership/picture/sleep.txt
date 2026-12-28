@@ -1,0 +1,21 @@
+action                   displayed/owner  root       origin  | reference events in order
+reader                   direct/Reader    Reader     -       |
+wrong owner forgets      direct/Reader    Reader     -       |
+capture page             direct/Reader    Reader     -       |
+reader exits             -                -          -       |
+prepared                 -                -          -       |
+return to list           list/Settings    Settings   -       |
+reader again             direct/Reader    Reader     -       |
+prepared                 direct/Reader    Reader     -       |
+return Home              list/Home        Home       -       |
+late reader exit         list/Home        Home       -       |
+sleep takes rows         list/Home        Home       -       |
+sleep loan               direct/Sleep     Sleep      -       |
+prepare sleep            direct/Sleep     Sleep      -       |
+release sleep pixels     direct/Sleep     Sleep      -       |
+rebuild sleep            direct/Sleep     Sleep      -       |
+draw sleep underlay      direct/Sleep     Sleep      -       |
+end loan                 direct/ended     ended      -       |
+Quick Resume             -                -          -       |
+popup on white           popup/#1         -          -       | new#1 +#1=2 +#1=3 -#1=2 -#1=1
+end                      -                -          -       | -#1=0 drop#1

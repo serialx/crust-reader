@@ -1,0 +1,302 @@
+action                   displayed/owner  root       origin  | reference events in order
+prepared                 -                -          -       |
+first band refused       list/Display     Display    -       |
+list install refused     list/Display     Display    -       |
+list fonts changed       list/Display     Display    -       |
+prepared                 list/Display     Display    -       |
+no complete transfer     list/Display     Display    -       |
+no kept allocation       -                -          -       |
+prepared                 -                -          -       |
+covered                  popup/#2         #1         #1      | new#1 +#1=2 new#2 +#1=3 +#2=2 +#1=4 -#1=3 -#1=2 +#2=3 -#2=2 -#2=1
+redraw target            popup/#2         #1         #1      | +#1=3 -#1=2
+flash target             popup/#2         #1         #1      | +#2=2 +#2=3 +#2=4 +#1=3 -#1=2 -#2=3 -#2=2 -#2=1
+resume target            popup/#2         #1         #1      |
+redraw install           popup/#2         #1         #1      | +#1=3 -#1=2
+flash install            popup/#2         #1         #1      | +#2=2 +#2=3 +#2=4 +#1=3 -#1=2 -#2=3 -#2=2 -#2=1
+resume install           popup/#2         #1         #1      |
+popup install refused    popup/#2         #1         #1      | new#3 +#1=3 +#3=2 +#1=4 -#1=3 -#3=1 -#3=0 drop#3 -#1=2
+release                  -                -          -       | -#2=0 drop#2 -#1=1 -#1=0 drop#1
+prepared                 -                -          -       |
+ready                    list/Display     Display    -       |
+list 1                   list/Display     Display    -       |
+release                  -                -          -       |
+prepared                 -                -          -       |
+ready                    list/Display     Display    -       |
+list 2                   list/Display     Display    -       |
+release                  -                -          -       |
+prepared                 -                -          -       |
+ready                    list/Display     Display    -       |
+list 3                   list/Display     Display    -       |
+release                  -                -          -       |
+prepared                 -                -          -       |
+ready                    list/Display     Display    -       |
+prepared                 list/Display     Display    -       |
+list ok                  list/Picker      Picker     -       |
+release                  -                -          -       |
+ready                    direct/Reader    Reader     -       |
+capture reader 1         direct/Reader    Reader     -       |
+release                  -                -          -       |
+ready                    direct/Reader    Reader     -       |
+capture reader ok        direct/Reader    Reader     -       |
+release                  -                -          -       |
+prepared                 -                -          -       |
+ready                    list/Display     Display    -       |
+capture list 1           list/Display     Display    -       |
+release                  -                -          -       |
+prepared                 -                -          -       |
+ready                    list/Display     Display    -       |
+capture list 2           list/Display     Display    -       |
+release                  -                -          -       |
+prepared                 -                -          -       |
+ready                    list/Display     Display    -       |
+capture list 3           list/Display     Display    -       |
+release                  -                -          -       |
+prepared                 -                -          -       |
+ready                    list/Display     Display    -       |
+capture list 4           list/Display     Display    -       |
+release                  -                -          -       |
+prepared                 -                -          -       |
+ready                    list/Display     Display    -       |
+capture list ok          list/Display     Display    -       |
+release                  -                -          -       |
+prepared                 -                -          -       |
+ready                    list/Display     Display    -       |
+value popup 1            list/Display     Display    -       |
+release                  -                -          -       |
+prepared                 -                -          -       |
+ready                    list/Display     Display    -       |
+value popup 2            list/Display     Display    -       |
+release                  -                -          -       |
+prepared                 -                -          -       |
+ready                    list/Display     Display    -       |
+value popup 3            list/Display     Display    -       |
+release                  -                -          -       |
+prepared                 -                -          -       |
+ready                    list/Display     Display    -       |
+value popup 4            list/Display     Display    -       |
+release                  -                -          -       |
+prepared                 -                -          -       |
+ready                    list/Display     Display    -       |
+value popup 5            list/Display     Display    -       |
+release                  -                -          -       |
+prepared                 -                -          -       |
+ready                    list/Display     Display    -       |
+value popup ok           options/Display  Display    -       |
+release                  -                -          -       |
+prepared                 -                -          -       |
+ready                    options/Display  Display    -       |
+move value 1             options/Display  Display    -       |
+release                  -                -          -       |
+prepared                 -                -          -       |
+ready                    options/Display  Display    -       |
+move value 2             options/Display  Display    -       |
+release                  -                -          -       |
+prepared                 -                -          -       |
+ready                    options/Display  Display    -       |
+move value 3             options/Display  Display    -       |
+release                  -                -          -       |
+prepared                 -                -          -       |
+ready                    options/Display  Display    -       |
+move value 4             options/Display  Display    -       |
+release                  -                -          -       |
+prepared                 -                -          -       |
+ready                    options/Display  Display    -       |
+move value 5             options/Display  Display    -       |
+release                  -                -          -       |
+prepared                 -                -          -       |
+ready                    options/Display  Display    -       |
+move value ok            options/Display  Display    -       |
+release                  -                -          -       |
+prepared                 -                -          -       |
+ready                    kept/#1          #1         #1      | new#1 +#1=2
+popup 1                  kept/#1          #1         #1      |
+release                  -                -          -       | -#1=1 -#1=0 drop#1
+prepared                 -                -          -       |
+ready                    kept/#1          #1         #1      | new#1 +#1=2
+popup 2                  kept/#1          #1         #1      | new#2 +#1=3 -#2=0 drop#2 -#1=2
+release                  -                -          -       | -#1=1 -#1=0 drop#1
+prepared                 -                -          -       |
+ready                    kept/#1          #1         #1      | new#1 +#1=2
+popup 3 retry            popup/#2         #1         #1      | new#2 +#1=3 +#2=2 +#1=4 -#1=3 -#1=2 +#2=3 -#2=2 -#2=1
+release                  -                -          -       | -#2=0 drop#2 -#1=1 -#1=0 drop#1
+prepared                 -                -          -       |
+ready                    kept/#1          #1         #1      | new#1 +#1=2
+popup 4 retry            popup/#2         #1         #1      | new#2 +#1=3 +#2=2 +#1=4 -#1=3 -#2=1 +#2=2 +#1=4 -#1=3 -#1=2 +#2=3 -#2=2 -#2=1
+release                  -                -          -       | -#2=0 drop#2 -#1=1 -#1=0 drop#1
+prepared                 -                -          -       |
+ready                    kept/#1          #1         #1      | new#1 +#1=2
+popup 5 retry            popup/#2         #1         #1      | new#2 +#1=3 +#2=2 +#1=4 -#1=3 -#2=1 +#2=2 +#1=4 -#1=3 -#1=2 +#2=3 -#2=2 -#2=1
+release                  -                -          -       | -#2=0 drop#2 -#1=1 -#1=0 drop#1
+prepared                 -                -          -       |
+ready                    kept/#1          #1         #1      | new#1 +#1=2
+popup 6 retry            popup/#2         #1         #1      | new#2 +#1=3 +#2=2 +#1=4 -#1=3 -#2=1 +#2=2 +#1=4 -#1=3 -#1=2 +#2=3 -#2=2 -#2=1
+release                  -                -          -       | -#2=0 drop#2 -#1=1 -#1=0 drop#1
+prepared                 -                -          -       |
+ready                    kept/#1          #1         #1      | new#1 +#1=2
+popup 7 retry            popup/#2         #1         #1      | new#2 +#1=3 +#2=2 +#1=4 -#1=3 -#2=1 +#2=2 +#1=4 -#1=3 -#1=2 +#2=3 -#2=2 -#2=1
+release                  -                -          -       | -#2=0 drop#2 -#1=1 -#1=0 drop#1
+prepared                 -                -          -       |
+ready                    kept/#1          #1         #1      | new#1 +#1=2
+popup 8 retry            popup/#2         #1         #1      | new#2 +#1=3 +#2=2 +#1=4 -#1=3 -#2=1 +#2=2 +#1=4 -#1=3 -#1=2 +#2=3 -#2=2 -#2=1
+release                  -                -          -       | -#2=0 drop#2 -#1=1 -#1=0 drop#1
+prepared                 -                -          -       |
+ready                    kept/#1          #1         #1      | new#1 +#1=2
+popup ok                 popup/#2         #1         #1      | new#2 +#1=3 +#2=2 +#1=4 -#1=3 -#1=2 +#2=3 -#2=2 -#2=1
+release                  -                -          -       | -#2=0 drop#2 -#1=1 -#1=0 drop#1
+prepared                 -                -          -       |
+ready                    popup/#2         #1         #1      | new#1 +#1=2 new#2 +#1=3 +#2=2 +#1=4 -#1=3 -#1=2 +#2=3 -#2=2 -#2=1
+update 1                 popup/#2         #1         #1      |
+release                  -                -          -       | -#2=0 drop#2 -#1=1 -#1=0 drop#1
+prepared                 -                -          -       |
+ready                    popup/#2         #1         #1      | new#1 +#1=2 new#2 +#1=3 +#2=2 +#1=4 -#1=3 -#1=2 +#2=3 -#2=2 -#2=1
+update 2                 popup/#2         #1         #1      | new#3 +#1=3 -#3=0 drop#3 -#1=2
+release                  -                -          -       | -#2=0 drop#2 -#1=1 -#1=0 drop#1
+prepared                 -                -          -       |
+ready                    popup/#2         #1         #1      | new#1 +#1=2 new#2 +#1=3 +#2=2 +#1=4 -#1=3 -#1=2 +#2=3 -#2=2 -#2=1
+update 3 retry           popup/#3         #1         #1      | new#3 +#1=3 +#3=2 +#1=4 -#1=3 -#2=0 drop#2 -#1=2 +#3=3 -#3=2 -#3=1
+release                  -                -          -       | -#3=0 drop#3 -#1=1 -#1=0 drop#1
+prepared                 -                -          -       |
+ready                    popup/#2         #1         #1      | new#1 +#1=2 new#2 +#1=3 +#2=2 +#1=4 -#1=3 -#1=2 +#2=3 -#2=2 -#2=1
+update 4 retry           popup/#3         #1         #1      | new#3 +#1=3 +#3=2 +#1=4 -#1=3 -#3=1 +#3=2 +#1=4 -#1=3 -#2=0 drop#2 -#1=2 +#3=3 -#3=2 -#3=1
+release                  -                -          -       | -#3=0 drop#3 -#1=1 -#1=0 drop#1
+prepared                 -                -          -       |
+ready                    popup/#2         #1         #1      | new#1 +#1=2 new#2 +#1=3 +#2=2 +#1=4 -#1=3 -#1=2 +#2=3 -#2=2 -#2=1
+update 5 retry           popup/#3         #1         #1      | new#3 +#1=3 +#3=2 +#1=4 -#1=3 -#3=1 +#3=2 +#1=4 -#1=3 -#2=0 drop#2 -#1=2 +#3=3 -#3=2 -#3=1
+release                  -                -          -       | -#3=0 drop#3 -#1=1 -#1=0 drop#1
+prepared                 -                -          -       |
+ready                    popup/#2         #1         #1      | new#1 +#1=2 new#2 +#1=3 +#2=2 +#1=4 -#1=3 -#1=2 +#2=3 -#2=2 -#2=1
+update 6 retry           popup/#3         #1         #1      | new#3 +#1=3 +#3=2 +#1=4 -#1=3 -#3=1 +#3=2 +#1=4 -#1=3 -#2=0 drop#2 -#1=2 +#3=3 -#3=2 -#3=1
+release                  -                -          -       | -#3=0 drop#3 -#1=1 -#1=0 drop#1
+prepared                 -                -          -       |
+ready                    popup/#2         #1         #1      | new#1 +#1=2 new#2 +#1=3 +#2=2 +#1=4 -#1=3 -#1=2 +#2=3 -#2=2 -#2=1
+update 7 retry           popup/#3         #1         #1      | new#3 +#1=3 +#3=2 +#1=4 -#1=3 -#3=1 +#3=2 +#1=4 -#1=3 -#2=0 drop#2 -#1=2 +#3=3 -#3=2 -#3=1
+release                  -                -          -       | -#3=0 drop#3 -#1=1 -#1=0 drop#1
+prepared                 -                -          -       |
+ready                    popup/#2         #1         #1      | new#1 +#1=2 new#2 +#1=3 +#2=2 +#1=4 -#1=3 -#1=2 +#2=3 -#2=2 -#2=1
+update 8 retry           popup/#3         #1         #1      | new#3 +#1=3 +#3=2 +#1=4 -#1=3 -#3=1 +#3=2 +#1=4 -#1=3 -#2=0 drop#2 -#1=2 +#3=3 -#3=2 -#3=1
+release                  -                -          -       | -#3=0 drop#3 -#1=1 -#1=0 drop#1
+prepared                 -                -          -       |
+ready                    popup/#2         #1         #1      | new#1 +#1=2 new#2 +#1=3 +#2=2 +#1=4 -#1=3 -#1=2 +#2=3 -#2=2 -#2=1
+update ok                popup/#3         #1         #1      | new#3 +#1=3 +#3=2 +#1=4 -#1=3 -#2=0 drop#2 -#1=2 +#3=3 -#3=2 -#3=1
+release                  -                -          -       | -#3=0 drop#3 -#1=1 -#1=0 drop#1
+prepared                 -                -          -       |
+ready                    popup/#2         #1         #1      | new#1 +#1=2 new#2 +#1=3 +#2=2 +#1=4 -#1=3 -#1=2 +#2=3 -#2=2 -#2=1
+capture popup 1          popup/#2         #1         #1      | +#2=2 +#2=3 -#2=2 -#2=1
+release                  -                -          -       | -#2=0 drop#2 -#1=1 -#1=0 drop#1
+prepared                 -                -          -       |
+ready                    popup/#2         #1         #1      | new#1 +#1=2 new#2 +#1=3 +#2=2 +#1=4 -#1=3 -#1=2 +#2=3 -#2=2 -#2=1
+capture popup 2          popup/#2         #1         #1      | +#2=2 +#2=3 +#2=4 +#1=3 -#1=2 -#2=3 -#2=2 -#2=1
+release                  -                -          -       | -#2=0 drop#2 -#1=1 -#1=0 drop#1
+prepared                 -                -          -       |
+ready                    popup/#2         #1         #1      | new#1 +#1=2 new#2 +#1=3 +#2=2 +#1=4 -#1=3 -#1=2 +#2=3 -#2=2 -#2=1
+capture popup 3          popup/#2         #1         #1      | +#2=2 +#2=3 +#2=4 +#1=3 -#1=2 -#2=3 -#2=2 -#2=1
+release                  -                -          -       | -#2=0 drop#2 -#1=1 -#1=0 drop#1
+prepared                 -                -          -       |
+ready                    popup/#2         #1         #1      | new#1 +#1=2 new#2 +#1=3 +#2=2 +#1=4 -#1=3 -#1=2 +#2=3 -#2=2 -#2=1
+capture popup 4          popup/#2         #1         #1      | +#2=2 +#2=3 +#2=4 +#1=3 -#1=2 -#2=3 -#2=2 -#2=1
+release                  -                -          -       | -#2=0 drop#2 -#1=1 -#1=0 drop#1
+prepared                 -                -          -       |
+ready                    popup/#2         #1         #1      | new#1 +#1=2 new#2 +#1=3 +#2=2 +#1=4 -#1=3 -#1=2 +#2=3 -#2=2 -#2=1
+capture popup 5          popup/#2         #1         #1      | +#2=2 +#2=3 +#2=4 +#1=3 -#1=2 -#2=3 -#2=2 -#2=1
+release                  -                -          -       | -#2=0 drop#2 -#1=1 -#1=0 drop#1
+prepared                 -                -          -       |
+ready                    popup/#2         #1         #1      | new#1 +#1=2 new#2 +#1=3 +#2=2 +#1=4 -#1=3 -#1=2 +#2=3 -#2=2 -#2=1
+capture popup 6          popup/#2         #1         #1      | +#2=2 +#2=3 +#2=4 +#1=3 -#1=2 -#2=3 -#2=2 -#2=1
+release                  -                -          -       | -#2=0 drop#2 -#1=1 -#1=0 drop#1
+prepared                 -                -          -       |
+ready                    popup/#2         #1         #1      | new#1 +#1=2 new#2 +#1=3 +#2=2 +#1=4 -#1=3 -#1=2 +#2=3 -#2=2 -#2=1
+capture popup 7          popup/#2         #1         #1      | +#2=2 +#2=3 +#2=4 +#1=3 -#1=2 -#2=3 -#2=2 -#2=1
+release                  -                -          -       | -#2=0 drop#2 -#1=1 -#1=0 drop#1
+prepared                 -                -          -       |
+ready                    popup/#2         #1         #1      | new#1 +#1=2 new#2 +#1=3 +#2=2 +#1=4 -#1=3 -#1=2 +#2=3 -#2=2 -#2=1
+capture popup 8          popup/#2         #1         #1      | +#2=2 +#2=3 +#2=4 +#1=3 -#1=2 -#2=3 -#2=2 -#2=1
+release                  -                -          -       | -#2=0 drop#2 -#1=1 -#1=0 drop#1
+prepared                 -                -          -       |
+ready                    popup/#2         #1         #1      | new#1 +#1=2 new#2 +#1=3 +#2=2 +#1=4 -#1=3 -#1=2 +#2=3 -#2=2 -#2=1
+capture popup ok         popup/#2         #1         #1      | +#2=2 +#2=3 +#2=4 +#1=3 -#1=2 -#2=3 +#2=4 -#2=3 -#2=2 -#2=1
+release                  -                -          -       | -#2=0 drop#2 -#1=1 -#1=0 drop#1
+prepared                 -                -          -       |
+ready                    popup/#2         #1         #1      | new#1 +#1=2 new#2 +#1=3 +#2=2 +#1=4 -#1=3 -#1=2 +#2=3 -#2=2 -#2=1
+restore 1                popup/#2         #1         #1      | +#1=3 -#1=2
+release                  -                -          -       | -#2=0 drop#2 -#1=1 -#1=0 drop#1
+prepared                 -                -          -       |
+ready                    popup/#2         #1         #1      | new#1 +#1=2 new#2 +#1=3 +#2=2 +#1=4 -#1=3 -#1=2 +#2=3 -#2=2 -#2=1
+restore 2                popup/#2         #1         #1      | +#1=3 -#1=2
+release                  -                -          -       | -#2=0 drop#2 -#1=1 -#1=0 drop#1
+prepared                 -                -          -       |
+ready                    popup/#2         #1         #1      | new#1 +#1=2 new#2 +#1=3 +#2=2 +#1=4 -#1=3 -#1=2 +#2=3 -#2=2 -#2=1
+restore 3                popup/#2         #1         #1      | +#1=3 -#1=2
+release                  -                -          -       | -#2=0 drop#2 -#1=1 -#1=0 drop#1
+prepared                 -                -          -       |
+ready                    popup/#2         #1         #1      | new#1 +#1=2 new#2 +#1=3 +#2=2 +#1=4 -#1=3 -#1=2 +#2=3 -#2=2 -#2=1
+restore 4                popup/#2         #1         #1      | +#1=3 -#1=2
+release                  -                -          -       | -#2=0 drop#2 -#1=1 -#1=0 drop#1
+prepared                 -                -          -       |
+ready                    popup/#2         #1         #1      | new#1 +#1=2 new#2 +#1=3 +#2=2 +#1=4 -#1=3 -#1=2 +#2=3 -#2=2 -#2=1
+restore 5                popup/#2         #1         #1      | +#1=3 -#1=2
+release                  -                -          -       | -#2=0 drop#2 -#1=1 -#1=0 drop#1
+prepared                 -                -          -       |
+ready                    popup/#2         #1         #1      | new#1 +#1=2 new#2 +#1=3 +#2=2 +#1=4 -#1=3 -#1=2 +#2=3 -#2=2 -#2=1
+restore ok               kept/#1          #1         #1      | +#1=3 -#2=0 drop#2 -#1=2 +#1=3 -#1=2
+release                  -                -          -       | -#1=1 -#1=0 drop#1
+prepared                 -                -          -       |
+ready                    list/Display     Display    -       |
+sleep copy 1             list/Display     Display    -       |
+release                  -                -          -       |
+prepared                 -                -          -       |
+ready                    list/Display     Display    -       |
+sleep copy 2             list/Display     Display    -       |
+release                  -                -          -       |
+prepared                 -                -          -       |
+ready                    list/Display     Display    -       |
+sleep copy ok            list/Display     Display    -       |
+release                  -                -          -       |
+prepared                 -                -          -       |
+ready                    list/Display     Display    -       |
+sleep prepare 1          list/Display     Display    -       |
+release                  -                -          -       |
+prepared                 -                -          -       |
+ready                    list/Display     Display    -       |
+sleep prepare 2          list/Display     Display    -       |
+release                  -                -          -       |
+prepared                 -                -          -       |
+ready                    list/Display     Display    -       |
+sleep prepare 3          list/Display     Display    -       |
+release                  -                -          -       |
+prepared                 -                -          -       |
+ready                    list/Display     Display    -       |
+sleep prepare 4          list/Display     Display    -       |
+release                  -                -          -       |
+prepared                 -                -          -       |
+ready                    list/Display     Display    -       |
+sleep prepare ok         list/Display     Display    -       |
+release                  -                -          -       |
+prepared                 -                -          -       |
+ready                    list/Display     Display    -       |
+sleep rebuild 1          list/Display     Display    -       |
+release                  -                -          -       |
+prepared                 -                -          -       |
+ready                    list/Display     Display    -       |
+sleep rebuild 2          list/Display     Display    -       |
+release                  -                -          -       |
+prepared                 -                -          -       |
+ready                    list/Display     Display    -       |
+sleep rebuild 3          list/Display     Display    -       |
+release                  -                -          -       |
+prepared                 -                -          -       |
+ready                    list/Display     Display    -       |
+sleep rebuild 4          list/Display     Display    -       |
+release                  -                -          -       |
+prepared                 -                -          -       |
+ready                    list/Display     Display    -       |
+sleep rebuild ok         list/Display     Display    -       |
+release                  -                -          -       |
+prepared                 -                -          -       |
+ready                    list/Display     Display    -       |
+resume 1                 list/Display     Display    -       |
+release                  -                -          -       |
+prepared                 -                -          -       |
+ready                    list/Display     Display    -       |
+resume ok                -                -          -       |
+release                  -                -          -       |
+end                      -                -          -       |

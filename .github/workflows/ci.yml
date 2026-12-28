@@ -254,6 +254,10 @@ jobs:
         with:
           python-version: '3.13'
 
+      # CMake registers ui_screens only with Pillow (test/CMakeLists.txt:377-385).
+      - name: Install Pillow for the UI tool tests
+        run: python3 -m pip install Pillow==13.0.0
+
       # Native oracles use the same library sources as platformio.ini.
       - name: Check out QRCode
         uses: actions/checkout@v6

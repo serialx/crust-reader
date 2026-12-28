@@ -1,12 +1,12 @@
 //! Exercise the application library without enabling its test configuration.
 #![forbid(unsafe_code)]
 use crust_app::settings::{
+    store::values::Image,
     store::{
         codec::{self, Input, Key, Output, Query},
         schema::{fact, Board},
         values::{at, Read, Write, BYTES, FIELDS},
     },
-    Settings,
 };
 use xp_core::i18n;
 
@@ -102,13 +102,13 @@ fn board(touch: bool) -> Board {
     Board::new(bits, 0, false)
 }
 
-fn defaults() -> Settings {
-    let mut data = Settings::empty();
+fn defaults() -> Image {
+    let mut data = Image::empty();
     data.initialize(false);
     data
 }
 
-fn save(settings: &Settings, board: Board) -> Document {
+fn save(settings: &Image, board: Board) -> Document {
     let mut document = Document::default();
     codec::write(settings, board, &mut document);
     document
@@ -116,13 +116,13 @@ fn save(settings: &Settings, board: Board) -> Document {
 
 #[test]
 fn every_field_stays_inside_its_own_range() {
-    assert_eq!((size_of::<Settings>(), align_of::<Settings>()), (704, 1));
+    assert_eq!((size_of::<Image>(), align_of::<Image>()), (704, 1));
     let header = include_str!("../../../crates/xp-ffi/include/xp_settings_table.h");
     let mut count = 0;
     for &(name, key) in FIELDS {
         let expected = format!("X({name}, {}, {})", key.start(), key.len());
         assert!(header.contains(&expected), "{expected}");
-        let mut data = Settings::empty();
+        let mut data = Image::empty();
         data.field_mut(key).fill(0xa5);
         let mut bytes = [0; BYTES];
         bytes[key.start()..key.start() + key.len()].fill(0xa5);

@@ -1,5 +1,5 @@
 #![forbid(unsafe_code)]
-//! Live values. The keyboard mask is two bytes. BLE occupies one bounded
+//! Field layout and exclusive document image. The keyboard mask is two bytes. BLE occupies one bounded
 //! region and its remote tables are managed by the radio owner.
 pub const BYTES: usize = 704;
 
@@ -18,7 +18,7 @@ impl Field {
     pub const fn is_empty(self) -> bool {
         self.bytes == 0
     }
-    fn range(self) -> core::ops::Range<usize> {
+    pub(super) fn range(self) -> core::ops::Range<usize> {
         self.start()..self.start() + self.len()
     }
 }
@@ -160,11 +160,10 @@ pub trait Write: Read {
     fn set_layouts(&mut self, value: u16);
 }
 
-/// The in-memory representation is independent of the saved key order.
-/// The owner initializes this directly at its permanent address.
+/// An unpublished image for validation of defaults and migrations.
 #[repr(transparent)]
-pub struct Settings([u8; BYTES]);
-impl Settings {
+pub struct Image([u8; BYTES]);
+impl Image {
     pub fn initialize(&mut self, double_is_light: bool) {
         self.0.copy_from_slice(&DEFAULTS);
         if double_is_light {
@@ -185,7 +184,7 @@ impl Settings {
     }
 }
 
-impl Read for Settings {
+impl Read for Image {
     fn get(&self, field: Field) -> u8 {
         self.field(field)[0]
     }
@@ -197,7 +196,7 @@ impl Read for Settings {
         u16::from_le_bytes([mask[0], mask[1]])
     }
 }
-impl Write for Settings {
+impl Write for Image {
     fn set(&mut self, field: Field, value: u8) {
         self.field_mut(field)[0] = value;
     }

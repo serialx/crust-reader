@@ -2,13 +2,13 @@
 #![forbid(unsafe_code)]
 use crust_app::settings::{
     settings_labels,
+    store::values::Image,
     store::{
         files::{Files, Label},
         labels::Message,
         schema::{fact, Board, Control, Kind, Row, TABLE},
         values::{at, Read, Write as _, NOWHERE},
     },
-    Settings,
 };
 use std::fmt::Write;
 use xp_core::i18n::ids;
@@ -53,7 +53,7 @@ impl Files for Card {
 
 struct Test {
     names: Vec<&'static str>,
-    memory: Settings,
+    memory: Image,
     out: String,
 }
 impl Test {
@@ -72,7 +72,7 @@ impl Test {
         }
         Self {
             names,
-            memory: Settings::empty(),
+            memory: Image::empty(),
             out: String::new(),
         }
     }
@@ -134,7 +134,7 @@ impl Test {
     }
 
     fn prefill(&mut self) {
-        self.memory = Settings::empty();
+        self.memory = Image::empty();
         self.memory.set(at::fontFamily, 7);
         self.memory.set(at::fontPointSize, 14);
         for (at, text) in [

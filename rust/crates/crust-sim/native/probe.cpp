@@ -23,6 +23,8 @@ extern "C" void crust_sim_home_slot();
 extern "C" void crust_sim_settings_slot();
 
 extern XpDisplayBus bus;
+extern XpHalDetectServices detection;
+extern XpHalTiltServices imu;
 void discoverFonts(XpLoadedFonts&, std::atomic<uint32_t>&);
 void check(bool ok, const char* name) {
   if (!ok) {

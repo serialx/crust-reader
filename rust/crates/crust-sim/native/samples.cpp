@@ -10,6 +10,9 @@
 
 #include "boot.h"
 
+XpHalDetectServices detection{};
+XpHalTiltServices imu{};
+
 namespace {
 struct Contact {
   uint32_t tick, mask;
@@ -18,7 +21,7 @@ std::vector<Contact> contacts;
 std::vector<uint32_t> ticks;
 size_t cursor;
 uint32_t now, pending, changed, stable, holdMs;
-uint32_t reset[3], identity[2], wake[7], imu[4], rtc[7];
+uint32_t reset[3], identity[2], wake[7], imuSamples[4], rtc[7];
 int64_t floorNvs, floorRam, epoch;
 uint32_t adopted;
 XpHalTilt tilt;
@@ -65,7 +68,6 @@ size_t systemCall(void*, XpHalSystemOp op) {
   }
 }
 void identify() {
-  XpHalDetectServices detection{};
   detection.read = [](bool cached) -> uint8_t {
     call("detection.read");
     return identity[cached];
@@ -79,31 +81,29 @@ void identify() {
   check(xp_hal_detect_x3(&detection), "X3");
 }
 void beginTilt() {
-  XpHalTiltServices sensor{};
-  sensor.operation = [](void*, XpHalImuOp op) -> bool {
+  imu.operation = [](void*, XpHalImuOp op) -> bool {
     call("imu.operation");
     switch (op) {
       case XP_HAL_IMU_BEGIN:
-        return imu[0];
+        return imuSamples[0];
       case XP_HAL_IMU_SLEEP:
-        return imu[1];
+        return imuSamples[1];
       case XP_HAL_IMU_HAS_GYRO:
-        return imu[2];
+        return imuSamples[2];
       default:
         unserved("imu.operation");
     }
   };
-  sensor.read = [](void*, float*, float*) -> bool { unserved("imu.read"); };
-  sensor.millis = []() {
+  imu.millis = []() {
     call("imu.millis");
-    return now = imu[3];
+    return now = imuSamples[3];
   };
-  sensor.diagnostic = [](void*, uint32_t event, uint32_t, uint32_t, uint32_t, uint32_t) {
+  imu.diagnostic = [](void*, uint32_t event, uint32_t, uint32_t, uint32_t, uint32_t) {
     call("imu.log");
     std::printf("log tilt event %u\n", event);
   };
   call("xp_hal_tilt_begin");
-  xp_hal_tilt_begin(&tilt, &sensor);
+  xp_hal_tilt_begin(&tilt, &imu);
   check(tilt.available == board[XP_SETTINGS_TILT], "tilt availability");
 }
 }  // namespace
@@ -139,7 +139,7 @@ void readCase(const char* path) {
     contacts.push_back(c);
   }
   check(row.eof() && !contacts.empty(), "buttons");
-  fields("imu", imu);
+  fields("imu", imuSamples);
   fields("rtc", rtc);
   key("time");
   check(bool(in >> floorNvs >> epoch), "time");

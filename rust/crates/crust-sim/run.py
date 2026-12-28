@@ -19,6 +19,7 @@ FEATURES = ("band-only,display-ssd1677,display-uc8179,display-uc8253,display-uc8
             "display-uc8279-x4,ssd1677-resident,sd-font-catalog,complex-shaping")
 TABLES = {
     "radio": "Services", "bus": "XpDisplayBus",
+    "detection": "XpHalDetectServices", "imu": "XpHalTiltServices",
     "resources": "XpAppResources", "runtime": "XpAppRuntime", "epub": "XpEpubLeaves",
     "clipping": "XpClippingPhysical",
 }
@@ -26,6 +27,8 @@ TABLES = {
 SERVED = {
     "radio.probe", "radio.profile", "bus.abi_version", "bus.struct_size", "bus.ctx",
     "bus.cmd", "bus.data8", "bus.txn_begin", "bus.txn_write", "bus.txn_end", "bus.reset",
+    "detection.ctx", "detection.read", "detection.diagnostic",
+    "imu.ctx", "imu.operation", "imu.millis", "imu.diagnostic",
     "resources.font_owner", "resources.language",
     "epub.clipping_physical",
 }
@@ -114,6 +117,13 @@ def main():
     held = out / "held.txt"
     held.write_text(re.sub(r"^buttons .*", (card.CASE / "held-buttons.txt").read_text().strip(),
                            case.read_text(), flags=re.M))
+    # An unrecorded hardware probe must stop before the card is mounted.
+    unknown = out / "uncached.txt"
+    unknown.write_text(re.sub(r"^identity .*", "identity 0 0", case.read_text(), flags=re.M))
+    probe = subprocess.run([binary, "uncached", unknown, image, events], stdout=subprocess.PIPE, text=True)
+    if probe.returncode != 86 or not probe.stdout.endswith("stop detection.probe\n"):
+        raise ValueError("missing identity must stop at detection.probe")
+    print("uncached identity stopped at detection.probe")
     first = None
     for mode in ["missing", "refuse", "full", "held", "boot", "boot"]:
         seed = card.restore(image, mode)

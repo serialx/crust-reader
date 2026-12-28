@@ -48,6 +48,10 @@ def selections():
                 selected[CRATES / row["path"]][row["declaration"]] += 1
     # The profiled input getter was split into an inlined hit and a cold initializer.
     del selected[INPUT_SOURCES[0]][INPUT_SOURCES[1]]
+    # The profiled scan now lives in capture. from_fonts is its wrapper.
+    glyphs = selected[CRATES / "xp-ffi/src/app/status_glyphs.rs"]
+    del glyphs["pub(crate) unsafe fn from_fonts(fonts: *const Owner, id: i32) -> Option<Box<Self>> {"]
+    glyphs["pub(crate) unsafe fn capture(fonts: *const Owner, id: i32, clock: bool) -> Option<Box<Self>> {"] = 1
     # Width and two-axis measurements now have separate wrappers for the same hot loop.
     selected[CRATES / "xp-core/src/textm/mod.rs"]["fn dimensions_stream("] = 1
     # Keep these stack frames within the linked X3 route limits.

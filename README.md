@@ -209,14 +209,31 @@ compare 2.1.0-crust.2 with CrossPoint 2.1.0.
 ## Devices
 
 The Xteink X3 and X4 come first. They share one firmware image.
-Other boards have preview builds. Of these, only the X4 Pro (UC8279 panel)
-has passed a short smoke test; the others have not been checked on hardware.
+Other boards have preview builds. The X4 Pro (UC8279 panel) passed a short
+smoke test. [A MetalIO EInk4 user](https://github.com/serialx/crust-reader/issues/1)
+confirmed that `2.1.0-crust.8` starts and reads EPUBs normally.
+The remaining preview boards have not been checked on hardware.
 
 ## Installing
 
-For an X3 or X4, download the file ending in `-x3-x4.bin` from the
-[latest release](https://github.com/serialx/crust-reader/releases/latest) or
-[build it from source](#development-quick-start).
+Releases after `2.1.0-crust.9` include firmware for every board below.
+Download your board's file from the
+[latest release](https://github.com/serialx/crust-reader/releases/latest)
+(`<tag>` is the release version) or [build it from source](#development-quick-start).
+
+| Board | Firmware file |
+| --- | --- |
+| Xteink X3 and X4 | `crust-<tag>-x3-x4.bin` |
+| Seeed Sticky | `crust-<tag>-sticky.bin` |
+| Xteink X4 Pro | `crust-<tag>-x4pro.bin` |
+| Xteink X4 Classic (X4C) | `crust-<tag>-x4c.bin` |
+| M5Stack Paper Mono | `crust-<tag>-papermono.bin` |
+| MetalIO EInk4 | `crust-<tag>-metalio_eink4.bin` |
+| EEGO Reader A4 | `crust-<tag>-eego_a4.bin` |
+| Onyx Picco / BOOX Tiles | `crust-<tag>-picco.bin` |
+| OnePage Reader | `crust-<tag>-onepage.bin` |
+| Waveshare ESP32-S3-ePaper-3.97 | `crust-<tag>-ws397.bin` |
+
 CrossPoint's web installer installs CrossPoint.
 
 ### Flashing

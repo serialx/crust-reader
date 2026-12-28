@@ -126,7 +126,7 @@ class SelectionTests(unittest.TestCase):
         for maps in ([{'f': ['files']}, {}], [{}, {}], [None, {}]):
             mode, why, parts, partial = select_both({'f'}, maps, 3, full='RC')
             self.assertEqual((mode, why, partial), ('full', 'RC', {}))
-            self.assertEqual(set(parts['reachable']) | set(parts['guard']), self.all)
+            self.assertEqual(set(parts['reachable']) | set(parts['guard']), self.all.union(core_set.SD_LIST_GUARDS))
             self.assertFalse(parts['slice'] or parts['core'] or parts['lane'])
 
     def test_old_core_set_is_refused_but_full_still_works(self):
@@ -200,8 +200,9 @@ class SelectionTests(unittest.TestCase):
                 self.assertEqual(default, {k: [n for n in v if 'x3-' in n] for k, v in both.items()})
                 self.assertTrue({n for n in self.guards if 'x4-' in n} <= {n for part in both.values() for n in part})
         # The last mode is full, so nothing of X3 or X4 is missing.
-        self.assertEqual(names, core_set.on(self.all, ['x3']))
-        self.assertEqual({n for part in both.values() for n in part}, self.all)
+        complete = self.all.union(core_set.SD_LIST_GUARDS)
+        self.assertEqual(names, core_set.on(complete, ['x3']))
+        self.assertEqual({n for part in both.values() for n in part}, complete)
 
     def test_group_without_an_x3_case_is_reported(self):
         maps = [{'f': ['sleep-png-x4', 'files']}, {}]

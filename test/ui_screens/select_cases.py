@@ -52,6 +52,7 @@ FAMILIES = {
 # section "Lane cases" for the integration runners. An entry for one case wins over its family.
 KIT = 'integration kit, lanes.py'
 RUNNERS = {
+    **core_set.SD_LIST_GUARDS,
     'exercise/': 'guard_pair.py',
     'service/': 'plugin_service.py',
     'opds/': 'opds_download.py',
@@ -214,6 +215,15 @@ def bucket(name):
     return hashlib.sha256(name.encode('utf-8')).digest()[-1] % 8
 
 
+SD_LIST_INPUTS = (
+    'rust/crates/xp-ffi/src/app/epub/*', 'rust/crates/xp-ffi/src/app/scene/list*',
+    'rust/crates/xp-ffi/src/app/reader*', 'rust/crates/xp-ffi/src/app/sleep*',
+    'rust/crates/xp-ffi/src/ui_reader.rs', 'rust/crates/xp-ui/src/reader*',
+    'rust/crates/xp-ui/src/boot/sleep*', 'rust/crates/xp-ui/src/list.rs',
+    'rust/crates/xp-shape/src/list.rs', 'test/ui_screens/sd_list_replay.py',
+)
+
+
 def select(changed, maps, step, reviews=(), include=(), full=None, machines=DEFAULT_MACHINES):
     """Mode, reason, cases, and under 'core' the groups of changed files that run only in part.
 
@@ -283,6 +293,8 @@ def select(changed, maps, step, reviews=(), include=(), full=None, machines=DEFA
         core = core_set.on(core_set.load(declared, step, machines), machines) - guards - reachable
         lanes = core_set.on(core_set.load_lanes(declared, step, machines), machines) - guards - reachable
     rotating = {n for n in universe - guards - reachable - core - lanes if bucket(n) == step % 8}
+    if full or any(fnmatchcase(path, pattern) for path in changed for pattern in SD_LIST_INPUTS):
+        guards.update(core_set.on(core_set.SD_LIST_GUARDS, machines))
     parts = {'guard': sorted(guards), 'reachable': sorted(reachable), 'core': sorted(core), 'lane': sorted(lanes),
              'slice': sorted(rotating)}
     chosen = set().union(*parts.values())

@@ -258,7 +258,7 @@ class Reference(unittest.TestCase):
         identity = dict(EMU, qemu=str(self.path / 'qemu/bin/qemu'), wire_plugin_sha256='a' * 64)
         del identity['wire_qemu_headers_sha256']
         self.addCleanup(rec.wire_dependencies.cache_clear)
-        with patch.object(rec.subprocess, 'check_output', side_effect=lambda cmd, **kw:
+        with patch('wire_identity.subprocess.check_output', side_effect=lambda cmd, **kw:
                           deps if cmd[0] == 'cc' else ''):
             expected = rec.emulator(identity)
             stamped = dict(identity, **expected)

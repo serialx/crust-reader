@@ -1,11 +1,8 @@
 """Translate a completed stock receipts.py capture into portable parts."""
 import ast
-from functools import lru_cache
 import hashlib
 import json
 from pathlib import Path
-import shlex
-import subprocess
 import sys
 
 HERE = Path(__file__).resolve().parent
@@ -19,6 +16,7 @@ import network_heap
 import receipts
 import themes
 import panel
+from wire_identity import WIRE, stamp, wire_dependencies
 
 IMAGE = '245a295525d7291141590cb58b373b936e7483d4470aea2f4cb2f425b6414c27'
 EMULATOR = 'a8e44c639dc89820a0b0bf196e883451be9b78d4ea08190b905d463409f2e905'
@@ -78,32 +76,6 @@ def producers():
     return keys
 
 
-WIRE = HERE.parent / 'panel_reference/wire.c'
-
-
-@lru_cache
-def wire_dependencies(include):
-    # Same include paths as setup_emulator.build_wire. Ask the compiler for
-    # transitive dependencies too. Never put installation paths in the key.
-    try:
-        flags = shlex.split(subprocess.check_output(['pkg-config', '--cflags', 'glib-2.0'], text=True))
-        deps = subprocess.check_output(['cc', '-M', '-I', include, *flags, WIRE], text=True)
-    except subprocess.CalledProcessError as exc:
-        raise ValueError('cannot identify wire plugin headers') from exc
-    paths = shlex.split(deps.split(':', 1)[1].replace('\\\n', ' '))
-    qemu, host = [], []
-    for path in map(Path, paths):
-        if path == WIRE or path.name == 'SDKSettings.json':
-            continue
-        if path.is_relative_to(include):
-            qemu.append(path)
-        else:
-            host.append((path.name, capture.sha(path)))
-    if not qemu:
-        raise ValueError('missing QEMU wire plugin headers')
-    return qemu, digest(encode(sorted(host)))
-
-
 def wire_diagnostics(identity):
     values = {key: identity[key] for key in ('wire_plugin_sha256', 'wire_host_headers_sha256')
               if key in identity}
@@ -122,8 +94,7 @@ def emulator(identity):
         raise ValueError('wire.c source changed')
     if 'qemu' in identity:
         include = Path(identity['qemu']).parent.parent / 'include'
-        qemu, _ = wire_dependencies(include)
-        headers = digest(encode(sorted((str(p.relative_to(include)), capture.sha(p)) for p in qemu)))
+        headers = stamp(include)['wire_qemu_headers_sha256']
         if identity.get('wire_qemu_headers_sha256', headers) != headers:
             raise ValueError('wire plugin headers changed')
     else:

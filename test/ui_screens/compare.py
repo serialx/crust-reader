@@ -8,6 +8,7 @@ from PIL import Image, ImageChops
 from capture import DEFAULT_MACHINES, HERE, MACHINES
 from contracts import declared_cases
 import stored_card
+from wire_identity import comparison_key
 
 
 # CrossPoint 2.1.0 on X3. Hash decoded pixels so that different PNG encoders agree.
@@ -120,9 +121,11 @@ def compare(old, new, selection=None):
         if not isinstance(left_emulator, dict) or not isinstance(right_emulator, dict):
             raise ValueError('Incompatible emulator identities: missing release metadata')
         for key in ('release_version', 'cli_asset_sha256', 'qemu_asset_sha256',
-                    'rom_sha256', 'wire_plugin_sha256', 'heap_plugin_sha256'):
+                    'rom_sha256', 'heap_plugin_sha256'):
             if left_emulator.get(key) != right_emulator.get(key):
                 raise ValueError(f'Incompatible emulator identities: {key}')
+        if comparison_key(left_emulator) != comparison_key(right_emulator):
+            raise ValueError('Incompatible emulator identities: wire plugin source or QEMU headers')
     if set(aa) != set(bb):
         raise ValueError(f'Screen sets differ: missing={sorted(set(aa)-set(bb))}, extra={sorted(set(bb)-set(aa))}')
     left_runs = {r['name']: r for r in a['runs']}

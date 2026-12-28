@@ -302,10 +302,18 @@ def capture_cases(args):
     capture.main()
 
 
+# These two guards per machine run outside the frozen lane recording.
+SD_LIST_GUARDS = {
+    f'sd-list/{machine}-{mode}': f'sd_list_replay.py --machine {machine}{flag}'
+    for machine in ('x3', 'x4')
+    for mode, flag in (('cold', ''), ('sleep-menu', ' --sleep-menu'))
+}
+
+
 def planned(path, index):
     """Case names from select_cases.py output or a plain list."""
     from exercise import CASES
-    known = set(CASES).union(*index.values())
+    known = set(CASES).union(SD_LIST_GUARDS, *index.values())
     names = [line for line in path.read_text().splitlines()
              if line and not line.startswith(('[', '#', 'full ', 'core '))]
     if unknown := sorted(set(names) - known):

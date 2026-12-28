@@ -267,7 +267,23 @@ def read(path, elf=None):
 def adjusted_readings(parent, candidate):
     """Require evidence on both sides of a metric or leave that metric raw."""
     readings = [*parent, *candidate]
-    traced = all(r.evidence and r.evidence['peaks'] is not None for r in readings)
+    # A web run may end before a restart. Compare a boot only where both
+    # sides reached it, and use the same basis for every sample in its range.
+    paired_boot = set()
+    mixed_boot = set()
+    boots = min(max(len(r.peaks or []) for r in side) for side in (parent, candidate))
+
+    def driver_at(r, i):
+        return bool(r.evidence and r.evidence['peaks'] is not None
+                    and r.evidence['peaks'][i] < r.peaks[i])
+
+    for i in range(boots):
+        evidence = [driver_at(r, i) for r in readings if i < len(r.peaks)]
+        if all(evidence):
+            paired_boot.add(i)
+        elif any(evidence):
+            mixed_boot.add(i)
+
     # mark_blocks returns at most one driver and one complete display draw.
     # Match by kind and total charge, never by event number or address.
     def signature(blocks):
@@ -289,7 +305,16 @@ def adjusted_readings(parent, candidate):
         result = []
         for number, r in enumerate(inputs, 1):
             marks = list(r.marks)
-            blocks = list(r.evidence['omitted']) if traced else []
+            peaks = list(r.peaks) if r.peaks else None
+            blocks = []
+            for i in range(len(peaks or [])):
+                boot = f'boot {i + 1}'
+                if i in paired_boot:
+                    peaks[i] = r.evidence['peaks'][i]
+                    blocks.extend(b for b in r.evidence['omitted'] if b['mark'] == boot)
+                elif i in mixed_boot and not driver_at(r, i):
+                    unmatched.append(dict(side=label, reading=number, mark=boot, kind='driver',
+                                          bytes=2316, missing=True))
             for i, available in enumerate(paired):
                 extra = r.evidence['marks'][i] if r.evidence else None
                 if not extra:
@@ -302,7 +327,7 @@ def adjusted_readings(parent, candidate):
                     for kind, size in sorted(signature(extra) - common[i]):
                         unmatched.append(dict(side=label, reading=number, mark=name, kind=kind, bytes=size))
             omitted.extend(dict(b, side=label, reading=number) for b in blocks)
-            result.append(Reading(marks, r.evidence['peaks'] if traced else r.peaks))
+            result.append(Reading(marks, peaks))
         return result
 
     old = side('parent', parent)
@@ -464,7 +489,10 @@ def report(case, result):
              if result['action'] == 'more' else '')
           + (f", shift {result['shift']} bytes" if result['shift'] else ''))
     for block in result.get('unmatched', []):
-        print('  unmatched {side} {reading} {mark} {kind} {bytes} B, using raw mark'.format(**block))
+        if block.get('missing'):
+            print('  {side} {reading} {mark} missing {kind} {bytes} B, using raw peak'.format(**block))
+        else:
+            print('  unmatched {side} {reading} {mark} {kind} {bytes} B, using raw mark'.format(**block))
     for block in result.get('omitted', []):
         print('  omitted {side} {reading} {mark} {kind} {bytes} B {site} event {event}'.format(**block))
     rows = [row for row in result['rows'] if row['class'] != 'equal']

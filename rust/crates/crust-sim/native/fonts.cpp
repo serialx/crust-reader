@@ -8,12 +8,14 @@
 
 extern "C" uint8_t* xp_native_sd_allocate(size_t bytes, uint8_t domain) {
   call(__func__);
+  if (domain == XP_SD_RESIDENT || domain == XP_SD_INTERNAL) return new (std::nothrow) uint8_t[bytes];
+  if (domain == XP_SD_PSRAM_ONLY) return nullptr;
   if (domain != XP_SD_REQUIRED) unserved(__func__);
   return new uint8_t[bytes];
 }
 extern "C" void xp_native_sd_free(uint8_t* data, bool resident) {
   call(__func__);
-  if (resident) unserved(__func__);
+  (void)resident;
   delete[] data;
 }
 extern "C" void xp_native_sd_diagnostic(const char* path, uint32_t event, const uint32_t* a, uint32_t, uint32_t, bool,
@@ -30,17 +32,6 @@ extern "C" void xp_native_sd_diagnostic(const char* path, uint32_t event, const 
       std::printf("log SD fonts ready %u\n", a[0]);
       break;
     default:
-      unserved(__func__);
+      std::printf("log SD font event %x\n", event);
   }
-}
-void discoverFonts(XpLoadedFonts& fonts) {
-  XpSdSettings request{reinterpret_cast<char*>(settings + Field::sdFontFamilyName),
-                       settings + Field::fontPointSize,
-                       {SMALL_FONT_ID, UI_10_FONT_ID, UI_12_FONT_ID},
-                       false};
-  XpSdContinuation token{};
-  call("xp_sd_fonts_begin");
-  if (xp_sd_fonts_begin(&fonts, &request, &token) != XP_SD_COMPLETE) unserved("fontEffect");
-  call("xp_sd_bind_ui");
-  xp_sd_bind_ui(&fonts, reinterpret_cast<char*>(settings + Field::uiFontFamilyName), request.ui);
 }

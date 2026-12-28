@@ -1792,6 +1792,7 @@ pub extern "C" fn crust_sim_turn(
         unsafe { xp_app_render(&mut abi::RenderToken { lock }) };
         power(false);
     });
+    tick((crust_platform::host::micros() / 1000) as u32);
 }
 
 #[no_mangle]

@@ -2,7 +2,7 @@
 eff28dfd509bc51f284eb5e6fe690820d82b6dd53684d8c949e385e9ca656fb9  rust/crates/xp-ffi/src/app/keyboard.rs
 9e9eaf5621d0627e41fdd0f7db02313753692e6f5e525d22427bbb8144bb281f  rust/crates/xp-ffi/src/app/scene/list.rs
 fbd45d5b703734908cacf41de968c08be2590f1e5f7976d2e2f37a7ce8c24802  rust/crates/xp-ffi/src/app/presentation_source.rs
-582e48f4d506fe5afc307ed7c2eff0ea0aa49b71c02d0517836a37d7d57b15c0  rust/crates/xp-ffi/src/app/settings.rs
+a870d5a0f079b9df539aa31ed46b32552d2d61e188b08e51ad5553b2bfc1c97f  rust/crates/xp-ffi/src/app/settings.rs
 7ec5933764a4be15fb354d6fb291332695a9bacb481b17fad0c581a4e7104852  rust/crates/xp-ffi/src/app/settings/painted.rs
 9a32d3672cd711217b68bb54b645a3db6373790a75e433908a81ea309f1de960  rust/crates/xp-ffi/src/app/settings/painted/recorded.rs
 5b65703aea654ec2abc2a2e02b839ecf7da902b6c563dcbaa5adc7f2e44bf72d  rust/crates/xp-ffi/src/app/settings/section.rs

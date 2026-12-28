@@ -34,13 +34,14 @@ SERVED = {
     "detection.ctx", "detection.read", "detection.diagnostic",
     "imu.ctx", "imu.operation", "imu.millis", "imu.diagnostic",
     "resources.font_owner", "resources.language",
-    "epub.clipping_physical", "radio.running", "radio.stopping", "radio.hold",
-    "resources.settings_snapshot", "resources.theme_snapshot", "resources.refresh",
+    "epub.clipping_physical", "radio.compiledIn", "radio.running", "radio.stopping", "radio.hold",
+    "resources.buffer_allocate", "resources.buffer_release", "resources.settings_snapshot", "resources.theme_snapshot", "resources.refresh",
     "epub.log_enabled", "epub.log", "epub.display_source", "epub.render_physical_query", "epub.input_snapshot",
+    "epub.popup_open", "epub.popup_active", "epub.popup_input", "epub.popup_show", "epub.popup_close",
     "runtime.input_poll", "runtime.input_mapped_query", "runtime.input_power_suppressed", "runtime.loop_settings",
     "runtime.display_geometry", "runtime.header_back_clear", "runtime.display_poll", "runtime.diagnostic",
     "runtime.power_context", "runtime.tilt_context", "runtime.wifi_active", "runtime.console_service",
-    "runtime.battery_capacity_step",
+    "runtime.battery_capacity_step", "runtime.raw_input_sample", "runtime.memory_diagnostic",
     "bus.cmd_data", "bus.clock_ms", "bus.delay_ms", "bus.busy_level", "bus.busy_wait", "bus.refresh_wait",
 }
 

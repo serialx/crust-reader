@@ -35,6 +35,7 @@ pub fn configure_heap(budget: usize, refuse: Option<usize>) {
 fn remaining(service: &str) -> usize {
     let h = heap();
     h.budget
+        .or_else(|| std::env::var("CRUST_SIM_HEAP_BYTES").ok()?.parse().ok())
         .unwrap_or_else(|| {
             eprintln!("unserved {service}: no host heap budget");
             std::process::exit(86)

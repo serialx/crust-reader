@@ -23,7 +23,7 @@ eab4937ed703725e894906a47f4705dcdd30ed40a3ca1ad957c620abc5a6f425  rust/crates/xp
 b9ed173794ae39d60fc96745b780716cee26c048c00c15e3c6f4fae1d35a9e5a  rust/crates/xp-ffi/src/app/frontlight.rs
 aebaeaa53968874bd14295eef81bbf5f62cd71951192c4f2bfd4c20fb94fa2ad  rust/crates/xp-ffi/src/app/library_list/session.rs
 a59877513c925925ebebcf3462b26535d6afc6215ee28539f424a268e317563e  rust/crates/xp-ffi/src/app/library_list/session/paint.rs
-0c794e84a63b4c4bf678a4f45766377fc66fd0e34cf69be593521be083b38ecc  rust/crates/xp-ffi/src/app/mod.rs
+55d8ebddc952c2442ade65f9e6f8742932d6fcf6dd30c28b2f776175b86bcc40  rust/crates/xp-ffi/src/app/mod.rs
 c184267cd9de5b8426e7bf20c6d014ea715c383c6fa1e02601f1fa9b603ecbfa  rust/crates/xp-ffi/src/app/popup.rs
 e482603385630c20fb5bef0e63057a2bd5a145cb7233d7e5dbc7635fcbf3d863  rust/crates/xp-ffi/src/app/scene.rs
 d08dc6df4d4c55054af269eaaeb2547ddcda2d6d1c3009971af2cd72da8b09ff  rust/crates/xp-ffi/src/app/stable_owner.rs

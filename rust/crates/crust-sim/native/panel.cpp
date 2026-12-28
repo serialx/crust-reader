@@ -1,5 +1,6 @@
 // Keep the controller's calls intact. test/reference/bus.rs owns D/C tagging,
 // row order and chip-select boundaries for both host checks.
+#include <../src/driver/PanelDriver.h>
 #include <EInkDisplay.h>
 #include <xp_display.h>
 #include <xp_hal.h>
@@ -33,11 +34,30 @@ void EInkDisplay::begin() {
   XpDisplayInitOptions options{XP_DISPLAY_INIT_OPTIONS_VERSION, sizeof(XpDisplayInitOptions), 1, nullptr};
   call("xp_display_init_v2");
   check(xp_display_init_v2(storage, sizeof(storage), &config, &options) == XP_DISPLAY_OK, "controller init");
-  execute(XP_DISPLAY_OP_BACKGROUND, settings[Field::screenInverted] != 0);
-  // The two empty GPIO selects precede the first controller operation on the bus.
-  events << "gg";
-  execute(XP_DISPLAY_OP_BEGIN);
+  FreeInkDisplay::begin();
 }
+namespace freeink {
+class Recorder final : public PanelDriver {
+ public:
+  const char* controllerName() const override { return "UC8253"; }
+  bool usesExternalBus() const override { return true; }
+  uint32_t spiHz() const override { unserved("spiHz"); }
+  BusyPolarity busyPolarity() const override { return BusyPolarity::X3TwoPhase; }
+  PanelGeometry geometry() const override { return {792, 528, 99, 52272}; }
+  void deepSleep(EpdBus&) override { unserved("deepSleep"); }
+  void setBackgroundHint(bool dark) override { execute(XP_DISPLAY_OP_BACKGROUND, dark); }
+  void display(EpdBus&, const uint8_t*, const uint8_t*, RefreshMode, bool) override;
+  void begin(EpdBus&) override {
+    // The two empty GPIO selects precede the first controller operation on the bus.
+    events << "gg";
+    execute(XP_DISPLAY_OP_BEGIN);
+  }
+};
+PanelDriver& uc8253X3Driver() {
+  static Recorder recorder;
+  return recorder;
+}
+}  // namespace freeink
 void EInkDisplay::requestResync(uint8_t count) {
   call("display.dispatch");
   execute(XP_DISPLAY_OP_RESYNC, count);
@@ -58,15 +78,20 @@ bool EInkDisplay::setResidentTextSource(XpDisplaySource* next, bool replace) {
 }
 void EInkDisplay::displayBuffer(RefreshMode mode, bool off) {
   call("display.dispatch");
+  std::printf("request %u\n", unsigned(mode));
+  FreeInkDisplay::displayBuffer(mode, off);
+}
+void freeink::Recorder::display(EpdBus&, const uint8_t*, const uint8_t*, freeink::RefreshMode mode, bool off) {
   check(source, "resident source");
   XpDisplayRequest request{};
   request.struct_size = sizeof(request);
-  request.mode = mode;
+  request.mode = static_cast<uint32_t>(mode);
   request.operation = XP_DISPLAY_OP_DISPLAY;
   request.flags = XP_DISPLAY_FLAG_RESIDENT_SOURCE | (off ? XP_DISPLAY_FLAG_TURN_OFF : 0);
   uint32_t result{};
   call("xp_display_execute_source");
   check(xp_display_execute_source(storage, &bus, &request, source, &result) == XP_DISPLAY_OK, "refresh");
+  if (endTick) events.flush();
 }
 static void block(const uint8_t* p, uint16_t n) {
   byte('w', uint8_t(n));
@@ -127,7 +152,7 @@ void displayBegin(const char* path) {
   bus.busy_level = [](void*) -> uint8_t {
     call("bus.busy_level");
     static unsigned i;
-    check(i < 3, "busy read");
+    check(i < sample.busy.size(), "busy read");
     return sample.busy[i++];
   };
   bus.busy_wait = [](void*, uint32_t, uint32_t) { call("bus.busy_wait"); };

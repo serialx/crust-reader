@@ -38,7 +38,7 @@ bool append(void* ctx, const uint8_t* bytes, size_t n) {
 }  // namespace
 
 uint8_t language;
-alignas(uintptr_t) uint8_t settings[704];
+
 bool board[XP_SETTINGS_CLOCK + 1];
 
 extern "C" {

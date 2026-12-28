@@ -152,9 +152,41 @@ int32_t xp_native_sd_directory_open(XpSdFileSlot* slot, const char* path) {
   dir = volume.open(path);
   return !dir ? 0 : dir.isDirectory() ? 1 : -1;
 }
+bool xp_native_sd_directory_next(XpSdFileSlot* slot, char* name, bool* directory, bool nameDirectories) {
+  call(__func__);
+  FsFile entry;
+  if (!entry.openNext(handle(slot), O_RDONLY)) return false;
+  *directory = entry.isDirectory();
+  if (nameDirectories || !*directory) entry.getName(name, 128);
+  entry.close();
+  return true;
+}
+uint8_t xp_native_sd_file_open(XpSdFileSlot* slot, const char* path, uint32_t* size) {
+  call(__func__);
+  auto& file = *handle(slot);
+  if (!file.open(&volume, path, O_RDONLY)) return 0;
+  *size = file.size();
+  return 1;
+}
+int32_t xp_native_sd_file_read(XpSdFileSlot* slot, uint8_t* bytes, size_t length) {
+  call(__func__);
+  return handle(slot)->read(bytes, length);
+}
+uint8_t xp_native_sd_file_seek(XpSdFileSlot* slot, uint32_t offset) {
+  call(__func__);
+  return handle(slot)->seekSet(offset);
+}
 bool xp_web_sd_open(XpSdFileSlot* slot, const char* path) {
   call(__func__);
   *handle(slot) = volume.open(path);
   return bool(*handle(slot));
 }
 }
+
+bool directoryNext(XpSdFileSlot* parent, XpSdFileSlot* entry) {
+  return handle(entry)->openNext(handle(parent), O_RDONLY);
+}
+void directoryRewind(XpSdFileSlot* slot) { handle(slot)->rewind(); }
+bool directoryIsFolder(XpSdFileSlot* slot) { return handle(slot)->isDirectory(); }
+size_t directoryName(XpSdFileSlot* slot, char* name, size_t len) { return handle(slot)->getName(name, len); }
+bool cardExists(const char* path) { return volume.exists(path); }

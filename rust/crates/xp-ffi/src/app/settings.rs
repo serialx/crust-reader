@@ -107,13 +107,30 @@ pub(super) fn sample_layout(out: &mut Layout) {
     }
 }
 
+#[cfg(all(crust_shipping, target_os = "macos"))]
+std::thread_local! {
+    // Keep the platform guard through the two calls of root::Host.
+    static ROOT_MODEL: core::cell::Cell<Option<crust_platform::ModelGuard>> =
+        const { core::cell::Cell::new(None) };
+}
+
 unsafe impl Host for NativeHost {
     type Memory = NativeMemory;
     fn lock(&self) {
-        unsafe { (self.app.runtime.model_lock)() };
+        #[cfg(all(crust_shipping, target_os = "macos"))]
+        ROOT_MODEL.set(Some(crust_platform::model_lock()));
+        #[cfg(not(all(crust_shipping, target_os = "macos")))]
+        unsafe {
+            (self.app.runtime.model_lock)()
+        };
     }
     fn unlock(&self) {
-        unsafe { (self.app.runtime.model_unlock)() };
+        #[cfg(all(crust_shipping, target_os = "macos"))]
+        drop(ROOT_MODEL.take().expect("Settings root model lock"));
+        #[cfg(not(all(crust_shipping, target_os = "macos")))]
+        unsafe {
+            (self.app.runtime.model_unlock)()
+        };
     }
     fn translate(&self, id: u16) -> &'static CStr {
         // I18n::get delegates to the immutable built-in Rust translation table.

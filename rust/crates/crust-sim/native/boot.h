@@ -15,11 +15,12 @@ void displayBegin(const char* events);
 uint32_t wakeReason();
 uint32_t tick();
 // Offsets and widths are shared with SettingsBoard.cpp and the Rust reader.
-extern uint8_t settings[704];
+constexpr size_t settingsBytes = 704;
+extern uint8_t* settings;
 namespace Field {
 #define FIELD(name, offset, size)        \
   inline constexpr size_t name = offset; \
-  static_assert(offset + size <= sizeof(settings));
+  static_assert(offset + size <= settingsBytes);
 XP_SETTINGS_FIELDS(FIELD)
 #undef FIELD
 }  // namespace Field
@@ -31,11 +32,16 @@ void adoptClock();
 
 struct CaseSamples {
   bool radioRunning, radioStopping, wifi, usb, console;
-  unsigned charge, busy[3], loops, frequency, capacity;
+  unsigned charge, loops, frequency, capacity;
+  std::vector<uint8_t> busy;
   uint32_t allowSleepAt, loopTick, powerStart;
 };
 extern CaseSamples sample;
 uint8_t heldButtons();
+uint8_t pressedButtons();
+uint32_t buttonDuration();
+uint8_t contactsAt(uint32_t);
+extern uint32_t endTick;
 uint8_t releasedButtons();
 void pollButtons();
 

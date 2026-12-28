@@ -62,6 +62,11 @@ XpClippingPhysical clipping{};
 void boot(const char* samples, const char* image, const char* events, bool refuse) {
   std::puts("continuous X3 boot");
   readCase(samples);
+  // Same radio selection as BlePageTurner/src/SdkRadio.cpp on the X3.
+  radio.compiledIn = [] {
+    call("radio.compiledIn");
+    return true;
+  };
   radio.running = [] {
     call("radio.running");
     return sample.radioRunning;
@@ -100,7 +105,13 @@ void boot(const char* samples, const char* image, const char* events, bool refus
   xp_app_event(&event);
   if (!recovery && !refuse) {
     startHome(events);
-    crust_sim_turn(sample.loopTick, sample.loops, renderPower, [](uint32_t tick) { sample.loopTick = tick; });
+    auto tick = [](uint32_t ms) { sample.loopTick = ms; };
+    crust_sim_turn(sample.loopTick, sample.loops, renderPower, tick);
+    while (sample.loopTick < endTick) {
+      const auto before = sample.loopTick;
+      crust_sim_turn(0, 0, renderPower, tick);
+      check(sample.loopTick > before, "loop made no progress");
+    }
   }
   finishDisplay();
 }

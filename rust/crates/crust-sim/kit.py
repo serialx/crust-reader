@@ -11,11 +11,23 @@ NATIVE = HERE / "native"
 SOURCES = """
 src/components/themes/BaseTheme.cpp
 src/CrossPointSettings.cpp
+src/SdCardFontSystem.cpp
+rust/crates/crust-sim/native/folders.cpp
+src/util/DictionaryRegistry.cpp
+lib/I18n/I18n.cpp
 freeink-sdk/libs/display/FreeInkDisplay/src/FreeInkDisplay.cpp
 freeink-sdk/libs/ui/FreeInkUI/src/FreeInkUI.cpp
 lib/GfxRenderer/GfxRenderer.cpp
 lib/hal/HalDisplay.cpp
 src/components/ListLeaves.cpp
+src/activities/settings/RustSettingsDrawing.cpp
+src/components/PopupPresentation.cpp
+src/activities/settings/SettingsActivity.cpp
+src/activities/reader/DefinitionBand.cpp
+src/components/StatusPreviewBands.cpp
+lib/MiniBidi/RustBidi.cpp
+src/activities/reader/RustReaderDrawing.cpp
+src/activities/reader/ReaderIconData.cpp
 src/MappedInputManager.cpp
 src/components/MenuPresentation.cpp
 lib/GfxRenderer/PreparedScreenText.cpp
@@ -34,28 +46,33 @@ src/FontShaping.cpp
 # The resource units also define unrelated reader, book and network entry
 # points. Keep those private to the kit. Rust still lands on a named stop.
 PRIVATE = """
-XP_EPUB_OPTIONS XP_HEADER_ICONS freeink_x3_abandon_band xp_book_show_hidden xp_boot_failed xp_boot_forget
+XP_HEADER_ICONS freeink_x3_abandon_band xp_native_definition_band_begin xp_native_dictionary_recording
+xp_native_restore_navigation xp_settings_calibrate xp_settings_clear xp_settings_disconnect
+xp_settings_prepare_restart xp_settings_restart xp_settings_wifi_active sampleReaderChildTheme xp_book_show_hidden xp_boot_failed xp_boot_forget
 xp_boot_panic xp_end_delete xp_end_error xp_end_forget xp_end_insert xp_end_keys xp_end_labels xp_end_lock
 xp_end_name xp_end_new xp_end_release xp_end_reserve xp_end_rows xp_end_search xp_end_source xp_end_target
 xp_end_unlock xp_home_cache xp_home_close xp_home_epub xp_home_index xp_home_is_open xp_home_parser
 xp_home_read xp_home_release_parser xp_home_seek xp_home_size xp_home_xtc xp_native_button_duration
 xp_native_button_haptic xp_native_button_home xp_native_font_cache_diagnostic xp_native_font_diagnostic
-xp_native_front_order xp_native_header_clock xp_native_pending_baseline xp_native_prepared_close
+xp_native_header_clock xp_native_pending_baseline xp_native_prepared_close
 xp_native_prepared_lines xp_native_prepared_open xp_native_prepared_reserve xp_native_reader_white
 xp_native_screen_replace_pending xp_native_shape_can_map xp_native_shape_log xp_native_shape_map
 xp_native_shape_unmap xp_native_source_forget xp_native_splash_adopt xp_native_toolbar_prepare
-xp_prepare_join_network xp_reader_battery xp_reader_charging xp_reader_format_clock xp_reader_popup_index
+xp_prepare_join_network xp_reader_battery xp_reader_charging xp_reader_format_clock
 xp_reader_shared_back xp_reader_status_offset xp_settings_save_begin xp_settings_save_end
 """.split()
 TO_KIT = """
-xp_native_button_back xp_native_button_confirm xp_native_button_latches xp_native_button_layout
+xp_native_front_order xp_settings_shell_metrics xp_native_screen_mark xp_native_screen_keep
+xp_settings_facts xp_settings_option xp_settings_active_font xp_settings_font_bound xp_settings_languages
+xp_native_dictionary_record_begin xp_native_dictionary_record_end xp_reader_popup_index
+xp_native_preview_hints xp_native_preview_sample xp_native_bidi_acquire xp_native_bidi_release xp_native_button_back xp_native_button_confirm xp_native_button_latches xp_native_button_layout
 xp_native_button_power_bound xp_native_button_probe xp_native_header_clip xp_native_header_facts
 xp_native_header_hit xp_native_list_scope_begin xp_native_list_scope_end xp_native_list_status
 xp_native_list_style xp_native_menu_forget xp_native_prepared_current xp_native_recorded_source
 xp_native_shape_lock xp_native_render_target xp_native_source_publish xp_native_splash_logo xp_native_splash_publish
 xp_native_uc8179_resident_bands xp_native_x4_resident_bands xp_reader_view
 """.split()
-FROM_KIT = ["xp_font_registry_init", "xp_font_registry_update", "xp_hal_display_begin", "xp_hal_display_refresh"]
+FROM_KIT = ["xp_sd_fonts_begin","xp_sd_bind_ui","xp_font_registry_init", "xp_font_registry_update", "xp_hal_display_begin", "xp_hal_display_refresh"]
 
 
 def compile_object(cxx, source, out):

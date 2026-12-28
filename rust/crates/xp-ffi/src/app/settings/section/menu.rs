@@ -2,11 +2,7 @@
 //! The loop owns edits. The renderer samples only live values and never writes
 //! a setting. Popup choices refer to the selected row until dismissal.
 use super::*;
-use xp_ui::settings::{
-    menu::*,
-    state,
-    table::record::{at, At},
-};
+use xp_ui::settings::{menu::*, state};
 
 #[repr(C)]
 struct Languages {
@@ -18,12 +14,12 @@ extern "C" {
     fn xp_settings_languages(out: *mut Languages);
     fn xp_settings_apply_language(value: u8);
 }
-const GESTURE_FIELDS: [At; 3] = [
+const GESTURE_FIELDS: [Setting; 3] = [
     at::homeButtonTapAction,
     at::homeButtonDoubleTapAction,
     at::homeButtonLongPressAction,
 ];
-const STATUS_FIELDS: [At; 8] = [
+const STATUS_FIELDS: [Setting; 8] = [
     at::statusBarChapterPageCount,
     at::statusBarBookProgressPercentage,
     at::statusBarProgressBar,
@@ -53,7 +49,11 @@ impl Editor {
         let bank = &mut *self.bank.get();
         let count = match menu {
             Menu::Home => GESTURES.len(),
-            Menu::Status => 7 + usize::from(board(false).has(fact::CLOCK)),
+            Menu::Status => {
+                7 + usize::from(
+                    screen_board(false, live().get(at::slideSwitchAction)).has(fact::CLOCK),
+                )
+            }
             Menu::Language => usize::from(languages().count),
             Menu::About => return super::about::enter(self, bank),
         };
@@ -76,7 +76,7 @@ impl Editor {
             Menu::Status => {
                 // Normalize even the hidden clock row. This alone does not save.
                 for (i, field) in STATUS_FIELDS.into_iter().enumerate() {
-                    record().set(field, state::status_value(i as u8, record().get(field)));
+                    live().set(field, state::status_value(i as u8, live().get(field)));
                 }
                 for (row, id) in rows.iter_mut().zip(STATUS_ROWS) {
                     row.label = tr(id)
@@ -113,12 +113,12 @@ impl Editor {
         match menu {
             Menu::Home => {
                 for (row, field) in paint.rows.iter_mut().zip(GESTURE_FIELDS) {
-                    row.value = tr(ACTIONS[home_index(record().get(field))]);
+                    row.value = tr(ACTIONS[home_index(live().get(field))]);
                 }
             }
             Menu::Status => {
                 for (i, (row, field)) in paint.rows.iter_mut().zip(STATUS_FIELDS).enumerate() {
-                    let value = record().get(field);
+                    let value = live().get(field);
                     if let Some(options) = status_options(i as u8) {
                         row.value = tr(options[usize::from(state::status_value(i as u8, value))]);
                     } else {
@@ -146,7 +146,7 @@ impl Editor {
                     }
                     xp_settings_apply_language(xp_core::i18n::select_language(f.current, lang));
                 }
-                record().set(at::language, lang);
+                live().set(at::language, lang);
                 crate::settings::save::save();
                 return self.back();
             }
@@ -155,14 +155,14 @@ impl Editor {
                 (
                     GESTURES[index],
                     &ACTIONS,
-                    home_index(record().get(GESTURE_FIELDS[index])),
+                    home_index(live().get(GESTURE_FIELDS[index])),
                 )
             }
             Menu::Status => {
                 let field = STATUS_FIELDS[index];
-                let edit = state::menu_edit(STATUS_BAR, index as i32, record().get(field));
+                let edit = state::menu_edit(STATUS_BAR, index as i32, live().get(field));
                 if edit.kind == SAVE_VALUE {
-                    record().set(field, edit.value as u8);
+                    live().set(field, edit.value as u8);
                     crate::settings::save::save();
                     return self.app.request(false);
                 }
@@ -184,7 +184,7 @@ impl Editor {
             _ => None,
         };
         if let Some(&field) = field {
-            record().set(field, choice as u8);
+            live().set(field, choice as u8);
             crate::settings::save::save();
         }
     }

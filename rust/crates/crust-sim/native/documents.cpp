@@ -133,7 +133,13 @@ void loadDocuments() {
       call("xp_store_output");
       xp_store_output(&storage, &bytes, append, &doc);
       call("xp_settings_write");
-      xp_settings_write(&doc);
+      xp_settings_write(&doc, [](void* ctx, size_t n) {
+        call("store.append");
+        auto& out = *static_cast<std::string*>(ctx);
+        const auto offset = out.size();
+        out.resize(offset + n);
+        return reinterpret_cast<uint8_t*>(out.data() + offset);
+      });
       call("xp_store_write_document");
       if (!xp_store_write_document(settingsPath, &bytes, &doc))
         std::puts("log Failed to resave /.crosspoint/settings.json after format update");

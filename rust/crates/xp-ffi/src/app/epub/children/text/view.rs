@@ -155,7 +155,7 @@ impl Owner {
         (*f).values = fields.sample();
         #[cfg(feature = "vector-fonts")]
         {
-            (*f).publisher = *fields.publisher;
+            (*f).publisher = fields.0.get(at::publisherFonts);
         }
         for i in 0..7 {
             (*f).labels[i] = label(
@@ -204,7 +204,7 @@ impl Owner {
                 &(*f).layout,
                 &rows,
                 &buffer,
-                &raw mut (*f).next,
+                (*f).next.as_mut_ptr(),
                 out.as_mut_ptr(),
                 self.scratch.get().cast(),
             ) {
@@ -268,7 +268,16 @@ impl Owner {
     unsafe fn present(&self, view: &SceneView) -> bool {
         #[cfg(all(feature = "display-uc8253", crust_shipping))]
         {
-            let font = app().epub.settings(app().resources.font_owner, true).font;
+            let fields = self.fields();
+            let points = fields.0.get(at::fontPointSize);
+            let font = app()
+                .epub
+                .resolve_font(points, fields.family(&mut [0; 32]), |family| {
+                    crate::font_sd::catalog::loaded_id(
+                        app().resources.font_owner.get().cast(),
+                        family,
+                    )
+                });
             if replay::show(self, font, view) {
                 return true;
             }
@@ -296,7 +305,8 @@ unsafe fn publish_hits(raw: *mut c_void) {
         m.ready = m.gate.publish(m.state.tab == f.rendering.tab) == Publication::Current;
         if m.ready {
             m.state.publish(
-                &f.next,
+                // Only a successful view can publish its pending state.
+                f.next.assume_init_ref(),
                 f.rendering.tabs[f.rendering.tab as usize].pending_scroll,
             );
             m.hits = (*owner.scratch.get()).0.assume_init_read();

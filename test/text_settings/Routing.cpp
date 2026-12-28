@@ -15,9 +15,10 @@
 #include "Owner.h"
 // Force a refused schema. The store oracle separately checks successful writes.
 static unsigned saves;
-extern "C" void xp_settings_save_begin(void*, XpStoreSink* sink, XpStorePersistOps* file) {
+extern "C" XpSettingsSpan xp_settings_save_begin(void*, XpStoreSink* sink, XpStorePersistOps* file) {
   *sink = {nullptr, [](void*, const uint8_t*, size_t) { return true; }};
   *file = {nullptr, [](void*, uint32_t) { return false; }};
+  return [](void*, size_t) -> uint8_t* { return nullptr; };
 }
 extern "C" void xp_settings_save_end(void*, bool ok) {
   assert(!ok);

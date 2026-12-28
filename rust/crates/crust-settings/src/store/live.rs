@@ -56,6 +56,12 @@ impl<'a> Settings<'a> {
         &self.prefix[field.range()]
     }
 
+    /// A document writer reads one byte at a time and can never scan
+    /// beyond the end of a slot, even during concurrent replacement.
+    pub fn name_byte(&self, field: Field, index: usize) -> u8 {
+        self.name(field).get(index).map_or(0, |v| v.load(Relaxed))
+    }
+
     pub fn is_empty(&self, field: Field) -> bool {
         self.name(field)[0].load(Relaxed) == 0
     }

@@ -40,11 +40,14 @@ enum Operation {
     VectorFont = 5,
 }
 
-use xp_ui::settings::table::record::{at, At, Record};
+use crust_app::settings::{
+    store::values::{at, Field},
+    Settings,
+};
 
 // In xp_ui::text_settings field order. The firmware checks these offsets
 // against CrossPointSettings in SettingsBoard.cpp.
-const TEXT_FIELDS: [At; 11] = [
+const TEXT_FIELDS: [Field; 11] = [
     at::lineSpacing,
     at::wordSpacing,
     at::characterSpacing,
@@ -58,27 +61,31 @@ const TEXT_FIELDS: [At; 11] = [
     at::textAntiAliasing,
 ];
 
-struct Fields {
-    record: Record,
-    publisher: *mut u8,
-}
+struct Fields(Settings<'static>);
 impl Fields {
     fn sample(&self) -> Values {
         Values {
-            fields: TEXT_FIELDS.map(|at| self.record.get(at)),
+            fields: TEXT_FIELDS.map(|at| self.0.get(at)),
         }
     }
-    fn family(&self) -> &[u8] {
-        self.record.text(at::sdFontFamilyName, 32)
+    fn family<'a>(&self, buf: &'a mut [u8; 32]) -> &'a [u8] {
+        self.0.copy_name(at::sdFontFamilyName, buf);
+        crust_app::settings::store::values::text(buf)
     }
-    fn setting(&self, edit: Edit) -> *mut u8 {
-        if matches!(edit.kind, policy::FAMILY | policy::SIZE) {
-            ptr::null_mut()
-        } else if edit.kind == policy::PUBLISHER {
-            self.publisher
-        } else {
-            self.record.field(TEXT_FIELDS[usize::from(edit.field)])
+    fn commit(&self, edit: Edit, selected: u8) {
+        match edit.kind {
+            policy::FAMILY | policy::SIZE => {}
+            policy::PUBLISHER => self.0.set(at::publisherFonts, selected),
+            policy::SAVE => self
+                .0
+                .set(TEXT_FIELDS[usize::from(edit.field)], edit.value as u8),
+            policy::OPTIONS => self.0.set(
+                TEXT_FIELDS[usize::from(edit.field)],
+                policy::choice(edit.field, selected),
+            ),
+            _ => return,
         }
+        crate::settings::save::save();
     }
 }
 
@@ -93,7 +100,7 @@ struct Model {
 struct Frame {
     commands: Commands,
     rendering: State,
-    next: State,
+    next: MaybeUninit<State>,
     layout: Layout,
     values: Values,
     numbers: [[u8; 16]; 7],
@@ -122,11 +129,6 @@ struct Size {
     label: [u8; 7],
 }
 
-#[cfg(target_pointer_width = "32")]
-const _: () = {
-    assert!(size_of::<Fields>() == 2 * 4);
-};
-
 impl Owner {
     #[inline(never)]
     pub(in crate::app) fn new(runtime: &'static abi::Runtime) -> Option<StableOwner<Self>> {
@@ -141,7 +143,7 @@ impl Owner {
         let f = (&raw mut (*p).frame).cast::<Frame>();
         (&raw mut (*f).commands).write(Commands::new(32));
         (&raw mut (*f).rendering).write(State::default());
-        (&raw mut (*f).next).write(State::default());
+        (&raw mut (*f).next).write(MaybeUninit::uninit());
         (&raw mut (*f).layout).write(Layout::default());
         (&raw mut (*f).values).write(Values::default());
         (&raw mut (*f).numbers).write([[0; 16]; 7]);
@@ -159,13 +161,7 @@ impl Owner {
         (app().epub.text_storage)(op as u8, self.native.get().cast(), data)
     }
     fn fields(&self) -> Fields {
-        let record = crate::settings::table::record();
-        let publisher = if cfg!(feature = "vector-fonts") {
-            record.field(at::publisherFonts)
-        } else {
-            ptr::null_mut()
-        };
-        Fields { record, publisher }
+        Fields(crate::settings::table::live())
     }
 
     #[inline(never)]
@@ -191,13 +187,13 @@ impl Owner {
             names.push(Text::copy(services.translate(ids::STR_NOTO_SANS).bytes()?).ok()?);
             for entry in catalog.families() {
                 let name = entry.name().to_bytes();
-                if name == fields.family() {
+                if fields.0.matches(at::sdFontFamilyName, name) {
                     family = names.len() as i32;
                 }
                 names.push(Text::copy(name).ok()?);
             }
         }
-        self.reserve_sizes(fields.family())?;
+        self.reserve_sizes(fields.family(&mut [0; 32]))?;
         let (size, count) = self.rebuild_sizes(&fields);
         let mut state = State::new(
             tab,
@@ -207,7 +203,7 @@ impl Owner {
             count,
             (services.language)(),
         );
-        state.publisher_enabled = u8::from(!fields.publisher.is_null());
+        state.publisher_enabled = u8::from(cfg!(feature = "vector-fonts"));
         self.model.with(|m| m.state = state);
         Some(())
     }
@@ -230,7 +226,7 @@ impl Owner {
     }
 
     unsafe fn rebuild_sizes(&self, fields: &Fields) -> (i32, u16) {
-        let points = Self::points(fields.family());
+        let points = Self::points(fields.family(&mut [0; 32]));
         let sizes = &mut *self.sizes.get();
         sizes.clear();
         let mut best = 0;
@@ -239,10 +235,8 @@ impl Owner {
                 continue;
             }
             if sizes.is_empty()
-                || point.abs_diff(fields.record.get(at::fontPointSize))
-                    < sizes[best]
-                        .points
-                        .abs_diff(fields.record.get(at::fontPointSize))
+                || point.abs_diff(fields.0.get(at::fontPointSize))
+                    < sizes[best].points.abs_diff(fields.0.get(at::fontPointSize))
             {
                 best = sizes.len();
             }
@@ -345,7 +339,7 @@ impl Owner {
             }
             _ => return,
         }
-        crate::ui_text_settings::xp_ui_text_commit(edit, fields.setting(edit), 0);
+        fields.commit(edit, 0);
         app::request_update();
     }
 
@@ -354,14 +348,14 @@ impl Owner {
         let owner = app().resources.font_owner.get().cast();
         if edit.kind == policy::SIZE {
             fields
-                .record
+                .0
                 .set(at::fontPointSize, (&*self.sizes.get())[index].points);
         } else if index == 0 {
             if self.reserve_sizes(&[]).is_none() {
                 return false;
             }
-            fields.record.set(at::fontFamily, 0);
-            fields.record.set(at::sdFontFamilyName, 0);
+            fields.0.set(at::fontFamily, 0);
+            fields.0.replace_name(at::sdFontFamilyName, &[]);
         } else {
             let name = (&*self.families.get())[index].bytes();
             if !crate::font_sd::catalog::catalog(owner)
@@ -375,10 +369,21 @@ impl Owner {
             if self.reserve_sizes(&name[..n]).is_none() {
                 return false;
             }
-            fields.record.put_text(at::sdFontFamilyName, 32, &name[..n]);
+            fields.0.put_text(at::sdFontFamilyName, &name[..n]);
         }
+        // RenderLock excludes a build. The view has already published next
+        // into the model, and replay uses rendering and caption only. Reuse
+        // the unoccupied output slot until the next view initializes it.
+        use crust_app::settings::store::font::{Edit as FontEdit, Names};
+        const _: () = assert!(
+            size_of::<Names>() <= size_of::<State>() && align_of::<Names>() <= align_of::<State>()
+        );
+        let names = (*self.frame.get()).next.as_mut_ptr().cast::<Names>();
+        names.write(Names::EMPTY);
+        let mut selection = FontEdit::new(&fields.0, &mut *names);
+        let data = ptr::from_mut(&mut selection).cast();
         #[cfg(feature = "vector-fonts")]
-        self.storage(Operation::VectorFont, ptr::null_mut());
+        self.storage(Operation::VectorFont, data);
         #[cfg(not(feature = "vector-fonts"))]
         {
             use crate::font_sd::catalog::{xp_sd_fonts_apply, Action};
@@ -390,7 +395,7 @@ impl Owner {
                 request.as_mut_ptr(),
                 token.as_mut_ptr(),
             );
-            if !xp_sd_fonts_apply(owner, request.as_mut_ptr()) {
+            if !xp_sd_fonts_apply(owner, request.as_mut_ptr(), data) {
                 borrow(
                     Action::Rejected as u32,
                     request.as_mut_ptr(),
@@ -415,7 +420,7 @@ impl Owner {
     unsafe fn options(&self, mut edit: Edit, fields: &Fields) {
         let title = if edit.kind == policy::PUBLISHER {
             edit.count = 3;
-            edit.selected = *fields.publisher;
+            edit.selected = fields.0.get(at::publisherFonts);
             app().resources.translate(ids::STR_PUBLISHER_FONTS)
         } else {
             view::label(
@@ -477,5 +482,5 @@ unsafe extern "C" fn option(
 unsafe extern "C" fn choose(raw: *mut c_void, index: i32) {
     let owner = &*raw.cast::<Owner>();
     let edit = owner.edit.get();
-    crate::ui_text_settings::xp_ui_text_commit(edit, owner.fields().setting(edit), index as u8);
+    owner.fields().commit(edit, index as u8);
 }

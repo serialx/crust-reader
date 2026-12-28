@@ -82,14 +82,14 @@ void SdCardFontSystem::releaseForStorage(const GfxRenderer& renderer) {
   uiFamily_[0] = 0;
 }
 
-void SdCardFontSystem::ensureLoaded(const GfxRenderer& renderer) {
+void SdCardFontSystem::ensureLoaded(const GfxRenderer& renderer, void* textEdit) {
   auto request = fontRequest();
-  if (!xp_sd_fonts_apply(registry_.raw(), &request)) {
+  if (!xp_sd_fonts_apply(registry_.raw(), &request, textEdit)) {
     fontSettingsEffect(XP_SD_REJECTED, request);
     return;
   }
 #if CROSSPOINT_VECTOR_FONTS
-  if (request.recover_ui) applyUiFont(renderer, SETTINGS.uiFontFamilyName);
+  if (request.recover_ui) applyUiFont(renderer, request.ui_family);
 #endif
 }
 void SdCardFontSystem::fontEffect(XpSdAction action, XpSdSettings& request, XpSdContinuation&, GfxRenderer&) {

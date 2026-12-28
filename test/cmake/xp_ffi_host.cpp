@@ -882,8 +882,10 @@ __attribute__((weak)) void xp_servers_lock_visit(void*, bool) { std::abort(); }
 __attribute__((weak)) void xp_servers_failed(int, bool) { std::abort(); }
 }
 
-extern "C" __attribute__((weak)) void xp_settings_save_begin(void* p, XpStoreSink* sink, XpStorePersistOps* file) {
+extern "C" __attribute__((weak)) XpSettingsSpan xp_settings_save_begin(void* p, XpStoreSink* sink,
+                                                                       XpStorePersistOps* file) {
   XP_SETTINGS_STORAGE.begin(p, sink, file);
+  return [](void*, size_t) -> uint8_t* { return nullptr; };
 }
 extern "C" __attribute__((weak)) void xp_settings_save_end(void* p, bool ok) { XP_SETTINGS_STORAGE.end(p, ok); }
 

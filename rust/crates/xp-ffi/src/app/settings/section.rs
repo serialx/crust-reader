@@ -13,7 +13,7 @@ mod rows;
 use super::{abi, App, NativeHost, NativeMemory, Owner, Transition};
 use crate::app::{self, alloc::vec::Vec, dialog, ActivityResult, ModelCell, Services, Session};
 use crate::font_sd::catalog;
-use crate::settings::table::{board, record};
+use crate::settings::table::{live, screen_board};
 use core::{
     cell::{Cell, UnsafeCell},
     ffi::{c_char, c_void, CStr},
@@ -21,6 +21,7 @@ use core::{
     ptr,
     sync::atomic::{AtomicBool, Ordering},
 };
+use crust_app::settings::store::values::{at, Field as Setting};
 use physical::Facts;
 use xp_core::i18n::ids::*;
 use xp_ui::{
@@ -34,17 +35,9 @@ use xp_ui::{
             Action, Edits, Field, FontResult, InputResult, Navigation, Row, Visit,
         },
         settings_ffi as list,
-        table::{
-            fact,
-            record::{at, At},
-        },
+        table::fact,
     },
 };
-
-/// A text field of the settings object. It always ends with a NUL.
-fn text(at: At) -> *mut c_char {
-    record().field(at).cast()
-}
 
 struct Editor {
     app: &'static App,
@@ -178,10 +171,9 @@ impl Editor {
             Action::Child(ACTION_CUSTOMISE_STATUS_BAR) => self.child(Menu::Status),
             Action::Child(ACTION_LANGUAGE) => self.child(Menu::Language),
             Action::Child(ACTION_ABOUT) => self.child(Menu::About),
-            Action::Interval => super::sleep_timeout(
-                record().get(at::sleepTimeoutMinutes),
-                self.facts.edge_buttons,
-            ),
+            Action::Interval => {
+                super::sleep_timeout(live().get(at::sleepTimeoutMinutes), self.facts.edge_buttons)
+            }
             Action::Child(ACTION_OPDS_BROWSER) => {
                 return app::catalog::device::push_settings(self.app)
             }
@@ -373,7 +365,10 @@ impl crate::app::ControlScreen for Editor {
 }
 
 pub(in crate::app) unsafe fn refresh_plugins() {
-    crate::plugin::scan::refresh(record().get(at::pluginsEnabled) != 0);
+    crate::plugin::scan::refresh(
+        crate::settings::table::record().get(xp_ui::settings::table::record::at::pluginsEnabled)
+            != 0,
+    );
 }
 pub(in crate::app) unsafe fn restore_ui_font(app: &App) {
     catalog::xp_sd_catalog_dirty(
@@ -381,7 +376,13 @@ pub(in crate::app) unsafe fn restore_ui_font(app: &App) {
         1,
         cfg!(feature = "vector-fonts"),
     );
-    edits::bind_ui(app, &physical::facts().fonts, text(at::uiFontFamilyName));
+    edits::bind_ui(
+        app,
+        &physical::facts().fonts,
+        crate::settings::table::record()
+            .field(xp_ui::settings::table::record::at::uiFontFamilyName)
+            .cast(),
+    );
 }
 
 pub(in crate::app) fn disconnect_update() -> bool {

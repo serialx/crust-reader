@@ -28,6 +28,9 @@ bool esp_ptr_in_drom(const void* p) {
                 sizeof(SETTINGS.field) == width);
 XP_SETTINGS_FIELDS(CHECK_LAYOUT)
 #undef CHECK_LAYOUT
+static_assert(offsetof(CrossPointSettings, vibration) % 4 == 1);
+static_assert(offsetof(CrossPointSettings, keyboardLayouts) % alignof(uint16_t) == 0);
+static_assert(offsetof(CrossPointSettings, ble) % alignof(uint32_t) == 0);
 #pragma clang diagnostic pop
 uint8_t* settings = &SETTINGS.vibration;
 

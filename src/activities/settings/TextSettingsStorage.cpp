@@ -123,7 +123,7 @@ void storage(GfxRenderer& renderer, MappedInputManager& input, uint8_t operation
     }
     case Operation::VectorFont:
 #if CROSSPOINT_VECTOR_FONTS
-      sdFontSystem.ensureLoaded(renderer);
+      sdFontSystem.ensureLoaded(renderer, data);
 #endif
       return;
     case Operation::Paint:

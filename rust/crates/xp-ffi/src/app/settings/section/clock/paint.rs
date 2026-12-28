@@ -60,7 +60,7 @@ impl Paint {
 
     #[inline(never)]
     unsafe fn menu(&mut self, clock: &Clock, host: &NativeHost) {
-        let r = record();
+        let r = live();
         let tr = |id| host.translate(id).as_ptr();
         for (row, id) in self.rows.iter_mut().zip([
             STR_TIMEZONE,

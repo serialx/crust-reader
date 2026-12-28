@@ -14,13 +14,13 @@ extern "C" {
 }
 
 fn active() -> u8 {
-    let r = record();
+    let r = live();
     zones::active(r.get(at::clockTimezone), r.get(at::clockUtcOffsetQ))
 }
 
 fn apply_timezone() {
     let mut fixed = [0; 10];
-    let rule = zones::TABLE[usize::from(active())].rule(record().get(at::clockDst), &mut fixed);
+    let rule = zones::TABLE[usize::from(active())].rule(live().get(at::clockDst), &mut fixed);
     // SAFETY: the HAL copies the terminated rule before returning.
     unsafe { xp_settings_set_timezone(rule.as_ptr()) }
 }
@@ -95,7 +95,7 @@ impl Clock {
         if !self.model.with(|m| m.nav.accepts(index)) {
             return;
         }
-        let r = record();
+        let r = live();
         if self.screen == Screen::Timezone {
             let choice = actions::edit(TIMEZONE, index.into(), zones::COUNT);
             if choice.kind == SAVE_VALUE {
@@ -136,7 +136,7 @@ impl Clock {
     }
 
     fn synced_time(&self, out: &mut [u8; 9]) {
-        let twelve = record().get(at::clockFormat) == 1;
+        let twelve = live().get(at::clockFormat) == 1;
         // SAFETY: the live clock provides the calendar and the output fits HH:MM AM and NUL.
         unsafe { self.time(twelve, out) };
     }

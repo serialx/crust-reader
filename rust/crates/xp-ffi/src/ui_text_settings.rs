@@ -6,7 +6,7 @@ use xp_ui::{
     model::{Effect, Input, Interest},
     reader_chrome::hits::Layout as Hits,
     reader_chrome_ffi::Rows,
-    text_settings::{self, ffi, view::Layout, Edit, State, Values},
+    text_settings::{ffi, view::Layout, Edit, State, Values},
 };
 macro_rules! export {
     ($name:ident($($arg:ident:$ty:ty),*) $(->$ret:ty)? => $call:expr) => {
@@ -37,23 +37,6 @@ export!(xp_ui_text_view(s:*const State,l:*const Layout,r:*const Rows,b:*const Bu
 export!(xp_ui_text_edit(s:*const State,r:i32,v:*const Values)->Edit=>unsafe{ffi::edit(s,r,v)});
 export!(xp_ui_text_label(l:u8,k:u8,i:u8,v:u8,s:*mut c_char,c:u16)->*const c_char=>unsafe{ffi::label(l,k,i,v,s,c)});
 #[cfg(feature = "app-test")]
-use text_settings::preview::Key;
+use xp_ui::text_settings::preview::Key;
 #[cfg(feature = "app-test")]
 export!(xp_ui_text_preview_same(a:*const Key,b:*const Key)->u8=>unsafe{ffi::same(a,b)});
-
-/// # Safety
-/// `edit` comes from xp_ui_text_edit. For a non-font edit, `setting` points to
-/// the corresponding writable singleton byte. The save reads it back via the store.
-#[cfg(not(test))]
-#[no_mangle]
-pub unsafe extern "C" fn xp_ui_text_commit(edit: Edit, setting: *mut u8, selected: u8) -> bool {
-    use text_settings::{FAMILY, OPTIONS, PUBLISHER, SAVE, SIZE};
-    match edit.kind {
-        FAMILY | SIZE => {} // The host applied the font under the render lock.
-        SAVE => *setting = edit.value as u8,
-        OPTIONS => *setting = text_settings::choice(edit.field, selected),
-        PUBLISHER => *setting = selected,
-        _ => return false,
-    }
-    crate::settings::save::save()
-}

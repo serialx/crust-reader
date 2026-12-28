@@ -1,4 +1,4 @@
-// SAFETY(unsafe_code): owns SDK heap imports and the capability allocator shared by native ABI fixtures.
+// SAFETY(unsafe_code): owns SDK imports, the capability allocator and native buffer boundaries.
 #![no_std]
 
 use core::alloc::{GlobalAlloc, Layout};
@@ -10,6 +10,11 @@ unsafe extern "C" {
     fn heap_caps_free(ptr: *mut c_void);
     fn heap_caps_realloc(ptr: *mut c_void, size: usize, caps: u32) -> *mut c_void;
 }
+
+/// The settings writer lends the current sink for a single append. A non-null
+/// result is writable for exactly the requested length until the next append.
+/// Neither pointer may outlive the synchronous save.
+pub type SettingsSpan = unsafe extern "C" fn(*mut c_void, usize) -> *mut u8;
 
 pub struct InternalHeap;
 

@@ -31,9 +31,20 @@ uint16_t CrossPointSettings::getPowerButtonDuration() const {
   return PowerButtonInput::LONG_PRESS_MS + (BoardConfig::isEegoA4() ? 400 : 0);
 }
 
+// Preserve the existing String allocation and failure point for each span.
+// Rust copies the settings bytes into the reserved tail before the next append.
+static uint8_t* settingsSpan(void* ctx, size_t size) {
+  static constexpr char empty[128]{};
+  auto& bytes = *static_cast<String*>(ctx);
+  const size_t start = bytes.length();
+  if (!size || size > sizeof(empty) || !bytes.concat(empty, size)) return nullptr;
+  return reinterpret_cast<uint8_t*>(&bytes[start]);
+}
+
 extern "C" {
-void xp_settings_save_begin(void* slot, XpStoreSink* sink, XpStorePersistOps* file) {
+XpSettingsSpan xp_settings_save_begin(void* slot, XpStoreSink* sink, XpStorePersistOps* file) {
   SETTINGS.beginReaderSave(CrossPointSettings::getFilePath(), slot, sink, file);
+  return settingsSpan;
 }
 void xp_settings_save_end(void* slot, bool ok) {
   if (!ok) LOG_ERR("PERSIST", "Failed to write %s", CrossPointSettings::getFilePath());
@@ -42,7 +53,7 @@ void xp_settings_save_end(void* slot, bool ok) {
 }
 
 // The only instance is the one that xp_settings_record() lends.
-void CrossPointSettings::toJson(const XpStoreJsonOps& doc) { xp_settings_write(&doc); }
+void CrossPointSettings::toJson(const XpStoreJsonOps& doc) { xp_settings_write(&doc, settingsSpan); }
 bool CrossPointSettings::fromJson(const XpStoreJsonOps& doc) {
   if (xp_settings_read(&doc)) {
     LOG_DBG("CPS", "Resaving settings to update format");

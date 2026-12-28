@@ -22,8 +22,10 @@ pub(super) fn sync_clock(connected: bool) -> Effect {
         connected,
         || unsafe { (clock.clock_sync)() != 0 },
         || {
-            crate::settings::table::record()
-                .set(xp_ui::settings::table::record::at::clockHasBeenSynced, 1);
+            crate::settings::table::live().set(
+                crust_app::settings::store::values::at::clockHasBeenSynced,
+                1,
+            );
             save();
         },
     )

@@ -11,19 +11,14 @@ use xp_ui::{
     settings::buttons::{Change, Choice},
 };
 
-const FRONT_FIELDS: [At; 4] = [
+const FRONT_FIELDS: [Setting; 4] = [
     at::frontButtonBack,
     at::frontButtonConfirm,
     at::frontButtonLeft,
     at::frontButtonRight,
 ];
 pub(super) fn layouts() -> u16 {
-    unsafe {
-        record()
-            .field(at::keyboardLayouts)
-            .cast::<u16>()
-            .read_unaligned()
-    }
+    live().layouts()
 }
 
 struct Model {
@@ -218,7 +213,7 @@ impl Session for Child {
             }
             Change::Assign(mapping) => {
                 for (dst, value) in FRONT_FIELDS.into_iter().zip(mapping) {
-                    record().set(dst, value)
+                    live().set(dst, value)
                 }
                 crate::settings::save::save();
                 self.back();
@@ -239,10 +234,7 @@ impl Session for Child {
         self.ready.store(false, Ordering::Release);
         unsafe {
             if let Some(mask) = self.model.with(|m| m.choice.save_on_exit(layouts())) {
-                record()
-                    .field(at::keyboardLayouts)
-                    .cast::<u16>()
-                    .write_unaligned(mask);
+                live().set_layouts(mask);
                 crate::settings::save::save();
             }
             self.forget();

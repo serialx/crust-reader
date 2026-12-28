@@ -1,29 +1,57 @@
 //! BLE shares the root of settings.json with the main settings schema.
-use super::{cbytes, JsonOps, JsonPath, JsonQuery as Q, JsonWrite as W};
+use super::{Bytes, JsonOps, JsonPath, JsonQuery as Q, JsonWrite as W};
 use crate::ble::{copy_string, valid, Config, RemoteTable};
 use core::ffi::CStr;
+use crust_app::settings::store::radio::{Name, Radio, Remote};
 
-unsafe fn write_text(doc: &JsonOps, p: &JsonPath, v: *const u8) {
-    (doc.put)(doc.ctx, p, W::BorrowedString as u32, 0, cbytes(v));
+const _: () = {
+    assert!(size_of::<Config>() == size_of::<Radio>());
+    assert!(align_of::<Config>() == align_of::<Radio>());
+    assert!(core::mem::offset_of!(Config, remotes) == core::mem::offset_of!(Radio, remotes));
+    assert!(
+        core::mem::offset_of!(Config, remote_count) == core::mem::offset_of!(Radio, remote_count)
+    );
+    assert!(size_of::<RemoteTable>() == size_of::<Remote>());
+    assert!(core::mem::offset_of!(RemoteTable, bindings) == 20);
+};
+
+unsafe fn write_text<const N: usize>(doc: &JsonOps, p: &JsonPath, v: &Name<N>) {
+    let mut slot = [0; N];
+    let bytes = v.copy_into(&mut slot);
+    (doc.put)(
+        doc.ctx,
+        p,
+        W::BorrowedString as u32,
+        0,
+        Bytes {
+            data: bytes.as_ptr(),
+            len: bytes.len(),
+        },
+    );
 }
 #[no_mangle]
-pub unsafe extern "C" fn xp_store_ble_write(c: &Config, j: &JsonOps) {
-    j.root_put(c"blePageTurnerEnabled", W::Number, c.enabled.into());
-    j.root_put(c"blePick", W::Number, (c.pick != 0).into());
-    write_text(j, &JsonPath::root(c"blePeerAddr"), c.peer_addr.as_ptr());
-    write_text(j, &JsonPath::root(c"blePeerName"), c.peer_name.as_ptr());
-    j.root_put(c"blePrevKeyUsage", W::Number, c.prev_key_usage.into());
-    j.root_put(c"bleNextKeyUsage", W::Number, c.next_key_usage.into());
-    if c.remote_count == 0 {
+pub unsafe extern "C" fn xp_store_ble_write(c: &Radio, j: &JsonOps) {
+    j.root_put(c"blePageTurnerEnabled", W::Number, c.enabled.get().into());
+    j.root_put(c"blePick", W::Number, (c.pick.get() != 0).into());
+    write_text(j, &JsonPath::root(c"blePeerAddr"), &c.peer_addr);
+    write_text(j, &JsonPath::root(c"blePeerName"), &c.peer_name);
+    j.root_put(c"blePrevKeyUsage", W::Number, c.prev_key_usage.get().into());
+    j.root_put(c"bleNextKeyUsage", W::Number, c.next_key_usage.get().into());
+    if c.remote_count.get() == 0 {
         return;
     }
     let root = JsonPath::root(c"bleRemotes");
     j.put(&root, W::Array, 0);
-    for (i, remote) in c.remotes.iter().take(c.remote_count.into()).enumerate() {
-        write_text(j, &root.field(i, c"addr"), remote.addr.as_ptr());
+    for (i, remote) in c
+        .remotes
+        .iter()
+        .take(c.remote_count.get().into())
+        .enumerate()
+    {
+        write_text(j, &root.field(i, c"addr"), &remote.addr);
         let mut bindings = root.field(i, c"binds");
         j.put(&bindings, W::Array, 0);
-        for (k, &binding) in remote.bindings.iter().take(remote.count.into()).enumerate() {
+        for (k, binding) in remote.bindings().enumerate() {
             bindings.subindex = k;
             j.put(&bindings, W::Number, binding.into());
         }

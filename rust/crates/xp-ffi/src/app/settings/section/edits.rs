@@ -2,12 +2,6 @@ use super::*;
 
 pub(super) struct Store<'a>(pub &'a Editor);
 
-unsafe fn copy(dst: *mut c_char, value: &[u8]) {
-    let n = value.len().min(127);
-    ptr::copy_nonoverlapping(value.as_ptr(), dst.cast(), n);
-    *dst.add(n) = 0;
-}
-
 impl Edits for Store<'_> {
     fn reset_home_input(&mut self) {
         self.0.app.input.borrow_mut().reset();
@@ -23,29 +17,29 @@ impl Edits for Store<'_> {
     }
     fn sleep(&self) -> (u8, bool) {
         const QUICK_RESUME: u8 = 6;
-        let r = record();
+        let r = live();
         (
             r.get(at::quickResumeSleepScreen),
             r.get(at::sleepScreen) == QUICK_RESUME,
         )
     }
     fn timeout(&mut self, v: u8) {
-        record().set(at::quickResumeSleepScreen, v);
+        live().set(at::quickResumeSleepScreen, v);
     }
     fn interval(&mut self, v: u8) {
-        record().set(at::sleepTimeoutMinutes, v);
+        live().set(at::sleepTimeoutMinutes, v);
     }
     fn plugins(&mut self, enabled: bool) {
-        record().set(at::pluginsEnabled, enabled.into());
+        live().set(at::pluginsEnabled, enabled.into());
         if enabled {
-            record().set(at::pluginHubPromptHidden, 0);
+            live().set(at::pluginHubPromptHidden, 0);
         }
     }
     fn subscriptions(&mut self) {
-        crate::plugin::scan::refresh(record().get(at::pluginsEnabled) != 0)
+        crate::plugin::scan::refresh(live().get(at::pluginsEnabled) != 0)
     }
     fn dictionary(&mut self, name: &[u8]) {
-        unsafe { copy(text(at::dictionaryName), name) }
+        live().replace_name(at::dictionaryName, name)
     }
     fn save(&mut self) {
         crate::settings::save::save();
@@ -76,37 +70,38 @@ impl Edits for Store<'_> {
     }
     #[inline(never)]
     fn apply_font(&mut self, family: &[u8]) -> FontResult {
-        unsafe {
-            let saved = text(at::uiFontFamilyName);
-            {
-                let _guard = self.0.app.render_lock();
-                let previous = physical::active_font(&_guard).to_bytes();
-                if family == previous && CStr::from_ptr(saved).to_bytes() == family {
-                    return FontResult::Unchanged;
-                }
-                let mut backup = [0; 128];
-                copy(backup.as_mut_ptr(), previous);
-                let name = if family.is_empty() {
-                    c"".as_ptr()
-                } else {
-                    family.as_ptr().cast()
-                };
-                if !self.0.bind_font(name) {
-                    if backup[0] != 0 {
-                        self.0.bind_font(backup.as_ptr());
-                    }
-                    self.0.message(0, STR_UI_FONT_LOAD_FAILED, &[STR_OK_BUTTON]);
-                    #[cfg(not(feature = "band-only"))]
-                    self.0.redraw.store(true, Ordering::Release);
-                    return FontResult::Failed;
-                }
-            }
-            if CStr::from_ptr(saved).to_bytes() == family {
-                return FontResult::Reloaded;
-            }
-            copy(saved, family);
-            FontResult::Changed
+        let saved = live();
+        let _guard = self.0.app.render_lock();
+        let previous = physical::active_font(&_guard).to_bytes();
+        if family == previous && saved.matches(at::uiFontFamilyName, family) {
+            return FontResult::Unchanged;
         }
+        let mut backup = [0u8; 128];
+        let n = previous.len().min(127);
+        backup[..n].copy_from_slice(&previous[..n]);
+        // SAFETY: popup labels and the rollback copy are terminated and
+        // stay live through their synchronous bind under the render lock.
+        unsafe {
+            let name = if family.is_empty() {
+                c"".as_ptr()
+            } else {
+                family.as_ptr().cast()
+            };
+            if !self.0.bind_font(name) {
+                if backup[0] != 0 {
+                    self.0.bind_font(backup.as_ptr().cast());
+                }
+                self.0.message(0, STR_UI_FONT_LOAD_FAILED, &[STR_OK_BUTTON]);
+                #[cfg(not(feature = "band-only"))]
+                self.0.redraw.store(true, Ordering::Release);
+                return FontResult::Failed;
+            }
+        }
+        if saved.matches(at::uiFontFamilyName, family) {
+            return FontResult::Reloaded;
+        }
+        saved.replace_name(at::uiFontFamilyName, family);
+        FontResult::Changed
     }
     fn network_returned(&mut self) {
         unsafe {
@@ -133,7 +128,7 @@ impl Editor {
         let result = super::super::actions::xp_ui_settings_menu_edit(
             xp_ui::settings::actions::REBUILD_LIBRARY,
             0,
-            record().get(at::libraryUseMetadata),
+            live().get(at::libraryUseMetadata),
             ptr::null(),
         );
         if result.kind != COMMIT {
@@ -153,7 +148,7 @@ impl Editor {
 
     #[inline(never)]
     pub(super) unsafe fn font_picker(&self) {
-        let saved = CStr::from_ptr(text(at::uiFontFamilyName));
+        let saved = live();
         let fonts = catalog::catalog(self.app.resources.font_owner.get().cast()).families();
         let mut labels = Vec::new();
         if labels.try_reserve_exact(fonts.len() + 1).is_err() {
@@ -173,7 +168,7 @@ impl Editor {
             if !supported {
                 continue;
             }
-            if f.name() == saved {
+            if saved.matches(at::uiFontFamilyName, f.name().to_bytes()) {
                 selected = labels.len() as i32;
             }
             labels.push(f.name().as_ptr());

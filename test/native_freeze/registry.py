@@ -123,6 +123,11 @@ def build(directory, source, side, archive):
         'BYTES': part((FFI / 'dictionary/mod.rs').read_text(), 'unsafe fn bytes', '\nmod definition;'),
     }.items():
         text = text.replace('@' + label + '@', str(body))
+    if side == 'new':
+        # This fixture owns only the dictionary prefix. It lends the current
+        # choice to the matcher without forming a complete Settings view.
+        text = text.replace('bank.dictionary_value()',
+                            'bank.dictionary_value(|name| name == CStr::from_ptr(text(at::dictionaryName)))')
     # Both generated owners use the allocator extracted from the current runtime.
     deps = archive.resolve().parent / 'deps'
     crates = ['crust_sys']

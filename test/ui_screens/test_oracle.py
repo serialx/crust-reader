@@ -5,8 +5,8 @@ import tempfile
 import unittest
 from pathlib import Path
 from PIL import Image
-from compare import compare
-from fixtures import epub
+from compare import compare, reference_matches
+from fixtures import epub, prepare
 from capture import DEFAULT_SLEEP_X3, HERE, steps_for, summarize
 
 MEMORY_LOG = ('[30110] [INF] [MEM] Free: 196292 bytes, Total: 254328 bytes, '
@@ -225,6 +225,19 @@ class OracleTests(unittest.TestCase):
         a, b = self.root / 'a.epub', self.root / 'b.epub'
         epub(a); epub(b)
         self.assertEqual(a.read_bytes(), b.read_bytes())
+
+    def test_chapter_error_uses_a_mismatched_tag_and_two_crosspoint_references(self):
+        from zipfile import ZipFile
+
+        suite = json.loads((HERE / 'screens.json').read_text())
+        group, = [g for g in suite['groups'] if g['id'] == 'reader-index-failed']
+        prepare(self.root, group['fixture'])
+        with ZipFile(self.root / 'assets/Oracle.epub') as book:
+            self.assertEqual(book.read('one.xhtml'), b'<html><body><p>Oracle</body></html>')
+        for dark in (0, 1):
+            key = f"x3-o0-d{dark}-{group['id']}/{group['screens'][0]['id']}"
+            blank = Image.new('L', (528, 792), 255 * (1 - dark))
+            self.assertFalse(reference_matches(key, blank, self.root, {}))
 
     def test_sync_and_save_wait_for_the_final_paint_after_confirm(self):
         groups = {g['id']: g for g in json.loads((HERE / 'screens.json').read_text())['groups']}

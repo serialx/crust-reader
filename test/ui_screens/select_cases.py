@@ -72,6 +72,7 @@ def runner(name):
 
 
 def supplements(groups):
+    yield 'sleep/x3-o0-d0-sl3-reader-index-failed'
     for case in plugin_service.CASES:
         yield f'service/x3-o0-d0-{case}'
     for case in sync_lane.CASES:

@@ -9420,6 +9420,38 @@
           ]
         }
       ]
+    },
+    {
+      "id": "reader-index-failed",
+      "fixture": "reader+malformed-chapter",
+      "machines": ["x3"],
+      "settings": {},
+      "screens": [
+        {
+          "id": "reader-index-failed",
+          "activity": "EpubReader",
+          "steps": [
+            "press:confirm",
+            "press:confirm",
+            "wait-log:Failed during incremental section build",
+            "wait-quiet:1"
+          ]
+        },
+        {
+          "id": "chapter-saved",
+          "activity": "EpubReader",
+          "steps": [
+            "hmp:qom-set /machine/x3-keys power true",
+            "hmp:qom-set /machine/x3-keys down true",
+            "wait:0.7",
+            "hmp:qom-set /machine/x3-keys down false",
+            "hmp:qom-set /machine/x3-keys power false",
+            "wait-log:Screenshot saved to",
+            "wait:6",
+            "wait-quiet:2"
+          ]
+        }
+      ]
     }
   ]
 }

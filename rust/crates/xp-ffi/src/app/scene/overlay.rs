@@ -99,18 +99,7 @@ struct Item {
     data: *const u8,
     value: i16,
     bar: bool,
-}
-impl Item {
-    /// The bytes to copy.
-    unsafe fn copied(&self) -> usize {
-        if self.bar {
-            size_of::<[i32; 4]>()
-        } else if (XP_APP_TEXT_FACTS.flash)(self.data) {
-            0
-        } else {
-            CStr::from_ptr(self.data.cast()).to_bytes_with_nul().len()
-        }
-    }
+    chapter: bool,
 }
 
 /// A block for items or for pixels.
@@ -138,6 +127,10 @@ pub(in crate::app) struct Layer {
     bounds: [i16; 4],
     items: Option<Bytes>,
 }
+const _: () = {
+    assert!(size_of::<Item>() == 8);
+    assert!(size_of::<Head>() + size_of::<Layer>() == 44);
+};
 static LAYER: kept::Operations = kept::Operations {
     rows: xp_popup_layer_rows,
     destroy: xp_popup_layer_destroy,
@@ -155,7 +148,13 @@ impl Layer {
 
     /// Take over the labels below and add the request. Every text gets its own copy.
     #[inline(never)]
-    unsafe fn fill(&mut self, app: &App, old: Option<&Layer>, request: &Request) -> Option<()> {
+    unsafe fn fill(
+        &mut self,
+        app: &App,
+        old: Option<&Layer>,
+        request: &Request,
+        chapter: bool,
+    ) -> Option<()> {
         let new = *request.bounds;
         self.bounds = new.map(|v| v as i16);
         let below = old.map_or(&[][..], Layer::items);
@@ -183,18 +182,28 @@ impl Layer {
             },
             value: NO_BAR,
             bar,
+            chapter,
         });
+        let copied = |item: &Item| {
+            if item.bar {
+                size_of::<[i32; 4]>()
+            } else if (XP_APP_TEXT_FACTS.flash)(item.data) {
+                0
+            } else {
+                CStr::from_ptr(item.data.cast()).to_bytes_with_nul().len()
+            }
+        };
         let every = || below[..keep].iter().copied().chain(add);
         // One block has the items and then their copies. The next bar stays aligned.
         let bytes = every()
-            .map(|item| size_of::<Item>() + item.copied().next_multiple_of(4))
+            .map(|item| size_of::<Item>() + copied(&item).next_multiple_of(4))
             .sum();
         let store = Bytes::new(bytes)?;
         let items = store.0.as_ptr().cast::<Item>();
         self.count = every().count() as u8;
         let mut at = items.add(self.count.into()).cast::<u8>();
         for (i, mut item) in every().enumerate() {
-            let n = item.copied();
+            let n = copied(&item);
             if n != 0 {
                 ptr::copy_nonoverlapping(item.data, at, n);
                 item.data = at;
@@ -421,6 +430,9 @@ unsafe fn draw(app: &App, items: &[Item], plan: &mut Plan) {
         if item.bar {
             popup::record_bar(app, *item.data.cast(), item.value, plan);
         } else {
+            if item.chapter {
+                chapter_back(app, plan);
+            }
             popup::label(app, item.data, item.value, plan);
         }
     }
@@ -482,16 +494,47 @@ unsafe fn capture(
     snap.prepare().then_some(snap)
 }
 
-/// The popup that the panel shows, if it is a layer.
-unsafe fn current() -> Option<*mut Head> {
-    kept::overlay(xp_native_sleep_displayed().cast())
+// Keep the recording scratch off the stack of plain labels and progress bars.
+#[inline(never)]
+unsafe fn chapter_back(app: &App, plan: &mut Plan) {
+    use crate::app::{abi::Text, hints::Recording};
+    let mut facts = popup::Facts::default();
+    (app.resources.popup_facts)(&mut facts);
+    let mut slot = mem::MaybeUninit::uninit();
+    let footer = Recording::sample(&mut slot, facts.layout.screen, || {
+        let empty = Text::from_bytes(b"");
+        [
+            app.resources.translate(xp_core::i18n::ids::STR_BACK),
+            empty,
+            empty,
+            empty,
+        ]
+    });
+    footer.paint(app.resources, ptr::from_mut(plan).cast());
+}
+
+/// The reader holds the render lock and has cleared the previous presentation.
+#[cfg(feature = "band-only")]
+pub(in crate::app) unsafe fn chapter_error(app: &App, label: u16) {
+    let message = app.resources.translate(label).data;
+    let request = Request {
+        message,
+        bounds: &bounds(app, message),
+        progress: 0,
+        refresh: popup::fast,
+        options: ptr::null(),
+    };
+    if let Err(reason) = show(app, &request, true) {
+        super::list::log_failure(reason);
+    }
 }
 
 /// Take over the shown labels and the request. This returns before the screen below is asked for its rows.
 #[inline(never)]
-unsafe fn begin(app: &App, request: &Request) -> Option<Kept<Layer>> {
-    let old = current().map(|head| kept::value::<Layer>(head));
-    let root = kept::root_of(xp_native_sleep_displayed().cast());
+unsafe fn begin(app: &App, request: &Request, chapter: bool) -> Option<Kept<Layer>> {
+    let shown = xp_native_sleep_displayed().cast();
+    let old = kept::overlay(shown).map(|head| kept::value::<Layer>(head));
+    let root = kept::root_of(shown);
     let layer = Kept::allocate(&LAYER, || Layer {
         orientation: orientation(),
         white: old.is_some_and(|o| o.clear || o.white),
@@ -501,7 +544,7 @@ unsafe fn begin(app: &App, request: &Request) -> Option<Kept<Layer>> {
         items: None,
     })?;
     layer.replace_root(root);
-    (*layer.get_mut()).fill(app, old.filter(|o| !o.clear), request)?;
+    (*layer.get_mut()).fill(app, old.filter(|o| !o.clear), request, chapter)?;
     Some(layer)
 }
 #[inline(never)]
@@ -519,8 +562,8 @@ unsafe fn fonts() -> *const Owner {
 
 /// A refusal keeps the last picture.
 #[inline(never)]
-unsafe fn show(app: &App, request: &Request) -> Result<(), Refused> {
-    let layer = begin(app, request).ok_or(NO_LABEL)?;
+unsafe fn show(app: &App, request: &Request, chapter: bool) -> Result<(), Refused> {
+    let layer = begin(app, request, chapter).ok_or(NO_LABEL)?;
     let outgoing = kept::owned(layer.root());
     let mut snap = capture(&layer, false, false, false, true, !outgoing);
     if snap.is_none() && outgoing {
@@ -536,7 +579,7 @@ unsafe fn show(app: &App, request: &Request) -> Result<(), Refused> {
 
 /// The next popup starts on white, because the screen below was cleared.
 pub(in crate::app) unsafe fn clear_canvas() {
-    if let Some(head) = current() {
+    if let Some(head) = kept::overlay(xp_native_sleep_displayed().cast()) {
         (*kept::value_mut::<Layer>(head)).clear = true;
     }
 }
@@ -776,5 +819,5 @@ unsafe fn submit(
             return Ok(());
         }
     }
-    show(app, request)
+    show(app, request, false)
 }

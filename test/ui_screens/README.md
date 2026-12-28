@@ -58,13 +58,13 @@ Every tool here with a `--machines` option takes the X3 cases by default. The em
 on X3 only. `--machines x3 x4` adds the X4 cases, under the same names as before,
 and `--machines x4` takes them alone. Use the same option on both sides.
 
-The current suite has 332 groups, and 330 of them have an X3 case. Clock runs only
+The current suite has 333 groups, and 331 of them have an X3 case. Clock runs only
 on X3 because X4 lacks the RTC settings entry. With orientation variants the matrix has:
 
 | Machines | Portrait cases with both polarities | Runs | Screenshots |
 | --- | --- | --- | --- |
-| X3 (default) | 974 | 1,448 | 3,198 |
-| X3 and X4 | 1,480 | 2,152 | 4,674 |
+| X3 (default) | 976 | 1,450 | 3,202 |
+| X3 and X4 | 1,482 | 2,154 | 4,678 |
 
 Historical counts below describe archived generations.
 
@@ -89,7 +89,15 @@ Keep the frame before each Power press and the log of each run.
 `compare.py` also checks the candidate against the decoded grayscale pixels
 of published CrossPoint 2.1.0 on X3. The references cover dark
 `home-cold-covers` in the four themes and the first and second sleep on the
-daily Home and reader cards in both polarities. Settings shows the firmware
+daily Home and reader cards in both polarities. The two polarities of
+`reader-index-failed` also use the CrossPoint picture. Its opening chapter has
+a mismatched closing tag. The reader shows “Failed to index - invalid book”
+and a Back hint in a single FAST refresh after indexing. The next screen saves
+a screenshot with Power and Down. Capture compares its BMP with the panel
+before the gesture. The sleep lane `sleep/x3-o0-d0-sl3-reader-index-failed`
+starts sleep on the same page with a 96 by 128 transparent PNG. Its decoded
+pixels are pinned to CrossPoint 2.1.0 in `lane_kit/lanes.py`.
+Settings shows the firmware
 version, so its reference uses the captured Settings frame under the overlay.
 A false `reference_ok` fails even if both captures have the same error.
 
@@ -401,6 +409,15 @@ python3 test/ui_screens/control_state.py .pio/build/device_control \
   --emulator-identity EMULATOR_JSON --out OUT
 ```
 
+[serial_screenshot.py](serial_screenshot.py) uses one emulator slot and a FIFO to compare
+the firmware’s portrait screenshot with the panel before any further input. Use either
+a `device_control` or `ui_oracle` build. For a later screen in a group, add `--screen ID`.
+
+```sh
+python3 test/ui_screens/serial_screenshot.py --build .pio/build/device_control \
+  --emulator-identity EMULATOR_JSON --group reader-index-failed
+```
+
 ## Planning a step
 
 Run [select_cases.py](select_cases.py) in the checkout whose harness will
@@ -423,10 +440,10 @@ Each section of an X3 plan is the X3 part of the same section with both machines
 
 | Planned from | X3 (default) | X3 and X4 |
 | --- | --- | --- |
-| Inventory, all of it under `--full` | 2,156 | 3,531 |
+| Inventory, all of it under `--full` | 2,159 | 3,534 |
 | Guards, in every plan | 66 | 85 |
-| Core set | 497 | 1,365 |
-| Lane set | 59 | 59 |
+| Core set | 499 | 1,367 |
+| Lane set | 60 | 60 |
 
 A line `# changed file, no case on x3` names a mapped group that has only X4 cases.
 Naming such a group with `--review` or `--include` fails without `--machines x3 x4`.
@@ -536,16 +553,16 @@ in an X3 plan. A recording of X3 alone is enough: the X4 cases are then `unmeasu
 plan does not have them and a plan with X4 has them all.
 
 The step 55 set uses the REL9 X3 recordings of release candidate `9af93919f`.
-The image hashes identify the heap-trace BIN and its matching ELF. The 497
-chosen cases cover all 97,326 blocks and 11,485 functions executed by the
-1,621 X3 cases in that recording. They took 27.0 % of the recorded time.
+The image hashes identify the heap-trace BIN and its matching ELF. The 499
+chosen cases cover all 97,372 blocks and 11,492 functions executed by the
+1,623 X3 cases in that recording. They took 27.0 % of the recorded time.
 All 868 X4 cases are `unmeasured` and run when X4 is requested.
 
 The original 1,541 X3 runs and 20 additions used the emulator identity in
-[core_set.json](core_set.json). Another 60 used the same emulator, ROM, heap
+[core_set.json](core_set.json). Another 62 used the same emulator, ROM, heap
 plugin and block recorder on a second Mac. Its panel recorder had SHA-256
 `6373374ee2a242fdca30415c380f2f6c3b3f4835ee3b82ab0dfb4695be4b3651`.
-All 80 additions used the same REL9 BIN and ELF for coverage. The separate
+All 82 additions used the same REL9 BIN and ELF for coverage. The separate
 comparison runs on `fad857f3b` supplied the repeatability checks only.
 
 The file keeps the step, revision, image hashes and emulator identity of the
@@ -658,10 +675,10 @@ retry. Use a Python-enabled RISC-V GDB for these cases.
 
 The prefixed supplement families (launch, update, sleep, wake, web and the
 others) are captured by other runners, so the core set cannot hold them.
-[lane_set.json](lane_set.json) lists the 59 supplement cases that a `core` plan
+[lane_set.json](lane_set.json) lists the 60 supplement cases that a `core` plan
 runs as its `lane` section. The step 55 list uses the same REL9 candidate
-`9af93919f` and its sleep and loopback variants. The 59 cases reach all
-2,034 additional functions in the main image that the 535 X3 supplement
+`9af93919f` and its sleep and loopback variants. The 60 cases reach all
+2,037 additional functions in the main image that the 536 X3 supplement
 cases reached beyond the capture.py matrix.
 The file keeps the functions that each case adds and a digest of each family.
 
@@ -1017,8 +1034,8 @@ steps, board restrictions, polarities and orientations as their source groups.
 Use the same selection on both captures and on comparison. For example,
 append `--groups theme-picker files reader --themes 0 1 2 3 4` to all three
 commands. The explicit `--themes` option replaces the default sample and
-expands each selected group. Without a group filter it requests 4,310 runs,
-or 7,540 with both machines.
+expands each selected group. Without a group filter it requests 4,320 runs,
+or 7,550 with both machines.
 `matrix.py` and `assemble.py` also accept `--themes` and `--machines`. Use `--gdb PATH` on
 capture or matrix for a Python-enabled RISC-V GDB.
 

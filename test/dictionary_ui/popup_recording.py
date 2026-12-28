@@ -70,9 +70,31 @@ def check_notice(work, target, expected):
     white = (app / "epub/option_popup/white.rs").read_text()
     (work / "popup_notice.inc").write_text("\n".join(definition(popup, sig) for sig in (
         "pub(super) unsafe fn white_popup(", "pub(super) unsafe fn measure_notice(")))
-    methods = [definition(white, sig) for sig in (
+    reader = (app / "epub/book_render.rs").read_text()
+    error = definition(reader, "fn book_error(")
+    body = error[error.index("self.book_clear(access);"):error.index("self.model(|state| state.auto_turn")]
+    # Compile the shipping branch with the same physical mocks as Clippings.
+    methods, draw = [], ""
+    overlay = (app / "scene/overlay.rs").read_text()
+    layer = ""
+    if "unsafe fn chapter_error(" in overlay:
+        # Exercise the producer, the shared recording loop and the publication after refresh.
+        layer = (HERE / "chapter_layer.rs").read_text()
+        layer += "\n".join(definition(overlay, sig) for sig in (
+            "struct Item {", "unsafe fn draw(", "unsafe fn chapter_back(", "pub(in crate::app) unsafe fn chapter_error("))
+        layer = layer.replace("translate(label).data", "translate(label).0.as_ptr()")
+        layer += "impl Snapshot {" + definition(overlay, "unsafe fn send(") + "}"
+    elif "fn draw_chapter_error(" in reader:
+        start = white.index("pub(in crate::app) enum Notice")
+        methods.append(white[start:white.index("#[inline(never)]", start)])
+    (work / "layer.inc").write_text(layer)
+    if "fn draw_chapter_error(" in reader:
+        draw = definition(reader, "fn draw_chapter_error(").replace('target_os = "none", ', '')
+    (work / "chapter.inc").write_text("impl Reader { fn error(&self, radio: bool, access: ()) {"
+                                      + body + "} " + draw + "}")
+    methods += [definition(white, sig) for sig in (
         "struct Recorded {", "struct Frame {", "unsafe fn record_notice(",
-        "pub(in crate::app) unsafe fn notice(", 'unsafe extern "C" fn feed(',
+        "pub(in crate::app) unsafe fn notice", 'unsafe extern "C" fn feed(',
         "unsafe fn refresh(", "fn detach(")]
     methods.extend(["impl Frame {", *[definition(white, "unsafe fn " + name + "(")
                                       for name in ("target", "paint", "paint_over", "install")], "}"])

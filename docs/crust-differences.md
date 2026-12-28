@@ -305,12 +305,11 @@ The limits depend on free memory and where the comment starts.
 rel-comment65439-small, pub-comment32670-small and pub-comment32671-small.
 See also {ui,cp}-{attr,pi}100000-small and {rel,pub}-original-steps. -->
 
-On the X3 and X4, CrossPoint shows a **Back** hint on this error page and
-when it says “Bluetooth still busy. Reopen the book”. Crust has omitted the
-hint on both pages since 2.1.0-crust.1. The **Back** button still works.
+Releases after `2.1.0-crust.9` show the **Back** hint again on the X3 and X4 on this error page and
+on “Bluetooth still busy. Reopen the book”. It was missing from 2.1.0-crust.1 to 2.1.0-crust.9.
 
-<!-- Crust book_render.rs lines 466, 539, 721–734 and 949, popup.rs lines 365–387
-and 410–437. In 2.1.0-crust.1 see book_render.rs lines 650–662 and GfxRenderer.cpp
+<!-- Crust book_render.rs lines 466, 539, 721–748 and 957, scene/overlay.rs
+lines 428–439 and 499–530. In 2.1.0-crust.1 see book_render.rs lines 650–662 and GfxRenderer.cpp
 lines 133–140. CrossPoint 2.1.0 EpubReaderActivity.cpp lines 1775–1781, 1853,
 1905 and 1988. -->
 

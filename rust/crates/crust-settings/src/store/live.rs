@@ -111,11 +111,13 @@ impl<'a> Settings<'a> {
 }
 
 impl super::values::Get for Settings<'_> {
+    #[inline(always)]
     fn get(&self, field: Field) -> u8 {
         Settings::get(self, field)
     }
 }
 impl super::values::Write for Settings<'_> {
+    #[inline(always)]
     fn set(&mut self, field: Field, value: u8) {
         Settings::set(self, field, value)
     }

@@ -20,13 +20,6 @@ pub enum Query {
     IsString,
 }
 
-pub enum Value {
-    Number(u16),
-    Field(Field),
-    Name(Field),
-    Language(u8),
-}
-
 /// Saved as this number since the built-in families had several names.
 const STORED_FAMILY: u16 = 1;
 
@@ -52,48 +45,49 @@ fn clamp(value: u8, limit: u8, default: u8) -> u8 {
     }
 }
 /// The caller finishes the radio fields, flush and any backup before
-/// releasing the document, including after an append failure.
+/// releasing the document, including after an append failure. Keep the
+/// fixed lists borrowed so the save path needs no stack copy of the keys.
 #[inline(always)]
-pub fn write(r: &impl Document, board: Board, mut emit: impl FnMut(Key, Value)) {
-    for row in TABLE.iter().filter(|row| row.stored(board)) {
+pub fn write(
+    r: &impl Document,
+    board: Board,
+    mut number: impl FnMut(Key, u16),
+    mut text: impl FnMut(Key, Field, bool),
+    language: impl FnOnce(Key, u8),
+) {
+    for row in TABLE {
+        if !row.stored(board) {
+            continue;
+        }
         match row.kind {
-            Kind::Family => emit(row.key, Value::Number(STORED_FAMILY)),
-            Kind::Text(_) => emit(row.key, Value::Field(row.at)),
-            _ => emit(row.key, Value::Number(r.get(row.at).into())),
+            Kind::Family => number(row.key, STORED_FAMILY),
+            Kind::Text(_) => text(row.key, row.at, false),
+            _ => number(row.key, r.get(row.at).into()),
         }
     }
-    for (key, field) in FRONT_KEYS.into_iter().zip(FRONT_FIELDS) {
-        emit(key, Value::Number(r.get(field).into()));
+    for (&key, &field) in FRONT_KEYS.iter().zip(&FRONT_FIELDS) {
+        number(key, r.get(field).into());
     }
-    emit(
-        key!("fontSize"),
-        Value::Number(r.get(at::fontPointSize).into()),
-    );
-    for (key, field) in [
+    number(key!("fontSize"), r.get(at::fontPointSize).into());
+    for &(key, field) in &[
         (key!("sdFontFamilyName"), at::sdFontFamilyName),
         (key!("uiFontFamilyName"), at::uiFontFamilyName),
         (key!("dictionaryName"), at::dictionaryName),
     ] {
         if !r.is_empty(field) {
-            emit(key, Value::Name(field));
+            text(key, field, true);
         }
     }
-    emit(
+    number(
         key!("longPressMenuFunction"),
-        Value::Number(r.get(at::longPressMenuFunction).into()),
+        r.get(at::longPressMenuFunction).into(),
     );
-    emit(
-        key!("shortPwrBtn"),
-        Value::Number(r.get(at::shortPwrBtn).into()),
-    );
-    emit(
-        key!("doublePwrBtn"),
-        Value::Number(r.get(at::doublePwrBtn).into()),
-    );
-    emit(key!("language"), Value::Language(r.get(at::language)));
+    number(key!("shortPwrBtn"), r.get(at::shortPwrBtn).into());
+    number(key!("doublePwrBtn"), r.get(at::doublePwrBtn).into());
+    language(key!("language"), r.get(at::language));
     let layouts = r.layouts();
     if layouts != 0 {
-        emit(key!("keyboardLayouts"), Value::Number(layouts));
+        number(key!("keyboardLayouts"), layouts);
     }
 }
 
@@ -257,14 +251,14 @@ pub fn read<R: Document>(
 fn read_front(r: &mut impl Write, board: Board, byte: impl Fn(Key, u8) -> u8) {
     let mut roles = [0, 1, 2, 3];
     if board.has(fact::FRONT_KEYS) {
-        for (i, key) in FRONT_KEYS.into_iter().enumerate() {
+        for (i, &key) in FRONT_KEYS.iter().enumerate() {
             roles[i] = clamp(byte(key, i as u8), 4, i as u8);
         }
         if roles.iter().fold(0, |seen, role| seen | 1 << role) != 0b1111 {
             roles = [0, 1, 2, 3];
         }
     }
-    for (field, role) in FRONT_FIELDS.into_iter().zip(roles) {
+    for (&field, role) in FRONT_FIELDS.iter().zip(roles) {
         r.set(field, role);
     }
 }

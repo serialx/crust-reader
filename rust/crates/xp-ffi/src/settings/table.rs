@@ -6,7 +6,7 @@ use core::ffi::CStr;
 use crust_app::settings::{
     settings_labels,
     store::{
-        codec::{self, Query, Value},
+        codec::{self, Query},
         labels::Message,
         schema::{fact, Board},
         values::{Field, Get, Read, Write},
@@ -123,10 +123,14 @@ pub(super) unsafe fn write(json: &JsonOps, span: wire::Span) {
     use crust_app::settings::store::values::at;
     let (r, radio) = published();
     let board = screen_board(false, live().get(at::slideSwitchAction));
-    codec::write(&r, board, |k, value| match value {
-        Value::Number(n) => json.root_put(key(k), JsonWrite::Number, n.into()),
-        Value::Field(field) | Value::Name(field) => wire::name(json, key(k), &r, field, span),
-        Value::Language(id) => {
+    codec::write(
+        &r,
+        board,
+        #[inline(always)]
+        |k, n| json.root_put(key(k), JsonWrite::Number, n.into()),
+        #[inline(always)]
+        |k, field, _| wire::name(json, key(k), &r, field, span),
+        |k, id| {
             let code = i18n::language_code(id);
             let bytes = Bytes {
                 data: code.as_ptr(),
@@ -139,8 +143,8 @@ pub(super) unsafe fn write(json: &JsonOps, span: wire::Span) {
                 0,
                 bytes,
             );
-        }
-    });
+        },
+    );
     ble::xp_store_ble_write(&*radio, json);
 }
 

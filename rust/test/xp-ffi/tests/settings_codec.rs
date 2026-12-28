@@ -99,17 +99,26 @@ fn defaults() -> Image {
 }
 
 fn save(settings: &Image, board: Board) -> Document {
-    let mut document = Document::default();
-    codec::write(settings, board, |key, value| {
-        let value = match value {
-            codec::Value::Number(n) => Value::Number(n.into()),
-            codec::Value::Field(field) => Value::String(settings.text(field).into()),
-            codec::Value::Name(field) => Value::Name(settings.text(field).into()),
-            codec::Value::Language(id) => Value::String(i18n::language_code(id).into()),
-        };
-        document.0.push((key.name(), value))
-    });
-    document
+    let document = std::cell::RefCell::new(Document::default());
+    let emit = |key: Key, v| document.borrow_mut().0.push((key.name(), v));
+    codec::write(
+        settings,
+        board,
+        |key, n| emit(key, Value::Number(n.into())),
+        |key, field, optional| {
+            let bytes = settings.text(field).into();
+            emit(
+                key,
+                if optional {
+                    Value::Name(bytes)
+                } else {
+                    Value::String(bytes)
+                },
+            );
+        },
+        |key, id| emit(key, Value::String(i18n::language_code(id).into())),
+    );
+    document.into_inner()
 }
 
 #[test]

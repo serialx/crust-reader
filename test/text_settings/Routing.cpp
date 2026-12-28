@@ -126,7 +126,9 @@ extern "C" void on_paint() {
   if (stale) stale->input({.released = XP_UI_CONFIRM});
 }
 extern "C" uint8_t* xp_settings_record() {
-  static uint8_t record[704]{};
+  // Match the alignment of vibration, so keyboardLayouts and BLE stay aligned.
+  alignas(4) static uint8_t backing[1 + 704]{};
+  auto* record = backing + 1;
   static bool first = true;
   if (first) {
 #define FIELD_OFFSET(field, offset, size) [[maybe_unused]] constexpr size_t field = offset;

@@ -99,20 +99,28 @@ def steps(name, suite):
 
 
 def web_requests(port):
-    def send(request, expect):
+    def send(request, expect, expected_body=None):
         with socket.create_connection(('127.0.0.1', port), timeout=8) as client:
             client.sendall(request)
             if expect is None:
+                # End the short PUT but keep reading until the guest closes it.
+                # Otherwise the forwarder can lose the next connection before
+                # the server sees it. The socket timeout also bounds this wait.
+                client.shutdown(socket.SHUT_WR)
+                if client.recv(1):
+                    raise ValueError('Unexpected reply to the aborted PUT')
                 return
             response = http.client.HTTPResponse(client)
             response.begin()
-            response.read()
+            body = response.read()
             if response.status != expect:
                 raise ValueError(f'{request.splitlines()[0]}: expected {expect}, got {response.status}')
+            if expected_body is not None and body != expected_body:
+                raise ValueError(f'{request.splitlines()[0]}: unexpected response body')
 
     header = b' HTTP/1.1\r\nHost: 10.0.2.15\r\nConnection: close\r\n'
     send(b'PUT /incomplete.txt' + header + b'Content-Length: 8000\r\n\r\nabc', None)
-    send(b'GET /incomplete.txt' + header + b'\r\n', 404)
+    send(b'GET /incomplete.txt' + header + b'\r\n', 404, b'Not Found')
     for route in [b'PUT /chunk.txt', b'POST /upload']:
         send(route + header + b'Transfer-Encoding: chunked\r\n\r\n3\r\nabc\r\n0\r\n\r\n', 411)
         send(b'GET /chunk.txt' + header + b'\r\n', 404)

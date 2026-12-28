@@ -71,7 +71,6 @@ impl Owner {
 mod abi {
     use super::*;
     pub struct Runtime {
-        pub now_ms: fn() -> u32,
         pub render_lock: unsafe fn() -> Raw,
         pub render_unlock: unsafe fn(Raw),
         pub model_lock: unsafe fn(),
@@ -79,7 +78,6 @@ mod abi {
     }
 }
 static RUNTIME: abi::Runtime = abi::Runtime {
-    now_ms: || CLOCK.get(),
     render_lock: || {
         mark!(c"render", 1, 0, 0);
         ptr::null_mut()

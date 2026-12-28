@@ -166,7 +166,8 @@ pub fn font_get(s: &Screen, _: &[u8], path: &[u8], asset: bool) -> u32 {
                 let n = CALLBACK.get() + 1;
                 s.pump(n, 100);
                 assert_eq!(CALLBACK.get(), n);
-                s.model.with(|m| assert_eq!((m.state.processed, m.state.total), (n, 100)));
+                s.model
+                    .with(|m| assert_eq!((m.state.processed, m.state.total), (n, 100)));
                 mark!(c"block", n, ms, s.cancel.get());
                 if s.cancel.get() {
                     return 3;
@@ -244,8 +245,12 @@ pub unsafe fn xp_update_cache_close(_: Raw, c: Raw, ok: u32, failed: u32) {
 
 impl Screen {
     pub fn wait(&self) {
-        if matches!(CASE.get(), b"paced" | b"wrapped" | b"back" | b"home" | b"failed") {
-            self.model.with(|m| mark!(c"wait", m.state.phase, m.state.processed, 0));
+        if matches!(
+            CASE.get(),
+            b"paced" | b"wrapped" | b"back" | b"home" | b"failed"
+        ) {
+            self.model
+                .with(|m| mark!(c"wait", m.state.phase, m.state.processed, 0));
         }
         self.frame()
     }

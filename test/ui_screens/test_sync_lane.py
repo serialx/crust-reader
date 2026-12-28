@@ -225,7 +225,7 @@ class ContractTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'Invalid vocabulary ID'):
             history('{"word":"prior"}')
 
-    def test_sleep_masks_only_the_checked_start_and_end(self):
+    def test_sleep_session_timing(self):
         def sleep(start, secs=15, mac='525400123456', zone=0, missing=False, **change):
             def encode(value):
                 return json.dumps(value, separators=(',', ':'))
@@ -242,7 +242,19 @@ class ContractTest(unittest.TestCase):
 
         ref = sleep(self.stamp)
         lane.compare(ref, sleep(self.stamp + 1))
-        for fault in [dict(secs=16), dict(mac='525400123457'), dict(zone=1), dict(utc_offset_minutes=1)]:
+        other = sleep(self.stamp, secs=16)
+        (self.out / 'compared.json').unlink()
+        self.assertEqual(lane.compared(self.out, save=False), other)
+        self.assertFalse((self.out / 'compared.json').exists())
+        original = deepcopy(other)
+        lane.compare(ref, other)
+        lane.compare(other, ref)
+        self.assertEqual(other, original)
+        for before, after in [(14, 15), (16, 17), (17, 17)]:
+            with self.subTest(before=before, after=after), self.assertRaisesRegex(
+                    ValueError, f'parent {before} s, candidate {after} s'):
+                lane.compare(sleep(self.stamp, secs=before), sleep(self.stamp, secs=after))
+        for fault in [dict(mac='525400123457'), dict(zone=1), dict(utc_offset_minutes=1)]:
             with self.subTest(fault=fault), self.assertRaisesRegex(ValueError, 'Sync evidence differs'):
                 lane.compare(ref, sleep(self.stamp, **fault))
         for fault in [dict(started_at=self.stamp - 1), dict(ended_at=self.stamp + 16), dict(seconds=16),

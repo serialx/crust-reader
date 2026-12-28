@@ -373,7 +373,7 @@ def checked_time(value, earliest, latest):
     return value
 
 
-def compared(out):
+def compared(out, *, save=True):
     """Check raw card/upload relationships before writing a separate comparison record."""
     result = json.loads((out / 'result.json').read_text())
     case = result['case']
@@ -401,7 +401,8 @@ def compared(out):
         pixels, refreshes = result['shots']['end']
         if refreshes != len(result['modes']) or refreshes not in (31, 32) or paints not in (4, 5):
             raise ValueError(f'Unexpected device-ahead counts: {refreshes} refreshes, {paints} paints')
-        capture.save(out / 'counts.json', dict(refreshes=refreshes, paints=paints))
+        if save:
+            capture.save(out / 'counts.json', dict(refreshes=refreshes, paints=paints))
         result = dict(case=case, pixels=pixels, calls=calls, files=files)
 
     if case in ('vocabulary', 'recover', 'notes', 'sleep'):
@@ -453,22 +454,40 @@ def compared(out):
             ident = item['session_id']
             if not isinstance(ident, str) or not re.fullmatch(f'{start}-[0-9a-f]{{12}}', ident):
                 raise ValueError('Session ID does not match start')
-            files[path] = hashlib.sha256(mask(raw, 'start', start).encode()).hexdigest()
+            # Keep the checked duration in the upload until both readings are available.
+            card = mask(mask(raw, 'start', start), 'secs', session['secs'])
+            files[path] = hashlib.sha256(card.encode()).hexdigest()
             body = mask(mask(upload['body'], 'started_at', start), 'ended_at', end)
             prefix = f'"session_id":"{start}-'
             if body.count(prefix) != 1:
                 raise ValueError('Expected one canonical session ID')
             upload['body'] = body.replace(prefix, '"session_id":"RTC-')
-            print('sync/x3-o0-d0-sleep', path, 'normalized start and upload started_at, ended_at, session_id prefix')
+            print('sync/x3-o0-d0-sleep', path, 'normalized start, secs and upload started_at, ended_at, session_id prefix')
         device = checked_time(batch['device_time'], earliest, latest)
         upload['body'] = mask(upload['body'], 'device_time', device)
         print(f'sync/x3-o0-d0-{case}', upload['path'], 'normalized device_time')
 
-    capture.save(out / 'compared.json', result)
+    if save:
+        capture.save(out / 'compared.json', result)
     return result
 
 
+def sleep_duration(record):
+    calls = record['calls']
+    upload, = [c for c in calls if c['path'] == '/api/v1/stats/sessions']
+    item, = json.loads(upload['body'])['items']
+    seconds = item['seconds']
+    normalized = dict(upload, body=mask(upload['body'], 'seconds', seconds))
+    return seconds, dict(record, calls=[normalized if c is upload else c for c in calls])
+
+
 def compare(reference, result):
+    if reference.get('case') == result.get('case') == 'sleep':
+        # The 12 s wait, page turn and power hold straddle adjacent guest seconds.
+        before, reference = sleep_duration(reference)
+        after, result = sleep_duration(result)
+        if any(type(s) is not int or s not in (15, 16) for s in (before, after)):
+            raise ValueError(f'Expected sleep session of 15–16 s, got parent {before} s, candidate {after} s')
     different = [k for k in sorted(reference.keys() | result.keys()) if reference.get(k) != result.get(k)]
     if different:
         raise ValueError('Sync evidence differs in ' + ', '.join(different))
@@ -487,4 +506,7 @@ if __name__ == '__main__':
     result = run(args.build.resolve(), json.loads(args.emulator_identity.read_text()), args.out.resolve(),
                  args.case, args.port, args.heap)
     if args.reference:
-        compare(json.loads((args.reference / 'compared.json').read_text()), result)
+        # Rejudge old sleep recordings from their card and upload without rewriting them.
+        reference = (compared(args.reference, save=False) if args.case == 'sleep' else
+                     json.loads((args.reference / 'compared.json').read_text()))
+        compare(reference, result)

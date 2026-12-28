@@ -19,6 +19,14 @@ class Source(NamedTuple):
     shipping: bool
 
 
+class Site(NamedTuple):
+    shipping: bool
+    counter: str
+    label: str
+    digest: str
+    path: str
+
+
 def git(*args):
     return subprocess.check_output(["git", *args], text=True)
 
@@ -80,7 +88,7 @@ def renames(before, after):
 
 def inventory(files):
     counts = defaultdict(Counter)
-    occurrences = defaultdict(Counter)
+    occurrences = Counter()
     for path, (_, sites, crate, shipping) in files.items():
         if not shipping and crate == "other":
             continue  # Independent host harnesses have their own reason gate.
@@ -90,24 +98,38 @@ def inventory(files):
             counts["workspace"][kind] += 1
             if shipping:
                 counts["production"][kind] += 1
-            occurrences[shipping, kind, label, digest][path] += 1
+            occurrences[Site(shipping, kind, label, digest, path)] += 1
     return counts, occurrences
 
 
-def compare_sites(before, after):
-    moves, additions = [], []
-    for key, destinations in sorted(after.items()):
-        _, kind, label, digest = key
-        sources = before.get(key, Counter())
-        # Cancel in place before pairing duplicates. Each deletion pays once.
-        available = sorted((sources - destinations).elements())
-        for path in sorted((destinations - sources).elements()):
-            item = dict(counter=kind, item=label, id=digest, to=path)
-            if available:
-                moves.append({**item, "from": available.pop()})
-            else:
-                additions.append(item)
-    return moves, additions
+def compare_sites(sources, destinations, before, after):
+    # Cancel unchanged occurrences first. Each pass consumes both sides of
+    # every match before the next, less restrictive pass sees the remainder.
+    removed = sorted((sources - destinations).elements())
+    added = sorted((destinations - sources).elements())
+
+    def pair(removed, added, key):
+        available = defaultdict(list)
+        for site in removed:
+            available[site.shipping, site.counter, key(site, before)].append(site)
+        matches, unmatched = [], []
+        for site in added:
+            candidates = available.get((site.shipping, site.counter, key(site, after)))
+            if not candidates:
+                unmatched.append(site)
+                continue
+            old = candidates.pop()
+            matches.append({"counter": site.counter, "from": old.path, "to": site.path,
+                            "old_item": old.label, "item": site.label,
+                            "old_id": old.digest, "id": site.digest})
+        unused = [site for group in available.values() for site in group]
+        return matches, unused, unmatched
+
+    moves, removed, added = pair(removed, added, lambda site, files: (site.label, site.digest))
+    edits, removed, added = pair(removed, added, lambda site, files: (files[site.path].crate, site.path))
+    replacements, _, added = pair(removed, added, lambda site, files: files[site.path].crate)
+    additions = [dict(counter=s.counter, item=s.label, id=s.digest, to=s.path) for s in added]
+    return moves, edits, replacements, additions
 
 
 def allowances(old, new):
@@ -133,12 +155,13 @@ def allowances(old, new):
 def evaluate(before, after, base, tip, *, action="check"):
     old, sources = inventory(before)
     new, destinations = inventory(after)
-    moves, additions = compare_sites(sources, destinations)
+    moves, edits, replacements, additions = compare_sites(sources, destinations, before, after)
     _, previous, prior = inputs(base)
     layers, current, cards = inputs(tip)
     errors = []
     if previous.keys() - current.keys():
         raise ValueError("missing port contracts")
+    # A port pair grants a specific permission. A removed pair grants no credit.
     for key, items in current.items():
         old["workspace"][key] = len(previous.get(key, set()))
         new["workspace"][key] = len(items)
@@ -152,10 +175,6 @@ def evaluate(before, after, base, tip, *, action="check"):
                 if git("show", ":" + path) != cards[path]:
                     raise ValueError(f"{path}: stage this allowance before updating")
         used, entries = allowances(prior, cards)
-    for key, amount in used.items():
-        delta = new["workspace"][key] - old["workspace"][key]
-        if amount > delta:
-            errors.append(f"{key}: allowance {amount} exceeds increase {delta}")
     remaining = used.copy()
     charged = Counter()
     for item in additions:
@@ -169,8 +188,12 @@ def evaluate(before, after, base, tip, *, action="check"):
                     charged["production", key] += 1
         else:
             errors.append(f"{item['to']}: new {key} {item['item']}")
+    for key, unused in remaining.items():
+        if unused:
+            errors.append(f"{key}: allowance {used[key]} exceeds new items {used[key] - unused}")
     rows = table(old, new, moves, after, current, used, charged, layers)
-    return dict(rows=rows, moves=moves, allowances=entries), errors, layers
+    return dict(rows=rows, moves=moves, edits=edits, replacements=replacements,
+                allowances=entries), errors, layers
 
 
 def table(old, new, moves, after, current, used, charged, layers):
@@ -198,7 +221,9 @@ def display(result):
     print("crate counter base tip difference moved allowances finish")
     for row in result["rows"]:
         print(*row.values())
-    for item in result["moves"]:
-        print("move", item["counter"], item["item"], item["id"][:12], item["from"], "->", item["to"])
+    for kind in ("move", "edit", "replacement"):
+        for item in result[kind + "s"]:
+            print(kind, item["counter"], item["old_item"], item["old_id"][:12], item["from"],
+                  "->", item["item"], item["id"][:12], item["to"])
     for card in result["allowances"]:
         print("allowance", card["unit"], card["counter"], card["amount"], card["reason"])

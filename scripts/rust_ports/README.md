@@ -109,11 +109,11 @@ and slots. The archive is still libxp_ffi.a. Header discovery also
 covers crust-sys, crust-platform and crust-firmware. Update explicit header
 paths in policy.txt when moving tables.
 
-Identity uses Rust tokens before macro expansion, ignoring whitespace and
-comments. Each deletion can match one addition in the same scope. Unchanged
-occurrences in the same file match first. The report lists moves by counter,
-item, token hash, old path and new path. An edited item is a new item, even
-at the same path. In particular, a C rename cannot spend a deletion.
+`check`, `update`, `compare` and `step` match Rust tokens before macro expansion,
+ignoring whitespace and comments. For each scope and counter, they set aside
+unchanged items, then pair identical moves, edits in the same file and
+replacements in the same crate, in that order. Each deletion counts once.
+Reports show both items, token hashes and paths.
 
 * An export includes its export attribute through the end of the item. A
   named C function also counts separately from `extern` through its body.
@@ -145,8 +145,9 @@ For an expected increase, add one JSON file per counter under
 
 Stage the card before preparing the lock with update. Commit it with the
 unit. Strict check grants no worktree allowance. Step reads only new committed
-cards between its revisions. It lists each one and rejects missing reasons,
-nonpositive amounts, edits to old cards and amounts above the net increase.
+cards between its revisions. Update and step require a reason and a positive
+amount, reject changes to old cards and charge exactly the unmatched additions
+per counter, even when the total falls.
 Use the exact counter names in the table. An unsafe allowance covers the
 associated unsafe breakdown. Export, C function and field counts are separate.
 Neither an allowance nor a move permits a forbidden dependency.

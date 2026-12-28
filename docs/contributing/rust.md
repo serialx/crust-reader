@@ -191,14 +191,24 @@ During the redesign, report the ratchet results for each unit. The
 coordinator [judges the counters once per step](../decisions/05-budgets.md).
 A rise expected by the task card does not hold the unit.
 
-Use the strict `check` for the worktree and `step BASE HEAD` for an
-integration step. Each deleted source item can account for one identical
-item moved elsewhere. Record each expected increase in a new allowance
-card and verify the port inventory on the linked image.
+Use `check` for the worktree. It requires an exact count lock for each file.
+Once the worktree matches HEAD, `check` sees no source changes, so use
+`step BASE HEAD` to review committed changes against the previous step.
+`check`, `update`, `compare` and `step` match each counter separately
+for shipping and host-only code. After setting aside unchanged
+items, they match identical moves first, then edits in the same file,
+then replacements in another file of the same crate. Each deletion counts
+once. Only identical moves can cross crates.
 
-The ratchet rejects increases in existing production files. New production
-files start at zero exports, named C functions and function-pointer fields.
-They can take other counts from a split within the old totals. Put
+`check` rejects unmatched additions. For `update`, stage new allowance cards
+covering exactly those additions per counter, even when the total falls.
+`step` reads committed cards. A new port contract pair always counts as new.
+Verify the port inventory on the linked image.
+
+Both `check` and `update` credit each identical move only to its destination
+file and counter. Otherwise, existing production file counts cannot rise. New
+production files start at zero exports, named C functions and function-pointer
+fields. They can take other counts from a split within the old totals. Put
 `#![forbid(unsafe_code)]` at file scope or explain the exception on the first
 line with `// SAFETY(unsafe_code): This module owns the native allocation boundary.`
 Give the actual reason in at least 16 characters. Keep existing forbids.

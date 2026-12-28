@@ -92,7 +92,7 @@ pub struct Services {
     watchdog: unsafe extern "C" fn(*mut c_void),
     yield_task: unsafe extern "C" fn(*mut c_void),
     flags: unsafe extern "C" fn(*mut c_void) -> u32,
-    #[cfg(not(target_os = "none"))]
+    #[cfg(not(crust_shipping))]
     diagnostic: unsafe extern "C" fn(*mut c_void, u32, Span, Span),
     memory_error: unsafe extern "C" fn(*mut c_void) -> *const c_char,
 }
@@ -272,11 +272,11 @@ impl Request<'_> {
     }
     #[inline(never)]
     fn event(&self, event: Event, a: &[u8], b: &[u8]) {
-        #[cfg(target_os = "none")]
+        #[cfg(crust_shipping)]
         {
             crate::net_log::file(event, a, b);
         }
-        #[cfg(not(target_os = "none"))]
+        #[cfg(not(crust_shipping))]
         unsafe {
             (self.services.diagnostic)(self.ctx, event as u32, Span::new(a), Span::new(b))
         }
@@ -868,7 +868,7 @@ pub struct Transfers {
     joined_path: unsafe extern "C" fn(*mut c_void, bool) -> Span,
     time: unsafe extern "C" fn(*mut c_void) -> u32,
     cancel: unsafe extern "C" fn(*mut c_void) -> bool,
-    #[cfg(not(target_os = "none"))]
+    #[cfg(not(crust_shipping))]
     diagnostic: unsafe extern "C" fn(*mut c_void, u32, Span, Span, usize, usize, usize),
     ws_send: unsafe extern "C" fn(*mut c_void, u8, Span) -> bool,
     ws_memory_error: unsafe extern "C" fn(*mut c_void, u8) -> bool,
@@ -942,11 +942,11 @@ impl Transfer<'_> {
     }
     #[inline(never)]
     fn diagnostic(&self, event: TransferEvent, x: &[u8], y: &[u8], a: usize, b: usize, c: usize) {
-        #[cfg(target_os = "none")]
+        #[cfg(crust_shipping)]
         {
             crate::net_log::upload(event, x, y, a, b, c);
         }
-        #[cfg(not(target_os = "none"))]
+        #[cfg(not(crust_shipping))]
         unsafe {
             (self.t.diagnostic)(
                 self.r.ctx,

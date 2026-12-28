@@ -1,6 +1,6 @@
 // SAFETY(unsafe_code): the render lock protects the native layout and the renderer slot for one pass.
 use core::ptr::NonNull;
-#[cfg(target_os = "none")]
+#[cfg(crust_shipping)]
 use core::{mem::MaybeUninit, ptr};
 
 // Both the native SDK and Rust labels use the same borrowed page of indices.
@@ -91,7 +91,7 @@ extern "C" fn xp_prepared_take(cursor: &mut Cursor, row: Row) -> usize {
     cursor.take(row).unwrap_or(usize::MAX)
 }
 
-#[cfg(target_os = "none")]
+#[cfg(crust_shipping)]
 extern "C" {
     fn xp_native_prepared_open(storage: *mut usize) -> Option<NonNull<Cursor>>;
     fn xp_native_prepared_close(cursor: NonNull<Cursor>, owned: bool);
@@ -99,14 +99,14 @@ extern "C" {
 
 // Definition decorations need a stable owner across optional branches.
 // Viewer hints instead lend the same four words from their plane traversal.
-#[cfg(target_os = "none")]
+#[cfg(crust_shipping)]
 pub(in crate::app) struct Pass<'a> {
     cursor: NonNull<Cursor>,
     owned: bool,
     _loan: core::marker::PhantomData<&'a mut [usize; 4]>,
 }
 
-#[cfg(target_os = "none")]
+#[cfg(crust_shipping)]
 impl<'a> Pass<'a> {
     pub(in crate::app) unsafe fn prepare(
         mut storage: Option<&'a mut MaybeUninit<[usize; 4]>>,
@@ -144,7 +144,7 @@ impl<'a> Pass<'a> {
     }
 }
 
-#[cfg(target_os = "none")]
+#[cfg(crust_shipping)]
 impl Drop for Pass<'_> {
     fn drop(&mut self) {
         // SAFETY: restore the enclosing renderer pointer before releasing

@@ -69,7 +69,7 @@ impl EpubSession {
             #[cfg(all(
                 feature = "display-uc8253",
                 not(feature = "reader-strips"),
-                target_os = "none",
+                crust_shipping,
                 not(feature = "app-test")
             ))]
             if self.page_resources(&access).overlay_backing() {
@@ -156,7 +156,7 @@ impl EpubSession {
             #[cfg(all(
                 feature = "display-uc8253",
                 not(feature = "reader-strips"),
-                target_os = "none",
+                crust_shipping,
                 not(feature = "app-test")
             ))]
             let replace = replace
@@ -204,7 +204,7 @@ impl EpubSession {
                 #[cfg(all(
                     feature = "display-uc8253",
                     not(feature = "reader-strips"),
-                    target_os = "none",
+                    crust_shipping,
                     not(feature = "app-test")
                 ))]
                 if unsafe { self.replace_toolbar(&access, false, || {}) } {
@@ -236,7 +236,7 @@ impl EpubSession {
         #[cfg(all(
             feature = "display-uc8253",
             not(feature = "reader-strips"),
-            target_os = "none",
+            crust_shipping,
             not(feature = "app-test")
         ))]
         let mut redraw_page = false;
@@ -252,7 +252,7 @@ impl EpubSession {
                 #[cfg(all(
                     feature = "display-uc8253",
                     not(feature = "reader-strips"),
-                    target_os = "none",
+                    crust_shipping,
                     not(feature = "app-test")
                 ))]
                 match unsafe { self.restore_toolbar_page(&access) } {
@@ -271,7 +271,7 @@ impl EpubSession {
                 #[cfg(not(all(
                     feature = "display-uc8253",
                     not(feature = "reader-strips"),
-                    target_os = "none",
+                    crust_shipping,
                     not(feature = "app-test")
                 )))]
                 unsafe {
@@ -286,7 +286,7 @@ impl EpubSession {
         #[cfg(all(
             feature = "display-uc8253",
             not(feature = "reader-strips"),
-            target_os = "none",
+            crust_shipping,
             not(feature = "app-test")
         ))]
         if redraw_page {

@@ -1,7 +1,7 @@
 //! Render-owned staging and one bounded row loan. The retained renderer
 //! borrows this same frame until the source is forgotten or handed off.
 use super::*;
-#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+#[cfg(all(feature = "display-uc8253", crust_shipping))]
 use application::epub::children::displayed::{self, Rebuild, Rows};
 use application::{
     epub::option_popup,
@@ -10,7 +10,7 @@ use application::{
 };
 use core::ffi::CStr;
 use row_presenter::{Commands, Cuts, Key, Prepared, Surface};
-#[cfg(not(all(feature = "display-uc8253", target_os = "none")))]
+#[cfg(not(all(feature = "display-uc8253", crust_shipping)))]
 use xp_ui::ffi::{Paint, SceneView};
 use xp_ui::{
     home::{
@@ -209,11 +209,11 @@ pub(super) struct Frame {
     slot: UnsafeCell<[u32; 18]>,
     receipt: Option<(Key<u32>, usize, u64)>,
     // Keep the synchronous descriptors off the header layout stack.
-    #[cfg(not(all(feature = "display-uc8253", target_os = "none")))]
+    #[cfg(not(all(feature = "display-uc8253", crust_shipping)))]
     view: MaybeUninit<SceneView>,
-    #[cfg(not(all(feature = "display-uc8253", target_os = "none")))]
+    #[cfg(not(all(feature = "display-uc8253", crust_shipping)))]
     paint: MaybeUninit<Paint>,
-    #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+    #[cfg(all(feature = "display-uc8253", crust_shipping))]
     labels: MaybeUninit<displayed::Labels>,
 }
 impl Frame {
@@ -319,7 +319,7 @@ impl Frame {
         hash
     }
     pub(super) fn exit(&mut self, s: &mut Shelf, _snapshot: &State) {
-        #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+        #[cfg(all(feature = "display-uc8253", crust_shipping))]
         {
             let slot = self.slot.get().cast();
             if unsafe { option_popup::current_source() } == slot {
@@ -339,29 +339,29 @@ impl Frame {
     }
 }
 struct Target {
-    #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+    #[cfg(all(feature = "display-uc8253", crust_shipping))]
     slot: *mut c_void,
     /// The drop after the refresh publishes the record of this list.
-    #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+    #[cfg(all(feature = "display-uc8253", crust_shipping))]
     pending: Option<displayed::Live>,
     serial: u32,
 }
 impl Surface<u32> for Target {
     fn source(&self) -> Option<u32> {
-        #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+        #[cfg(all(feature = "display-uc8253", crust_shipping))]
         if self.pending.is_none() && unsafe { option_popup::current_source() } != self.slot {
             return None;
         }
         Some(self.serial)
     }
     fn uses_bands(&self) -> bool {
-        cfg!(all(feature = "display-uc8253", target_os = "none"))
+        cfg!(all(feature = "display-uc8253", crust_shipping))
     }
     fn wait_for_input(&self) -> bool {
         cfg!(feature = "band-only")
     }
     fn forget(&mut self, _: u32) {
-        #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+        #[cfg(all(feature = "display-uc8253", crust_shipping))]
         {
             drop(self.pending.take());
             scene::shown_list::withdraw(self.slot.cast::<displayed::Record>());
@@ -374,21 +374,21 @@ impl Surface<u32> for Target {
         unsafe { (current().resources.refresh)(Refresh::Fast as u8) }
     }
 }
-#[cfg(not(all(feature = "display-uc8253", target_os = "none")))]
+#[cfg(not(all(feature = "display-uc8253", crust_shipping)))]
 #[repr(C)]
 struct Binding {
     header: *mut HeaderHits,
     window: *const Window,
 }
-#[cfg(not(all(feature = "display-uc8253", target_os = "none")))]
+#[cfg(not(all(feature = "display-uc8253", crust_shipping)))]
 unsafe extern "C" fn valid(_: *mut c_void, _: u32, g: u32) -> u8 {
     (g == 1) as u8
 }
-#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+#[cfg(all(feature = "display-uc8253", crust_shipping))]
 unsafe extern "C" fn text(p: *mut c_void, h: u32) -> *const u8 {
     (*p.cast::<Window>()).text(h)
 }
-#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+#[cfg(all(feature = "display-uc8253", crust_shipping))]
 #[inline(never)]
 pub(in crate::app) fn replay_label(window: &Window, h: u32) -> *const u8 {
     window.text(h)
@@ -428,14 +428,14 @@ unsafe extern "C" fn draw(
 impl Target {
     fn new(frame: &Frame) -> Self {
         Self {
-            #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+            #[cfg(all(feature = "display-uc8253", crust_shipping))]
             slot: frame.slot.get().cast(),
-            #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+            #[cfg(all(feature = "display-uc8253", crust_shipping))]
             pending: None,
             serial: frame.receipt.map_or(0, |r| r.0.source),
         }
     }
-    #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+    #[cfg(all(feature = "display-uc8253", crust_shipping))]
     #[inline(never)]
     fn prepare(&mut self, frame: &mut Frame, n: usize) -> Result<(), Error> {
         self.serial = self.serial.wrapping_add(1);
@@ -452,7 +452,7 @@ impl Target {
         unsafe { shown.retain(displayed::LIBRARY, false, n as u16, rows) };
         Ok(())
     }
-    #[cfg(not(all(feature = "display-uc8253", target_os = "none")))]
+    #[cfg(not(all(feature = "display-uc8253", crust_shipping)))]
     #[inline(never)]
     fn prepare(&mut self, frame: &mut Frame, n: usize) -> Result<(), Error> {
         let b = &mut Binding {
@@ -488,7 +488,7 @@ impl Target {
         Err(Error::Invalid)
     }
 }
-#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+#[cfg(all(feature = "display-uc8253", crust_shipping))]
 impl Frame {
     /// Lend the labels from the owner allocation, off the header route.
     fn lend(&mut self) {
@@ -505,17 +505,17 @@ impl Frame {
 struct Fonts(bool);
 impl Fonts {
     fn begin() -> Self {
-        #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+        #[cfg(all(feature = "display-uc8253", crust_shipping))]
         return Self(unsafe {
             crate::ui_plan::files::xp_font_files_begin(current().resources.font_owner.get().cast())
         });
-        #[cfg(not(all(feature = "display-uc8253", target_os = "none")))]
+        #[cfg(not(all(feature = "display-uc8253", crust_shipping)))]
         Self(false)
     }
 }
 impl Drop for Fonts {
     fn drop(&mut self) {
-        #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+        #[cfg(all(feature = "display-uc8253", crust_shipping))]
         if self.0 {
             unsafe {
                 crate::ui_plan::files::xp_font_files_cancel(
@@ -528,7 +528,7 @@ impl Drop for Fonts {
 pub(super) unsafe fn render(screen: &Screen) -> bool {
     let popup = screen.widget.get().cast();
     if (current().epub.popup_active)(popup) != 0 {
-        #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+        #[cfg(all(feature = "display-uc8253", crust_shipping))]
         {
             let frame = &*screen.frame.get();
             let slot = frame.slot.get().cast();
@@ -616,12 +616,12 @@ fn present(frame: &mut Frame, shelf: &mut Shelf, mut lock: Locked, staging: &mut
     .is_ok()
 }
 
-#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+#[cfg(all(feature = "display-uc8253", crust_shipping))]
 pub(in crate::app) struct Navigation {
     state: State,
     query: Text,
 }
-#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+#[cfg(all(feature = "display-uc8253", crust_shipping))]
 impl Navigation {
     #[inline(never)]
     pub(in crate::app) fn replay(&mut self, delivery: &mut Rebuild<'_>) -> bool {
@@ -640,13 +640,13 @@ impl Navigation {
         ok
     }
 }
-#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+#[cfg(all(feature = "display-uc8253", crust_shipping))]
 struct Replay {
     shelf: Shelf,
     frame: Frame,
     file: MaybeUninit<[usize; 4]>,
 }
-#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+#[cfg(all(feature = "display-uc8253", crust_shipping))]
 impl Replay {
     #[inline(never)]
     fn prepare(&mut self, state: State, delivery: &mut Rebuild<'_>) -> bool {
@@ -673,7 +673,7 @@ impl Replay {
         unsafe { delivery.record(&self.frame.commands[..n], labels) }
     }
 }
-#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+#[cfg(all(feature = "display-uc8253", crust_shipping))]
 impl Drop for Replay {
     fn drop(&mut self) {
         self.shelf.close();

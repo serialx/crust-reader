@@ -24,7 +24,7 @@ extern "C" {
 /// The font of the tips and of the alternate characters.
 #[cfg(all(
     feature = "display-uc8253",
-    target_os = "none",
+    crust_shipping,
     not(feature = "simple-band-compare")
 ))]
 pub(super) fn small_font() -> i32 {
@@ -208,12 +208,12 @@ unsafe fn frame(r: Rect, selected: u8, icon: Option<Icon>) {
     #[cfg(feature = "display-uc8253")]
     {
         use crate::ui_plan::{xp_ui_plan_image, xp_ui_plan_shape, Image};
-        #[cfg(all(target_os = "none", not(feature = "app-test")))]
+        #[cfg(all(crust_shipping, not(feature = "app-test")))]
         let plan = (super::super::text_paint::XP_APP_TEXT_FACTS.plan)(target.native)
             .cast::<crate::ui_plan::Plan>();
         #[cfg(feature = "app-test")]
         let plan = xp_test_keyboard_plan().cast::<crate::ui_plan::Plan>();
-        #[cfg(not(any(target_os = "none", feature = "app-test")))]
+        #[cfg(not(any(crust_shipping, feature = "app-test")))]
         let plan = ptr::null_mut::<crate::ui_plan::Plan>();
         if let Some(plan) = plan.as_mut() {
             xp_ui_plan_shape(plan, &shape, g.clip, g.orientation);

@@ -17,12 +17,12 @@ pub(super) struct Header {
     pub(super) name: Span,
     pub(super) value: Span,
 }
-#[cfg(not(target_os = "none"))]
+#[cfg(not(crust_shipping))]
 #[path = "../../../../../test/web_server/net_freeze/exchange/relay.rs"]
 mod host;
-#[cfg(not(target_os = "none"))]
+#[cfg(not(crust_shipping))]
 pub(super) use host::Relay;
-#[cfg(target_os = "none")]
+#[cfg(crust_shipping)]
 pub(super) struct Relay;
 
 #[repr(C)]
@@ -289,7 +289,7 @@ unsafe extern "C" {
     fn xp_web_crypto_password(owner: *mut c_void, text: Span);
     fn xp_web_crypto_encode(owner: *mut c_void, bytes: Span, out: *mut Span) -> bool;
     fn xp_web_crypto_clear(owner: *mut c_void);
-    #[cfg(not(target_os = "none"))]
+    #[cfg(not(crust_shipping))]
     fn xp_web_crypto_oom(p: *mut c_void, operation: *const c_char);
 }
 
@@ -339,11 +339,11 @@ struct CryptoRequest<'a> {
 type CryptoResult = core::result::Result<(), &'static CStr>;
 impl CryptoRequest<'_> {
     fn oom(&self, reason: &CStr) {
-        #[cfg(target_os = "none")]
+        #[cfg(crust_shipping)]
         {
             crate::net_log::crypto(reason);
         }
-        #[cfg(not(target_os = "none"))]
+        #[cfg(not(crust_shipping))]
         unsafe {
             xp_web_crypto_oom(self.r.r.ctx, reason.as_ptr());
         }

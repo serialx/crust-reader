@@ -116,7 +116,7 @@ fn create(app: &'static App) -> Option<super::alloc::boxed::Box<Editor>> {
     }
 }
 
-#[cfg(all(feature = "chapter-test", not(target_os = "none")))]
+#[cfg(all(feature = "chapter-test", not(crust_shipping)))]
 #[no_mangle]
 unsafe extern "C" fn xp_test_ko_edit(
     row: u8,

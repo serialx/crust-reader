@@ -89,7 +89,7 @@ def check_notice(work, target, expected):
         methods.append(white[start:white.index("#[inline(never)]", start)])
     (work / "layer.inc").write_text(layer)
     if "fn draw_chapter_error(" in reader:
-        draw = definition(reader, "fn draw_chapter_error(").replace('target_os = "none", ', '')
+        draw = definition(reader, "fn draw_chapter_error(").replace('crust_shipping, ', '')
     (work / "chapter.inc").write_text("impl Reader { fn error(&self, radio: bool, access: ()) {"
                                       + body + "} " + draw + "}")
     methods += [definition(white, sig) for sig in (

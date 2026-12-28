@@ -20,11 +20,7 @@ use xp_ui::{
     utility::{self as ui, Feedback, State},
 };
 
-#[cfg(all(
-    feature = "display-uc8253",
-    target_os = "none",
-    not(feature = "app-test")
-))]
+#[cfg(all(feature = "display-uc8253", crust_shipping, not(feature = "app-test")))]
 mod replay;
 
 const COMMANDS: u16 = 23;
@@ -64,17 +60,9 @@ extern "C" {
 struct Surface(*mut c_void);
 impl Drop for Surface {
     fn drop(&mut self) {
-        #[cfg(not(all(
-            feature = "display-uc8253",
-            target_os = "none",
-            not(feature = "app-test")
-        )))]
+        #[cfg(not(all(feature = "display-uc8253", crust_shipping, not(feature = "app-test"))))]
         let taken = false;
-        #[cfg(all(
-            feature = "display-uc8253",
-            target_os = "none",
-            not(feature = "app-test")
-        ))]
+        #[cfg(all(feature = "display-uc8253", crust_shipping, not(feature = "app-test")))]
         let taken = replay::detach(self);
         // SAFETY: The render lock withdraws the receipt before this unique surface drops.
         unsafe { xp_native_details_drop(self.0, taken) }
@@ -161,11 +149,7 @@ struct Page {
     labels: UnsafeCell<Labels>,
     arena: Buffer,
     show_cover: bool,
-    #[cfg(all(
-        feature = "display-uc8253",
-        target_os = "none",
-        not(feature = "app-test")
-    ))]
+    #[cfg(all(feature = "display-uc8253", crust_shipping, not(feature = "app-test")))]
     record: UnsafeCell<MaybeUninit<replay::Record>>,
 }
 
@@ -335,11 +319,7 @@ impl View for Page {
 impl Page {
     /// Before the labels or the commands change.
     unsafe fn forget(&self) {
-        #[cfg(all(
-            feature = "display-uc8253",
-            target_os = "none",
-            not(feature = "app-test")
-        ))]
+        #[cfg(all(feature = "display-uc8253", crust_shipping, not(feature = "app-test")))]
         replay::forget(self.record.get().cast());
     }
     unsafe fn paint(&self) -> bool {
@@ -408,11 +388,7 @@ impl Page {
             });
             (self.app.resources.refresh)(scene.refresh);
         };
-        #[cfg(all(
-            feature = "display-uc8253",
-            target_os = "none",
-            not(feature = "app-test")
-        ))]
+        #[cfg(all(feature = "display-uc8253", crust_shipping, not(feature = "app-test")))]
         {
             let operands = replay::Operands::new(surface, strings);
             let commands = core::slice::from_raw_parts_mut(commands, scene.command_count.into());

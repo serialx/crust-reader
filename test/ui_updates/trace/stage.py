@@ -222,7 +222,7 @@ def driver(work):
 
     # Select the X3 replay code on the host. Keep buffered drawing available too.
     paint = (
-        read('paint').replace('super::super::catalog', 'crate::catalog').replace('target_os = "none"', 'all()')
+        read('paint').replace('super::super::catalog', 'crate::catalog').replace('crust_shipping', 'all()')
     )
     paint = replace(paint, 'match ffi::build(', 'match observed_build(')
     paint = replace(paint, 'let Some(next) = self.build', 'sample(&old); let Some(next) = self.build')

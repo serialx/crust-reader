@@ -55,7 +55,7 @@ impl EpubSession {
                 #[cfg(all(
                     feature = "display-uc8253",
                     not(feature = "reader-strips"),
-                    target_os = "none",
+                    crust_shipping,
                     not(feature = "app-test")
                 ))]
                 if self.page_resources(&access).overlay_backing() {

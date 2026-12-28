@@ -2,7 +2,7 @@
 //! XP_PLUGIN_PHYSICAL (include/xp_plugin_physical.h): named native storage
 //! and radio leaves for the plugin owners. No Rust targets.
 use core::ffi::{c_char, c_void};
-#[cfg(not(target_os = "none"))]
+#[cfg(not(crust_shipping))]
 #[path = "../../../../../../test/plugin_policy/edges/binding.rs"]
 pub(in crate::app) mod fixture;
 #[repr(C)]
@@ -25,11 +25,11 @@ pub(in crate::app) struct Physical {
     pub hub_hidden: unsafe extern "C" fn() -> bool,
     pub hub_prompt: unsafe extern "C" fn() -> *mut u8,
     pub md5: unsafe extern "C" fn(*const u8, usize, *mut c_char),
-    #[cfg(not(target_os = "none"))]
+    #[cfg(not(crust_shipping))]
     pub events: fixture::Events,
     pub session: unsafe extern "C" fn(bool) -> *mut c_void,
     pub close_session: unsafe extern "C" fn(*mut c_void),
-    #[cfg(not(target_os = "none"))]
+    #[cfg(not(crust_shipping))]
     pub readme: fixture::Readme,
     pub family: *const c_char,
     pub version: *const c_char,

@@ -1,21 +1,21 @@
 //! Reader payload formatting; borrow the subscriber table for one synchronous write.
 use super::{abi::XpEpubSessionEvent, app_abi::Text as XpAppText};
-#[cfg(target_os = "none")]
+#[cfg(crust_shipping)]
 use crate::plugin;
 use crate::plugin::{Event, Var};
 use core::ffi::c_char;
-#[cfg(not(target_os = "none"))]
+#[cfg(not(crust_shipping))]
 #[path = "../../../../../../test/plugin_policy/edges/ports.rs"]
 mod host;
-#[cfg(not(target_os = "none"))]
+#[cfg(not(crust_shipping))]
 pub(crate) use host::{emit, Ports};
-#[cfg(all(not(target_os = "none"), not(feature = "app-test")))]
+#[cfg(all(not(crust_shipping), not(feature = "app-test")))]
 pub(crate) use host::{Append, Codec};
 
-#[cfg(target_os = "none")]
+#[cfg(crust_shipping)]
 pub(in crate::app) type Ports = *const [plugin::Subscriber; 8];
 
-#[cfg(target_os = "none")]
+#[cfg(crust_shipping)]
 #[inline(never)]
 pub(in crate::app) unsafe fn emit(table: &Ports, event: Event, vars: &[Var]) {
     let event = event as u32;

@@ -96,11 +96,7 @@ unsafe extern "C" fn visit(raw: *mut c_void, pixels: *const ScreenshotPixels) ->
 
 // The rows of the screen give the border and the picture after it. The file is
 // written first, so keep the frame of the border off that stack.
-#[cfg(all(
-    feature = "display-uc8253",
-    target_os = "none",
-    not(feature = "app-test")
-))]
+#[cfg(all(feature = "display-uc8253", crust_shipping, not(feature = "app-test")))]
 #[inline(never)]
 unsafe fn feedback(capture: &Capture, pixels: &ScreenshotPixels) -> bool {
     if !capture.bands {
@@ -118,11 +114,7 @@ unsafe fn feedback(capture: &Capture, pixels: &ScreenshotPixels) -> bool {
         || unsafe { (runtime.delay_ms)(1000) },
     )
 }
-#[cfg(not(all(
-    feature = "display-uc8253",
-    target_os = "none",
-    not(feature = "app-test")
-)))]
+#[cfg(not(all(feature = "display-uc8253", crust_shipping, not(feature = "app-test"))))]
 unsafe fn feedback(capture: &Capture, pixels: &ScreenshotPixels) -> bool {
     // test/replay_ownership/p34 runs the border over lent rows.
     capture.bands || buffered(capture, pixels)

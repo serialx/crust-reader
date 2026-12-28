@@ -681,7 +681,7 @@ unsafe extern "C" fn xp_reader_sync_fixture(phase: u8, message: u8) {
 
 // Shipping host fixture. Join at the Wi-Fi completion boundary, after layout
 // initialization, so the test needs neither a renderer nor a radio.
-#[cfg(all(feature = "chapter-test", not(target_os = "none")))]
+#[cfg(all(feature = "chapter-test", not(crust_shipping)))]
 #[no_mangle]
 unsafe extern "C" fn xp_test_sync_completion(confirm: bool) -> u8 {
     let saved = XpEpubSavedProgress {

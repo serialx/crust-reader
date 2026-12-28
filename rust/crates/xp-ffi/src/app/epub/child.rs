@@ -318,7 +318,7 @@ impl EpubSession {
                 });
                 drop(metadata);
                 if self.open_dictionary_lookup(result.text.bytes, restore) {
-                    #[cfg(target_os = "none")]
+                    #[cfg(crust_shipping)]
                     self.prepare_vocabulary(capture.spine, start, result.start_offset);
                 }
             }
@@ -437,7 +437,7 @@ impl EpubSession {
     }
 
     pub(super) fn dictionary_result(&self, cancelled: bool, restore: Option<[u16; 2]>) {
-        #[cfg(target_os = "none")]
+        #[cfg(crust_shipping)]
         drop(self.take_selection_metadata());
         if cancelled {
             return;

@@ -193,13 +193,13 @@ impl Percent {
         sample: impl FnOnce(&mut utility::Layout),
         #[cfg(all(
             feature = "display-uc8253",
-            target_os = "none",
+            crust_shipping,
             not(feature = "simple-band-compare")
         ))]
         reader: (&super::super::EpubSession, &super::physical::Physical),
         #[cfg(all(
             feature = "display-uc8253",
-            target_os = "none",
+            crust_shipping,
             not(feature = "reader-strips"),
             not(feature = "app-test"),
             not(feature = "simple-band-compare")
@@ -209,7 +209,7 @@ impl Percent {
         let frame = unsafe { &mut *self.frame.get() };
         #[cfg(all(
             feature = "display-uc8253",
-            target_os = "none",
+            crust_shipping,
             not(feature = "simple-band-compare")
         ))]
         Self::forget_source(&frame.layout);
@@ -221,13 +221,13 @@ impl Percent {
                 log,
                 #[cfg(all(
                     feature = "display-uc8253",
-                    target_os = "none",
+                    crust_shipping,
                     not(feature = "simple-band-compare")
                 ))]
                 reader,
                 #[cfg(all(
                     feature = "display-uc8253",
-                    target_os = "none",
+                    crust_shipping,
                     not(feature = "reader-strips"),
                     not(feature = "app-test"),
                     not(feature = "simple-band-compare")
@@ -248,13 +248,13 @@ impl Percent {
         log: unsafe extern "C" fn(u8, abi::Text, abi::Text),
         #[cfg(all(
             feature = "display-uc8253",
-            target_os = "none",
+            crust_shipping,
             not(feature = "simple-band-compare")
         ))]
         reader: (&super::super::EpubSession, &super::physical::Physical),
         #[cfg(all(
             feature = "display-uc8253",
-            target_os = "none",
+            crust_shipping,
             not(feature = "reader-strips"),
             not(feature = "app-test"),
             not(feature = "simple-band-compare")
@@ -288,7 +288,7 @@ impl Percent {
         };
         #[cfg(all(
             feature = "display-uc8253",
-            target_os = "none",
+            crust_shipping,
             not(feature = "simple-band-compare")
         ))]
         if unsafe {
@@ -309,7 +309,7 @@ impl Percent {
         }
         #[cfg(all(
             feature = "display-uc8253",
-            target_os = "none",
+            crust_shipping,
             not(feature = "reader-strips"),
             not(feature = "app-test"),
             not(feature = "simple-band-compare")
@@ -323,7 +323,7 @@ impl Percent {
         };
         #[cfg(all(
             feature = "display-uc8253",
-            target_os = "none",
+            crust_shipping,
             not(feature = "reader-strips"),
             not(feature = "app-test"),
             not(feature = "simple-band-compare")
@@ -339,7 +339,7 @@ impl Percent {
         });
         #[cfg(all(
             feature = "display-uc8253",
-            target_os = "none",
+            crust_shipping,
             not(feature = "reader-strips"),
             not(feature = "app-test"),
             not(feature = "simple-band-compare")
@@ -347,7 +347,7 @@ impl Percent {
         let buffered = bands.is_none();
         #[cfg(not(all(
             feature = "display-uc8253",
-            target_os = "none",
+            crust_shipping,
             not(feature = "reader-strips"),
             not(feature = "app-test"),
             not(feature = "simple-band-compare")
@@ -415,7 +415,7 @@ unsafe fn report_overflow(log: unsafe extern "C" fn(u8, abi::Text, abi::Text), c
 
 #[cfg(all(
     feature = "display-uc8253",
-    target_os = "none",
+    crust_shipping,
     not(any(feature = "app-test", feature = "simple-band-compare"))
 ))]
 mod recorded {
@@ -479,7 +479,7 @@ mod recorded {
 }
 #[cfg(all(
     feature = "display-uc8253",
-    target_os = "none",
+    crust_shipping,
     not(any(feature = "app-test", feature = "simple-band-compare"))
 ))]
 pub(in crate::app) use recorded::{percent_leaf, percent_page};
@@ -497,7 +497,7 @@ unsafe fn keypad_labels(services: &abi::Resources) -> [abi::Text; 6] {
 
 #[cfg(all(
     feature = "display-uc8253",
-    target_os = "none",
+    crust_shipping,
     not(feature = "simple-band-compare")
 ))]
 impl Percent {
@@ -508,7 +508,7 @@ impl Percent {
 }
 #[cfg(all(
     feature = "display-uc8253",
-    target_os = "none",
+    crust_shipping,
     not(feature = "simple-band-compare")
 ))]
 impl Drop for Percent {

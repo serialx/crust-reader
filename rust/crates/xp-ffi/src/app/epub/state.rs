@@ -43,11 +43,7 @@ pub(super) enum LoadFailure {
     Memory,
     Expired,
     Unverified,
-    #[cfg(all(
-        feature = "display-uc8253",
-        target_os = "none",
-        not(feature = "app-test")
-    ))]
+    #[cfg(all(feature = "display-uc8253", crust_shipping, not(feature = "app-test")))]
     IndexMemory,
 }
 #[derive(Clone, Copy)]
@@ -79,13 +75,13 @@ pub(super) struct BasePublication {
 }
 #[cfg(all(
     feature = "display-uc8253",
-    target_os = "none",
+    crust_shipping,
     not(feature = "simple-band-compare")
 ))]
 pub(super) type MenuBackground = Option<alloc::boxed::Box<super::children::menu_underlay::Visit>>;
 #[cfg(not(all(
     feature = "display-uc8253",
-    target_os = "none",
+    crust_shipping,
     not(feature = "simple-band-compare")
 )))]
 pub(super) type MenuBackground = ();
@@ -209,7 +205,7 @@ pub(super) struct State {
     #[cfg(all(
         feature = "display-uc8253",
         not(feature = "reader-strips"),
-        target_os = "none",
+        crust_shipping,
         not(feature = "app-test")
     ))]
     pub(super) toolbar_retry: super::toolbar_bands::Pending,

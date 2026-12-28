@@ -118,7 +118,7 @@ pub(super) struct ListFrame {
 }
 #[cfg(all(
     feature = "display-uc8253",
-    target_os = "none",
+    crust_shipping,
     not(feature = "simple-band-compare")
 ))]
 impl Drop for ListFrame {
@@ -134,7 +134,7 @@ impl ListFrame {
     ) -> bool {
         #[cfg(all(
             feature = "display-uc8253",
-            target_os = "none",
+            crust_shipping,
             not(feature = "simple-band-compare")
         ))]
         unsafe {
@@ -142,7 +142,7 @@ impl ListFrame {
         }
         #[cfg(not(all(
             feature = "display-uc8253",
-            target_os = "none",
+            crust_shipping,
             not(feature = "simple-band-compare")
         )))]
         {
@@ -153,7 +153,7 @@ impl ListFrame {
     pub(super) fn forget_source(&self) {
         #[cfg(all(
             feature = "display-uc8253",
-            target_os = "none",
+            crust_shipping,
             not(feature = "simple-band-compare")
         ))]
         crate::app::scene::shown_list::withdraw(
@@ -456,7 +456,7 @@ pub(in crate::app::epub) struct ToolbarFrame {
 impl ToolbarFrame {
     #[cfg(all(
         feature = "display-uc8253",
-        target_os = "none",
+        crust_shipping,
         not(feature = "reader-strips"),
         not(feature = "app-test")
     ))]
@@ -491,7 +491,7 @@ impl ToolbarFrame {
 pub(crate) struct Toolbar {
     #[cfg(all(
         feature = "display-uc8253",
-        target_os = "none",
+        crust_shipping,
         not(feature = "reader-strips"),
         not(feature = "app-test")
     ))]
@@ -502,7 +502,7 @@ pub(crate) struct Toolbar {
 impl Toolbar {
     #[cfg(all(
         feature = "display-uc8253",
-        target_os = "none",
+        crust_shipping,
         not(feature = "reader-strips"),
         not(feature = "app-test")
     ))]
@@ -514,7 +514,7 @@ impl Toolbar {
 
     #[cfg(all(
         feature = "display-uc8253",
-        target_os = "none",
+        crust_shipping,
         not(feature = "reader-strips"),
         not(feature = "app-test")
     ))]
@@ -555,7 +555,7 @@ impl Toolbar {
             allocate(|out: *mut Self| {
                 #[cfg(all(
                     feature = "display-uc8253",
-                    target_os = "none",
+                    crust_shipping,
                     not(feature = "reader-strips"),
                     not(feature = "app-test")
                 ))]

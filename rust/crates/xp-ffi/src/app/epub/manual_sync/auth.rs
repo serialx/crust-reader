@@ -125,7 +125,7 @@ extern "C" fn xp_ko_auth_fixture(signup: bool, phase: u8) {
     }
 }
 
-#[cfg(all(feature = "chapter-test", not(target_os = "none")))]
+#[cfg(all(feature = "chapter-test", not(crust_shipping)))]
 #[no_mangle]
 extern "C" fn xp_test_ko_auth(signup: bool, cancelled: bool) -> u8 {
     let owner = account(signup, false).unwrap();

@@ -21,7 +21,7 @@ pub(super) use super::abi::DialogInterval as Interval;
 pub(super) use super::abi::DialogLaunch as Launch;
 extern "C" {
     #[cfg(any(
-        not(target_os = "none"),
+        not(crust_shipping),
         not(feature = "band-only"),
         feature = "simple-band-compare"
     ))]
@@ -142,19 +142,19 @@ unsafe impl Host for NativeHost {
     }
     #[cfg(not(all(
         feature = "display-uc8253",
-        target_os = "none",
+        crust_shipping,
         not(feature = "simple-band-compare")
     )))]
     type Painted<'a> = super::scene::Painted<'a>;
     #[cfg(all(
         feature = "display-uc8253",
-        target_os = "none",
+        crust_shipping,
         not(feature = "simple-band-compare")
     ))]
     type Painted<'a> = super::scene::shown_list::Painted<'a>;
     #[cfg(all(
         feature = "display-uc8253",
-        target_os = "none",
+        crust_shipping,
         not(feature = "simple-band-compare")
     ))]
     #[inline(never)]
@@ -178,7 +178,7 @@ unsafe impl Host for NativeHost {
     }
     #[cfg(not(all(
         feature = "display-uc8253",
-        target_os = "none",
+        crust_shipping,
         not(feature = "simple-band-compare")
     )))]
     #[inline(never)]
@@ -200,7 +200,7 @@ unsafe impl Host for NativeHost {
     }
     #[cfg(all(
         feature = "display-uc8253",
-        target_os = "none",
+        crust_shipping,
         not(feature = "simple-band-compare")
     ))]
     fn paint_message<'a>(
@@ -218,7 +218,7 @@ unsafe impl Host for NativeHost {
     }
     #[cfg(all(
         feature = "display-uc8253",
-        target_os = "none",
+        crust_shipping,
         not(feature = "simple-band-compare")
     ))]
     fn forget_message(&self, storage: *mut [Command; 2]) {
@@ -226,7 +226,7 @@ unsafe impl Host for NativeHost {
     }
     #[cfg(all(
         feature = "display-uc8253",
-        target_os = "none",
+        crust_shipping,
         not(feature = "simple-band-compare")
     ))]
     fn begin_dialog(&self, layout: *mut Layout, retiring_selection: Option<u8>) -> *const c_void {
@@ -240,7 +240,7 @@ unsafe impl Host for NativeHost {
     }
     #[cfg(all(
         feature = "display-uc8253",
-        target_os = "none",
+        crust_shipping,
         not(feature = "simple-band-compare")
     ))]
     fn paint_dialog<'a, S: owner::Spec>(
@@ -284,7 +284,7 @@ unsafe impl Host for NativeHost {
             Label::Literal(text) => native_text(text),
         });
         #[cfg(not(any(
-            not(target_os = "none"),
+            not(crust_shipping),
             not(feature = "band-only"),
             feature = "simple-band-compare"
         )))]
@@ -293,7 +293,7 @@ unsafe impl Host for NativeHost {
             super::hints::paint(self.app.resources, &labels, Some(clip))
         };
         #[cfg(any(
-            not(target_os = "none"),
+            not(crust_shipping),
             not(feature = "band-only"),
             feature = "simple-band-compare"
         ))]
@@ -339,7 +339,7 @@ type Message = owner::Message<NativeHost>;
 /// The render lock pins the painted owner. `interval` names its type.
 #[cfg(all(
     feature = "display-uc8253",
-    target_os = "none",
+    crust_shipping,
     not(any(feature = "app-test", feature = "simple-band-compare"))
 ))]
 pub(super) unsafe fn label(interval: bool, owner: *const c_void, handle: u32) -> *const u8 {
@@ -630,7 +630,7 @@ pub extern "C" fn xp_app_test_message_commands(
 }
 
 // The replayed confirmation can outlive the dialog. Only its labels and selection survive.
-#[cfg(any(test, all(feature = "display-uc8253", target_os = "none")))]
+#[cfg(any(test, all(feature = "display-uc8253", crust_shipping)))]
 pub(super) mod replay {
     use super::{abi, app, native_text, Fonts};
     use core::ffi::{c_char, CStr};
@@ -681,7 +681,7 @@ pub(super) mod replay {
 
     /// Build the scene of a confirmation from its four labels again and lend it to `consume`.
     #[cfg(all(
-        target_os = "none",
+        crust_shipping,
         not(any(feature = "app-test", feature = "simple-band-compare"))
     ))]
     pub(in crate::app) unsafe fn question<R>(

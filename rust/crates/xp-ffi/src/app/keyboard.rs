@@ -26,11 +26,11 @@ unsafe extern "C" {
     safe fn xp_keyboard_launch() -> *mut c_void;
     fn xp_keyboard_release_launch(activity: *mut c_void);
     safe fn xp_keyboard_layouts() -> Layouts;
-    #[cfg(target_os = "none")]
+    #[cfg(crust_shipping)]
     safe fn xp_keyboard_rounded() -> bool;
     #[cfg(all(
         feature = "display-uc8253",
-        target_os = "none",
+        crust_shipping,
         not(feature = "simple-band-compare")
     ))]
     safe fn xp_keyboard_sides(theme: &mut u8, edge: &mut bool) -> i16;
@@ -42,7 +42,7 @@ unsafe extern "C" {
     );
     fn xp_keyboard_text_lock(activity: *mut c_void, acquire: u8);
     #[cfg(any(
-        not(target_os = "none"),
+        not(crust_shipping),
         not(feature = "band-only"),
         feature = "simple-band-compare"
     ))]
@@ -72,13 +72,13 @@ unsafe fn chrome(
 ) {
     use xp_core::i18n::ids::{STR_BACK, STR_DIR_LEFT, STR_DIR_RIGHT, STR_SELECT};
     #[cfg(any(
-        not(target_os = "none"),
+        not(crust_shipping),
         not(feature = "band-only"),
         feature = "simple-band-compare"
     ))]
     let title = abi::Text::from_terminated(title);
     #[cfg(not(any(
-        not(target_os = "none"),
+        not(crust_shipping),
         not(feature = "band-only"),
         feature = "simple-band-compare"
     )))]
@@ -90,7 +90,7 @@ unsafe fn chrome(
     }
     #[cfg(all(
         feature = "display-uc8253",
-        target_os = "none",
+        crust_shipping,
         not(feature = "simple-band-compare")
     ))]
     if command.resource == 3 {
@@ -107,13 +107,13 @@ unsafe fn chrome(
     }
     if command.resource != 2 {
         #[cfg(not(any(
-            not(target_os = "none"),
+            not(crust_shipping),
             not(feature = "band-only"),
             feature = "simple-band-compare"
         )))]
         return;
         #[cfg(any(
-            not(target_os = "none"),
+            not(crust_shipping),
             not(feature = "band-only"),
             feature = "simple-band-compare"
         ))]
@@ -122,14 +122,14 @@ unsafe fn chrome(
     let labels =
         [STR_BACK, STR_SELECT, STR_DIR_LEFT, STR_DIR_RIGHT].map(|id| resources.translate(id));
     #[cfg(not(any(
-        not(target_os = "none"),
+        not(crust_shipping),
         not(feature = "band-only"),
         feature = "simple-band-compare"
     )))]
     // SAFETY: both live and replay leaves borrow the active renderer and its clip.
     super::hints::paint(resources, &labels, None);
     #[cfg(any(
-        not(target_os = "none"),
+        not(crust_shipping),
         not(feature = "band-only"),
         feature = "simple-band-compare"
     ))]
@@ -278,7 +278,7 @@ unsafe impl Host for NativeHost {
             );
             layout.assume_init()
         };
-        #[cfg(target_os = "none")]
+        #[cfg(crust_shipping)]
         let layout = {
             let mut live = layout;
             live.configure(xp_keyboard_rounded());
@@ -294,13 +294,13 @@ unsafe impl Host for NativeHost {
     }
     #[cfg(not(all(
         feature = "display-uc8253",
-        target_os = "none",
+        crust_shipping,
         not(any(feature = "app-test", feature = "simple-band-compare"))
     )))]
     type Painted<'a> = super::scene::Painted<'a>;
     #[cfg(all(
         feature = "display-uc8253",
-        target_os = "none",
+        crust_shipping,
         not(any(feature = "app-test", feature = "simple-band-compare"))
     ))]
     type Painted<'a> = super::scene::shown_list::Painted<'a>;
@@ -340,7 +340,7 @@ unsafe impl Host for NativeHost {
         }
         #[cfg(all(
             feature = "display-uc8253",
-            target_os = "none",
+            crust_shipping,
             not(any(feature = "app-test", feature = "simple-band-compare"))
         ))]
         if let Some(update) =
@@ -361,7 +361,7 @@ unsafe impl Host for NativeHost {
         };
         #[cfg(all(
             feature = "display-uc8253",
-            target_os = "none",
+            crust_shipping,
             not(any(feature = "app-test", feature = "simple-band-compare"))
         ))]
         let painted = painted
@@ -450,7 +450,7 @@ unsafe impl Host for NativeHost {
 
 #[cfg(all(
     feature = "display-uc8253",
-    target_os = "none",
+    crust_shipping,
     not(any(feature = "app-test", feature = "simple-band-compare"))
 ))]
 mod replay;

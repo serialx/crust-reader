@@ -26,7 +26,7 @@ use xp_ui::{
 mod paint;
 mod rows;
 use paint::Frame;
-#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+#[cfg(all(feature = "display-uc8253", crust_shipping))]
 pub(in crate::app) use paint::{replay_label, HeaderHits, Navigation, Window};
 use rows::{Book, Shelf};
 
@@ -95,7 +95,7 @@ impl Lock<State, hits::Layout, u32> for Locked<'_> {
 #[derive(Clone, Copy, PartialEq)]
 enum Retry {
     Idle,
-    #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+    #[cfg(all(feature = "display-uc8253", crust_shipping))]
     Press,
     Release,
 }
@@ -186,13 +186,13 @@ impl Screen {
     fn rebuild(&self, s: &mut Shelf) -> bool {
         let a = current();
         let title = label(STR_LIBRARY_REBUILDING);
-        #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+        #[cfg(all(feature = "display-uc8253", crust_shipping))]
         // A rebuild always copies the shown screen, also for a label in flash.
         let bands = unsafe {
             use application::popup::{over_bands, Place};
             over_bands(title.data, &mut [0; 4], 0, Place::Copied).is_some()
         };
-        #[cfg(not(all(feature = "display-uc8253", target_os = "none")))]
+        #[cfg(not(all(feature = "display-uc8253", crust_shipping)))]
         let bands = false;
         if !bands {
             unsafe {
@@ -204,9 +204,9 @@ impl Screen {
         let build =
             |stats: &mut Stats| xp_library_rebuild(stats, unsafe { (physical().metadata)() });
         let ok = build(&mut stats);
-        #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+        #[cfg(all(feature = "display-uc8253", crust_shipping))]
         let mut ok = ok;
-        #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+        #[cfg(all(feature = "display-uc8253", crust_shipping))]
         if !ok && bands && stats.out_of_memory {
             unsafe { a.epub.font_release(a.resources.font_owner) };
             ok = build(&mut stats);

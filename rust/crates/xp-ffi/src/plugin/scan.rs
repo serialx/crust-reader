@@ -1,10 +1,10 @@
 #![forbid(unsafe_code)]
 //! Direct children of the three plugin roots, in storage enumeration order.
-#[cfg(not(target_os = "none"))]
+#[cfg(not(crust_shipping))]
 use super::scan_oracle::report;
 use super::*;
 use crate::hal::sd;
-#[cfg(target_os = "none")]
+#[cfg(crust_shipping)]
 use crate::net_log::subscription as report;
 use bytes::Bytes;
 use SubscriptionDiagnostic as Notice;

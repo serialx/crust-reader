@@ -101,7 +101,7 @@ pub struct Config {
     pub(super) put_opds: unsafe extern "C" fn(*mut c_void, i32, *const Opds) -> bool,
     pub(super) remove_opds: unsafe extern "C" fn(*mut c_void, usize),
     pub(super) page: Asset,
-    #[cfg(not(target_os = "none"))]
+    #[cfg(not(crust_shipping))]
     pub(super) diagnostic: unsafe extern "C" fn(*mut c_void, u32, usize, Span),
 }
 #[repr(C)]
@@ -181,12 +181,12 @@ impl Output<'_> {
 }
 impl ConfigRequest<'_> {
     fn event(&self, event: Event, count: usize, text: Span) {
-        #[cfg(target_os = "none")]
+        #[cfg(crust_shipping)]
         {
             // SAFETY: the config field loan is live until this event returns.
             crate::net_log::config(event, count, unsafe { text.bytes() });
         }
-        #[cfg(not(target_os = "none"))]
+        #[cfg(not(crust_shipping))]
         unsafe {
             (self.c.diagnostic)(self.r.ctx, event as u32, count, text);
         }

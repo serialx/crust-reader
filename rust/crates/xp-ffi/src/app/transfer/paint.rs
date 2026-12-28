@@ -19,7 +19,7 @@ use xp_ui::{
 
 #[cfg(all(
     feature = "display-uc8253",
-    target_os = "none",
+    crust_shipping,
     not(feature = "simple-band-compare")
 ))]
 mod bands;
@@ -59,7 +59,7 @@ pub(super) struct Frame {
     network: Network,
     #[cfg(all(
         feature = "display-uc8253",
-        target_os = "none",
+        crust_shipping,
         not(feature = "simple-band-compare")
     ))]
     shown: MaybeUninit<bands::Record>,
@@ -74,7 +74,7 @@ pub(super) unsafe fn init(p: *mut Frame) {
 pub(super) fn forget(_owner: &Transfer) {
     #[cfg(all(
         feature = "display-uc8253",
-        target_os = "none",
+        crust_shipping,
         not(feature = "simple-band-compare")
     ))]
     scene::shown_list::withdraw(unsafe { ptr::addr_of!((*_owner.frame.get()).shown) })
@@ -477,7 +477,7 @@ unsafe fn prepare(owner: &Transfer) -> Option<Refresh> {
     };
     #[cfg(all(
         feature = "display-uc8253",
-        target_os = "none",
+        crust_shipping,
         not(feature = "simple-band-compare")
     ))]
     {

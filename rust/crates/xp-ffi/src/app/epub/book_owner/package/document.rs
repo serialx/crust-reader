@@ -161,7 +161,7 @@ fn container_path(items: &Items<'_>, archive: &mut Archive<'_>) -> Result<Text, 
     Ok(container.opf_path)
 }
 
-#[cfg(target_os = "none")]
+#[cfg(crust_shipping)]
 pub(in super::super) fn series(
     items: &Items<'_>,
     output: &mut crate::app::epub::vocabulary::Series,

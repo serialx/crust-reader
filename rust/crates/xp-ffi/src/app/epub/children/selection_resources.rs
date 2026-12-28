@@ -133,7 +133,7 @@ unsafe extern "C" fn xp_ui_selection_resources(frame: *mut Frame) -> Paint {
     }
 }
 
-#[cfg(all(target_os = "none", not(feature = "app-test")))]
+#[cfg(all(crust_shipping, not(feature = "app-test")))]
 pub(super) unsafe fn present(
     owner: super::selection_render::Source,
     loan: &super::selection_render::Frame,

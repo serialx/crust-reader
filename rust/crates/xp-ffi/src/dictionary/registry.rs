@@ -184,7 +184,7 @@ impl Registry {
 /// Native host probes still drive both operations through the original ABI.
 /// # Safety
 /// The descriptor and folder bytes must remain live until the call returns.
-#[cfg(not(target_os = "none"))]
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_dictionary_registry(
     io: *const Registry,

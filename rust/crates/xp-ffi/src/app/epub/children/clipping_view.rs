@@ -1,7 +1,7 @@
 #![allow(unsafe_code)]
 #[cfg(all(
     feature = "display-uc8253",
-    target_os = "none",
+    crust_shipping,
     not(feature = "simple-band-compare")
 ))]
 use super::menu_underlay::RowLabels as Labels;
@@ -67,7 +67,7 @@ fn clipping_text(window: &Window, services: &abi::Resources, handle: u32) -> Opt
 }
 #[cfg(all(
     feature = "display-uc8253",
-    target_os = "none",
+    crust_shipping,
     not(feature = "simple-band-compare")
 ))]
 #[inline]
@@ -77,7 +77,7 @@ pub(super) fn replay_label(window: &Window, services: &abi::Resources, handle: u
 impl Rows for ClippingRows<'_> {
     #[cfg(all(
         feature = "display-uc8253",
-        target_os = "none",
+        crust_shipping,
         not(feature = "simple-band-compare")
     ))]
     fn replay_labels(&self) -> Labels {
@@ -151,7 +151,7 @@ unsafe fn loading(services: &abi::Resources, screen: Rect) -> Result<(), Error> 
     #[cfg(all(
         feature = "display-uc8253",
         feature = "band-only",
-        target_os = "none",
+        crust_shipping,
         not(any(test, feature = "app-test"))
     ))]
     if unsafe { crate::app::popup::white_popup(message) } {

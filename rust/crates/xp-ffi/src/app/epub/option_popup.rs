@@ -10,7 +10,7 @@ use xp_ui::scene::{Command, Kind, Rect};
 // Negative selections follow the live widget. A committed dialog on white or
 // over a page carries the nonnegative selection that was actually displayed.
 const LIVE_TITLE: i16 = -1;
-#[cfg(not(all(feature = "band-only", target_os = "none", not(feature = "app-test"))))]
+#[cfg(not(all(feature = "band-only", crust_shipping, not(feature = "app-test"))))]
 const LIVE_MESSAGE: i16 = -2;
 
 #[repr(C)]
@@ -27,7 +27,7 @@ impl Source {
     #[cfg(all(
         feature = "display-uc8253",
         feature = "band-only",
-        target_os = "none",
+        crust_shipping,
         not(feature = "app-test")
     ))]
     unsafe fn copy(&self) -> Option<&saved::Dialog> {
@@ -44,7 +44,7 @@ impl Source {
         #[cfg(all(
             feature = "display-uc8253",
             feature = "band-only",
-            target_os = "none",
+            crust_shipping,
             not(feature = "app-test")
         ))]
         if let Some(copy) = self.copy() {
@@ -63,7 +63,7 @@ impl Source {
         #[cfg(all(
             feature = "display-uc8253",
             feature = "band-only",
-            target_os = "none",
+            crust_shipping,
             not(feature = "app-test")
         ))]
         if let Some(copy) = self.copy() {
@@ -97,7 +97,7 @@ impl Source {
         #[cfg(all(
             feature = "display-uc8253",
             feature = "band-only",
-            target_os = "none",
+            crust_shipping,
             not(feature = "app-test")
         ))]
         if let Some(copy) = self.copy() {
@@ -120,11 +120,7 @@ pub(crate) struct Options {
     window: unsafe extern "C" fn(*const Source, Rect, i32, *mut i32) -> i32,
     row: unsafe extern "C" fn(*const Source, Rect, i32, bool, *mut u8) -> Text,
     publish: unsafe extern "C" fn(*mut c_void),
-    #[cfg(all(
-        feature = "display-uc8253",
-        target_os = "none",
-        not(feature = "app-test")
-    ))]
+    #[cfg(all(feature = "display-uc8253", crust_shipping, not(feature = "app-test")))]
     rows: Rows,
 }
 
@@ -368,11 +364,7 @@ pub(crate) unsafe extern "C" fn xp_epub_test_options(
     );
 }
 
-#[cfg(all(
-    feature = "display-uc8253",
-    target_os = "none",
-    not(feature = "app-test")
-))]
+#[cfg(all(feature = "display-uc8253", crust_shipping, not(feature = "app-test")))]
 #[repr(C)]
 struct Rows {
     source: unsafe extern "C" fn() -> *const c_void,
@@ -388,7 +380,7 @@ struct Rows {
 #[cfg(all(
     feature = "display-uc8253",
     not(feature = "reader-strips"),
-    target_os = "none",
+    crust_shipping,
     not(feature = "app-test")
 ))]
 pub(super) mod dialog {
@@ -430,7 +422,7 @@ impl EpubSession {
         popup: NonNull<c_void>,
         access: &super::ResourceAccess<'_>,
     ) {
-        #[cfg(all(feature = "band-only", target_os = "none", not(feature = "app-test")))]
+        #[cfg(all(feature = "band-only", crust_shipping, not(feature = "app-test")))]
         {
             let _ = access;
             // A refused plan or installation keeps the previous picture.
@@ -438,7 +430,7 @@ impl EpubSession {
                 white::present(popup.as_ptr());
             }
         }
-        #[cfg(not(all(feature = "band-only", target_os = "none", not(feature = "app-test"))))]
+        #[cfg(not(all(feature = "band-only", crust_shipping, not(feature = "app-test"))))]
         {
             self.render_operation(access, xp_ui::reader::render::Command::Clear(255));
             self.present_buffered(popup, LIVE_MESSAGE);
@@ -448,7 +440,7 @@ impl EpubSession {
     fn present_buffered(&self, popup: NonNull<c_void>, selection: i16) {
         if cfg!(all(
             feature = "band-only",
-            target_os = "none",
+            crust_shipping,
             not(feature = "app-test")
         )) {
             return;
@@ -466,7 +458,7 @@ impl EpubSession {
 
     #[cfg(all(
         feature = "display-uc8253",
-        target_os = "none",
+        crust_shipping,
         not(feature = "simple-band-compare")
     ))]
     pub(super) unsafe fn present_list_popup(
@@ -502,19 +494,11 @@ impl EpubSession {
     }
 }
 
-#[cfg(all(
-    feature = "display-uc8253",
-    target_os = "none",
-    not(feature = "app-test")
-))]
+#[cfg(all(feature = "display-uc8253", crust_shipping, not(feature = "app-test")))]
 pub(in crate::app) unsafe fn current_source() -> *const c_void {
     (XP_EPUB_OPTIONS.rows.source)()
 }
-#[cfg(all(
-    feature = "display-uc8253",
-    target_os = "none",
-    not(feature = "app-test")
-))]
+#[cfg(all(feature = "display-uc8253", crust_shipping, not(feature = "app-test")))]
 pub(in crate::app) unsafe fn file_options(slot: *const c_void, popup: *mut c_void) -> bool {
     let rows = &XP_EPUB_OPTIONS.rows;
     let mut font = 0;
@@ -527,7 +511,7 @@ pub(in crate::app) unsafe fn file_options(slot: *const c_void, popup: *mut c_voi
 
 // Match the SDK's separate bold caption and regular row batches. Prewarm
 // before rebuilding the list, whose prepared plan borrows resident glyphs.
-#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+#[cfg(all(feature = "display-uc8253", crust_shipping))]
 unsafe fn prewarm(resources: &Resources, popup: *mut c_void, font: i32, count: u32) {
     let owner = resources
         .font_owner
@@ -587,20 +571,16 @@ unsafe fn prewarm(resources: &Resources, popup: *mut c_void, font: i32, count: u
 #[cfg(all(
     feature = "display-uc8253",
     feature = "band-only",
-    target_os = "none",
+    crust_shipping,
     not(feature = "app-test")
 ))]
 pub(super) mod page;
-#[cfg(all(
-    feature = "display-uc8253",
-    target_os = "none",
-    not(feature = "app-test")
-))]
+#[cfg(all(feature = "display-uc8253", crust_shipping, not(feature = "app-test")))]
 mod rows;
 #[cfg(all(
     feature = "display-uc8253",
     feature = "band-only",
-    target_os = "none",
+    crust_shipping,
     not(feature = "app-test")
 ))]
 pub(in crate::app) mod white;
@@ -610,7 +590,7 @@ pub(super) mod text_settings;
 #[cfg(not(feature = "app-test"))]
 pub(in crate::app) use text_settings::popup;
 
-#[cfg(all(target_os = "none", not(feature = "app-test")))]
+#[cfg(all(crust_shipping, not(feature = "app-test")))]
 pub(super) mod selection;
 
 #[cfg(not(any(feature = "band-only", feature = "app-test")))]
@@ -635,7 +615,7 @@ pub(in crate::app) unsafe fn file_plain(popup: *mut c_void) -> bool {
 #[cfg(all(
     feature = "display-uc8253",
     feature = "band-only",
-    target_os = "none",
+    crust_shipping,
     not(feature = "app-test")
 ))]
 #[allow(dead_code)]
@@ -643,7 +623,7 @@ pub(in crate::app) mod layer;
 #[cfg(all(
     feature = "display-uc8253",
     feature = "band-only",
-    target_os = "none",
+    crust_shipping,
     not(feature = "app-test")
 ))]
 #[allow(dead_code)]

@@ -7,11 +7,7 @@ use xp_ui::{
     settings::settings_ffi as rows,
     updates::{ffi, view, Layout, Services},
 };
-#[cfg(all(
-    feature = "display-uc8253",
-    target_os = "none",
-    not(feature = "app-test")
-))]
+#[cfg(all(feature = "display-uc8253", crust_shipping, not(feature = "app-test")))]
 #[path = "replay.rs"]
 mod replay;
 
@@ -72,11 +68,7 @@ unsafe extern "C" fn text_height(c: Raw, id: u32, f: i32, w: i16, b: u8, n: u8) 
     height(c, label(c, id), f, b, n, w) as i16
 }
 /// A build without a recorded list.
-#[cfg(not(all(
-    feature = "display-uc8253",
-    target_os = "none",
-    not(feature = "app-test")
-)))]
+#[cfg(not(all(feature = "display-uc8253", crust_shipping, not(feature = "app-test"))))]
 struct Buffered {
     region: Rect,
 }
@@ -155,11 +147,7 @@ impl Screen {
         if bands && view::keeps_frame(&old) {
             return;
         }
-        #[cfg(all(
-            feature = "display-uc8253",
-            target_os = "none",
-            not(feature = "app-test")
-        ))]
+        #[cfg(all(feature = "display-uc8253", crust_shipping, not(feature = "app-test")))]
         let previous = replay::previous(self.canvas);
         let mut scene: SceneView = mem::zeroed();
         let Some(next) = self.build(&old, &mut scene) else {
@@ -167,21 +155,13 @@ impl Screen {
             self.model.with(|m| m.reject(bands));
             return;
         };
-        #[cfg(all(
-            feature = "display-uc8253",
-            target_os = "none",
-            not(feature = "app-test")
-        ))]
+        #[cfg(all(feature = "display-uc8253", crust_shipping, not(feature = "app-test")))]
         let list = if bands {
             replay::install(self.canvas, &scene, previous)
         } else {
             None
         };
-        #[cfg(not(all(
-            feature = "display-uc8253",
-            target_os = "none",
-            not(feature = "app-test")
-        )))]
+        #[cfg(not(all(feature = "display-uc8253", crust_shipping, not(feature = "app-test"))))]
         let list: Option<Buffered> = None;
         #[cfg(not(feature = "band-only"))]
         let mut buffered_region = Rect::default();
@@ -247,11 +227,7 @@ impl Screen {
         } else if scene.refresh != 0 {
             (self.app.resources.refresh)(scene.refresh)
         }
-        #[cfg(all(
-            feature = "display-uc8253",
-            target_os = "none",
-            not(feature = "app-test")
-        ))]
+        #[cfg(all(feature = "display-uc8253", crust_shipping, not(feature = "app-test")))]
         if let Some(list) = list {
             list.finish(self.canvas, name(self.kind).to_str().unwrap_or(""))
         }

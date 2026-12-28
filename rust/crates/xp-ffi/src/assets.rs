@@ -285,7 +285,7 @@ pub unsafe extern "C" fn xp_assets_image_failed(path: *const u8, len: usize) -> 
 /// # Safety
 /// The non-Arduino Epub.cpp extraction oracle lends GifLimitedWriter's
 /// remaining budget and its Print output for one synchronous write.
-#[cfg(not(target_os = "none"))]
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_assets_limited_write(
     remaining: Option<&mut usize>,

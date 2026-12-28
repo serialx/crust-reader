@@ -4,7 +4,7 @@ use crate::{app, font_registry::Owner};
 use core::{ffi::c_void, slice};
 use xp_ui::scene::Rect;
 
-#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+#[cfg(all(feature = "display-uc8253", crust_shipping))]
 pub(in crate::app) unsafe fn preview_font(app: &app::App) -> i32 {
     app.epub.settings(app.resources.font_owner, true).font
 }

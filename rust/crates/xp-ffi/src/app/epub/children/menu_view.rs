@@ -1,7 +1,7 @@
 #![allow(unsafe_code)]
 #[cfg(all(
     feature = "display-uc8253",
-    target_os = "none",
+    crust_shipping,
     not(feature = "simple-band-compare")
 ))]
 use super::menu_underlay::RowLabels as Labels;
@@ -31,7 +31,7 @@ pub(super) struct Toggles {
 pub(super) struct MenuRows<'a> {
     #[cfg(all(
         feature = "display-uc8253",
-        target_os = "none",
+        crust_shipping,
         not(feature = "simple-band-compare")
     ))]
     pub(super) owner: Option<&'a Menu>,
@@ -44,7 +44,7 @@ pub(super) struct MenuRows<'a> {
 }
 #[cfg(all(
     feature = "display-uc8253",
-    target_os = "none",
+    crust_shipping,
     not(feature = "simple-band-compare")
 ))]
 #[inline]
@@ -64,7 +64,7 @@ pub(super) fn replay_label(menu: &Menu, services: &abi::Resources, handle: u32) 
 impl Rows for MenuRows<'_> {
     #[cfg(all(
         feature = "display-uc8253",
-        target_os = "none",
+        crust_shipping,
         not(feature = "simple-band-compare")
     ))]
     fn replay_labels(&self) -> Labels {
@@ -168,7 +168,7 @@ impl Menu {
         toggles: Toggles,
         #[cfg(all(
             feature = "display-uc8253",
-            target_os = "none",
+            crust_shipping,
             not(feature = "simple-band-compare")
         ))]
         parent: &super::super::EpubSession,
@@ -182,7 +182,7 @@ impl Menu {
         let mut rows = MenuRows {
             #[cfg(all(
                 feature = "display-uc8253",
-                target_os = "none",
+                crust_shipping,
                 not(feature = "simple-band-compare")
             ))]
             owner: Some(self),
@@ -214,7 +214,7 @@ impl Menu {
             unsafe { (services.refresh)(prepared.list.refresh as u8) };
             #[cfg(all(
                 feature = "display-uc8253",
-                target_os = "none",
+                crust_shipping,
                 not(feature = "simple-band-compare")
             ))]
             super::menu_underlay::completed(parent, self, prepared, menu, toggles);

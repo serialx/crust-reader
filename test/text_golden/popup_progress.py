@@ -158,7 +158,7 @@ fn main() {
         } } }
     }
 }
-""".replace('@PROGRESS@', definition(popup, '    pub unsafe fn popup_progress(').replace('target_os = "none"', 'all()'))
+""".replace('@PROGRESS@', definition(popup, '    pub unsafe fn popup_progress(').replace('crust_shipping', 'all()'))
 with tempfile.TemporaryDirectory() as tmp:
     exe = Path(tmp) / 'shipping'
     subprocess.run(['rustc', '--edition=2021', '--cfg', 'feature="display-uc8253"', '-', '-o', exe],

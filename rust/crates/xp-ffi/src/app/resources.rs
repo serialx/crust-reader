@@ -75,7 +75,7 @@ impl Text {
 
     #[cfg(all(
         feature = "display-uc8253",
-        target_os = "none",
+        crust_shipping,
         not(feature = "reader-strips"),
         not(feature = "app-test")
     ))]

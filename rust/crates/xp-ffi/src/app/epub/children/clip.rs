@@ -39,7 +39,7 @@ impl XpEpubLeaves {
 
 mod result;
 mod words;
-#[cfg(all(target_os = "none", not(feature = "app-test")))]
+#[cfg(all(crust_shipping, not(feature = "app-test")))]
 use super::selection_render;
 pub(crate) use result::Selection;
 
@@ -171,7 +171,7 @@ impl Clip {
 
     #[inline(never)]
     unsafe fn dictionary(&self) -> bool {
-        #[cfg(all(target_os = "none", not(feature = "app-test")))]
+        #[cfg(all(crust_shipping, not(feature = "app-test")))]
         {
             // SelectionIo::Directory checks size and alignment in C++.
             // Its four HalFile handles live only for this registry call.
@@ -189,7 +189,7 @@ impl Clip {
             selection_render::xp_selection_close(storage);
             found
         }
-        #[cfg(not(all(target_os = "none", not(feature = "app-test"))))]
+        #[cfg(not(all(crust_shipping, not(feature = "app-test"))))]
         false
     }
     #[inline(never)]
@@ -205,7 +205,7 @@ impl Clip {
         let words = &mut *self.words.get();
         let extracted = words::extract(self, resources, font, words);
         if !extracted && definition {
-            #[cfg(all(target_os = "none", not(feature = "app-test")))]
+            #[cfg(all(crust_shipping, not(feature = "app-test")))]
             {
                 use xp_core::i18n::ids::*;
                 selection_render::xp_selection_error(
@@ -292,9 +292,9 @@ impl Clip {
             selection::CONFIRMED => {
                 let (first, last) = state.bounds();
                 let span = &words[first..=last];
-                #[cfg(all(target_os = "none", not(feature = "app-test")))]
+                #[cfg(all(crust_shipping, not(feature = "app-test")))]
                 let low = selection_render::low_memory(self.leaves, span.len());
-                #[cfg(not(all(target_os = "none", not(feature = "app-test"))))]
+                #[cfg(not(all(crust_shipping, not(feature = "app-test"))))]
                 let low = false;
                 if !low {
                     if let Some(selected) = Selection::from_words(
@@ -305,7 +305,7 @@ impl Clip {
                         return self.finish(Some(selected));
                     }
                 }
-                #[cfg(all(target_os = "none", not(feature = "app-test")))]
+                #[cfg(all(crust_shipping, not(feature = "app-test")))]
                 {
                     use xp_core::i18n::ids::*;
                     let label = |id| resources.translate(id).data;
@@ -330,13 +330,13 @@ impl Clip {
         (self.leaves.popup_active)(self.popup.as_ptr()) != 0
     }
     unsafe fn buttons(&self, _buttons: u8) {
-        #[cfg(all(target_os = "none", not(feature = "app-test")))]
+        #[cfg(all(crust_shipping, not(feature = "app-test")))]
         if selection_render::xp_selection_buttons(self.popup.as_ptr(), _buttons) {
             app::request_update();
         }
     }
     unsafe fn touch(&self, _event: &mut selection::Input, _ignore: bool, _dragging: bool) {
-        #[cfg(all(target_os = "none", not(feature = "app-test")))]
+        #[cfg(all(crust_shipping, not(feature = "app-test")))]
         selection_render::touch(_event, _ignore, _dragging);
     }
     unsafe fn rejected(&self, input: &Input, drain: bool) -> Option<bool> {
@@ -446,7 +446,7 @@ impl Clip {
     }
     pub(in crate::app) unsafe fn exit(&self) {
         #[cfg(all(
-            target_os = "none",
+            crust_shipping,
             feature = "display-uc8253",
             not(feature = "reader-strips"),
             not(feature = "app-test")
@@ -459,13 +459,13 @@ impl Clip {
         }
     }
     pub(in crate::app) unsafe fn render(&self) -> bool {
-        #[cfg(all(target_os = "none", not(feature = "app-test")))]
+        #[cfg(all(crust_shipping, not(feature = "app-test")))]
         selection_render::render(ptr::from_ref(self));
         true
     }
 }
 
-#[cfg(all(target_os = "none", not(feature = "app-test")))]
+#[cfg(all(crust_shipping, not(feature = "app-test")))]
 impl Clip {
     pub(super) unsafe fn loan(&self, replay: bool) -> selection_render::Frame {
         let frame = &mut *self.frame.get();

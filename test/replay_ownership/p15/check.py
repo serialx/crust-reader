@@ -76,7 +76,7 @@ def run(work, name, displayed, compare=False):
     (out / "displayed.rs").write_text(public(displayed))
     for cuts in ("cuts.rs", "chapter_cuts.rs"):
         text = (APP / "row_presenter" / cuts).read_text().replace("#[cfg(test)]\nmod tests;\n", "")
-        text = text.replace('#[cfg(any(test, all(feature = "display-uc8253", target_os = "none")))]\n', "")
+        text = text.replace('#[cfg(any(test, all(feature = "display-uc8253", crust_shipping)))]\n', "")
         (out / cuts).write_text(public(re.sub(r"^//!.*\n", "", text, flags=re.M)))
     for source in ("world.rs", "cases.rs"):
         text = (HERE / source).read_text()

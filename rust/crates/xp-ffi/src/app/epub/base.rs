@@ -223,7 +223,7 @@ impl EpubSession {
         #[cfg(all(
             feature = "display-uc8253",
             not(feature = "reader-strips"),
-            target_os = "none",
+            crust_shipping,
             not(feature = "app-test")
         ))]
         unsafe {
@@ -276,7 +276,7 @@ impl EpubSession {
         if let Some(end) = self.take_end_options(access) {
             #[cfg(all(
                 feature = "display-uc8253",
-                target_os = "none",
+                crust_shipping,
                 not(feature = "simple-band-compare")
             ))]
             super::children::end::handoff(end.pointer(), self.resources, self.leaves);

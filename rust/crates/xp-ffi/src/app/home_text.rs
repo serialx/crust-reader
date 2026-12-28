@@ -57,7 +57,7 @@ impl PreparedTexts {
 }
 
 pub struct Texts<'a> {
-    #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+    #[cfg(all(feature = "display-uc8253", crust_shipping))]
     pub fits: Option<&'a mut xp_ui::scene::Command>,
     pub identities: &'a [Identity],
     pub prepared: &'a mut PreparedTexts,
@@ -233,7 +233,7 @@ impl view::Texts for Texts<'_> {
         let lines = &mut self.prepared.wrapped[book];
         // The three covers share a wrap rule. Clear ignores radius, so it can
         // hold all three title bits without invalidating the saved alignment.
-        #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+        #[cfg(all(feature = "display-uc8253", crust_shipping))]
         if let Some(key) = self
             .fits
             .as_deref_mut()
@@ -270,7 +270,7 @@ impl view::Texts for Texts<'_> {
         let bytes = unsafe { text.bytes() }.ok_or(Error::Invalid)?;
         let count = fit.wrap(bytes.split(|&b| b == 0).next().unwrap_or_default(), lines)?;
         lines.truncate(count);
-        #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+        #[cfg(all(feature = "display-uc8253", crust_shipping))]
         if let Some(key) = self.fits.as_deref_mut() {
             key.radius |= 1 << book;
         }
@@ -286,7 +286,7 @@ impl view::Texts for Texts<'_> {
     ) -> Result<TextResource, Error> {
         let source = self.lookup(handle).ok_or(Error::Invalid)?;
         // Classic and Lyra fit the first author to the title width, one regular line.
-        #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+        #[cfg(all(feature = "display-uc8253", crust_shipping))]
         if let Some(key) = self
             .fits
             .as_deref_mut()

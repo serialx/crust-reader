@@ -102,7 +102,7 @@ pub(in crate::app) struct Session {
     #[cfg(all(
         feature = "display-uc8253",
         not(feature = "reader-strips"),
-        target_os = "none"
+        crust_shipping
     ))]
     displayed: core::cell::UnsafeCell<page::Displayed>,
 }
@@ -148,7 +148,7 @@ impl Session {
                     #[cfg(all(
                         feature = "display-uc8253",
                         not(feature = "reader-strips"),
-                        target_os = "none"
+                        crust_shipping
                     ))]
                     displayed: core::cell::UnsafeCell::new(page::Displayed::default()),
                 });
@@ -342,7 +342,7 @@ impl Session {
         }) {
             #[cfg(all(
                 feature = "display-uc8253",
-                target_os = "none",
+                crust_shipping,
                 not(feature = "simple-band-compare")
             ))]
             super::children::end::handoff(end.pointer(), app.resources, app.epub);

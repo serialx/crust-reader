@@ -216,7 +216,7 @@ impl Owner {
     }
 
     pub(super) fn forget(&self) {
-        #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+        #[cfg(all(feature = "display-uc8253", crust_shipping))]
         scene::shown_list::withdraw(self.scratch.get().cast::<replay::Saved>());
     }
 
@@ -232,9 +232,9 @@ impl Owner {
             return true;
         }
         self.forget();
-        #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+        #[cfg(all(feature = "display-uc8253", crust_shipping))]
         let fonts = app().resources.font_owner.get().cast();
-        #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+        #[cfg(all(feature = "display-uc8253", crust_shipping))]
         let metrics = crate::ui_plan::files::xp_font_files_begin(fonts);
         let painted = self.build().is_some_and(|scene| self.present(&scene));
         if !painted {
@@ -247,7 +247,7 @@ impl Owner {
                 }
             });
         }
-        #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+        #[cfg(all(feature = "display-uc8253", crust_shipping))]
         if metrics {
             crate::ui_plan::files::xp_font_files_cancel(fonts);
         }
@@ -266,7 +266,7 @@ impl Owner {
     }
 
     unsafe fn present(&self, view: &SceneView) -> bool {
-        #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+        #[cfg(all(feature = "display-uc8253", crust_shipping))]
         {
             let font = app().epub.settings(app().resources.font_owner, true).font;
             if replay::show(self, font, view) {
@@ -285,7 +285,7 @@ impl Owner {
     }
 }
 
-#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+#[cfg(all(feature = "display-uc8253", crust_shipping))]
 mod replay;
 
 #[inline(always)]

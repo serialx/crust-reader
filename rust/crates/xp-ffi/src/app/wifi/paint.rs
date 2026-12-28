@@ -332,7 +332,7 @@ unsafe fn status(services: &abi::Resources, c: &Command, clip: Rect, data: &Pain
 /// `label` ends with a NUL. The renderer records into the plan of the caller.
 #[cfg(all(
     feature = "display-uc8253",
-    target_os = "none",
+    crust_shipping,
     not(feature = "simple-band-compare")
 ))]
 pub(super) unsafe fn recorded(
@@ -356,7 +356,7 @@ pub(super) unsafe fn recorded(
 
 #[cfg(all(
     feature = "display-uc8253",
-    target_os = "none",
+    crust_shipping,
     not(feature = "simple-band-compare")
 ))]
 #[inline(never)]

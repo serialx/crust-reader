@@ -451,7 +451,7 @@ impl EpubSession {
     #[cfg(all(
         feature = "display-uc8253",
         not(feature = "reader-strips"),
-        target_os = "none",
+        crust_shipping,
         not(feature = "app-test")
     ))]
     fn transparent_sleep(&self) -> bool {
@@ -525,7 +525,7 @@ impl EpubSession {
     #[cfg(all(
         feature = "display-uc8253",
         not(feature = "reader-strips"),
-        target_os = "none",
+        crust_shipping,
         not(feature = "app-test")
     ))]
     #[inline(never)]
@@ -616,9 +616,9 @@ impl EpubSession {
         let chapter_spine = Some(self.committed_location().0.spine);
         #[cfg(feature = "app-test")]
         let chapter_spine = None;
-        #[cfg(all(target_os = "none", not(feature = "app-test")))]
+        #[cfg(all(crust_shipping, not(feature = "app-test")))]
         let peer = unsafe { &*crate::page_render::images::resident::history::committed_peer()? };
-        #[cfg(any(not(target_os = "none"), feature = "app-test"))]
+        #[cfg(any(not(crust_shipping), feature = "app-test"))]
         let peer = &[0; 32];
         let title = super::view_values::StatusTitle::Committed {
             rate: receipt.sample.auto_rate,
@@ -697,7 +697,7 @@ impl EpubSession {
         #[cfg(all(
             feature = "display-uc8253",
             not(feature = "reader-strips"),
-            target_os = "none",
+            crust_shipping,
             not(feature = "app-test")
         ))]
         if strip_enabled {
@@ -752,7 +752,7 @@ impl EpubSession {
                 history::publish(0, history::Fingerprints::Empty);
             }
             self.page_resources(access).remember(receipt);
-            #[cfg(all(target_os = "none", not(feature = "app-test")))]
+            #[cfg(all(crust_shipping, not(feature = "app-test")))]
             unsafe {
                 pages::publish(self);
             }
@@ -889,16 +889,16 @@ unsafe extern "C" fn legacy_highlights(
     not(feature = "app-test")
 ))]
 mod replay {
-    #[cfg(target_os = "none")]
+    #[cfg(crust_shipping)]
     use super::{actions::Source, pages::xp_epub_page_replay};
     use super::{renderer::FrozenPage, BandStatus, EpubSession};
-    #[cfg(target_os = "none")]
+    #[cfg(crust_shipping)]
     use crate::app::scene::list::{Replay, Use};
     use crate::app::{
         abi::Resources,
         epub::{abi::XpEpubLeaves, render_resources::PageReceipt, section_owner::CachedSection},
     };
-    #[cfg(target_os = "none")]
+    #[cfg(crust_shipping)]
     use core::ffi::c_void;
 
     pub(super) struct SavedPage {
@@ -973,7 +973,7 @@ mod replay {
     /// Name the callback that lends a committed page. With `labels`, copy the
     /// action labels and name the page without them. Without, name the root
     /// that paints both.
-    #[cfg(target_os = "none")]
+    #[cfg(crust_shipping)]
     #[no_mangle]
     #[inline(never)]
     pub(in crate::app::epub) unsafe extern "C" fn xp_epub_page_actions(
@@ -990,7 +990,7 @@ mod replay {
         Some(xp_epub_page_replay)
     }
 
-    #[cfg(target_os = "none")]
+    #[cfg(crust_shipping)]
     #[inline(never)]
     unsafe fn remember_actions(owner: *mut c_void, labels: &ActionLabels) -> bool {
         let owner = &*owner.cast::<EpubSession>();
@@ -1007,7 +1007,7 @@ mod replay {
 
     /// The renderer stores this root for the open reader. The caller holds the
     /// render lock. A reader without a committed page lends nothing.
-    #[cfg(target_os = "none")]
+    #[cfg(crust_shipping)]
     #[no_mangle]
     pub(super) unsafe extern "C" fn xp_epub_reader_replay(
         owner: *mut c_void,
@@ -1124,21 +1124,21 @@ mod replay {
 #[cfg(all(
     feature = "display-uc8253",
     not(feature = "reader-strips"),
-    target_os = "none",
+    crust_shipping,
     not(feature = "app-test")
 ))]
 pub(super) use replay::{xp_epub_page_actions, xp_epub_release_page};
 #[cfg(all(
     feature = "display-uc8253",
     not(feature = "reader-strips"),
-    target_os = "none",
+    crust_shipping,
     not(feature = "app-test")
 ))]
 pub(in crate::app::epub) mod actions;
 #[cfg(all(
     feature = "display-uc8253",
     not(feature = "reader-strips"),
-    target_os = "none",
+    crust_shipping,
     not(feature = "app-test")
 ))]
 pub(super) mod pages;

@@ -31,7 +31,7 @@ pub(super) struct ModeRows {
 }
 
 impl ModeRows {
-    #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+    #[cfg(all(feature = "display-uc8253", crust_shipping))]
     pub(super) fn labels<'a>(&'a self, app: &'a App) -> Labels<'a> {
         Labels {
             rows: self,
@@ -139,7 +139,7 @@ impl Resources for Labels<'_> {
     }
 }
 
-#[cfg(target_os = "none")]
+#[cfg(crust_shipping)]
 use crate::net_log::{scene_error as xp_mode_scene_error, scroll as xp_mode_scroll};
 #[cfg(test)]
 use tests::{xp_mode_fixture_layout, xp_mode_fixture_rows, xp_mode_scene_error, xp_mode_scroll};
@@ -148,9 +148,9 @@ use tests::{xp_mode_fixture_layout, xp_mode_fixture_rows, xp_mode_scene_error, x
 unsafe extern "C" {
     #[cfg(not(feature = "app-test"))]
     static XP_MODE_ICONS: [*const u8; 5];
-    #[cfg(not(target_os = "none"))]
+    #[cfg(not(crust_shipping))]
     safe fn xp_mode_scroll(delta: i32, count: u16);
-    #[cfg(not(target_os = "none"))]
+    #[cfg(not(crust_shipping))]
     safe fn xp_mode_scene_error(invalid: bool);
     #[cfg(feature = "app-test")]
     fn xp_mode_fixture_rows(object: *mut c_void) -> ModeRows;
@@ -174,14 +174,14 @@ pub(super) struct NativeHost {
     result: Cell<u8>,
     #[cfg(all(
         feature = "display-uc8253",
-        target_os = "none",
+        crust_shipping,
         not(feature = "simple-band-compare")
     ))]
     handoff_on_exit: Cell<bool>,
     /// The command count of the last recorded frame. Its receipt follows the commands.
     #[cfg(all(
         feature = "display-uc8253",
-        target_os = "none",
+        crust_shipping,
         not(feature = "simple-band-compare")
     ))]
     recorded: Cell<u8>,
@@ -206,13 +206,13 @@ impl NativeHost {
             result: Cell::new(255),
             #[cfg(all(
                 feature = "display-uc8253",
-                target_os = "none",
+                crust_shipping,
                 not(feature = "simple-band-compare")
             ))]
             handoff_on_exit: Cell::new(false),
             #[cfg(all(
                 feature = "display-uc8253",
-                target_os = "none",
+                crust_shipping,
                 not(feature = "simple-band-compare")
             ))]
             recorded: Cell::new(0),
@@ -301,13 +301,13 @@ unsafe impl Host for NativeHost {
     }
     #[cfg(not(all(
         feature = "display-uc8253",
-        target_os = "none",
+        crust_shipping,
         not(feature = "simple-band-compare")
     )))]
     type Painted<'a> = super::scene::Painted<'a>;
     #[cfg(all(
         feature = "display-uc8253",
-        target_os = "none",
+        crust_shipping,
         not(feature = "simple-band-compare")
     ))]
     type Painted<'a> = super::startup::replay::menu::Painted;
@@ -374,7 +374,7 @@ unsafe impl Host for NativeHost {
         };
         #[cfg(all(
             feature = "display-uc8253",
-            target_os = "none",
+            crust_shipping,
             not(feature = "simple-band-compare")
         ))]
         {
@@ -392,7 +392,7 @@ unsafe impl Host for NativeHost {
         }
         #[cfg(not(all(
             feature = "display-uc8253",
-            target_os = "none",
+            crust_shipping,
             not(feature = "simple-band-compare")
         )))]
         unsafe {
@@ -418,7 +418,7 @@ unsafe impl Host for NativeHost {
     fn complete(&self, cancelled: bool, mode: u8) {
         #[cfg(all(
             feature = "display-uc8253",
-            target_os = "none",
+            crust_shipping,
             not(feature = "simple-band-compare")
         ))]
         // Back can restart Home when the Wi-Fi child has activated the radio.
@@ -492,7 +492,7 @@ pub(super) fn exit(target: NonNull<Modes>) {
     let modes = unsafe { target.as_ref() };
     #[cfg(all(
         feature = "display-uc8253",
-        target_os = "none",
+        crust_shipping,
         not(feature = "simple-band-compare")
     ))]
     {
@@ -518,7 +518,7 @@ pub(super) fn render(target: NonNull<Modes>) -> bool {
     let modes = unsafe { target.as_ref() };
     #[cfg(all(
         feature = "display-uc8253",
-        target_os = "none",
+        crust_shipping,
         not(feature = "simple-band-compare")
     ))]
     super::scene::shown_list::withdraw(modes.commands());
@@ -532,6 +532,6 @@ mod tests;
 mod capture;
 
 // The comparison build exports the callbacks but keeps no list.
-#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+#[cfg(all(feature = "display-uc8253", crust_shipping))]
 #[cfg_attr(feature = "simple-band-compare", allow(dead_code))]
 mod kept;

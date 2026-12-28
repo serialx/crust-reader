@@ -9,7 +9,7 @@ pub(crate) mod scan;
 #[cfg(not(test))]
 #[path = "plugin/scan/io.rs"]
 mod scan_io;
-#[cfg(not(target_os = "none"))]
+#[cfg(not(crust_shipping))]
 #[path = "../../../../test/plugin_policy/scan/legacy.rs"]
 pub(crate) mod scan_oracle;
 pub(crate) mod sidecar;
@@ -283,7 +283,7 @@ type SendRequest = unsafe extern "C" fn(
     *mut Response,
 ) -> bool;
 
-#[cfg(not(target_os = "none"))]
+#[cfg(not(crust_shipping))]
 #[path = "../../../../test/web_server/net_freeze/exchange/plugin.rs"]
 mod host_exchange;
 
@@ -472,7 +472,7 @@ pub unsafe extern "C" fn xp_plugin_any(
     (*table).iter().any(|s| s.name[0] != 0 && s.mask & bit != 0)
 }
 
-#[cfg(target_os = "none")]
+#[cfg(crust_shipping)]
 pub(crate) fn subscribers() -> *const [Subscriber; MAX_EVENT_PLUGINS] {
     drain::xp_event_table()
 }
@@ -516,16 +516,16 @@ fn matches_queue(sub: &Subscriber, raw: &[u8]) -> bool {
     }
     false
 }
-#[cfg(not(target_os = "none"))]
+#[cfg(not(crust_shipping))]
 #[path = "../../../../test/plugin_policy/edges/event.rs"]
 mod host_event;
-#[cfg(not(target_os = "none"))]
+#[cfg(not(crust_shipping))]
 pub(crate) use host_event::{xp_plugin_append, xp_plugin_emit, Emit, Ops};
-#[cfg(target_os = "none")]
+#[cfg(crust_shipping)]
 pub(crate) mod document;
-#[cfg(target_os = "none")]
+#[cfg(crust_shipping)]
 pub(crate) mod outbox;
-#[cfg(target_os = "none")]
+#[cfg(crust_shipping)]
 impl Subscriber {
     fn name(&self) -> &CStr {
         CStr::from_bytes_until_nul(&self.name).unwrap_or(c"")
@@ -809,7 +809,7 @@ fn meta_key_hash_of(key: &[u8]) -> u32 {
     }
 }
 
-#[cfg(not(target_os = "none"))]
+#[cfg(not(crust_shipping))]
 #[repr(C, align(8))]
 struct MetadataStorage {
     words: [MaybeUninit<usize>; 30],
@@ -821,7 +821,7 @@ struct Buffer {
     len: usize,
 }
 
-#[cfg(not(target_os = "none"))]
+#[cfg(not(crust_shipping))]
 extern "C" {
     // A null path drops the document created by a successful read.
     fn xp_native_plugin_metadata(
@@ -853,21 +853,21 @@ unsafe fn metadata_mask(table: &[Subscriber; MAX_EVENT_PLUGINS], event: usize, b
         return 0;
     }
 
-    #[cfg(target_os = "none")]
+    #[cfg(crust_shipping)]
     let mut slot = document::Slot::new();
-    #[cfg(target_os = "none")]
+    #[cfg(crust_shipping)]
     let Some(mut doc) =
         document::Slot::metadata(&mut slot, CStr::from_bytes_until_nul(path).unwrap_or(c""))
     else {
         return 0;
     };
-    #[cfg(target_os = "none")]
+    #[cfg(crust_shipping)]
     let raw = doc.bytes();
-    #[cfg(not(target_os = "none"))]
+    #[cfg(not(crust_shipping))]
     let mut storage = MetadataStorage {
         words: [MaybeUninit::uninit(); 30],
     };
-    #[cfg(not(target_os = "none"))]
+    #[cfg(not(crust_shipping))]
     let raw = {
         let mut contents = MaybeUninit::uninit();
         if !xp_native_plugin_metadata(&mut storage, path.as_ptr().cast(), contents.as_mut_ptr()) {
@@ -902,7 +902,7 @@ unsafe fn metadata_mask(table: &[Subscriber; MAX_EVENT_PLUGINS], event: usize, b
             matches = 0;
         }
     }
-    #[cfg(not(target_os = "none"))]
+    #[cfg(not(crust_shipping))]
     xp_native_plugin_metadata(&mut storage, core::ptr::null(), core::ptr::null_mut());
     matches
 }
@@ -914,8 +914,8 @@ pub(crate) unsafe fn emit(
     sequence: Option<&Sequence>,
     event: u32,
     vars: &[Var],
-    #[cfg(not(target_os = "none"))] s: &Emit,
-    #[cfg(target_os = "none")] s: &mut outbox::Line,
+    #[cfg(not(crust_shipping))] s: &Emit,
+    #[cfg(crust_shipping)] s: &mut outbox::Line,
 ) {
     // Event emission is serialized on the loop task. No other data is
     // published by this counter. Explicit codec owners can supply their own.
@@ -964,9 +964,9 @@ pub(crate) unsafe fn emit(
     write(b",\"id\":").unwrap();
     write_string(&id[..9 + used], &mut write).unwrap();
     write(b",\"ts\":").unwrap();
-    #[cfg(not(target_os = "none"))]
+    #[cfg(not(crust_shipping))]
     let timestamp = s.clock();
-    #[cfg(target_os = "none")]
+    #[cfg(crust_shipping)]
     let timestamp = outbox::clock();
     if timestamp < 0 {
         write(b"-").unwrap();

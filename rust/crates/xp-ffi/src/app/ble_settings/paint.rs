@@ -1,7 +1,7 @@
 //! RenderLock is held through preparation, hit publication and display transfer.
 //! The command tail remains available for sleep until the next draw or exit.
 use super::*;
-#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+#[cfg(all(feature = "display-uc8253", crust_shipping))]
 use crate::app::scene;
 use crate::app::{epub::manual_sync::paint::metrics, settings::painted::Frame as SharedFrame};
 use xp_core::i18n::ids::STR_SELECT;
@@ -11,7 +11,7 @@ pub(super) type Frame = SharedFrame;
 
 impl Editor {
     pub(super) fn forget(&self) {
-        #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+        #[cfg(all(feature = "display-uc8253", crust_shipping))]
         scene::shown_list::withdraw(self.commands.get());
     }
     #[inline(never)]

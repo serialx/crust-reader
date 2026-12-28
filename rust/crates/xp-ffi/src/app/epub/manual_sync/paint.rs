@@ -284,7 +284,7 @@ pub(in crate::app) unsafe fn metrics(
     active: bool,
     paint: impl FnOnce() -> bool,
 ) -> bool {
-    #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+    #[cfg(all(feature = "display-uc8253", crust_shipping))]
     {
         let fonts = app.resources.font_owner.get().cast();
         let started = active && crate::ui_plan::files::xp_font_files_begin(fonts);
@@ -294,7 +294,7 @@ pub(in crate::app) unsafe fn metrics(
         }
         result
     }
-    #[cfg(not(all(feature = "display-uc8253", target_os = "none")))]
+    #[cfg(not(all(feature = "display-uc8253", crust_shipping)))]
     {
         let _ = (app, active);
         paint()

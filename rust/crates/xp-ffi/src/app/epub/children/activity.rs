@@ -135,7 +135,7 @@ impl ChildTarget {
                 let owner = unsafe { owner.as_ref() };
                 #[cfg(all(
                     feature = "display-uc8253",
-                    target_os = "none",
+                    crust_shipping,
                     not(feature = "simple-band-compare")
                 ))]
                 super::menu_underlay::handoff(parent, owner);
@@ -151,7 +151,7 @@ impl ChildTarget {
                 let owner = unsafe { owner.as_ref() };
                 #[cfg(all(
                     feature = "display-uc8253",
-                    target_os = "none",
+                    crust_shipping,
                     not(feature = "simple-band-compare"),
                     not(feature = "reader-strips"),
                     not(feature = "app-test")
@@ -169,7 +169,7 @@ impl ChildTarget {
             Self::Percent(owner) => {
                 #[cfg(all(
                     feature = "display-uc8253",
-                    target_os = "none",
+                    crust_shipping,
                     not(feature = "reader-strips"),
                     not(feature = "app-test")
                 ))]
@@ -212,7 +212,7 @@ impl ChildTarget {
                         unsafe {
                             #[cfg(all(
                                 feature = "display-uc8253",
-                                target_os = "none",
+                                crust_shipping,
                                 not(feature = "simple-band-compare")
                             ))]
                             super::menu_underlay::obscured(parent);
@@ -235,7 +235,7 @@ impl ChildTarget {
                         },
                         #[cfg(all(
                             feature = "display-uc8253",
-                            target_os = "none",
+                            crust_shipping,
                             not(feature = "simple-band-compare")
                         ))]
                         parent,
@@ -262,13 +262,13 @@ impl ChildTarget {
                     },
                     #[cfg(all(
                         feature = "display-uc8253",
-                        target_os = "none",
+                        crust_shipping,
                         not(feature = "simple-band-compare")
                     ))]
                     (parent, physical),
                     #[cfg(all(
                         feature = "display-uc8253",
-                        target_os = "none",
+                        crust_shipping,
                         not(feature = "reader-strips"),
                         not(feature = "app-test"),
                         not(feature = "simple-band-compare")

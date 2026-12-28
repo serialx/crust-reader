@@ -112,7 +112,7 @@ impl EpubSession {
                 (saved.committed_position.is_some(), saved.before_indexing)
             })
             .unwrap_or_default();
-        #[cfg(target_os = "none")]
+        #[cfg(crust_shipping)]
         if !_has_page {
             crate::app::popup::restore_navigation();
         } else if let Some(previous) = _previous {
@@ -731,7 +731,7 @@ impl EpubSession {
     fn draw_chapter_error(&self, label: u16) {
         // A direct footer has no pixels between strips. Record it in the same
         // replayable layer as the message, before the single FAST refresh.
-        #[cfg(all(feature = "band-only", target_os = "none", not(feature = "app-test")))]
+        #[cfg(all(feature = "band-only", crust_shipping, not(feature = "app-test")))]
         if let Some(app) = crate::app::app() {
             unsafe { crate::app::scene::overlay::chapter_error(app, label) };
             return;
@@ -1348,7 +1348,7 @@ impl EpubSession {
             #[cfg(all(
                 feature = "display-uc8253",
                 not(feature = "reader-strips"),
-                target_os = "none",
+                crust_shipping,
                 not(feature = "app-test")
             ))]
             if unsafe { self.toolbar_from_page(access, true) } {

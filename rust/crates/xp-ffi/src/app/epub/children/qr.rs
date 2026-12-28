@@ -149,7 +149,7 @@ impl Qr {
         let frame = unsafe { &mut *self.frame.get() };
         #[cfg(all(
             feature = "display-uc8253",
-            target_os = "none",
+            crust_shipping,
             not(feature = "simple-band-compare")
         ))]
         Self::forget_layout(&frame.layout);
@@ -212,7 +212,7 @@ impl Qr {
         };
         #[cfg(all(
             feature = "display-uc8253",
-            target_os = "none",
+            crust_shipping,
             not(feature = "simple-band-compare")
         ))]
         if unsafe { self.show_recorded(services, &mut frame.layout, &view, refresh, &snapshot) } {
@@ -234,7 +234,7 @@ impl Qr {
     /// paints a complete frame buffer when this refuses. The loan stays out of its frame.
     #[cfg(all(
         feature = "display-uc8253",
-        target_os = "none",
+        crust_shipping,
         not(feature = "simple-band-compare")
     ))]
     #[inline(never)]
@@ -258,7 +258,7 @@ impl Qr {
 
 #[cfg(all(
     feature = "display-uc8253",
-    target_os = "none",
+    crust_shipping,
     not(feature = "simple-band-compare")
 ))]
 impl Qr {
@@ -270,7 +270,7 @@ impl Qr {
 }
 #[cfg(all(
     feature = "display-uc8253",
-    target_os = "none",
+    crust_shipping,
     not(feature = "simple-band-compare")
 ))]
 impl Drop for Qr {
@@ -281,7 +281,7 @@ impl Drop for Qr {
 
 #[cfg(all(
     feature = "display-uc8253",
-    target_os = "none",
+    crust_shipping,
     not(feature = "simple-band-compare")
 ))]
 mod replay {

@@ -121,7 +121,7 @@ impl Bus for &DisplayBus {
             Err(status)
         }
     }
-    #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+    #[cfg(all(feature = "display-uc8253", crust_shipping))]
     fn reverse_band(&mut self, data: &[u8]) -> Result<(), u32> {
         extern "C" {
             fn freeink_x3_reverse_band(ctx: *mut c_void, data: *const u8, len: usize) -> bool;
@@ -132,7 +132,7 @@ impl Bus for &DisplayBus {
             Err(INVALID)
         }
     }
-    #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+    #[cfg(all(feature = "display-uc8253", crust_shipping))]
     fn reverse_columns(&mut self, data: &[u8], first: u8, end: u8) -> Result<(), u32> {
         extern "C" {
             fn freeink_x3_reverse_columns(

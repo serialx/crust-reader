@@ -36,7 +36,7 @@ use xp_ui::{
     settings::root::{Commands, Host},
 };
 
-#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+#[cfg(all(feature = "display-uc8253", crust_shipping))]
 use crate::app::{
     abi::Text,
     presentation_source::xp_native_sleep_displayed,
@@ -57,10 +57,10 @@ pub(in crate::app) struct Frame {
     search: bool,
     content: Rect,
     // The digest around the progress window of the shown list, or zero.
-    #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+    #[cfg(all(feature = "display-uc8253", crust_shipping))]
     previous: u32,
     // The header sample of the shown list. A popup keeps it.
-    #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+    #[cfg(all(feature = "display-uc8253", crust_shipping))]
     header: Option<crate::app::epub::children::list::HeaderSample>,
     // CatalogUiActivity::downloadVisit
     download_visit: u32,
@@ -80,7 +80,7 @@ impl Frame {
         (&raw mut (*p).title).write(ptr::null());
         (&raw mut (*p).search).write(false);
         (&raw mut (*p).content).write(Rect::default());
-        #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+        #[cfg(all(feature = "display-uc8253", crust_shipping))]
         {
             (&raw mut (*p).previous).write(0);
             (&raw mut (*p).header).write(None);
@@ -230,7 +230,7 @@ pub(in crate::app) unsafe fn qr(
 }
 
 /// Encode a text. The modules are packed without padding between the rows.
-#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+#[cfg(all(feature = "display-uc8253", crust_shipping))]
 pub(in crate::app) unsafe fn qr_modules(
     services: &'static crate::app::abi::Resources,
     text: &[u8],
@@ -244,7 +244,7 @@ pub(in crate::app) unsafe fn qr_modules(
 }
 
 /// Record encoded modules as one image in the middle of `bounds`. The plan copies them.
-#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+#[cfg(all(feature = "display-uc8253", crust_shipping))]
 pub(in crate::app) unsafe fn qr_image(
     plan: *mut crate::ui_plan::Plan,
     bounds: Rect,
@@ -283,12 +283,12 @@ pub(in crate::app) unsafe fn qr_image(
 }
 
 /// A QR code of `text`. A sleep copy encodes the text again.
-#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+#[cfg(all(feature = "display-uc8253", crust_shipping))]
 pub(in crate::app) fn qr_text(text: crate::app::abi::Text) -> Leaf {
     qr_leaf(text, 0)
 }
 /// `modules` is the count of the encoded modules in `data`, or zero for the text itself.
-#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+#[cfg(all(feature = "display-uc8253", crust_shipping))]
 pub(in crate::app) fn qr_leaf(data: crate::app::abi::Text, modules: u8) -> Leaf {
     Leaf::Custom(Custom {
         draw: qr_draw,
@@ -296,7 +296,7 @@ pub(in crate::app) fn qr_leaf(data: crate::app::abi::Text, modules: u8) -> Leaf 
         words: [modules.into(), 0],
     })
 }
-#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+#[cfg(all(feature = "display-uc8253", crust_shipping))]
 unsafe extern "C" fn qr_draw(own: *const c_void, plan: Raw, c: &Command, clip: Rect) -> bool {
     let own = &*own.cast::<Custom>();
     let image = |bits, size| qr_image(plan.cast(), c.rect, clip, bits, size);
@@ -312,9 +312,9 @@ unsafe extern "C" fn qr_draw(own: *const c_void, plan: Raw, c: &Command, clip: R
 // The bands resolve every label while they prepare, under the render's visit
 // lock, and copy it into their plans. freeze drops the lock before the panel
 // refresh, which reads no label (d5cff6ce4); a replay's caller keeps its own lock.
-#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+#[cfg(all(feature = "display-uc8253", crust_shipping))]
 struct Leaves<'a, S: Screen>(&'a Shell<S>);
-#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+#[cfg(all(feature = "display-uc8253", crust_shipping))]
 impl<S: Screen> Describe for Leaves<'_, S> {
     unsafe fn leaf(&mut self, c: &Command) -> Option<Leaf> {
         extern "C" {
@@ -372,7 +372,7 @@ pub(super) fn render<S: Screen>(s: &Shell<S>) -> bool {
     unsafe {
         let raw = s.raw();
         let source = (XP_READER_SYNC.source)(raw);
-        #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+        #[cfg(all(feature = "display-uc8253", crust_shipping))]
         {
             // The same owner can publish another source, for example its keyboard.
             let shown =
@@ -628,7 +628,7 @@ unsafe fn present<S: Screen>(
     visit: super::RenderVisit<'_>,
 ) -> bool {
     let f = &mut *s.frame.get();
-    #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+    #[cfg(all(feature = "display-uc8253", crust_shipping))]
     if let Some(bands) = bands.cast::<Bands>().as_ref() {
         f.download_visit = 0;
         return freeze::<S>(s, bands, scene, visit);
@@ -750,7 +750,7 @@ unsafe fn draw_window(scene: &SceneView, paint: &Paint, region: Rect) -> bool {
 
 // `visit` is the render's visit lock. Bands record every label into their own
 // plans while preparing, so the transfer reads no screen state.
-#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+#[cfg(all(feature = "display-uc8253", crust_shipping))]
 unsafe fn freeze<S: Screen>(
     s: &Shell<S>,
     bands: &Bands,
@@ -797,7 +797,7 @@ pub(in crate::app) unsafe fn replay<S: Screen>(
     let Some(count) = binding.borrow(live, take, context, rows, repeat) else {
         return false;
     };
-    #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+    #[cfg(all(feature = "display-uc8253", crust_shipping))]
     {
         let _visit = s.render_visit();
         metrics(s.app, !(repeat && !rows.is_null()), || {
@@ -808,7 +808,7 @@ pub(in crate::app) unsafe fn replay<S: Screen>(
             binding.lend(recorded)
         })
     }
-    #[cfg(not(all(feature = "display-uc8253", target_os = "none")))]
+    #[cfg(not(all(feature = "display-uc8253", crust_shipping)))]
     {
         let _ = count;
         false

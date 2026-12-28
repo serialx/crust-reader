@@ -2,7 +2,7 @@
 extern crate alloc;
 
 #[cfg(any(
-    not(target_os = "none"),
+    not(crust_shipping),
     feature = "display-uc8253",
     feature = "simple-band-compare"
 ))]
@@ -24,23 +24,23 @@ use xp_ui::scene::{Command, Rect};
 
 #[cfg(any(
     feature = "simple-band-compare",
-    all(feature = "display-uc8253", target_os = "none")
+    all(feature = "display-uc8253", crust_shipping)
 ))]
 pub(super) mod prepared;
 
-#[cfg(any(target_os = "none", feature = "simple-band-compare"))]
+#[cfg(any(crust_shipping, feature = "simple-band-compare"))]
 #[repr(C)]
 pub(crate) struct Facts {
     pub(super) begin_clear: unsafe extern "C" fn(*mut c_void),
     #[cfg(all(
         feature = "display-uc8253",
-        any(target_os = "none", feature = "simple-band-compare")
+        any(crust_shipping, feature = "simple-band-compare")
     ))]
     pub(super) plan: unsafe extern "C" fn(*mut c_void) -> *mut c_void,
-    #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+    #[cfg(all(feature = "display-uc8253", crust_shipping))]
     pub(crate) flash: unsafe extern "C" fn(*const u8) -> bool,
 }
-#[cfg(any(target_os = "none", feature = "simple-band-compare"))]
+#[cfg(any(crust_shipping, feature = "simple-band-compare"))]
 extern "C" {
     pub(crate) static XP_APP_TEXT_FACTS: Facts;
 }
@@ -95,13 +95,13 @@ pub(super) unsafe fn paint(c: &Command, clip: Rect, text: abi::Text) {
     let target = target.assume_init_mut();
     let bytes = text.bytes().unwrap_or_default();
     let bytes = &bytes[..bytes.iter().position(|&b| b == 0).unwrap_or(bytes.len())];
-    #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+    #[cfg(all(feature = "display-uc8253", crust_shipping))]
     let plan = (XP_APP_TEXT_FACTS.plan)(target.native);
-    #[cfg(not(all(feature = "display-uc8253", target_os = "none")))]
+    #[cfg(not(all(feature = "display-uc8253", crust_shipping)))]
     let plan = core::ptr::null_mut();
-    #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+    #[cfg(all(feature = "display-uc8253", crust_shipping))]
     let mut fitted = xp_ui::network::wifi_resources::SmallZ::new();
-    #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+    #[cfg(all(feature = "display-uc8253", crust_shipping))]
     let bytes = if !plan.is_null()
         && c.kind == xp_ui::scene::Kind::TextHandle as u8
         && c.max_lines == 1
@@ -128,7 +128,7 @@ pub(super) unsafe fn paint(c: &Command, clip: Rect, text: abi::Text) {
         .max(bounds.top);
     #[cfg(any(
         feature = "simple-band-compare",
-        all(feature = "display-uc8253", target_os = "none")
+        all(feature = "display-uc8253", crust_shipping)
     ))]
     if prepared::active(target.native) {
         prepared::paint(c, bytes, target, cache);
@@ -264,10 +264,7 @@ pub(super) unsafe fn digit(owner: *const Owner, c: &Command, byte: u8) -> Option
     ))
 }
 
-#[cfg(any(
-    all(feature = "display-uc8253", target_os = "none"),
-    feature = "app-test"
-))]
+#[cfg(any(all(feature = "display-uc8253", crust_shipping), feature = "app-test"))]
 #[inline(never)]
 unsafe fn fit_title(
     owner: *const Owner,

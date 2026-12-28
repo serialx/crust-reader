@@ -517,7 +517,7 @@ pub fn load_cover(
     // A deleted cache leaves the book itself as the only source of cover metadata.
     let mut result = book.generate(height);
     if result == ThumbnailResult::OutOfMemory {
-        #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+        #[cfg(all(feature = "display-uc8253", crust_shipping))]
         unsafe {
             crate::font_runtime::release(services.font_owner.get().cast(), 1);
         }

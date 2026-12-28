@@ -22,10 +22,10 @@ use xp_ui::{
     scene::{Arena, Command, Error, Kind, Rect, Refresh},
 };
 
-#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+#[cfg(all(feature = "display-uc8253", crust_shipping))]
 mod bands;
 
-#[cfg(any(test, all(feature = "display-uc8253", target_os = "none")))]
+#[cfg(any(test, all(feature = "display-uc8253", crust_shipping)))]
 mod masks;
 
 // Only the render task accesses this across Home visits.
@@ -40,7 +40,7 @@ pub struct Home {
     identities: UnsafeCell<Vec<Identity>>,
     model: ModelCell<Model>,
     // The Home receipt lives until the next render, even when every command is used.
-    #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+    #[cfg(all(feature = "display-uc8253", crust_shipping))]
     receipt: UnsafeCell<core::mem::MaybeUninit<[Command; 2]>>,
     render: UnsafeCell<Frame>,
     services: &'static abi::Resources,
@@ -51,18 +51,18 @@ pub struct Home {
 }
 
 struct Frame {
-    #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+    #[cfg(all(feature = "display-uc8253", crust_shipping))]
     history: super::column_damage::History,
     commands: Vec<Command>,
     paint: PaintState,
 }
 
 struct PaintState {
-    #[cfg(any(test, all(feature = "display-uc8253", target_os = "none")))]
+    #[cfg(any(test, all(feature = "display-uc8253", crust_shipping)))]
     masks: masks::Masks,
     covers: Vec<Text>,
     grid_paths: [Text; 7],
-    #[cfg(not(all(feature = "band-only", target_os = "none")))]
+    #[cfg(not(all(feature = "band-only", crust_shipping)))]
     grid_cache: Option<super::cover_cache::CoverCache>,
     grid_height: i32,
     texts: PreparedTexts,
@@ -152,7 +152,7 @@ impl Home {
         });
         let frame = addr_of_mut!((*out).render).cast::<Frame>();
         addr_of_mut!((*frame).commands).write(Vec::new());
-        #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+        #[cfg(all(feature = "display-uc8253", crust_shipping))]
         {
             addr_of_mut!((*frame).history).write(super::column_damage::History::default());
             addr_of_mut!((*out).receipt).write(UnsafeCell::new(core::mem::MaybeUninit::uninit()));
@@ -221,7 +221,7 @@ impl Home {
         } else {
             unsafe { (self.runtime.diagnostic)(2, 0, 0) };
         }
-        #[cfg(not(all(feature = "band-only", target_os = "none")))]
+        #[cfg(not(all(feature = "band-only", crust_shipping)))]
         if settings.grid != 0 && state.books != 0 {
             frame.paint.grid_cache = Some(super::cover_cache::CoverCache::new(
                 self.services,
@@ -237,7 +237,7 @@ impl Home {
 
     // Both sleep preparation and exit hold the render lock.
     pub fn release_masks(&self) {
-        #[cfg(any(test, all(feature = "display-uc8253", target_os = "none")))]
+        #[cfg(any(test, all(feature = "display-uc8253", crust_shipping)))]
         unsafe {
             (*self.render.get()).paint.masks = masks::Masks::default()
         };
@@ -245,7 +245,7 @@ impl Home {
 
     pub fn exit(&self, _widths: &view::Widths) {
         self.release_masks();
-        #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+        #[cfg(all(feature = "display-uc8253", crust_shipping))]
         {
             unsafe { (*self.render.get()).history = super::column_damage::History::default() };
             bands::handoff(self, _widths);
@@ -280,14 +280,14 @@ impl Home {
     /// The render task holds the lifetime lock. None defers an early notification;
     /// Some records a render attempt, matching the native painted-visit counter.
     pub unsafe fn render(&self, cache: &mut RenderCache) -> Option<bool> {
-        #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+        #[cfg(all(feature = "display-uc8253", crust_shipping))]
         if self.model.with(Model::take_cover_retry) {
             self.release_masks();
             self.load_covers(unsafe { &*self.identities.get() });
             return Some(true);
         }
         let snapshot = self.model.with(Model::begin_render)?;
-        #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+        #[cfg(all(feature = "display-uc8253", crust_shipping))]
         bands::forget(self);
         let identities = unsafe { &*self.identities.get() };
         let frame = unsafe { &mut *self.render.get() };
@@ -309,7 +309,7 @@ impl Home {
         identities: &[Identity],
         widths: &mut view::Widths,
         prepared_geometry: &mut Geometry,
-        #[cfg(all(feature = "display-uc8253", target_os = "none"))] mut fits: Option<&mut Command>,
+        #[cfg(all(feature = "display-uc8253", crust_shipping))] mut fits: Option<&mut Command>,
     ) -> Option<(u16, bool)> {
         let snapshot = frame.paint.snapshot;
         let theme = self.theme();
@@ -318,7 +318,7 @@ impl Home {
             // A saved tile contains pixels for the previous panel polarity.
             if frame.paint.inverted != (theme.inverted != 0) {
                 frame.paint.inverted = theme.inverted != 0;
-                #[cfg(any(test, all(feature = "display-uc8253", target_os = "none")))]
+                #[cfg(any(test, all(feature = "display-uc8253", crust_shipping)))]
                 {
                     frame.paint.masks = masks::Masks::default();
                 }
@@ -329,14 +329,14 @@ impl Home {
             frame.paint.layout = standard_layout(theme);
             let display = unsafe { (self.runtime.display_geometry)() };
             let redraw =
-                cfg!(all(feature = "display-uc8253", target_os = "none")) && display.uc8253 != 0;
+                cfg!(all(feature = "display-uc8253", crust_shipping)) && display.uc8253 != 0;
             frame
                 .paint
                 .prepare_covers(self.services, widths, display, redraw)
         } else {
             view::Prepared::default()
         };
-        #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+        #[cfg(all(feature = "display-uc8253", crust_shipping))]
         let mut prepared = prepared;
         let (keys, count) = snapshot.menu_keys(frame.paint.layout.continue_in_menu != 0);
         frame.paint.texts.keys = keys;
@@ -362,7 +362,7 @@ impl Home {
                 }
             };
             let mut texts = Texts {
-                #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+                #[cfg(all(feature = "display-uc8253", crust_shipping))]
                 fits: fits.as_deref_mut(),
                 identities,
                 prepared: &mut frame.paint.texts,
@@ -397,7 +397,7 @@ impl Home {
             match geometry {
                 Ok(geometry) => match arena.finish(Refresh::None, 1) {
                     Ok(scene) => {
-                        #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+                        #[cfg(all(feature = "display-uc8253", crust_shipping))]
                         if prepared.redraw_cover
                             && frame
                                 .paint
@@ -435,10 +435,10 @@ impl Home {
         cache: &mut RenderCache,
     ) -> Option<xp_ui::home::AfterPaint> {
         let mut geometry = Geometry::Unpublished;
-        #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+        #[cfg(all(feature = "display-uc8253", crust_shipping))]
         let metrics = bands::Metrics::begin(self);
         // The identities are immutable for one visit. Entry invalidates all fits.
-        #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+        #[cfg(all(feature = "display-uc8253", crust_shipping))]
         let mut cut = metrics
             .as_ref()
             .filter(|_| !identities.is_empty())
@@ -448,14 +448,14 @@ impl Home {
             identities,
             &mut cache.widths,
             &mut geometry,
-            #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+            #[cfg(all(feature = "display-uc8253", crust_shipping))]
             cut.as_mut(),
         )?;
         let snapshot = frame.paint.snapshot;
         if let Geometry::Grid(geometry) = geometry {
             let height = i32::from(geometry.thumb_height).max(1);
             let changed = frame.paint.grid_height != height;
-            #[cfg(not(all(feature = "band-only", target_os = "none")))]
+            #[cfg(not(all(feature = "band-only", crust_shipping)))]
             if let Some(tiles) = &mut frame.paint.grid_cache {
                 tiles.prepare(unsafe { (self.runtime.display_geometry)() }.orientation);
                 if changed {
@@ -485,7 +485,7 @@ impl Home {
             identities,
             services: self.services,
         };
-        #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+        #[cfg(all(feature = "display-uc8253", crust_shipping))]
         let band = if _redraw_cover {
             let fit = cut.as_mut().zip(metrics.as_ref());
             let commands = &frame.commands[..usize::from(command_count)];
@@ -510,9 +510,9 @@ impl Home {
         } else {
             None
         };
-        #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+        #[cfg(all(feature = "display-uc8253", crust_shipping))]
         let buffered = band.is_none();
-        #[cfg(not(all(feature = "display-uc8253", target_os = "none")))]
+        #[cfg(not(all(feature = "display-uc8253", crust_shipping)))]
         let buffered = true;
         if buffered && !paint_buffered(&frame.commands, command_count, &mut context) {
             self.reject();
@@ -527,7 +527,7 @@ impl Home {
             Refresh::Fast
         };
         unsafe { (self.services.refresh)(refresh as u8) };
-        #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+        #[cfg(all(feature = "display-uc8253", crust_shipping))]
         if let Some(band) = band {
             band.finish();
             frame.paint.buffer = None;
@@ -540,7 +540,7 @@ impl Home {
     #[inline(never)]
     fn load_covers(&self, identities: &[Identity]) {
         // Cover identities may change without changing their scene handles.
-        #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+        #[cfg(all(feature = "display-uc8253", crust_shipping))]
         unsafe {
             (*self.render.get()).history = super::column_damage::History::default()
         };
@@ -565,7 +565,7 @@ impl Home {
                 &mut popup,
                 || {
                     let paint = unsafe { &mut (*self.render.get()).paint };
-                    #[cfg(any(test, all(feature = "display-uc8253", target_os = "none")))]
+                    #[cfg(any(test, all(feature = "display-uc8253", crust_shipping)))]
                     {
                         paint.masks = masks::Masks::default();
                     }
@@ -580,7 +580,7 @@ impl Home {
             unsafe { &mut (*self.render.get()).paint }.covers[index] = cover;
             if !complete {
                 self.model.with(Model::wait_for_cover_input);
-                #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+                #[cfg(all(feature = "display-uc8253", crust_shipping))]
                 bands::restore_cover_underlay(self);
                 return;
             }
@@ -601,13 +601,13 @@ impl PaintState {
     unsafe fn initialize(out: *mut Self) {
         use core::ptr::addr_of_mut;
         addr_of_mut!((*out).covers).write(Vec::new());
-        #[cfg(any(test, all(feature = "display-uc8253", target_os = "none")))]
+        #[cfg(any(test, all(feature = "display-uc8253", crust_shipping)))]
         addr_of_mut!((*out).masks).write(masks::Masks::default());
         let paths = addr_of_mut!((*out).grid_paths).cast::<Text>();
         for index in 0..7 {
             paths.add(index).write(Text::default());
         }
-        #[cfg(not(all(feature = "band-only", target_os = "none")))]
+        #[cfg(not(all(feature = "band-only", crust_shipping)))]
         addr_of_mut!((*out).grid_cache).write(None);
         addr_of_mut!((*out).grid_height).write(0);
         addr_of_mut!((*out).texts).write(PreparedTexts::new(-1));
@@ -624,7 +624,7 @@ impl PaintState {
 
 impl PaintState {
     fn refresh_paths(&mut self, services: &'static abi::Resources) {
-        #[cfg(not(all(feature = "band-only", target_os = "none")))]
+        #[cfg(not(all(feature = "band-only", crust_shipping)))]
         if let Some(cache) = &mut self.grid_cache {
             cache.invalidate();
         }
@@ -672,7 +672,7 @@ impl PaintState {
             h: self.layout.tile_height,
         };
         let height = view::thumbnail_height(self.layout);
-        #[cfg(any(test, all(feature = "display-uc8253", target_os = "none")))]
+        #[cfg(any(test, all(feature = "display-uc8253", crust_shipping)))]
         if redraw_cover {
             self.masks.prepare(
                 self.layout.screen,
@@ -690,7 +690,7 @@ impl PaintState {
                     prepared.covers[index].status = 0;
                     continue;
                 };
-                #[cfg(any(test, all(feature = "display-uc8253", target_os = "none")))]
+                #[cfg(any(test, all(feature = "display-uc8253", crust_shipping)))]
                 if redraw_cover {
                     if let Some(info) = self.masks.info(index, &path) {
                         prepared.covers[index] = info;
@@ -704,7 +704,7 @@ impl PaintState {
                         height: info.height,
                         status: if info.valid != 0 { 2 } else { 0 },
                     };
-                    #[cfg(any(test, all(feature = "display-uc8253", target_os = "none")))]
+                    #[cfg(any(test, all(feature = "display-uc8253", crust_shipping)))]
                     if redraw_cover && info.valid != 0 {
                         self.masks.identify(index, path, prepared.covers[index]);
                     }
@@ -788,7 +788,7 @@ impl PaintContext<'_> {
 
     fn text(&mut self, handle: TextResource) -> Option<abi::Text> {
         Texts {
-            #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+            #[cfg(all(feature = "display-uc8253", crust_shipping))]
             fits: None,
             identities: self.identities,
             prepared: &mut self.state.texts,
@@ -844,7 +844,7 @@ impl PaintContext<'_> {
         #[cfg(any(test, feature = "app-test"))]
         let icon = |index| unsafe { (this.services.icon_draw)(index, rect) };
         if this.state.snapshot.grid {
-            #[cfg(not(all(feature = "band-only", target_os = "none")))]
+            #[cfg(not(all(feature = "band-only", crust_shipping)))]
             if let Resource::GridCover(index) = resource {
                 let index = usize::from(index);
                 if let Some(cache) = &mut this.state.grid_cache {

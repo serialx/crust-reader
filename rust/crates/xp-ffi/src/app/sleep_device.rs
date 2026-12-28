@@ -20,7 +20,7 @@ use xp_ui::{
 
 #[cfg(feature = "display-uc8253")]
 mod bands;
-#[cfg(not(all(feature = "band-only", target_os = "none")))]
+#[cfg(not(all(feature = "band-only", crust_shipping)))]
 mod buffered;
 mod card;
 mod rows;
@@ -365,7 +365,7 @@ impl Host for Device<'_> {
         if self.banded() {
             return bands::blank(self, &commands);
         }
-        #[cfg(not(all(feature = "band-only", target_os = "none")))]
+        #[cfg(not(all(feature = "band-only", crust_shipping)))]
         self.physical(Kind::Clear, 0, 255);
         #[cfg(feature = "display-uc8253")]
         return Some(bands::Installed::buffered());
@@ -373,23 +373,23 @@ impl Host for Device<'_> {
         Some(())
     }
     fn invert_frame(&self) {
-        #[cfg(not(all(feature = "band-only", target_os = "none")))]
+        #[cfg(not(all(feature = "band-only", crust_shipping)))]
         buffered::invert();
     }
     fn buffered_popup(&self, _preserve: bool) {
-        #[cfg(not(all(feature = "band-only", target_os = "none")))]
+        #[cfg(not(all(feature = "band-only", crust_shipping)))]
         buffered::popup(_preserve);
     }
     fn buffered_moon(&self) -> bool {
-        #[cfg(not(all(feature = "band-only", target_os = "none")))]
+        #[cfg(not(all(feature = "band-only", crust_shipping)))]
         return buffered::boot(self, true);
-        #[cfg(all(feature = "band-only", target_os = "none"))]
+        #[cfg(all(feature = "band-only", crust_shipping))]
         false
     }
     fn buffered_default(&self) -> bool {
-        #[cfg(not(all(feature = "band-only", target_os = "none")))]
+        #[cfg(not(all(feature = "band-only", crust_shipping)))]
         return buffered::boot(self, false);
-        #[cfg(all(feature = "band-only", target_os = "none"))]
+        #[cfg(all(feature = "band-only", crust_shipping))]
         false
     }
     fn custom(&self) -> bool {
@@ -398,9 +398,9 @@ impl Host for Device<'_> {
         if self.banded() {
             return bands::artwork(self, None).draw(screen, &panel).wallpaper();
         }
-        #[cfg(not(all(feature = "band-only", target_os = "none")))]
+        #[cfg(not(all(feature = "band-only", crust_shipping)))]
         return buffered::wallpaper(self, screen, &panel);
-        #[cfg(all(feature = "band-only", target_os = "none"))]
+        #[cfg(all(feature = "band-only", crust_shipping))]
         false
     }
     fn cover(&self, overlay: bool, background: Option<&mut Previous>) -> sleep::Cover {
@@ -417,9 +417,9 @@ impl Host for Device<'_> {
                     .draw_cover(path, overlay),
             );
         }
-        #[cfg(not(all(feature = "band-only", target_os = "none")))]
+        #[cfg(not(all(feature = "band-only", crust_shipping)))]
         return result(buffered::cover(self, screen, &panel, path, overlay));
-        #[cfg(all(feature = "band-only", target_os = "none"))]
+        #[cfg(all(feature = "band-only", crust_shipping))]
         sleep::Cover::Unavailable
     }
     fn overlay(
@@ -451,9 +451,9 @@ impl Host for Device<'_> {
             }
             return shown;
         }
-        #[cfg(not(all(feature = "band-only", target_os = "none")))]
+        #[cfg(not(all(feature = "band-only", crust_shipping)))]
         return buffered::overlay(self, screen, &panel);
-        #[cfg(all(feature = "band-only", target_os = "none"))]
+        #[cfg(all(feature = "band-only", crust_shipping))]
         false
     }
 }

@@ -65,7 +65,7 @@ impl NativeHost {
         test,
         all(
             feature = "display-uc8253",
-            target_os = "none",
+            crust_shipping,
             not(feature = "simple-band-compare")
         )
     ))]
@@ -101,13 +101,13 @@ impl NativeHost {
 }
 #[cfg(all(
     feature = "display-uc8253",
-    target_os = "none",
+    crust_shipping,
     not(feature = "simple-band-compare")
 ))]
 mod kept;
 #[cfg(all(
     feature = "display-uc8253",
-    target_os = "none",
+    crust_shipping,
     not(feature = "simple-band-compare")
 ))]
 mod replay;
@@ -117,21 +117,21 @@ pub(super) struct Painted<'a> {
     _view: core::marker::PhantomData<&'a SceneView>,
     #[cfg(all(
         feature = "display-uc8253",
-        target_os = "none",
+        crust_shipping,
         not(feature = "simple-band-compare")
     ))]
     native: Option<replay::Native>,
 }
 
 unsafe impl Host for NativeHost {
-    #[cfg(target_os = "none")]
+    #[cfg(crust_shipping)]
     fn screen_facts(&self) -> xp_ui::network::wifi_view::Layout {
         let mut layout = xp_ui::network::wifi_view::Layout::default();
         super::network_layout::wifi(&mut layout);
         layout.apply_theme();
         layout
     }
-    #[cfg(target_os = "none")]
+    #[cfg(crust_shipping)]
     fn diagnostic(
         event: xp_ui::network::wifi_physical::Diagnostic,
         text: xp_ui::network::wifi_physical::Bytes,
@@ -139,11 +139,11 @@ unsafe impl Host for NativeHost {
     ) {
         crate::net_log::wifi(event, text.data, text.len, bytes)
     }
-    #[cfg(target_os = "none")]
+    #[cfg(crust_shipping)]
     fn connected_diagnostic() {
         crate::net_log::connected()
     }
-    #[cfg(target_os = "none")]
+    #[cfg(crust_shipping)]
     fn station_address() -> u32 {
         crate::web::station_address()
     }
@@ -286,7 +286,7 @@ unsafe impl Host for NativeHost {
     ) -> Option<Self::Painted<'a>> {
         #[cfg(all(
             feature = "display-uc8253",
-            target_os = "none",
+            crust_shipping,
             not(feature = "simple-band-compare")
         ))]
         if refresh != Refresh::None {
@@ -305,7 +305,7 @@ unsafe impl Host for NativeHost {
                 _view: core::marker::PhantomData,
                 #[cfg(all(
                     feature = "display-uc8253",
-                    target_os = "none",
+                    crust_shipping,
                     not(feature = "simple-band-compare")
                 ))]
                 native: None,
@@ -314,7 +314,7 @@ unsafe impl Host for NativeHost {
     }
     #[cfg(all(
         feature = "display-uc8253",
-        target_os = "none",
+        crust_shipping,
         not(feature = "simple-band-compare")
     ))]
     fn keeps_visible_rows(p: &Self::Painted<'_>) -> bool {
@@ -322,7 +322,7 @@ unsafe impl Host for NativeHost {
     }
     #[cfg(all(
         feature = "display-uc8253",
-        target_os = "none",
+        crust_shipping,
         not(feature = "simple-band-compare")
     ))]
     fn forget_presented(&self, slot: *mut c_void) {
@@ -426,7 +426,7 @@ pub(super) fn exit(target: NonNull<Wifi>) {
     let wifi = unsafe { target.as_ref() };
     #[cfg(all(
         feature = "display-uc8253",
-        target_os = "none",
+        crust_shipping,
         not(feature = "simple-band-compare")
     ))]
     if wifi.host().handoff() {

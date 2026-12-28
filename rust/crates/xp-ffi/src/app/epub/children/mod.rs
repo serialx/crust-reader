@@ -18,7 +18,7 @@ mod clipping_activity;
 mod clipping_view;
 mod clipping_window;
 mod commands;
-#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+#[cfg(all(feature = "display-uc8253", crust_shipping))]
 pub(in crate::app) mod displayed;
 #[cfg(feature = "app-test")]
 mod host;
@@ -27,13 +27,13 @@ use crate::app::icons;
 mod input;
 mod launch;
 pub(in crate::app) mod list;
-#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+#[cfg(all(feature = "display-uc8253", crust_shipping))]
 pub(in crate::app) mod list_navigation;
 mod menu;
 mod menu_actions;
 #[cfg(all(
     feature = "display-uc8253",
-    target_os = "none",
+    crust_shipping,
     not(feature = "simple-band-compare")
 ))]
 pub(super) mod menu_underlay;
@@ -86,7 +86,7 @@ pub(super) mod lookup_bands;
 mod lookup_view;
 mod selection_owned;
 pub(in crate::app::epub) mod selection_physical;
-#[cfg(all(target_os = "none", not(feature = "app-test")))]
+#[cfg(all(crust_shipping, not(feature = "app-test")))]
 pub(in crate::app) mod selection_render;
 #[cfg(not(feature = "band-only"))]
 mod selection_resources;
@@ -103,7 +103,7 @@ mod definition_test_bridge;
 
 #[cfg(all(
     feature = "display-uc8253",
-    target_os = "none",
+    crust_shipping,
     not(any(feature = "app-test", feature = "simple-band-compare"))
 ))]
 pub(in crate::app) use percent::{percent_leaf, percent_page};

@@ -43,11 +43,11 @@ pub trait Credentials {
 /// entry prepares its frame. Callbacks retain no loans and never render recursively.
 /// The returned owner allocation uses the global allocator.
 pub unsafe trait Host {
-    #[cfg(target_os = "none")]
+    #[cfg(crust_shipping)]
     fn diagnostic(event: Diagnostic, text: Bytes, bytes: u32);
-    #[cfg(target_os = "none")]
+    #[cfg(crust_shipping)]
     fn connected_diagnostic();
-    #[cfg(target_os = "none")]
+    #[cfg(crust_shipping)]
     fn station_address() -> u32;
     fn clock_synced() -> bool;
     fn mark_clock_synced();
@@ -69,9 +69,9 @@ pub unsafe trait Host {
         data: &super::wifi_physical::PaintData,
     );
     fn object(&self) -> *mut c_void;
-    #[cfg(target_os = "none")]
+    #[cfg(crust_shipping)]
     fn screen_facts(&self) -> wifi_view::Layout;
-    #[cfg(not(target_os = "none"))]
+    #[cfg(not(crust_shipping))]
     fn screen_facts(&self) -> wifi_view::Layout {
         let mut out = core::mem::MaybeUninit::uninit();
         // SAFETY: The host fixture supplies an initialized layout and installed kind.
@@ -304,9 +304,9 @@ impl<H: Host> Wifi<H> {
         RenderGuard(&self.host, self.host.render_lock())
     }
     fn diagnostic(&self, event: Diagnostic, text: Bytes, bytes: u32) {
-        #[cfg(target_os = "none")]
+        #[cfg(crust_shipping)]
         H::diagnostic(event, text, bytes);
-        #[cfg(not(target_os = "none"))]
+        #[cfg(not(crust_shipping))]
         unsafe {
             (self.physical().diagnostic)(event, text, bytes)
         };

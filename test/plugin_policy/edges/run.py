@@ -29,7 +29,7 @@ def candidate(out):
         text = (FFI / 'plugin' / module).read_text()
         (out / module).write_text(text.replace('xp_native_plugin_metadata', 'candidate_open'))
     family = section(FFI / 'web/server/device.rs', 'fn remove_family(', 'pub(super) unsafe fn font_owner')
-    (out / 'family.rs').write_text(family.replace('#[cfg(target_os = "none")]', '').replace(
+    (out / 'family.rs').write_text(family.replace('#[cfg(crust_shipping)]', '').replace(
         '#[cfg(target_os="none")]', ''))
     log = FFI / 'net_log.rs'
     (out / 'log.rs').write_text(section(log, 'macro_rules! line', 'const ERR:') +

@@ -12,7 +12,7 @@ use core::{
     ffi::{c_char, c_void, CStr},
     ptr,
 };
-#[cfg(not(target_os = "none"))]
+#[cfg(not(crust_shipping))]
 use events::Ports;
 use xp_core::opds::browse;
 
@@ -393,13 +393,13 @@ impl<S: crate::app::catalog::shell::Screen> Hal for Device<S> {
             var(c"title", &title),
             var(c"plugin", &plugin),
         ];
-        #[cfg(not(target_os = "none"))]
+        #[cfg(not(crust_shipping))]
         let ports = Ports {
             subscribers: PHYSICAL.events.subscribers,
             codec: PHYSICAL.events.codec,
             append: PHYSICAL.events.append,
         };
-        #[cfg(target_os = "none")]
+        #[cfg(crust_shipping)]
         let ports = crate::plugin::subscribers();
         // SAFETY: the loop task holds the table and terminated values through this write.
         unsafe { events::emit(&ports, Event::BookDownloaded, &vars) }
@@ -414,11 +414,11 @@ impl<S: crate::app::catalog::shell::Screen> Hal for Device<S> {
     }
     fn table(&mut self) -> *mut Table {
         // The table itself is mutable; pluginevents only lends a const view.
-        #[cfg(not(target_os = "none"))]
+        #[cfg(not(crust_shipping))]
         unsafe {
             (PHYSICAL.events.subscribers)().cast_mut().cast()
         }
-        #[cfg(target_os = "none")]
+        #[cfg(crust_shipping)]
         {
             crate::plugin::subscribers().cast_mut().cast()
         }

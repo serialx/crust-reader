@@ -24,7 +24,7 @@ mod clippings_native;
 mod clippings_service;
 #[path = "clippings/wire.rs"]
 mod clippings_wire;
-#[cfg(not(all(feature = "band-only", target_os = "none")))]
+#[cfg(not(all(feature = "band-only", crust_shipping)))]
 mod cover_cache;
 mod dialog;
 mod driver;
@@ -46,7 +46,7 @@ mod startup;
 #[cfg(all(
     feature = "display-uc8253",
     not(feature = "reader-strips"),
-    target_os = "none"
+    crust_shipping
 ))]
 pub(crate) use epub::reader_image_fingerprint;
 #[cfg(not(feature = "app-test"))]
@@ -93,11 +93,7 @@ mod presentation_source;
 mod preview_page;
 #[cfg(not(feature = "app-test"))]
 mod qr;
-#[cfg(all(
-    feature = "display-uc8253",
-    target_os = "none",
-    not(feature = "app-test")
-))]
+#[cfg(all(feature = "display-uc8253", crust_shipping, not(feature = "app-test")))]
 mod qr_plan;
 pub(crate) mod resources;
 mod result;
@@ -407,11 +403,11 @@ struct Signals {
     requested: bool,
 }
 
-#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+#[cfg(all(feature = "display-uc8253", crust_shipping))]
 mod column_damage;
 
 struct App {
-    #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+    #[cfg(all(feature = "display-uc8253", crust_shipping))]
     list_history: UnsafeCell<column_damage::Visit>,
     clippings: clippings_facade::ClippingService,
     navigation: Application<Owner>,
@@ -1189,11 +1185,7 @@ fn image_path(path: &[u8]) -> bool {
         })
 }
 
-#[cfg(all(
-    feature = "display-uc8253",
-    target_os = "none",
-    not(feature = "app-test")
-))]
+#[cfg(all(feature = "display-uc8253", crust_shipping, not(feature = "app-test")))]
 // Keep navigation cleanup off the synchronous sleep and render frames.
 #[inline(never)]
 fn finish_loading(app: &App) {
@@ -1218,7 +1210,7 @@ impl Services<Owner> for App {
         unsafe { self.runtime.ble_before_screen_change(u8::from(reader)) != 0 }
     }
     fn publish(&self, target: Option<Target>, visit: u32) {
-        #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+        #[cfg(all(feature = "display-uc8253", crust_shipping))]
         unsafe {
             *self.list_history.get() = Default::default()
         };
@@ -1280,11 +1272,7 @@ impl Services<Owner> for App {
             }
         }
         // Synchronous entry, including a refused replacement, has no first render pending.
-        #[cfg(all(
-            feature = "display-uc8253",
-            target_os = "none",
-            not(feature = "app-test")
-        ))]
+        #[cfg(all(feature = "display-uc8253", crust_shipping, not(feature = "app-test")))]
         if !self.requested() {
             finish_loading(self);
         }
@@ -1571,7 +1559,7 @@ impl Services<Owner> for App {
         }
         unsafe { (self.runtime.diagnostic)(2, 1, 0) };
     }
-    #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+    #[cfg(all(feature = "display-uc8253", crust_shipping))]
     fn freeze_sleep_background(&self, incoming: Target) {
         #[cfg(not(feature = "app-test"))]
         if let Target::Sleep(sleep) = incoming {
@@ -1756,7 +1744,7 @@ pub unsafe extern "C" fn xp_app_init(
             },
             runtime,
         ),
-        #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+        #[cfg(all(feature = "display-uc8253", crust_shipping))]
         list_history: UnsafeCell::default(),
         home_cache: UnsafeCell::new(home::RenderCache::default()),
         #[cfg(feature = "app-test")]
@@ -1856,11 +1844,7 @@ pub unsafe extern "C" fn xp_app_render(token: *mut abi::RenderToken) {
         None => false,
     };
     if painted {
-        #[cfg(all(
-            feature = "display-uc8253",
-            target_os = "none",
-            not(feature = "app-test")
-        ))]
+        #[cfg(all(feature = "display-uc8253", crust_shipping, not(feature = "app-test")))]
         finish_loading(app);
         app.signals.with(|signals| signals.painted_visit = visit);
     }
@@ -2289,10 +2273,7 @@ mod files;
 mod row_presenter;
 #[cfg(any(test, not(feature = "app-test")))]
 mod viewer;
-#[cfg(any(
-    feature = "app-test",
-    all(feature = "display-uc8253", target_os = "none")
-))]
+#[cfg(any(feature = "app-test", all(feature = "display-uc8253", crust_shipping)))]
 #[path = "viewer/page.rs"]
 mod viewer_page;
 

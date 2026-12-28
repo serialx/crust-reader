@@ -212,7 +212,7 @@ extern "C" void clear_canvas() {
         executable = work / "popup"
         app = root / "rust/crates/xp-ffi/src/app"
         retry = definition((app / "epub/lifetime.rs").read_text(), "pub(super) fn entry_load_book(")
-        (work / "entry.rs").write_text("impl Session {" + retry.replace('target_os = "none"', 'all()') + "}")
+        (work / "entry.rs").write_text("impl Session {" + retry.replace('crust_shipping', 'all()') + "}")
         if candidate:
             popup = (app / "popup.rs").read_text()
             (work / "popup.rs").write_text("\n".join(definition(popup, "pub(super) fn " + name + "(")

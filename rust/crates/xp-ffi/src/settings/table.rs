@@ -10,9 +10,9 @@ use xp_ui::settings::table::{
     Board, Kind, LONG_PRESS_ACTIONS, POWER_ACTIONS, TABLE,
 };
 
-#[cfg(target_os = "none")]
+#[cfg(crust_shipping)]
 use crate::plugin::scan;
-#[cfg(not(target_os = "none"))]
+#[cfg(not(crust_shipping))]
 #[path = "../../../../../test/plugin_policy/scan/store.rs"]
 mod scan;
 

@@ -1,7 +1,7 @@
 #![allow(unsafe_code)]
 #[cfg(all(
     feature = "display-uc8253",
-    target_os = "none",
+    crust_shipping,
     not(feature = "simple-band-compare")
 ))]
 use super::menu_underlay::RowLabels as Labels;
@@ -45,7 +45,7 @@ struct BookmarkRows<'a, N> {
     services: &'a abi::Resources,
     #[cfg(all(
         feature = "display-uc8253",
-        target_os = "none",
+        crust_shipping,
         not(feature = "simple-band-compare")
     ))]
     parent: &'a super::super::EpubSession,
@@ -85,7 +85,7 @@ fn bookmark_text<N: Label>(
 }
 #[cfg(all(
     feature = "display-uc8253",
-    target_os = "none",
+    crust_shipping,
     not(feature = "simple-band-compare")
 ))]
 #[inline]
@@ -102,7 +102,7 @@ pub(super) fn replay_label(
 impl<N: Label> Rows for BookmarkRows<'_, N> {
     #[cfg(all(
         feature = "display-uc8253",
-        target_os = "none",
+        crust_shipping,
         not(feature = "simple-band-compare")
     ))]
     fn replay_labels(&self) -> Labels {
@@ -213,7 +213,7 @@ impl Bookmarks {
         allow_bands: bool,
         #[cfg(all(
             feature = "display-uc8253",
-            target_os = "none",
+            crust_shipping,
             not(feature = "simple-band-compare")
         ))]
         parent: &super::super::EpubSession,
@@ -230,7 +230,7 @@ impl Bookmarks {
         let mut rows = BookmarkRows {
             #[cfg(all(
                 feature = "display-uc8253",
-                target_os = "none",
+                crust_shipping,
                 not(feature = "simple-band-compare")
             ))]
             parent,

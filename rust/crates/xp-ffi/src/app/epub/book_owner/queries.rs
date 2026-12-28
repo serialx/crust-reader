@@ -215,7 +215,7 @@ pub(crate) unsafe fn language(
     unsafe { sink(context, app_abi::Text::from_bytes(&book.metadata.language)) }
 }
 
-#[cfg(target_os = "none")]
+#[cfg(crust_shipping)]
 pub(in crate::app::epub) unsafe fn load_series(
     raw: *mut c_void,
     series: &mut super::super::vocabulary::Series,

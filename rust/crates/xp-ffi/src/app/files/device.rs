@@ -36,10 +36,10 @@ pub(in crate::app) struct Physical {
     pub(in crate::app) gesture: unsafe extern "C" fn() -> Gesture,
     #[cfg(any(
         not(feature = "band-only"),
-        all(feature = "display-uc8253", target_os = "none")
+        all(feature = "display-uc8253", crust_shipping)
     ))]
     masks: [*const u8; 5],
-    #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+    #[cfg(all(feature = "display-uc8253", crust_shipping))]
     masks32: [*const u8; 5],
 }
 const _: () = {
@@ -47,10 +47,10 @@ const _: () = {
     assert!(mem::offset_of!(Physical, gesture) == 5 * word);
     #[cfg(any(
         not(feature = "band-only"),
-        all(feature = "display-uc8253", target_os = "none")
+        all(feature = "display-uc8253", crust_shipping)
     ))]
     assert!(mem::offset_of!(Physical, masks) == 6 * word);
-    #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+    #[cfg(all(feature = "display-uc8253", crust_shipping))]
     assert!(mem::offset_of!(Physical, masks32) == 11 * word);
 };
 // SAFETY: Loop-task only. The physical probes retain neither coordinate.
@@ -300,7 +300,7 @@ impl application::Session for Screen {
         unsafe { &mut *self.raw() }.failed_push();
     }
 }
-#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+#[cfg(all(feature = "display-uc8253", crust_shipping))]
 pub(in crate::app) use paint::{icon_bits, numbered_icon, replay, replay_label};
 
 #[cfg(all(feature = "serial-control", not(feature = "app-test")))]

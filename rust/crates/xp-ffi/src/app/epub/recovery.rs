@@ -104,11 +104,7 @@ impl EpubSession {
         }
         let (message, offer_sync) = match self.model(|state| state.failure) {
             LoadFailure::None => return false,
-            #[cfg(all(
-                feature = "display-uc8253",
-                target_os = "none",
-                not(feature = "app-test")
-            ))]
+            #[cfg(all(feature = "display-uc8253", crust_shipping, not(feature = "app-test")))]
             LoadFailure::IndexMemory => return false,
             LoadFailure::Memory => (ids::STR_MEMORY_ERROR, false),
             LoadFailure::Protected => (ids::STR_DRM_PROTECTED_FILE, false),

@@ -1,12 +1,12 @@
 use super::*;
-#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+#[cfg(all(feature = "display-uc8253", crust_shipping))]
 use bands::Loan;
 use xp_ui::{
     boot::view,
     ffi::Paint,
     scene::{Arena, Command},
 };
-#[cfg(not(all(feature = "display-uc8253", target_os = "none")))]
+#[cfg(not(all(feature = "display-uc8253", crust_shipping)))]
 #[derive(Default)]
 pub(super) struct Loan;
 
@@ -48,7 +48,7 @@ pub(super) fn paint(id: u16, flags: u8, loan: Loan) -> bool {
         return false;
     }
     let mode = Refresh::Half;
-    #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+    #[cfg(all(feature = "display-uc8253", crust_shipping))]
     let mode = if loan.replaying() {
         Refresh::None
     } else {
@@ -66,7 +66,7 @@ pub(super) fn paint(id: u16, flags: u8, loan: Loan) -> bool {
     };
     let view = application::scene::wire(&scene);
     unsafe {
-        #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+        #[cfg(all(feature = "display-uc8253", crust_shipping))]
         if resident() {
             return bands::diagnostic(loan, &view, &bindings);
         }
@@ -81,7 +81,7 @@ pub(super) fn paint(id: u16, flags: u8, loan: Loan) -> bool {
     }
 }
 
-#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+#[cfg(all(feature = "display-uc8253", crust_shipping))]
 pub(super) fn confirmation(path: &[u8], selection: u8) -> Option<composed::Composed> {
     use application::dialog::replay::frame;
     // SAFETY: the viewer holds the render token and the basename is a suffix of

@@ -3,7 +3,7 @@
 //! selection and hit publication share the input lock.
 #[cfg(all(
     feature = "display-uc8253",
-    target_os = "none",
+    crust_shipping,
     not(feature = "simple-band-compare")
 ))]
 use super::menu_underlay::RowLabels as Labels;
@@ -32,20 +32,20 @@ use xp_ui::{
 
 #[cfg(all(
     feature = "display-uc8253",
-    target_os = "none",
+    crust_shipping,
     not(feature = "simple-band-compare")
 ))]
 #[path = "end_navigation.rs"]
 mod navigation;
 #[cfg(all(
     feature = "display-uc8253",
-    target_os = "none",
+    crust_shipping,
     not(feature = "simple-band-compare")
 ))]
 pub(in crate::app::epub) use navigation::handoff;
 #[cfg(all(
     feature = "display-uc8253",
-    target_os = "none",
+    crust_shipping,
     not(feature = "simple-band-compare")
 ))]
 pub(super) use navigation::EndNavigation;
@@ -55,7 +55,7 @@ struct EndRows<'a> {
     leaves: &'static super::super::abi::XpEpubLeaves,
     #[cfg(all(
         feature = "display-uc8253",
-        target_os = "none",
+        crust_shipping,
         not(feature = "simple-band-compare")
     ))]
     owner: NonNull<c_void>,
@@ -70,7 +70,7 @@ impl XpEpubEndView {
 
 #[cfg(all(
     feature = "display-uc8253",
-    target_os = "none",
+    crust_shipping,
     not(feature = "simple-band-compare")
 ))]
 // The handoff before end_close keeps none of these operands.
@@ -127,7 +127,7 @@ impl Rows for EndRows<'_> {
 
     #[cfg(all(
         feature = "display-uc8253",
-        target_os = "none",
+        crust_shipping,
         not(feature = "simple-band-compare")
     ))]
     fn replay_labels(&self) -> Labels {
@@ -196,7 +196,7 @@ pub(in crate::app::epub) fn present(
         leaves,
         #[cfg(all(
             feature = "display-uc8253",
-            target_os = "none",
+            crust_shipping,
             not(feature = "simple-band-compare")
         ))]
         owner,
@@ -282,7 +282,7 @@ impl EndRows<'_> {
         };
         #[cfg(all(
             feature = "display-uc8253",
-            target_os = "none",
+            crust_shipping,
             not(feature = "simple-band-compare")
         ))]
         if frame.uses_bands() {

@@ -217,7 +217,7 @@ pub(crate) mod editor {
         // SAFETY: copy just the selected byte before the next editor mutation.
         // Host fixtures provide their own account through the existing ABI.
         unsafe {
-            if cfg!(target_os = "none") {
+            if cfg!(crust_shipping) {
                 crate::sync::options()[index as usize]
             } else {
                 xp_ko_store_read(ptr::null_mut(), field).number as u8
@@ -279,7 +279,7 @@ pub(crate) mod editor {
         }
     }
 
-    #[cfg(all(feature = "app-test", not(target_os = "none")))]
+    #[cfg(all(feature = "app-test", not(crust_shipping)))]
     #[no_mangle]
     extern "C" fn xp_test_ko_save() {
         save()

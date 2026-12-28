@@ -1,7 +1,7 @@
 //! Flash assets, hardware facts, font inventory and installed plugins.
 use super::*;
 use crate::plugin::xp_plugin_roots;
-#[cfg(not(target_os = "none"))]
+#[cfg(not(crust_shipping))]
 #[path = "../../../../../../test/plugin_policy/scan/web.rs"]
 mod oracle;
 
@@ -12,7 +12,7 @@ struct Compressed {
 }
 unsafe extern "C" {
     fn xp_web_file_digest(file: *mut xp_core::sdfont::io::Slot, hex: *mut c_char) -> bool;
-    #[cfg(target_os = "none")]
+    #[cfg(crust_shipping)]
     fn xp_web_manifest(slot: *mut c_void, path: *const c_char, limit: usize) -> Span;
     static XP_WEB_PAGES: [Compressed; 12];
     fn xp_web_version() -> Span;
@@ -23,7 +23,7 @@ unsafe extern "C" {
     safe fn xp_web_api() -> i32;
     fn xp_web_rssi() -> i32;
     // SAFETY: WebPhysical reads free heap without a web session.
-    #[cfg(not(target_os = "none"))]
+    #[cfg(not(crust_shipping))]
     safe fn xp_web_heap() -> i32;
     // SAFETY: WebPhysical returns a compile-time font flag.
     safe fn xp_web_vectors() -> bool;
@@ -36,9 +36,9 @@ unsafe extern "C" {
     fn xp_web_family_valid(family: *const c_char) -> bool;
     fn xp_web_family_create(root: *const c_char, family: *const c_char) -> bool;
     fn xp_web_forget_family(family: *const c_char) -> bool;
-    #[cfg(not(target_os = "none"))]
+    #[cfg(not(crust_shipping))]
     fn xp_web_font_log(ctx: *mut c_void, event: u32, a: Span, b: Span, bytes: usize, valid: bool);
-    #[cfg(not(target_os = "none"))]
+    #[cfg(not(crust_shipping))]
     fn xp_web_plugin_log(ctx: *mut c_void, event: u32, a: Span, b: Span);
 }
 
@@ -132,7 +132,7 @@ fn remove_family(family: &core::ffi::CStr) -> bool {
             continue;
         }
         if !crate::hal::sd::clear_directory(path) {
-            #[cfg(target_os = "none")]
+            #[cfg(crust_shipping)]
             crate::net_log::remove_family(path);
             return false;
         }
@@ -153,7 +153,7 @@ fn fonts() -> fonts::Fonts {
         registry: xp_web_font_registry,
         install,
         page: asset(Page::Fonts),
-        #[cfg(not(target_os = "none"))]
+        #[cfg(not(crust_shipping))]
         diagnostic: xp_web_font_log,
     }
 }
@@ -209,17 +209,17 @@ unsafe extern "C" fn file_tag(p: *mut c_void, etag: *mut c_char) -> i32 {
 fn plugins() -> plugins::Plugins {
     plugins::Plugins {
         transfers: &transfers::TRANSFERS,
-        #[cfg(not(target_os = "none"))]
+        #[cfg(not(crust_shipping))]
         scan: oracle::scan,
-        #[cfg(not(target_os = "none"))]
+        #[cfg(not(crust_shipping))]
         entry: oracle::entry,
         find,
-        #[cfg(not(target_os = "none"))]
+        #[cfg(not(crust_shipping))]
         read: oracle::manifest,
         decode: rpc::xp_web_decode,
         store,
         page: asset(Page::Runner),
-        #[cfg(not(target_os = "none"))]
+        #[cfg(not(crust_shipping))]
         diagnostic: xp_web_plugin_log,
         file_tag,
     }
@@ -253,7 +253,7 @@ impl Context<'_> {
         };
         self.app.font = state;
     }
-    #[cfg(target_os = "none")]
+    #[cfg(crust_shipping)]
     pub(super) fn plugins(&mut self, route: u32) {
         // SAFETY: the loop task lends its context and routes until return.
         unsafe { plugins::xp_web_plugins(self.ptr(), &plugins(), route) };
@@ -274,18 +274,18 @@ impl Context<'_> {
     }
 }
 
-#[cfg(target_os = "none")]
+#[cfg(crust_shipping)]
 use crate::net_log::xp_web_heap;
 
 // The same holder lives through the response, including an early JSON
 // failure. Drop entries before releasing any remaining native scratch.
-#[cfg(target_os = "none")]
+#[cfg(crust_shipping)]
 #[repr(C, align(8))]
 pub(in crate::web) struct Manifest {
     storage: core::mem::MaybeUninit<[usize; 8]>,
     live: bool,
 }
-#[cfg(target_os = "none")]
+#[cfg(crust_shipping)]
 impl Default for Manifest {
     fn default() -> Self {
         Self {
@@ -294,7 +294,7 @@ impl Default for Manifest {
         }
     }
 }
-#[cfg(target_os = "none")]
+#[cfg(crust_shipping)]
 impl Manifest {
     pub(in crate::web) fn read(&mut self, path: &Text, limit: usize) -> &[u8] {
         self.release();
@@ -312,7 +312,7 @@ impl Manifest {
         }
     }
 }
-#[cfg(target_os = "none")]
+#[cfg(crust_shipping)]
 impl Drop for Manifest {
     fn drop(&mut self) {
         self.release()

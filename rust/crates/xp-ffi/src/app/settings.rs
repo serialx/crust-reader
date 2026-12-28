@@ -60,7 +60,7 @@ const _: () = assert!(size_of::<PaintedList>() == 48);
 
 pub(super) struct NativeMemory;
 /// The record of a settings screen lies behind the commands of its picture.
-#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+#[cfg(all(feature = "display-uc8253", crust_shipping))]
 unsafe impl super::scene::shown_list::Record for xp_ui::settings::root::Commands<NativeMemory> {
     unsafe fn extent(this: *const Self) -> (*const u8, usize) {
         let bytes = usize::from((*this).capacity()) * size_of::<xp_ui::scene::Command>();
@@ -142,13 +142,13 @@ unsafe impl Host for NativeHost {
     }
     #[cfg(not(all(
         feature = "display-uc8253",
-        target_os = "none",
+        crust_shipping,
         not(feature = "simple-band-compare")
     )))]
     type Painted<'a> = super::scene::Painted<'a>;
     #[cfg(all(
         feature = "display-uc8253",
-        target_os = "none",
+        crust_shipping,
         not(feature = "simple-band-compare")
     ))]
     type Painted<'a> = super::startup::replay::menu::Painted;
@@ -180,7 +180,7 @@ unsafe impl Host for NativeHost {
         }
         #[cfg(all(
             feature = "display-uc8253",
-            target_os = "none",
+            crust_shipping,
             not(feature = "simple-band-compare")
         ))]
         return unsafe {
@@ -198,7 +198,7 @@ unsafe impl Host for NativeHost {
         };
         #[cfg(not(all(
             feature = "display-uc8253",
-            target_os = "none",
+            crust_shipping,
             not(feature = "simple-band-compare")
         )))]
         unsafe {
@@ -348,7 +348,7 @@ pub(super) fn input(root: &Settings, input: Input) {
 pub(super) fn render(root: &Settings) -> bool {
     #[cfg(all(
         feature = "display-uc8253",
-        target_os = "none",
+        crust_shipping,
         not(feature = "simple-band-compare")
     ))]
     super::scene::shown_list::withdraw(root.commands());
@@ -357,7 +357,7 @@ pub(super) fn render(root: &Settings) -> bool {
 
 #[cfg(all(
     feature = "display-uc8253",
-    target_os = "none",
+    crust_shipping,
     not(feature = "simple-band-compare")
 ))]
 /// The free commands behind the scene, and the row labels.
@@ -382,7 +382,7 @@ unsafe fn command_tail(
 pub(super) fn exit(root: &Settings) {
     #[cfg(all(
         feature = "display-uc8253",
-        target_os = "none",
+        crust_shipping,
         not(feature = "simple-band-compare")
     ))]
     super::scene::shown_list::withdraw(root.commands());

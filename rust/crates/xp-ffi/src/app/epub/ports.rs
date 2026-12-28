@@ -4,7 +4,7 @@ use super::app_abi::FontOwner;
 
 impl XpEpubLeaves {
     #[cfg(not(feature = "app-test"))]
-    #[cfg(not(target_os = "none"))]
+    #[cfg(not(crust_shipping))]
     pub(super) fn event_ports(&self) -> super::events::Ports {
         super::events::Ports {
             subscribers: self.subscribers,
@@ -12,7 +12,7 @@ impl XpEpubLeaves {
             append: self.event_append,
         }
     }
-    #[cfg(target_os = "none")]
+    #[cfg(crust_shipping)]
     pub(super) fn event_ports(&self) -> super::events::Ports {
         crate::plugin::subscribers()
     }
@@ -133,11 +133,11 @@ impl XpEpubLeaves {
     }
 
     pub(super) unsafe fn subscription_table(&self) -> *const [crate::plugin::Subscriber; 8] {
-        #[cfg(target_os = "none")]
+        #[cfg(crust_shipping)]
         {
             self.event_ports()
         }
-        #[cfg(not(target_os = "none"))]
+        #[cfg(not(crust_shipping))]
         {
             (self.subscribers)().cast()
         }

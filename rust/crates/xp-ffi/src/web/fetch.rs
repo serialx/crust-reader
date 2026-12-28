@@ -1,9 +1,9 @@
 //! Endpoint policy over the SDK resumable transport; no downloader or retained state.
-#[cfg(not(target_os = "none"))]
+#[cfg(not(crust_shipping))]
 use super::rpc::Header;
 use super::rpc::{Rpc, RpcRequest};
 use super::{Io, Request, Services, Span};
-#[cfg(not(target_os = "none"))]
+#[cfg(not(crust_shipping))]
 use core::ffi::c_char;
 use core::ffi::{c_void, CStr};
 use xp_core::json::reader::Kind;
@@ -15,18 +15,18 @@ pub struct Result {
     complete: bool,
     error_body: Span,
 }
-#[cfg(not(target_os = "none"))]
+#[cfg(not(crust_shipping))]
 #[path = "../../../../../test/web_server/net_freeze/exchange/fetch.rs"]
 mod host;
-#[cfg(not(target_os = "none"))]
+#[cfg(not(crust_shipping))]
 pub(super) use host::{Fetch, Sink};
 
-#[cfg(target_os = "none")]
+#[cfg(crust_shipping)]
 pub(super) struct Fetch;
 
 // The SDK borrows these callbacks and their fixed request settings together.
 // Only body writes, rewind and cancellation checks need a return into Rust.
-#[cfg(target_os = "none")]
+#[cfg(crust_shipping)]
 #[repr(C)]
 pub(super) struct Sink {
     write: unsafe extern "C" fn(*mut c_void, Span) -> bool,
@@ -35,7 +35,7 @@ pub(super) struct Sink {
     timeout: u32,
     agent: [u8; 11],
 }
-#[cfg(target_os = "none")]
+#[cfg(crust_shipping)]
 pub(super) static SINK: Sink = Sink {
     write,
     rewind,
@@ -115,7 +115,7 @@ impl Transfer<'_> {
         unsafe { self.s.time(self.ctx) }
     }
     fn diagnostic(&self, event: Diagnostic, text: &CStr, connected: bool) {
-        #[cfg(target_os = "none")]
+        #[cfg(crust_shipping)]
         {
             crate::net_log::fetch(
                 event,
@@ -126,7 +126,7 @@ impl Transfer<'_> {
                 self.path(0).data,
             );
         }
-        #[cfg(not(target_os = "none"))]
+        #[cfg(not(crust_shipping))]
         if let Some(diagnostic) = self.s.diagnostic {
             unsafe {
                 diagnostic(
@@ -168,7 +168,7 @@ unsafe extern "C" fn write(ctx: *mut c_void, bytes: Span) -> bool {
     t.written = t.written.wrapping_add(len);
     if t.written >= t.next_heap_log {
         // Progress is a per-MiB milestone, matching the original logging cadence.
-        #[cfg(target_os = "none")]
+        #[cfg(crust_shipping)]
         {
             crate::net_log::fetch(
                 Diagnostic::Progress,
@@ -179,7 +179,7 @@ unsafe extern "C" fn write(ctx: *mut c_void, bytes: Span) -> bool {
                 core::ptr::null(),
             );
         }
-        #[cfg(not(target_os = "none"))]
+        #[cfg(not(crust_shipping))]
         if let Some(diagnostic) = t.s.diagnostic {
             unsafe {
                 diagnostic(

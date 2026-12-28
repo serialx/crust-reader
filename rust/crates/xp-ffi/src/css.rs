@@ -2,7 +2,7 @@
 extern crate alloc;
 use alloc::{alloc::alloc, boxed::Box, vec::Vec};
 use core::alloc::Layout;
-#[cfg(not(target_os = "none"))]
+#[cfg(not(crust_shipping))]
 use core::ptr;
 use xp_core::css::{
     self, Diagnostic, Diagnostics, Error, Store, Stream, CACHE_BUFFER_BYTES, CACHE_VERSION,
@@ -76,7 +76,7 @@ impl Slice {
     }
 }
 
-#[cfg(not(target_os = "none"))]
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub extern "C" fn xp_css_create() -> *mut Css {
     Css::new().map_or(ptr::null_mut(), Box::into_raw)
@@ -104,7 +104,7 @@ pub unsafe extern "C" fn xp_css_destroy(handle: *mut Css) {
 }
 /// # Safety
 /// Handle must be exclusively borrowed and live.
-#[cfg(not(target_os = "none"))]
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_css_clear(handle: *mut Css) {
     let h = &mut *handle;
@@ -118,7 +118,7 @@ pub unsafe extern "C" fn xp_css_clear(handle: *mut Css) {
 /// # Safety
 /// Handle is live and exclusive. Input points to len readable bytes, or null with zero len.
 /// end marks the stylesheet boundary; 0/1/2 are Complete/Partial/Error.
-#[cfg(not(target_os = "none"))]
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_css_feed(handle: *mut Css, data: *const u8, len: usize, end: u8) -> u8 {
     feed(handle, data, len, end, ptr::null(), b"")
@@ -176,7 +176,7 @@ pub(crate) unsafe fn feed(
 /// # Safety
 /// Handle and all slices are borrowed for the call. Ancestors point to count valid records.
 /// out points to a writable StyleView, disjoint from all inputs and the handle.
-#[cfg(not(target_os = "none"))]
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_css_resolve(
     handle: *const Css,
@@ -204,7 +204,7 @@ pub unsafe extern "C" fn xp_css_resolve(
 }
 /// # Safety
 /// The input slice is readable and output is a writable, disjoint StyleView.
-#[cfg(not(target_os = "none"))]
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_css_inline(
     data: *const u8,
@@ -222,7 +222,7 @@ unsafe fn write_view(style: css::Style, out: *mut css::StyleView) -> u8 {
 }
 /// # Safety
 /// Slices are readable and out points to a writable Ancestor disjoint from them.
-#[cfg(not(target_os = "none"))]
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_css_ancestor(
     tag: Slice,
@@ -234,14 +234,14 @@ pub unsafe extern "C" fn xp_css_ancestor(
 }
 /// # Safety
 /// Handle is live and borrowed for the call.
-#[cfg(not(target_os = "none"))]
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_css_rule_count(handle: *const Css) -> usize {
     (&*handle).store.rule_count()
 }
 /// # Safety
 /// Handle is live and borrowed for the call.
-#[cfg(not(target_os = "none"))]
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_css_has_first_letter(handle: *const Css) -> u8 {
     u8::from((&*handle).store.has_first_letter())
@@ -388,7 +388,7 @@ impl CacheReader {
 /// # Safety
 /// Handle is live/exclusive. Input is borrowed readable bytes. First call after clear starts
 /// a cache; end validates the complete file. Returns 0 complete, 1 OOM, 2 invalid.
-#[cfg(not(target_os = "none"))]
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_css_cache_read(
     handle: *mut Css,
@@ -453,7 +453,7 @@ pub(crate) unsafe fn cache_read(
 }
 
 // Host oracles retain direct codec access without a firmware ABI.
-#[cfg(not(target_os = "none"))]
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_css_test_cache_write_begin(
     h: *mut Css,
@@ -463,7 +463,7 @@ pub unsafe extern "C" fn xp_css_test_cache_write_begin(
 ) -> i32 {
     cache_write_begin(h, complete, order, count)
 }
-#[cfg(not(target_os = "none"))]
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_css_test_cache_write(
     h: *mut Css,

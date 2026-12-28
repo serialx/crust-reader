@@ -125,7 +125,7 @@ struct Drawing<'a, 'b, 'c> {
     physical: &'a Physical,
     #[cfg(all(
         feature = "display-uc8253",
-        target_os = "none",
+        crust_shipping,
         not(feature = "reader-strips"),
         not(feature = "app-test")
     ))]
@@ -164,7 +164,7 @@ impl Drawing<'_, '_, '_> {
 }
 #[cfg(all(
     feature = "display-uc8253",
-    target_os = "none",
+    crust_shipping,
     not(feature = "reader-strips"),
     not(feature = "app-test")
 ))]
@@ -173,7 +173,7 @@ impl Drawing<'_, '_, '_> {
 pub(in crate::app::epub) struct Loan<'a>(&'a Drawing<'a, 'a, 'a>);
 #[cfg(all(
     feature = "display-uc8253",
-    target_os = "none",
+    crust_shipping,
     not(feature = "reader-strips"),
     not(feature = "app-test")
 ))]
@@ -320,7 +320,7 @@ unsafe fn show(
         // Native capture can compact the finished scene anywhere in this arena.
         #[cfg(all(
             feature = "display-uc8253",
-            target_os = "none",
+            crust_shipping,
             not(feature = "reader-strips"),
             not(feature = "app-test")
         ))]
@@ -351,7 +351,7 @@ impl Toolbar {
     ) -> Result<u16, Error> {
         #[cfg(all(
             feature = "display-uc8253",
-            target_os = "none",
+            crust_shipping,
             not(feature = "reader-strips"),
             not(feature = "app-test")
         ))]
@@ -433,7 +433,7 @@ mod tests;
 
 #[cfg(all(
     feature = "display-uc8253",
-    target_os = "none",
+    crust_shipping,
     not(feature = "reader-strips"),
     not(feature = "app-test")
 ))]
@@ -446,7 +446,7 @@ impl Toolbar {
 
 #[cfg(all(
     feature = "display-uc8253",
-    target_os = "none",
+    crust_shipping,
     not(feature = "reader-strips"),
     not(feature = "app-test")
 ))]

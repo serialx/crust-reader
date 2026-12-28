@@ -36,7 +36,7 @@ pub(super) unsafe fn current_plan() -> *mut c_void {
 /// The 28x28 Mask1 image of the delete key.
 #[cfg(all(
     feature = "display-uc8253",
-    target_os = "none",
+    crust_shipping,
     not(any(feature = "app-test", feature = "simple-band-compare"))
 ))]
 pub(super) unsafe fn key_delete() -> *const u8 {
@@ -50,7 +50,7 @@ pub(super) unsafe fn draw(id: u32, rect: Rect, clip: Rect, paint: u8) {
 }
 
 /// The 32x32 mask of a row in the Settings root.
-#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+#[cfg(all(feature = "display-uc8253", crust_shipping))]
 pub(super) unsafe fn settings_bits(row: usize) -> *const u8 {
     let icons = &XP_READER_ICONS.settings32;
     icons.get(row).copied().unwrap_or(core::ptr::null())
@@ -314,7 +314,7 @@ pub(super) const BOOKMARK: u32 = 0;
 pub(super) const TRASH: u32 = 1;
 pub(super) const KEY_DELETE: u32 = 3;
 /// The mask of a list icon and its side.
-#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+#[cfg(all(feature = "display-uc8253", crust_shipping))]
 pub(super) unsafe fn list(id: u32) -> (*const u8, u16) {
     let icons = &XP_READER_ICONS;
     match id {

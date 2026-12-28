@@ -340,7 +340,7 @@ pub unsafe extern "C" fn xp_book_tag_hidden(name: *const u8, length: usize) -> u
         .iter()
         .any(|tag| name.eq_ignore_ascii_case(tag)) as u8
 }
-#[cfg(not(target_os = "none"))]
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub extern "C" fn xp_book_image_dimensions(width: i64, height: i64) -> u8 {
     image_dimensions(width, height)

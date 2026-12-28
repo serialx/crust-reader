@@ -10,14 +10,14 @@ use xp_ui::scene::Refresh;
 #[cfg(all(
     feature = "display-uc8253",
     not(feature = "reader-strips"),
-    target_os = "none"
+    crust_shipping
 ))]
 #[path = "resident.rs"]
 mod resident;
 #[cfg(all(
     feature = "display-uc8253",
     not(feature = "reader-strips"),
-    target_os = "none"
+    crust_shipping
 ))]
 pub(super) use resident::Displayed;
 
@@ -28,7 +28,7 @@ pub(super) struct Leaves {
     #[cfg(all(
         feature = "display-uc8253",
         not(feature = "reader-strips"),
-        target_os = "none"
+        crust_shipping
     ))]
     source_identity: unsafe extern "C" fn(*mut c_void) -> u32,
     #[cfg(not(feature = "band-only"))]
@@ -163,7 +163,7 @@ impl Session {
         #[cfg(all(
             feature = "display-uc8253",
             not(feature = "reader-strips"),
-            target_os = "none"
+            crust_shipping
         ))]
         if app
             .epub
@@ -201,7 +201,7 @@ impl Session {
         #[cfg(all(
             feature = "display-uc8253",
             not(feature = "reader-strips"),
-            target_os = "none"
+            crust_shipping
         ))]
         unsafe {
             crate::app::scene::list::xp_native_source_forget(self.displayed.get().cast());

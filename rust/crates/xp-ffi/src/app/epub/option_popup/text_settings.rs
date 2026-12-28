@@ -5,9 +5,9 @@ use super::*;
 use xp_ui::scene::Refresh;
 
 pub(in crate::app) unsafe fn popup(services: &Resources, live: *mut c_void, source: *const c_void) {
-    #[cfg(not(all(feature = "display-uc8253", target_os = "none")))]
+    #[cfg(not(all(feature = "display-uc8253", crust_shipping)))]
     let _ = source;
-    #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+    #[cfg(all(feature = "display-uc8253", crust_shipping))]
     {
         let rows = &XP_EPUB_OPTIONS.rows;
         if !source.is_null() && (rows.source)() == source {
@@ -40,7 +40,7 @@ pub(in crate::app) unsafe fn popup(services: &Resources, live: *mut c_void, sour
 }
 
 /// The preview of the screen as a page below its caption.
-#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+#[cfg(all(feature = "display-uc8253", crust_shipping))]
 pub(in crate::app::epub) mod preview {
     use super::*;
     use crate::{

@@ -1,7 +1,7 @@
 #![allow(unsafe_code)]
 #[cfg(all(
     feature = "display-uc8253",
-    target_os = "none",
+    crust_shipping,
     not(feature = "simple-band-compare")
 ))]
 use super::menu_underlay::RowLabels as Labels;
@@ -30,16 +30,16 @@ pub(super) trait ChapterBook {
 }
 #[cfg(all(
     feature = "display-uc8253",
-    target_os = "none",
+    crust_shipping,
     not(feature = "simple-band-compare")
 ))]
 pub(super) use crate::app::row_presenter::chapter_cuts::Cuts;
-#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+#[cfg(all(feature = "display-uc8253", crust_shipping))]
 const _: () = assert!(ROWS == 24);
 /// The cuts that the commands of the shown list hold between two updates.
 #[cfg(all(
     feature = "display-uc8253",
-    target_os = "none",
+    crust_shipping,
     not(feature = "simple-band-compare")
 ))]
 mod saved {
@@ -112,7 +112,7 @@ mod saved {
 struct ChapterRows<'a> {
     #[cfg(all(
         feature = "display-uc8253",
-        target_os = "none",
+        crust_shipping,
         not(feature = "simple-band-compare")
     ))]
     cuts: *mut Cuts,
@@ -158,7 +158,7 @@ fn chapter_text(
 }
 #[cfg(all(
     feature = "display-uc8253",
-    target_os = "none",
+    crust_shipping,
     not(feature = "simple-band-compare")
 ))]
 #[inline]
@@ -173,7 +173,7 @@ pub(super) fn replay_label(
 impl Rows for ChapterRows<'_> {
     #[cfg(all(
         feature = "display-uc8253",
-        target_os = "none",
+        crust_shipping,
         not(feature = "simple-band-compare")
     ))]
     fn chapter_cuts(&self) -> *mut Cuts {
@@ -181,7 +181,7 @@ impl Rows for ChapterRows<'_> {
     }
     #[cfg(all(
         feature = "display-uc8253",
-        target_os = "none",
+        crust_shipping,
         not(feature = "simple-band-compare")
     ))]
     fn replay_labels(&self) -> Labels {
@@ -207,7 +207,7 @@ impl list::Resources for ChapterRows<'_> {
             // A refill replaces the label bytes even if a later pass returns to the same first row.
             #[cfg(all(
                 feature = "display-uc8253",
-                target_os = "none",
+                crust_shipping,
                 not(feature = "simple-band-compare")
             ))]
             if let Some(cuts) = unsafe { self.cuts.as_mut() } {
@@ -264,7 +264,7 @@ impl Chapters {
         frame.list.forget_source();
         #[cfg(all(
             feature = "display-uc8253",
-            target_os = "none",
+            crust_shipping,
             not(feature = "simple-band-compare")
         ))]
         if let Some(clear) = frame.list.commands.as_mut_slice().first_mut() {
@@ -296,20 +296,20 @@ impl Chapters {
             unsafe { physical.sample_theme(services, &mut frame.list.theme, ThemeMode::List) };
         #[cfg(all(
             feature = "display-uc8253",
-            target_os = "none",
+            crust_shipping,
             not(feature = "simple-band-compare")
         ))]
         let mut cuts = Cuts::default();
         #[cfg(all(
             feature = "display-uc8253",
-            target_os = "none",
+            crust_shipping,
             not(feature = "simple-band-compare")
         ))]
         saved::read(&mut cuts, frame.list.commands.as_mut_slice(), &frame.window);
         let mut rows = ChapterRows {
             #[cfg(all(
                 feature = "display-uc8253",
-                target_os = "none",
+                crust_shipping,
                 not(feature = "simple-band-compare")
             ))]
             cuts: &raw mut cuts,
@@ -342,7 +342,7 @@ impl Chapters {
         let n = result.map(|prepared| prepared.list.command_count)?;
         #[cfg(all(
             feature = "display-uc8253",
-            target_os = "none",
+            crust_shipping,
             not(feature = "simple-band-compare")
         ))]
         saved::save(&cuts, frame.list.commands.as_mut_slice(), n);
@@ -352,7 +352,7 @@ impl Chapters {
 
 #[cfg(all(
     feature = "display-uc8253",
-    target_os = "none",
+    crust_shipping,
     not(feature = "simple-band-compare")
 ))]
 impl super::menu_underlay::ChapterNavigation {

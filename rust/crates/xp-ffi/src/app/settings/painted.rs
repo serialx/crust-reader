@@ -1,7 +1,7 @@
 //! The Settings list owners share the same synchronous view builder.
 //! Only the stable PaintedList and command tail survive a prepare. The layout
 //! callbacks borrow the frame for this call and are never used for replay.
-#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+#[cfg(all(feature = "display-uc8253", crust_shipping))]
 pub(in crate::app) mod recorded;
 #[cfg(not(feature = "band-only"))]
 use super::abi;
@@ -61,7 +61,7 @@ unsafe extern "C" fn row(raw: Io, i: u16, out: *mut list::DataRow) -> u8 {
 }
 
 pub(in crate::app) struct Prepared {
-    #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+    #[cfg(all(feature = "display-uc8253", crust_shipping))]
     bands: Option<recorded::Upload>,
     refresh: u8,
 }
@@ -71,7 +71,7 @@ impl Prepared {
         if refresh && self.refresh != 0 {
             (app.resources.refresh)(self.refresh)
         }
-        #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+        #[cfg(all(feature = "display-uc8253", crust_shipping))]
         if let Some(bands) = self.bands {
             bands.finish()
         }
@@ -174,15 +174,15 @@ impl Frame {
         if !frame.layout_rows(raw, n, arena, &mut scene) {
             return None;
         }
-        #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+        #[cfg(all(feature = "display-uc8253", crust_shipping))]
         let bands = {
             list.commands = arena.pointer();
             list.capacity = arena.capacity();
             recorded::prepare(app, list, &scene)
         };
-        #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+        #[cfg(all(feature = "display-uc8253", crust_shipping))]
         let shown = bands.is_some();
-        #[cfg(not(all(feature = "display-uc8253", target_os = "none")))]
+        #[cfg(not(all(feature = "display-uc8253", crust_shipping)))]
         let shown = false;
         if !shown {
             #[cfg(feature = "band-only")]
@@ -204,7 +204,7 @@ impl Frame {
             }
         }
         Some(Prepared {
-            #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+            #[cfg(all(feature = "display-uc8253", crust_shipping))]
             bands,
             refresh: scene.refresh,
         })

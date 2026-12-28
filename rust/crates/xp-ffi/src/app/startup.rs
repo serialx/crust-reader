@@ -29,7 +29,7 @@ use super::reader_layout::{
 
 #[cfg(any(
     not(feature = "band-only"),
-    all(feature = "display-uc8253", target_os = "none")
+    all(feature = "display-uc8253", crust_shipping)
 ))]
 pub(super) fn version() -> &'static CStr {
     // SAFETY: StartupResources supplies the terminated CROSSPOINT_VERSION literal.
@@ -246,7 +246,7 @@ fn present(
     };
     #[cfg(all(
         feature = "display-uc8253",
-        target_os = "none",
+        crust_shipping,
         not(any(feature = "simple-band-compare", feature = "app-test"))
     ))]
     unsafe {
@@ -258,7 +258,7 @@ fn present(
     }
     #[cfg(not(all(
         feature = "display-uc8253",
-        target_os = "none",
+        crust_shipping,
         not(any(feature = "simple-band-compare", feature = "app-test"))
     )))]
     buffered(app, screen, &scene, labels, slot);
@@ -266,7 +266,7 @@ fn present(
 
 #[cfg(not(all(
     feature = "display-uc8253",
-    target_os = "none",
+    crust_shipping,
     not(any(feature = "simple-band-compare", feature = "app-test"))
 )))]
 fn buffered(
@@ -309,7 +309,7 @@ unsafe extern "C" fn valid(_: *mut c_void, h: u32, generation: u32) -> u8 {
 
 #[cfg(not(all(
     feature = "display-uc8253",
-    target_os = "none",
+    crust_shipping,
     not(any(feature = "simple-band-compare", feature = "app-test"))
 )))]
 unsafe extern "C" fn resource(
@@ -375,16 +375,12 @@ fn build<'a>(
     arena.finish(Refresh::Fast, 1).ok()
 }
 
-#[cfg(all(
-    feature = "display-uc8253",
-    target_os = "none",
-    not(feature = "app-test")
-))]
+#[cfg(all(feature = "display-uc8253", crust_shipping, not(feature = "app-test")))]
 pub(super) mod splash;
 
 #[cfg(not(all(
     feature = "display-uc8253",
-    target_os = "none",
+    crust_shipping,
     not(any(feature = "simple-band-compare", feature = "app-test"))
 )))]
 impl Labels {
@@ -399,9 +395,5 @@ impl Labels {
     }
 }
 
-#[cfg(all(
-    feature = "display-uc8253",
-    target_os = "none",
-    not(feature = "app-test")
-))]
+#[cfg(all(feature = "display-uc8253", crust_shipping, not(feature = "app-test")))]
 pub(super) mod replay;

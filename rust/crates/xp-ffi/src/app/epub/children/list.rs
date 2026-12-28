@@ -19,7 +19,7 @@ pub(super) trait Rows: list::Resources {
     fn text(&self, handle: u32) -> Option<abi::Text>;
     #[cfg(all(
         feature = "display-uc8253",
-        target_os = "none",
+        crust_shipping,
         not(feature = "simple-band-compare")
     ))]
     fn chapter_cuts(&self) -> *mut super::chapter_view::Cuts {
@@ -30,7 +30,7 @@ pub(super) trait Rows: list::Resources {
     }
     #[cfg(all(
         feature = "display-uc8253",
-        target_os = "none",
+        crust_shipping,
         not(feature = "simple-band-compare")
     ))]
     fn replay_labels(&self) -> super::menu_underlay::RowLabels;
@@ -42,7 +42,7 @@ pub(super) trait Rows: list::Resources {
         false
     }
 }
-#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+#[cfg(all(feature = "display-uc8253", crust_shipping))]
 #[repr(C)]
 #[derive(Clone, Copy, Default)]
 pub(in crate::app) struct HeaderSample {
@@ -54,19 +54,19 @@ pub(in crate::app) struct HeaderSample {
 /// The picture of a list. Its drop after the refresh publishes a recorded one.
 #[cfg(all(
     feature = "display-uc8253",
-    target_os = "none",
+    crust_shipping,
     not(feature = "simple-band-compare")
 ))]
 pub(super) type Painted = Option<super::displayed::Live>;
 #[cfg(not(all(
     feature = "display-uc8253",
-    target_os = "none",
+    crust_shipping,
     not(feature = "simple-band-compare")
 )))]
 pub(super) type Painted = ();
 #[cfg(all(
     feature = "display-uc8253",
-    target_os = "none",
+    crust_shipping,
     not(feature = "simple-band-compare")
 ))]
 pub(super) fn data(text: Option<abi::Text>) -> *const u8 {
@@ -81,7 +81,7 @@ pub(super) struct Drawing<'a> {
 impl Drawing<'_> {
     #[cfg(all(
         feature = "display-uc8253",
-        target_os = "none",
+        crust_shipping,
         not(feature = "simple-band-compare")
     ))]
     pub(super) unsafe extern "C" fn label(context: *mut c_void, handle: u32) -> *const u8 {
@@ -194,13 +194,13 @@ pub(super) struct Presentation<'a> {
     pub(super) frame: &'a ListFrame,
     #[cfg(all(
         feature = "display-uc8253",
-        target_os = "none",
+        crust_shipping,
         not(feature = "simple-band-compare")
     ))]
     pub(super) header: Option<HeaderSample>,
     #[cfg(all(
         feature = "display-uc8253",
-        target_os = "none",
+        crust_shipping,
         not(feature = "simple-band-compare")
     ))]
     _source: Painted,
@@ -248,7 +248,7 @@ impl ListFrame {
         };
         #[cfg(all(
             feature = "display-uc8253",
-            target_os = "none",
+            crust_shipping,
             not(feature = "simple-band-compare")
         ))]
         if allow_bands {
@@ -288,13 +288,13 @@ impl ListFrame {
             frame: self,
             #[cfg(all(
                 feature = "display-uc8253",
-                target_os = "none",
+                crust_shipping,
                 not(feature = "simple-band-compare")
             ))]
             header: None,
             #[cfg(all(
                 feature = "display-uc8253",
-                target_os = "none",
+                crust_shipping,
                 not(feature = "simple-band-compare")
             ))]
             _source: None,

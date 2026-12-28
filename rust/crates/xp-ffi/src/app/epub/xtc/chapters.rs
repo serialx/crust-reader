@@ -14,9 +14,9 @@ use xp_ui::{
     xtc,
 };
 
-#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+#[cfg(all(feature = "display-uc8253", crust_shipping))]
 mod cuts;
-#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+#[cfg(all(feature = "display-uc8253", crust_shipping))]
 mod replay;
 
 struct List {
@@ -31,7 +31,7 @@ struct List {
 struct Frame {
     owner: *const Chapters,
     label: unsafe extern "C" fn(&Chapters, u32) -> *const u8,
-    #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+    #[cfg(all(feature = "display-uc8253", crust_shipping))]
     shown: Cell<*mut replay::Shown>,
     commands: UnsafeCell<[Command; 78]>,
     hits: [UnsafeCell<[Interaction; 32]>; 2],
@@ -114,7 +114,7 @@ impl Chapters {
     fn rows(&self) -> &[XpXtcChapterRow] {
         unsafe { core::slice::from_raw_parts(self.rows, usize::from(self.count)) }
     }
-    #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+    #[cfg(all(feature = "display-uc8253", crust_shipping))]
     fn named(&self, h: u32) -> bool {
         self.rows()
             .get(h.wrapping_sub(1) as usize)
@@ -164,7 +164,7 @@ impl Chapters {
                 ptr::addr_of_mut!((*p).hits).write_bytes(0, 1);
                 ptr::addr_of_mut!((*p).owner).write(self);
                 ptr::addr_of_mut!((*p).label).write(Self::label);
-                #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+                #[cfg(all(feature = "display-uc8253", crust_shipping))]
                 ptr::addr_of_mut!((*p).shown).write(Cell::new(ptr::null_mut()));
                 let mut hints = [STR_BACK, STR_SELECT, STR_DIR_UP, STR_DIR_DOWN]
                     .map(|id| app.resources.translate(id).data);
@@ -180,7 +180,7 @@ impl Chapters {
         app.request(false);
     }
     pub(in crate::app) fn exit(&self, app: &App) {
-        #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+        #[cfg(all(feature = "display-uc8253", crust_shipping))]
         if let Some(frame) = self.frame.get() {
             unsafe { frame.forget() };
         }
@@ -256,7 +256,7 @@ impl Chapters {
     }
     #[cfg(any(
         not(feature = "band-only"),
-        all(feature = "display-uc8253", target_os = "none")
+        all(feature = "display-uc8253", crust_shipping)
     ))]
     fn publish(&self) {
         self.list.with(|list| {
@@ -275,12 +275,12 @@ impl Chapters {
         let (snapshot, bank, rejected) = self
             .list
             .with(|list| (list.state, list.build, list.gate.failed()));
-        #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+        #[cfg(all(feature = "display-uc8253", crust_shipping))]
         let bands = {
             use super::super::render_resources::physical::{Physical, Query};
             app::app().unwrap().epub.query(Query::UsesBandPath) != 0
         };
-        #[cfg(not(all(feature = "display-uc8253", target_os = "none")))]
+        #[cfg(not(all(feature = "display-uc8253", crust_shipping)))]
         let bands = false;
         let ok = (!bands || !rejected) && unsafe { self.draw(frame, snapshot, bank, bands) };
         if !ok {
@@ -298,9 +298,9 @@ impl Chapters {
     }
 
     unsafe fn draw(&self, frame: &Frame, snapshot: ListState, bank: usize, _bands: bool) -> bool {
-        #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+        #[cfg(all(feature = "display-uc8253", crust_shipping))]
         let mut cuts = cuts::Cuts::new();
-        #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+        #[cfg(all(feature = "display-uc8253", crust_shipping))]
         if _bands {
             frame.take_cuts(&mut cuts);
         }
@@ -337,7 +337,7 @@ impl Chapters {
         self.scroll.set(snapshot.pending_scroll);
         self.hits.set(scene.interactions.len());
         self.next.set(next);
-        #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+        #[cfg(all(feature = "display-uc8253", crust_shipping))]
         if _bands {
             return self.present(frame, &scene, bank, &mut cuts);
         }

@@ -1,6 +1,6 @@
 //! Identities of the illustrations in the last completed reader page. The render lock owns this descriptor.
 use super::*;
-#[cfg(target_os = "none")]
+#[cfg(crust_shipping)]
 use core::sync::atomic::{AtomicPtr, Ordering};
 
 pub(crate) enum Fingerprints {
@@ -29,7 +29,7 @@ impl Fingerprints {
     }
 }
 
-#[cfg(target_os = "none")]
+#[cfg(crust_shipping)]
 #[repr(C)]
 pub(crate) struct ReaderImages {
     pub(crate) reader: *mut c_void,
@@ -38,7 +38,7 @@ pub(crate) struct ReaderImages {
     layout: u32,
     committed_peer: [u8; 32],
 }
-#[cfg(target_os = "none")]
+#[cfg(crust_shipping)]
 impl ReaderImages {
     pub(crate) fn new(reader: *mut c_void) -> Self {
         Self {
@@ -53,22 +53,22 @@ impl ReaderImages {
 
 /// The registry of the open reader (app/epub/render/pages.rs), which starts with
 /// this descriptor. Null while no resident page is open. The render lock guards it.
-#[cfg(target_os = "none")]
+#[cfg(crust_shipping)]
 pub(crate) static REGISTRY: AtomicPtr<ReaderImages> = AtomicPtr::new(ptr::null_mut());
-#[cfg(target_os = "none")]
+#[cfg(crust_shipping)]
 fn registry() -> *mut ReaderImages {
     REGISTRY.load(Ordering::Relaxed)
 }
 
 // The caller holds the render lock and has already admitted this reader's registry.
-#[cfg(target_os = "none")]
+#[cfg(crust_shipping)]
 pub(crate) unsafe fn committed_peer() -> Option<*mut [u8; 32]> {
     let registry = registry().as_mut()?;
     Some(&raw mut registry.committed_peer)
 }
 
 pub(crate) fn publish_peer(_peer: Option<[u8; 32]>) {
-    #[cfg(target_os = "none")]
+    #[cfg(crust_shipping)]
     if let Some(value) = _peer {
         unsafe {
             if let Some(slot) = committed_peer() {
@@ -80,7 +80,7 @@ pub(crate) fn publish_peer(_peer: Option<[u8; 32]>) {
 
 // The reader owns the array on a multiple-image page. The scalar lives in ImageReceipt.
 pub(crate) fn publish(layout: u32, values: Fingerprints) {
-    #[cfg(target_os = "none")]
+    #[cfg(crust_shipping)]
     unsafe {
         let Some(record) = registry().as_mut() else {
             return;
@@ -99,7 +99,7 @@ pub(crate) fn publish(layout: u32, values: Fingerprints) {
             record.values = alloc::boxed::Box::into_raw(values.into_boxed_slice()).cast();
         }
     }
-    #[cfg(not(target_os = "none"))]
+    #[cfg(not(crust_shipping))]
     let _ = (layout, values);
 }
 
@@ -112,7 +112,7 @@ pub(super) fn expected(
     if count == 1 && single.is_some() {
         return single;
     }
-    #[cfg(target_os = "none")]
+    #[cfg(crust_shipping)]
     unsafe {
         let record = registry().as_ref()?;
         if count == 1 {
@@ -122,7 +122,7 @@ pub(super) fn expected(
             return Some(*record.values.add(index));
         }
     }
-    #[cfg(not(target_os = "none"))]
+    #[cfg(not(crust_shipping))]
     let _ = (layout, index);
     None
 }

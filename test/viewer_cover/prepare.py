@@ -115,7 +115,8 @@ extern "C" void set_mode(uint8_t value) { SETTINGS.sleepScreen = value; }
     change(src, "array.inc", "new (std::nothrow)", "new (BufferRequest{})")
     src["hal.inc"] = src["hal.inc"].replace("new (std::nothrow)", "new (HandleRequest{})")
     # The native host runs both shipping save paths, with a per-case panel.
-    change(src, "save.rs", '        #[cfg(all(feature = "display-uc8253", target_os = "none"))]\n', "")
+    condition = "crust_shipping" if side == "live" else 'target_os = "none"'
+    change(src, "save.rs", f'        #[cfg(all(feature = "display-uc8253", {condition}))]\n', "")
     change(src, "save.rs", "pub(super) fn save_bands", "fn save_bands")
     src["save.rs"] = "impl Screen<'_> {\n" + src["save.rs"] + "}\n"
     change(src, "pixels.rs", "#[optimize(speed)]", "")

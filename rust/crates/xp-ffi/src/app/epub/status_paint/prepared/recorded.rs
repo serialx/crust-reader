@@ -393,7 +393,7 @@ impl Preview {
     pub(crate) fn reset(&mut self) {
         self.pending = ptr::null_mut();
     }
-    #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+    #[cfg(all(feature = "display-uc8253", crust_shipping))]
     /// Choose the position of the caption and the preview for a new picture.
     #[inline(never)]
     pub(crate) unsafe fn place(&mut self) -> (i16, i16) {

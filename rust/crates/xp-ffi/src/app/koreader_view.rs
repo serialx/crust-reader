@@ -168,14 +168,14 @@ pub(super) mod paint {
 
     #[cfg(all(
         feature = "display-uc8253",
-        target_os = "none",
+        crust_shipping,
         not(feature = "simple-band-compare")
     ))]
     use super::replay::Bands;
 
     #[cfg(all(
         feature = "display-uc8253",
-        target_os = "none",
+        crust_shipping,
         not(feature = "simple-band-compare")
     ))]
     mod bands {
@@ -304,7 +304,7 @@ pub(super) mod paint {
 
     #[cfg(all(
         feature = "display-uc8253",
-        target_os = "none",
+        crust_shipping,
         not(feature = "simple-band-compare")
     ))]
     #[inline(never)]
@@ -320,7 +320,7 @@ pub(super) mod paint {
 
     #[cfg(all(
         feature = "display-uc8253",
-        target_os = "none",
+        crust_shipping,
         not(feature = "simple-band-compare")
     ))]
     #[inline(never)]
@@ -362,7 +362,7 @@ pub(super) mod paint {
         };
         #[cfg(all(
             feature = "display-uc8253",
-            target_os = "none",
+            crust_shipping,
             not(feature = "simple-band-compare")
         ))]
         if let Some(bands) = view.bands.cast::<Bands>().as_mut() {
@@ -380,7 +380,7 @@ pub(super) mod paint {
         {
             return false;
         }
-        #[cfg(all(feature = "simple-band-compare", target_os = "none"))]
+        #[cfg(all(feature = "simple-band-compare", crust_shipping))]
         let painted = {
             // Only the diagnostic presentation borrows a separate header title.
             let header = &*scene.commands.add(1);
@@ -392,7 +392,7 @@ pub(super) mod paint {
                 &paint,
             )
         };
-        #[cfg(not(all(feature = "simple-band-compare", target_os = "none")))]
+        #[cfg(not(all(feature = "simple-band-compare", crust_shipping)))]
         let painted = scene::paint_current(scene, &paint);
         if painted != 0 {
             (view.publish)(view.owner, scene);

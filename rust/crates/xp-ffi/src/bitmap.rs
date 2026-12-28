@@ -86,7 +86,7 @@ impl xp_core::image::bmp::File for Hal {
 
 /// Room for one `HalFile`; Bitmap.cpp checks its size.
 #[repr(C)]
-pub(crate) struct Slot([usize; if cfg!(target_os = "none") { 3 } else { 40 }]);
+pub(crate) struct Slot([usize; if cfg!(crust_shipping) { 3 } else { 40 }]);
 
 /// A BMP with its own file handle. It opens in place, so the owner chooses the
 /// block and there is no second allocation.

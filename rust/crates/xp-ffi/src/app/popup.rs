@@ -8,7 +8,7 @@ use core::{mem::MaybeUninit, ptr, slice};
 use xp_core::{glyph::Surface, strip::Strip};
 #[cfg(all(
     feature = "display-uc8253",
-    target_os = "none",
+    crust_shipping,
     not(any(test, feature = "app-test"))
 ))]
 use xp_ui::{
@@ -29,20 +29,12 @@ pub struct Facts {
 }
 const _: () = assert!(core::mem::size_of::<Facts>() == 40);
 
-#[cfg(all(
-    feature = "display-uc8253",
-    target_os = "none",
-    not(feature = "app-test")
-))]
+#[cfg(all(feature = "display-uc8253", crust_shipping, not(feature = "app-test")))]
 extern "C" {
     fn xp_native_restore_navigation(expected: super::scene::list::Replay) -> bool;
 }
 
-#[cfg(all(
-    feature = "display-uc8253",
-    target_os = "none",
-    not(feature = "app-test")
-))]
+#[cfg(all(feature = "display-uc8253", crust_shipping, not(feature = "app-test")))]
 pub(super) fn book_index_complete() {
     use super::epub::display::{Physical, Query};
     use xp_ui::app::Services;
@@ -55,11 +47,7 @@ pub(super) fn book_index_complete() {
     unsafe { super::scene::overlay::clear_canvas() };
 }
 
-#[cfg(all(
-    feature = "display-uc8253",
-    target_os = "none",
-    not(feature = "app-test")
-))]
+#[cfg(all(feature = "display-uc8253", crust_shipping, not(feature = "app-test")))]
 pub(super) fn restore_navigation() -> bool {
     use super::epub::display::{Physical, Query};
     use xp_ui::app::Services;
@@ -72,11 +60,7 @@ pub(super) fn restore_navigation() -> bool {
     unsafe { xp_native_restore_navigation(super::startup::splash::xp_splash_replay) }
 }
 
-#[cfg(all(
-    feature = "display-uc8253",
-    target_os = "none",
-    not(feature = "app-test")
-))]
+#[cfg(all(feature = "display-uc8253", crust_shipping, not(feature = "app-test")))]
 fn render_held(app: &super::App) -> bool {
     // SAFETY: The runtime and its non-recursive render lock live with the app.
     unsafe { (app.runtime.render_owned_by_current_task_retire_p18)() != 0 }
@@ -85,7 +69,7 @@ fn render_held(app: &super::App) -> bool {
 /// Send the screen below the shown popup again. A refusal keeps the last picture.
 #[cfg(all(
     feature = "display-uc8253",
-    target_os = "none",
+    crust_shipping,
     not(any(test, feature = "app-test"))
 ))]
 pub(super) unsafe fn redraw_shown() {
@@ -100,7 +84,7 @@ pub(super) unsafe fn redraw_shown() {
 #[cfg(all(
     feature = "display-uc8253",
     feature = "band-only",
-    target_os = "none",
+    crust_shipping,
     not(any(test, feature = "app-test"))
 ))]
 pub(super) unsafe fn white_popup(text: Text) -> bool {
@@ -119,7 +103,7 @@ pub(super) unsafe fn white_popup(text: Text) -> bool {
 #[cfg(all(
     feature = "display-uc8253",
     feature = "band-only",
-    target_os = "none",
+    crust_shipping,
     not(any(test, feature = "app-test"))
 ))]
 #[inline(never)]
@@ -160,7 +144,7 @@ pub(super) unsafe fn measure_notice(
 /// Measure one centered label in the current orientation.
 #[cfg(all(
     feature = "display-uc8253",
-    target_os = "none",
+    crust_shipping,
     not(any(test, feature = "app-test"))
 ))]
 #[inline(never)]
@@ -177,7 +161,7 @@ pub(super) unsafe fn label_bounds(facts: &Facts, text: &[u8]) -> Bounds {
 /// and measures the bounds first, so that both font walks do not nest.
 #[cfg(all(
     feature = "display-uc8253",
-    target_os = "none",
+    crust_shipping,
     not(any(test, feature = "app-test"))
 ))]
 #[inline(never)]
@@ -241,7 +225,7 @@ pub(super) unsafe fn record_label(
 
 #[cfg(all(
     feature = "display-uc8253",
-    target_os = "none",
+    crust_shipping,
     not(any(test, feature = "app-test"))
 ))]
 /// Record a label and its bar. The font walks of both calls do not nest.
@@ -262,7 +246,7 @@ pub(super) unsafe fn label(
 
 #[cfg(all(
     feature = "display-uc8253",
-    target_os = "none",
+    crust_shipping,
     not(any(test, feature = "app-test"))
 ))]
 /// Record a bar whose label is gone.
@@ -318,7 +302,7 @@ pub(super) unsafe fn record_bar(
 
 #[cfg(all(
     feature = "display-uc8253",
-    target_os = "none",
+    crust_shipping,
     not(any(test, feature = "app-test"))
 ))]
 /// Where a popup of a Rust caller goes.
@@ -336,7 +320,7 @@ pub(super) enum Place {
 /// It returns before the popup is drawn, so its frame is not below a replay.
 #[cfg(all(
     feature = "display-uc8253",
-    target_os = "none",
+    crust_shipping,
     not(any(test, feature = "app-test"))
 ))]
 #[inline(never)]
@@ -358,7 +342,7 @@ unsafe fn place_label(message: *const u8, bounds: &mut [i32; 4]) -> bool {
 /// None means that the panel does not take bands. A refused popup keeps the last picture.
 #[cfg(all(
     feature = "display-uc8253",
-    target_os = "none",
+    crust_shipping,
     not(any(test, feature = "app-test"))
 ))]
 #[inline(never)]
@@ -388,7 +372,7 @@ pub(super) unsafe fn over_bands(
 }
 #[cfg(all(
     feature = "display-uc8253",
-    target_os = "none",
+    crust_shipping,
     not(any(test, feature = "app-test"))
 ))]
 pub(in crate::app) unsafe extern "C" fn fast(_: *mut core::ffi::c_void) {
@@ -414,7 +398,7 @@ impl Resources {
         }
         #[cfg(not(any(test, feature = "app-test")))]
         {
-            #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+            #[cfg(all(feature = "display-uc8253", crust_shipping))]
             {
                 let mut bounds = [0; 4];
                 if over_bands(text.data, &mut bounds, 0, Place::Shown).is_some() {
@@ -443,7 +427,7 @@ impl Resources {
         }
         #[cfg(not(any(test, feature = "app-test")))]
         {
-            #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+            #[cfg(all(feature = "display-uc8253", crust_shipping))]
             {
                 let mut bounds = [rect.x, rect.y, rect.w, rect.h].map(i32::from);
                 if over_bands(ptr::null(), &mut bounds, percent, Place::Shown).is_some() {

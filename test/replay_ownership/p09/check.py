@@ -10,7 +10,7 @@ target = Path(sys.argv[1])
 with TemporaryDirectory() as temp:
     work = Path(temp)
     probe = work / "probe.rs"
-    device = '#[cfg(all(feature = "display-uc8253", target_os = "none"))]\n'
+    device = '#[cfg(all(feature = "display-uc8253", crust_shipping))]\n'
     text = source.read_text()
     assert text.count(device) == 7, "Review the device code of the probe"
     host = text.index('#[cfg(not(all(feature = "display-uc8253"')  # Its last item: a build without lists.

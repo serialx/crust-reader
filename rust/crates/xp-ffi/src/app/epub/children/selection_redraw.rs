@@ -86,10 +86,10 @@ unsafe fn capture(
     )
 }
 
-#[cfg(target_os = "none")]
+#[cfg(crust_shipping)]
 use crate::app::epub::children::selection_render;
 
-#[cfg(target_os = "none")]
+#[cfg(crust_shipping)]
 unsafe fn page(
     frame: &selection_render::Frame,
     painted: &xp_ui::dictionary::selection::Painted,
@@ -104,7 +104,7 @@ unsafe fn page(
     }
 }
 
-#[cfg(target_os = "none")]
+#[cfg(crust_shipping)]
 unsafe extern "C" fn replay(
     owner: *const c_void,
     _: &Sample,
@@ -143,7 +143,7 @@ unsafe extern "C" fn feed(ctx: *mut c_void, buf: *mut u8, first: u16, rows: u16)
     0
 }
 
-#[cfg(target_os = "none")]
+#[cfg(crust_shipping)]
 #[inline(never)]
 pub(in crate::app::epub::children) unsafe fn present(
     owner: selection_render::Source,

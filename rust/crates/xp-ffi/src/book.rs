@@ -1,8 +1,8 @@
 use xp_core::book;
-#[cfg(not(target_os = "none"))]
+#[cfg(not(crust_shipping))]
 use xp_core::book::Services;
 
-#[cfg(not(target_os = "none"))]
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub extern "C" fn xp_book_epub_key(
     hash: u64,
@@ -14,7 +14,7 @@ pub extern "C" fn xp_book_epub_key(
     len
 }
 
-#[cfg(not(target_os = "none"))]
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_book_load(
     services: *const Services,
@@ -36,7 +36,7 @@ pub extern "C" fn xp_book_progress(
 ) -> f32 {
     book::progress(book_size, previous, current, fraction)
 }
-#[cfg(not(target_os = "none"))]
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_book_css_observe(
     entries: *mut book::css::CssEntry,

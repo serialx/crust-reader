@@ -84,7 +84,7 @@ impl Child {
         self.app.navigation.queue(Transition::Pop);
     }
     fn forget(&self) {
-        #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+        #[cfg(all(feature = "display-uc8253", crust_shipping))]
         app::scene::shown_list::withdraw(self.commands.get());
     }
     #[inline(never)]

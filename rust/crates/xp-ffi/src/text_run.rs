@@ -81,7 +81,7 @@ impl<'a> Run<'a> {
     }
     #[cfg(any(
         feature = "simple-band-compare",
-        all(feature = "display-uc8253", target_os = "none")
+        all(feature = "display-uc8253", crust_shipping)
     ))]
     #[allow(clippy::too_many_arguments)]
     pub(crate) unsafe fn replay(
@@ -190,7 +190,7 @@ impl<'a> Run<'a> {
             style,
             black,
             |provider, resolved, len, context, paint| {
-                #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+                #[cfg(all(feature = "display-uc8253", crust_shipping))]
                 if !plan.is_null() {
                     // The first field is the same glyph context as the native run. This miss
                     // handler also enables file-backed UI glyph placements during recording.
@@ -234,7 +234,7 @@ impl<'a> Run<'a> {
 
     #[cfg(all(
         feature = "display-uc8253",
-        target_os = "none",
+        crust_shipping,
         not(feature = "simple-band-compare")
     ))]
     #[inline(never)]

@@ -1,6 +1,6 @@
 //! The screen services below a dictionary publication. The host test replaces this module.
 use super::{publication::Loan, redraw};
-#[cfg(target_os = "none")]
+#[cfg(crust_shipping)]
 use crate::app::epub::{option_popup, render::actions};
 pub(super) use crate::app::{
     abi::Text,
@@ -49,15 +49,15 @@ pub(super) unsafe fn publish(owner: Raw, replay: Replay) {
     xp_native_replay_publish(owner, replay)
 }
 pub(super) unsafe fn forget(owner: Raw) {
-    #[cfg(target_os = "none")]
+    #[cfg(crust_shipping)]
     crate::app::scene::list::xp_native_source_forget(owner);
-    #[cfg(not(target_os = "none"))]
+    #[cfg(not(crust_shipping))]
     let _ = owner;
 }
 pub(super) unsafe fn publish_geometry(popup: Raw) {
-    #[cfg(target_os = "none")]
+    #[cfg(crust_shipping)]
     option_popup::selection::publish(popup);
-    #[cfg(not(target_os = "none"))]
+    #[cfg(not(crust_shipping))]
     let _ = popup;
 }
 pub(super) unsafe fn refresh() {
@@ -86,10 +86,10 @@ pub(super) unsafe fn target() -> GlyphTarget {
 
 /// Put the live dialog over the page. The rows are consumed in every case.
 pub(super) unsafe fn wrap(rows: Loan, popup: Raw, selection: i32, repeat: bool) -> Option<Loan> {
-    #[cfg(all(target_os = "none", feature = "band-only"))]
+    #[cfg(all(crust_shipping, feature = "band-only"))]
     return option_popup::page::wrap(rows, popup, selection, repeat);
     // Only the C3 band profiles show a dialog over a page.
-    #[cfg(not(all(target_os = "none", feature = "band-only")))]
+    #[cfg(not(all(crust_shipping, feature = "band-only")))]
     {
         let _ = (rows, popup, selection, repeat);
         None
@@ -108,7 +108,7 @@ pub(super) unsafe fn actions(
     out: Raw,
     repeat: bool,
 ) -> bool {
-    #[cfg(target_os = "none")]
+    #[cfg(crust_shipping)]
     return actions::replay(
         &actions::Source {
             owner: root.0,
@@ -123,7 +123,7 @@ pub(super) unsafe fn actions(
         repeat,
     );
     // The host has no action owner, so its lookup never has a message.
-    #[cfg(not(target_os = "none"))]
+    #[cfg(not(crust_shipping))]
     {
         let _ = (root.1, labels, remember);
         page(root.0, visit, context, out, repeat)

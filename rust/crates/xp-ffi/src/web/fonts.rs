@@ -55,7 +55,7 @@ pub struct Fonts {
         usize,
     ) -> bool,
     pub(super) page: Asset,
-    #[cfg(not(target_os = "none"))]
+    #[cfg(not(crust_shipping))]
     pub(super) diagnostic: unsafe extern "C" fn(*mut c_void, u32, Span, Span, usize, bool),
 }
 #[repr(u32)]
@@ -124,11 +124,11 @@ impl FontRequest<'_> {
         }
     }
     fn event(&self, event: Event, a: &[u8], b: &[u8], bytes: usize, valid: bool) {
-        #[cfg(target_os = "none")]
+        #[cfg(crust_shipping)]
         {
             crate::net_log::font(event, a, b, bytes, valid);
         }
-        #[cfg(not(target_os = "none"))]
+        #[cfg(not(crust_shipping))]
         unsafe {
             (self.fonts.diagnostic)(
                 self.r().ctx,

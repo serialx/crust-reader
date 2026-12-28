@@ -28,11 +28,7 @@ impl EpubSession {
         }
         let access = self.entry_resources();
         let loaded = self.load_book(&access, true, self.waiting_for_index_memory());
-        #[cfg(all(
-            feature = "display-uc8253",
-            target_os = "none",
-            not(feature = "app-test")
-        ))]
+        #[cfg(all(feature = "display-uc8253", crust_shipping, not(feature = "app-test")))]
         let loaded = if !loaded && self.waiting_for_index_memory() {
             unsafe { self.leaves.font_release(self.resources.font_owner) };
             let loaded = self.load_book(&access, false, true);
@@ -91,37 +87,21 @@ impl EpubSession {
     }
 
     pub(in crate::app) fn waiting_for_index_memory(&self) -> bool {
-        #[cfg(all(
-            feature = "display-uc8253",
-            target_os = "none",
-            not(feature = "app-test")
-        ))]
+        #[cfg(all(feature = "display-uc8253", crust_shipping, not(feature = "app-test")))]
         return self.model(|state| matches!(state.failure, LoadFailure::IndexMemory));
-        #[cfg(not(all(
-            feature = "display-uc8253",
-            target_os = "none",
-            not(feature = "app-test")
-        )))]
+        #[cfg(not(all(feature = "display-uc8253", crust_shipping, not(feature = "app-test"))))]
         false
     }
 
     fn index_shortage(&self, indexing: bool) {
-        #[cfg(all(
-            feature = "display-uc8253",
-            target_os = "none",
-            not(feature = "app-test")
-        ))]
+        #[cfg(all(feature = "display-uc8253", crust_shipping, not(feature = "app-test")))]
         if indexing {
             use super::render_resources::physical::{Physical, Query};
             if self.leaves.query(Query::UsesBandPath) != 0 {
                 self.model(|state| state.failure = LoadFailure::IndexMemory);
             }
         }
-        #[cfg(not(all(
-            feature = "display-uc8253",
-            target_os = "none",
-            not(feature = "app-test")
-        )))]
+        #[cfg(not(all(feature = "display-uc8253", crust_shipping, not(feature = "app-test"))))]
         let _ = indexing;
     }
 
@@ -209,11 +189,7 @@ impl EpubSession {
                 return false;
             }
         };
-        #[cfg(all(
-            feature = "display-uc8253",
-            target_os = "none",
-            not(feature = "app-test")
-        ))]
+        #[cfg(all(feature = "display-uc8253", crust_shipping, not(feature = "app-test")))]
         if uncached || indexing {
             crate::app::popup::book_index_complete();
         }

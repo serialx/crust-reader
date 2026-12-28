@@ -51,9 +51,9 @@ pub(super) unsafe fn paint_ordered(
         f.roles = f.buttons;
         f.follow = 0;
     }
-    #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+    #[cfg(all(feature = "display-uc8253", crust_shipping))]
     let plan = (super::text_paint::XP_APP_TEXT_FACTS.plan)(target.native);
-    #[cfg(not(all(feature = "display-uc8253", target_os = "none")))]
+    #[cfg(not(all(feature = "display-uc8253", crust_shipping)))]
     let plan = ptr::null_mut();
     if cache {
         target.glyphs.scanning = crate::font_runtime::scanning(target.fonts);
@@ -80,7 +80,7 @@ pub(in crate::app) struct Canvas<'a> {
     facts: &'a Facts,
 }
 
-#[cfg(target_os = "none")]
+#[cfg(crust_shipping)]
 pub(in crate::app) struct Front<'a> {
     pub(in crate::app) services: &'static abi::Resources,
     pub(in crate::app) target: &'a mut Target,
@@ -89,7 +89,7 @@ pub(in crate::app) struct Front<'a> {
     pub(in crate::app) labels: [abi::Text; 4],
 }
 
-#[cfg(target_os = "none")]
+#[cfg(crust_shipping)]
 impl Front<'_> {
     pub(super) fn band(
         &mut self,
@@ -116,7 +116,7 @@ impl Front<'_> {
 
 /// The viewer records into a plan before its frame is installed. The frame
 /// lends the space for the target, theme facts and physical order of the labels.
-#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+#[cfg(all(feature = "display-uc8253", crust_shipping))]
 pub(super) struct Recording {
     target: Target,
     cache: bool,
@@ -124,7 +124,7 @@ pub(super) struct Recording {
     labels: [abi::Text; 4],
 }
 
-#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+#[cfg(all(feature = "display-uc8253", crust_shipping))]
 impl Recording {
     #[inline(never)]
     pub(super) unsafe fn sample(
@@ -478,7 +478,7 @@ impl Canvas<'_> {
         let bytes = label.bytes().unwrap_or_default();
         #[cfg(any(
             feature = "simple-band-compare",
-            all(feature = "display-uc8253", target_os = "none")
+            all(feature = "display-uc8253", crust_shipping)
         ))]
         if !RECORD && self.facts.prepared != 0 {
             // The caller already set the portrait orientation and clip on this local loan.

@@ -26,7 +26,7 @@ fn pack(b: &mut Blocks, index: usize, from: usize) -> Option<()> {
         if n == SLOT || (index == 0 && n + 2 > pos) {
             return None;
         }
-        #[cfg(not(target_os = "none"))]
+        #[cfg(not(crust_shipping))]
         assert!(from != dst || base + n + 2 <= pos);
         let [len, byte] = b.get_mut(dst)?.get_mut(base + n..base + n + 2)? else {
             return None;

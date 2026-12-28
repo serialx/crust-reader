@@ -2,7 +2,7 @@
 //! The command tail remains available for sleep until the next draw or exit.
 use super::*;
 use crate::app::epub::option_popup;
-#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+#[cfg(all(feature = "display-uc8253", crust_shipping))]
 use crate::app::scene;
 use crate::app::{epub::manual_sync::paint::metrics, settings::painted::Frame as SharedFrame};
 use xp_ui::runtime::Publication;
@@ -11,7 +11,7 @@ pub(super) type Frame = SharedFrame;
 
 impl Editor {
     pub(super) fn forget(&self) {
-        #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+        #[cfg(all(feature = "display-uc8253", crust_shipping))]
         scene::shown_list::withdraw(self.commands.get());
     }
     #[inline(never)]
@@ -21,7 +21,7 @@ impl Editor {
         }
         unsafe {
             if (self.app.epub.popup_active)(self.popup) != 0 {
-                #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+                #[cfg(all(feature = "display-uc8253", crust_shipping))]
                 let source = {
                     let source = option_popup::current_source();
                     let arena = &*self.commands.get();
@@ -34,7 +34,7 @@ impl Editor {
                         ptr::null()
                     }
                 };
-                #[cfg(not(all(feature = "display-uc8253", target_os = "none")))]
+                #[cfg(not(all(feature = "display-uc8253", crust_shipping)))]
                 let source = ptr::null();
                 #[cfg(not(feature = "band-only"))]
                 if self.redraw.swap(false, Ordering::AcqRel) {

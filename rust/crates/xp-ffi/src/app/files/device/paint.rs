@@ -1,5 +1,5 @@
 use super::*;
-#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+#[cfg(all(feature = "display-uc8253", crust_shipping))]
 use crate::app::epub::children::{
     displayed::{self, Labels, Live, Rebuild, Rows as Displayed},
     list_navigation,
@@ -279,7 +279,7 @@ unsafe extern "C" fn text(p: *mut c_void, h: u32) -> *const u8 {
         .text(b.loan.view, h, Some(b.loan.feedback))
         .unwrap_or(ptr::null())
 }
-#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+#[cfg(all(feature = "display-uc8253", crust_shipping))]
 #[inline(never)]
 pub(in crate::app) unsafe fn replay_label(d: &Display, h: u32) -> *const u8 {
     let raw = d.visit.get();
@@ -307,10 +307,10 @@ unsafe extern "C" fn valid(_: *mut c_void, _: u32, g: u32) -> u8 {
 struct Target<'a> {
     fonts: &'a Fonts<'a>,
     /// The drop after the refresh publishes the record of this list.
-    #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+    #[cfg(all(feature = "display-uc8253", crust_shipping))]
     pending: Option<Live>,
 }
-#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+#[cfg(all(feature = "display-uc8253", crust_shipping))]
 impl Binding<'_> {
     fn labels(&mut self) -> Labels {
         Labels {
@@ -325,14 +325,14 @@ impl Binding<'_> {
 }
 /// Preserve the physical plan budget for an untruncated path containing thousands of
 /// combining marks.
-#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+#[cfg(all(feature = "display-uc8253", crust_shipping))]
 fn long_header(loan: &Loan<'_>) -> bool {
     loan.feedback.path_truncated == 0 && loan.view.path.len() > 3 * 1024 && {
         let glyphs = loan.view.path.iter().filter(|&&b| b & 0xc0 != 0x80).count();
         3 * glyphs + 26 * glyphs.div_ceil(32) > 13 * 1024
     }
 }
-#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+#[cfg(all(feature = "display-uc8253", crust_shipping))]
 impl Target<'_> {
     fn prepare(&mut self, loan: Loan<'_>) -> Option<()> {
         let d = self.fonts.display;
@@ -360,7 +360,7 @@ impl Target<'_> {
     }
 }
 /// The 24-pixel icon of a file name.
-#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+#[cfg(all(feature = "display-uc8253", crust_shipping))]
 pub(in crate::app) unsafe fn icon_bits(name: *const u8, size: u16) -> *const u8 {
     numbered_icon(
         application::file_icon(CStr::from_ptr(name.cast()).to_bytes()),
@@ -368,7 +368,7 @@ pub(in crate::app) unsafe fn icon_bits(name: *const u8, size: u16) -> *const u8 
     )
 }
 /// Folder, text, image, book and file, or null for another number.
-#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+#[cfg(all(feature = "display-uc8253", crust_shipping))]
 pub(in crate::app) unsafe fn numbered_icon(id: u8, size: u16) -> *const u8 {
     let masks = if size == 32 {
         &XP_FILES_PHYSICAL.masks32
@@ -383,14 +383,14 @@ pub(in crate::app) unsafe fn numbered_icon(id: u8, size: u16) -> *const u8 {
 impl Surface<u32> for Target<'_> {
     fn source(&self) -> Option<u32> {
         let d = self.fonts.display;
-        #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+        #[cfg(all(feature = "display-uc8253", crust_shipping))]
         let pending = self.pending.is_some();
-        #[cfg(not(all(feature = "display-uc8253", target_os = "none")))]
+        #[cfg(not(all(feature = "display-uc8253", crust_shipping)))]
         let pending = false;
         (pending || d.current()).then_some(d.serial.get())
     }
     fn uses_bands(&self) -> bool {
-        cfg!(all(feature = "display-uc8253", target_os = "none"))
+        cfg!(all(feature = "display-uc8253", crust_shipping))
     }
     fn wait_for_input(&self) -> bool {
         cfg!(feature = "band-only")
@@ -401,7 +401,7 @@ impl Surface<u32> for Target<'_> {
     fn forget(&mut self, _: u32) {
         // Releasing a prepared plan publishes its record. On a stale paint,
         // release first and forget that record before requesting a retry.
-        #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+        #[cfg(all(feature = "display-uc8253", crust_shipping))]
         drop(self.pending.take());
         self.fonts.display.forget()
     }
@@ -413,14 +413,14 @@ impl presentation::Target<u32> for Target<'_> {
     fn encode_before_loan(&self) -> bool {
         self.uses_bands()
     }
-    #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+    #[cfg(all(feature = "display-uc8253", crust_shipping))]
     fn band(&mut self, loan: Loan<'_>, _: &mut Cuts) -> Option<u32> {
         self.prepare(loan)?;
         let d = self.fonts.display;
         d.serial.set(d.serial.get().wrapping_add(1));
         Some(d.serial.get())
     }
-    #[cfg(not(all(feature = "display-uc8253", target_os = "none")))]
+    #[cfg(not(all(feature = "display-uc8253", crust_shipping)))]
     fn band(&mut self, _: Loan<'_>, _: &mut Cuts) -> Option<u32> {
         None
     }
@@ -469,17 +469,17 @@ impl Display {
         (&raw mut (*p).stage).write(UnsafeCell::new(Default::default()));
     }
     fn current(&self) -> bool {
-        #[cfg(not(all(feature = "display-uc8253", target_os = "none")))]
+        #[cfg(not(all(feature = "display-uc8253", crust_shipping)))]
         {
             self.serial.get() != 0
         }
-        #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+        #[cfg(all(feature = "display-uc8253", crust_shipping))]
         unsafe {
             option_popup::current_source() == self.slot.get().cast()
         }
     }
     pub(super) fn forget(&self) {
-        #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+        #[cfg(all(feature = "display-uc8253", crust_shipping))]
         scene::shown_list::withdraw(self.slot.get().cast::<displayed::Record>())
     }
     pub(super) fn forget_before_load(&self, e: Effect) {
@@ -489,7 +489,7 @@ impl Display {
     }
     // The model lock validates only the publication key. Resolve labels
     // and check the immutable row loan outside that lock, under the token.
-    #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+    #[cfg(all(feature = "display-uc8253", crust_shipping))]
     #[inline(never)]
     unsafe fn popup_source(&self, raw: *mut Visit, lock: &mut Locked) -> Option<()> {
         let frame = (*raw).completed.as_ref()?;
@@ -510,7 +510,7 @@ impl Display {
         self.visit.set(raw);
         let mut lock = Locked(&raw mut (*raw).model);
         if popup.active() {
-            #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+            #[cfg(all(feature = "display-uc8253", crust_shipping))]
             if self.current() && self.popup_source(raw, &mut lock).is_some() {
                 return option_popup::file_options(self.slot.get().cast(), popup.0);
             }
@@ -528,9 +528,9 @@ impl Display {
         let Some((mut fonts, layout)) = Fonts::sample(self) else {
             return false;
         };
-        #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+        #[cfg(all(feature = "display-uc8253", crust_shipping))]
         let owner = app().resources.font_owner.get().cast();
-        #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+        #[cfg(all(feature = "display-uc8253", crust_shipping))]
         {
             fonts.measuring = crate::ui_plan::files::xp_font_files_begin(owner);
         }
@@ -544,7 +544,7 @@ impl Display {
         );
         let mut target = Target {
             fonts: &target_fonts,
-            #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+            #[cfg(all(feature = "display-uc8253", crust_shipping))]
             pending: None,
         };
         let result = frame.paint(
@@ -555,16 +555,16 @@ impl Display {
             &mut *self.stage.get(),
         );
         drop(target);
-        #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+        #[cfg(all(feature = "display-uc8253", crust_shipping))]
         if fonts.measuring {
             crate::ui_plan::files::xp_font_files_cancel(owner);
         }
         result.is_ok()
     }
     pub(super) fn exit(&self, v: &mut Visit) {
-        #[cfg(not(all(feature = "display-uc8253", target_os = "none")))]
+        #[cfg(not(all(feature = "display-uc8253", crust_shipping)))]
         v.model.close();
-        #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+        #[cfg(all(feature = "display-uc8253", crust_shipping))]
         v.exit(
             |r| self.current() && self.serial.get() == *r,
             |nav| list_navigation::handoff_files(self.slot.get().cast(), nav),
@@ -573,7 +573,7 @@ impl Display {
     }
 }
 // Keep Files scratch off the Menu and Chapters replay stacks.
-#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+#[cfg(all(feature = "display-uc8253", crust_shipping))]
 #[inline(never)]
 pub(in crate::app) fn replay(
     nav: &mut presentation::Navigation<u32>,

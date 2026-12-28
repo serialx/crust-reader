@@ -67,11 +67,11 @@ def build(work, fault=None):
         between(history, "pub(crate) enum Fingerprints", "impl Fingerprints"),
         between(history, "#[repr(C)]\npub(crate) struct ReaderImages", "// The caller holds the render lock"),
         replace_once(between(history, "pub(crate) fn publish(layout", "pub(super) fn expected"),
-                     '    #[cfg(not(target_os = "none"))]\n    let _ = (layout, values);\n', ""),
+                     '    #[cfg(not(crust_shipping))]\n    let _ = (layout, values);\n', ""),
     ])
-    (work / "history.rs").write_text(replace_once(images, '#[cfg(target_os = "none")]\nimpl', "impl")
-                                     .replace('    #[cfg(target_os = "none")]\n', "")
-                                     .replace('#[cfg(target_os = "none")]\n', ""))
+    (work / "history.rs").write_text(replace_once(images, '#[cfg(crust_shipping)]\nimpl', "impl")
+                                     .replace('    #[cfg(crust_shipping)]\n', "")
+                                     .replace('#[cfg(crust_shipping)]\n', ""))
     render = (app / "epub/render.rs").read_text()
     (work / "references.rs").write_text(
         between(render, "    // The C3 target uses the compiler atomic runtime", "    // Keep private page types"))

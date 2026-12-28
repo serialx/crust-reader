@@ -476,7 +476,7 @@ pub extern "C" fn xp_ble_poll_hold(w: &mut HoldWait, now: u32) -> u8 {
 }
 /// # Safety
 /// The pointer and string requirements of table_for apply.
-#[cfg(not(target_os = "none"))]
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_ble_table_for(
     t: *const RemoteTable,
@@ -516,7 +516,7 @@ pub unsafe fn editable_table(
 }
 /// # Safety
 /// The same requirements as editable_table apply.
-#[cfg(not(target_os = "none"))]
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_ble_editable_table(
     tables: *mut RemoteTable,

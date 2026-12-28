@@ -81,12 +81,12 @@ impl EpubSession {
     #[inline(never)]
     #[optimize(speed)]
     pub(in crate::app) fn loop_reader(&self) {
-        #[cfg(target_os = "none")]
+        #[cfg(crust_shipping)]
         self.release_disabled_vocabulary();
         #[cfg(all(
             feature = "display-uc8253",
             not(feature = "reader-strips"),
-            target_os = "none",
+            crust_shipping,
             not(feature = "app-test")
         ))]
         if self.retry_pending_toolbar() {

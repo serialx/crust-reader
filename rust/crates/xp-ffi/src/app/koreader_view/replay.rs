@@ -2,7 +2,7 @@
 //! or in its unused hit bank.
 use crate::app::presentation_source::Source;
 pub(in crate::app) use crate::app::presentation_source::{Replay, Use};
-#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+#[cfg(all(feature = "display-uc8253", crust_shipping))]
 use crate::app::{
     epub::children::list::HeaderSample,
     scene::{
@@ -30,7 +30,7 @@ pub(in crate::app) struct Bands {
     context: Raw,
     rows: Raw,
     repeat: bool,
-    #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+    #[cfg(all(feature = "display-uc8253", crust_shipping))]
     again: Option<Again>,
 }
 
@@ -38,7 +38,7 @@ pub(in crate::app) struct Bands {
 const SLOT: usize = 56;
 #[cfg(target_pointer_width = "32")]
 const _: () = assert!(size_of::<[xp_ui::scene::Interaction; 4]>() >= SLOT);
-#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+#[cfg(all(feature = "display-uc8253", crust_shipping))]
 const _: () = assert!(size_of::<ShownList>() == SLOT);
 
 impl Bands {
@@ -60,7 +60,7 @@ impl Bands {
             context: ptr::null_mut(),
             rows: ptr::null_mut(),
             repeat: false,
-            #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+            #[cfg(all(feature = "display-uc8253", crust_shipping))]
             again: None,
         }
     }
@@ -109,7 +109,7 @@ impl Bands {
     }
 }
 
-#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+#[cfg(all(feature = "display-uc8253", crust_shipping))]
 impl Bands {
     // The caller has checked this record with matches under the same lock.
     pub(in crate::app) unsafe fn borrow(
@@ -173,7 +173,7 @@ impl Bands {
     }
 }
 
-#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+#[cfg(all(feature = "display-uc8253", crust_shipping))]
 unsafe fn commands(scene: &SceneView) -> &[Command] {
     if scene.command_count == 0 {
         return &[];
@@ -185,7 +185,7 @@ impl Bands {
     /// Lend what `replay` has recorded. The labels of the screen are off the stack now.
     #[inline(always)]
     pub(in crate::app) unsafe fn lend(&mut self, recorded: bool) -> bool {
-        #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+        #[cfg(all(feature = "display-uc8253", crust_shipping))]
         if let Some(again) = self.again.take() {
             let shown = &mut *self.slot.cast::<ShownList>();
             return shown_list::lend(again, shown, self.visit, self.context, self.rows);
@@ -194,7 +194,7 @@ impl Bands {
     }
 }
 
-#[cfg(not(all(feature = "display-uc8253", target_os = "none")))]
+#[cfg(not(all(feature = "display-uc8253", crust_shipping)))]
 impl Bands {
     // These builds record no list, so nothing can be lent.
     pub(in crate::app) unsafe fn borrow(

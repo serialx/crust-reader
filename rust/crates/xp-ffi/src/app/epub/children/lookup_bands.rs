@@ -569,8 +569,8 @@ mod publication;
 mod publication_physical;
 #[path = "dictionary_redraw.rs"]
 mod redraw;
-#[cfg(target_os = "none")]
+#[cfg(crust_shipping)]
 pub(in crate::app::epub) use publication::{forget_options, submit, Loan};
-#[cfg(target_os = "none")]
+#[cfg(crust_shipping)]
 pub(super) use redraw::present_selection;
 pub(super) use redraw::publish_footnote;

@@ -11,11 +11,11 @@ unsafe extern "C" {
     fn xp_event_exists(path: *const c_char) -> bool;
     fn xp_event_remove(path: *const c_char);
     fn xp_event_rename(from: *const c_char, to: *const c_char) -> bool;
-    #[cfg(not(target_os = "none"))]
+    #[cfg(not(crust_shipping))]
     fn xp_event_denied(path: *const c_char, manifest: bool);
-    #[cfg(not(target_os = "none"))]
+    #[cfg(not(crust_shipping))]
     fn xp_event_restore_error(path: *const c_char);
-    #[cfg(not(target_os = "none"))]
+    #[cfg(not(crust_shipping))]
     safe fn xp_event_finished(sub: &Subscriber, rewrite_error: bool, stalled: bool);
     fn xp_event_request(storage: Context, headers: usize);
     fn xp_event_header(storage: Context, key: Span, value: Span);
@@ -89,22 +89,22 @@ pub(in super::super) fn rename(from: &Bytes, to: &Bytes) -> bool {
 }
 pub(in super::super) fn denied(path: &Bytes, manifest: bool) {
     // SAFETY: logging consumes the terminated path synchronously.
-    #[cfg(target_os = "none")]
+    #[cfg(crust_shipping)]
     {
         crate::net_log::denied(path.ptr(), manifest)
     }
-    #[cfg(not(target_os = "none"))]
+    #[cfg(not(crust_shipping))]
     unsafe {
         xp_event_denied(path.ptr(), manifest)
     }
 }
 pub(in super::super) fn restore_error(path: &Bytes) {
     // SAFETY: logging consumes the terminated path synchronously.
-    #[cfg(target_os = "none")]
+    #[cfg(crust_shipping)]
     {
         crate::net_log::restore_error(path.ptr())
     }
-    #[cfg(not(target_os = "none"))]
+    #[cfg(not(crust_shipping))]
     unsafe {
         xp_event_restore_error(path.ptr())
     }
@@ -129,11 +129,11 @@ pub(super) fn toast(message: &Bytes) {
 }
 pub(super) fn finished(sub: &Subscriber, failed: bool, stalled: bool) {
     // SAFETY: the subscriber is live until the whole drain returns.
-    #[cfg(target_os = "none")]
+    #[cfg(crust_shipping)]
     {
         crate::net_log::finished(sub.name.as_ptr(), failed, stalled)
     }
-    #[cfg(not(target_os = "none"))]
+    #[cfg(not(crust_shipping))]
     xp_event_finished(sub, failed, stalled)
 }
 #[cfg_attr(target_os = "none", repr(transparent))]

@@ -70,13 +70,13 @@ for path in (root / ffi / "src").rglob("*.rs"):
     if rel == ffi / "src/text_run.rs":
         src = record_ui_text(src)
     if rel == ffi / "src/app/text_paint/cursor.rs":
-        src = src.replace('#[cfg(target_os = "none")]', '')
+        src = src.replace('#[cfg(crust_shipping)]', '')
     if rel == ffi / "src/app/text_paint.rs":
         start = src.index('    #[cfg(all(feature = "display-uc8253"', src.index("unsafe fn paint("))
         end = src.index("    let bounds =", start)
         paint = src[start:end]
         assert paint.count("(XP_APP_TEXT_FACTS.plan)(target.native)") == 1
-        paint = paint.replace('all(feature = "display-uc8253", target_os = "none")', 'feature = "display-uc8253"')
+        paint = paint.replace('all(feature = "display-uc8253", crust_shipping)', 'feature = "display-uc8253"')
         src = src[:start] + paint.replace("(XP_APP_TEXT_FACTS.plan)(target.native)", "super::scene::xp_native_dictionary_recording()") + src[end:]
     if rel == ffi / "src/app/scene.rs":
         start = src.index('    #[cfg(all(feature = "display-uc8253"', src.index("unsafe fn shape("))

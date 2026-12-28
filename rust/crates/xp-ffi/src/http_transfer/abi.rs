@@ -150,17 +150,17 @@ impl Diagnostics {
         a: usize,
         b: usize,
     ) {
-        #[cfg(target_os = "none")]
+        #[cfg(crust_shipping)]
         crate::net_log::http(kind, url.data, destination.data, a, b);
-        #[cfg(not(target_os = "none"))]
+        #[cfg(not(crust_shipping))]
         (self.emit)(kind, url, destination, a, b);
     }
 }
 #[repr(C)]
 pub struct Diagnostics {
-    #[cfg(target_os = "none")]
+    #[cfg(crust_shipping)]
     reserved: u8,
-    #[cfg(not(target_os = "none"))]
+    #[cfg(not(crust_shipping))]
     pub emit: unsafe extern "C" fn(Diagnostic, Bytes, Bytes, usize, usize),
 }
 #[repr(C)]

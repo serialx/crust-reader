@@ -50,7 +50,7 @@ pub struct JobServices {
     pub(super) files: *const Services,
     pub(super) time: unsafe extern "C" fn(*mut c_void) -> u32,
     pub(super) send: unsafe extern "C" fn(*mut c_void, u16, *const c_char),
-    #[cfg(not(target_os = "none"))]
+    #[cfg(not(crust_shipping))]
     pub(super) diagnostic: Option<unsafe extern "C" fn(*mut c_void, u32, u32, Span, Span)>,
 }
 #[repr(u32)]
@@ -106,11 +106,11 @@ impl JobRequest<'_> {
         unsafe { (self.s.send)(self.r.ctx, code, text.as_ptr()) }
     }
     fn event(&self, event: Event, job: &Job) {
-        #[cfg(target_os = "none")]
+        #[cfg(crust_shipping)]
         {
             crate::net_log::job(event, job.id, c_bytes(&job.plugin), c_bytes(&job.action));
         }
-        #[cfg(not(target_os = "none"))]
+        #[cfg(not(crust_shipping))]
         if let Some(diagnostic) = self.s.diagnostic {
             unsafe {
                 diagnostic(

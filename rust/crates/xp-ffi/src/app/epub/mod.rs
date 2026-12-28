@@ -87,12 +87,12 @@ mod text_preview;
 #[cfg(all(
     feature = "display-uc8253",
     not(feature = "reader-strips"),
-    target_os = "none",
+    crust_shipping,
     not(feature = "app-test")
 ))]
 mod toolbar_bands;
 mod view_values;
-#[cfg(target_os = "none")]
+#[cfg(crust_shipping)]
 mod vocabulary;
 #[cfg(not(feature = "app-test"))]
 pub(crate) mod xtc;
@@ -411,7 +411,7 @@ pub(super) mod status_paint;
 #[cfg(all(
     feature = "display-uc8253",
     not(feature = "reader-strips"),
-    target_os = "none"
+    crust_shipping
 ))]
 pub(crate) unsafe fn reader_image_fingerprint(reader: *const c_void, layout: u32) -> Option<u32> {
     let reader = reader.cast::<EpubSession>().as_ref()?;
@@ -430,7 +430,7 @@ impl EpubSession {
                 #[cfg(all(
                     feature = "display-uc8253",
                     not(feature = "reader-strips"),
-                    target_os = "none",
+                    crust_shipping,
                     not(feature = "app-test")
                 ))]
                 if state.toolbar_retry != toolbar_bands::Pending::None {
@@ -452,7 +452,7 @@ impl EpubSession {
 /// The sleep screen gives up the reader page that its consumers shared.
 #[cfg(all(
     feature = "display-uc8253",
-    target_os = "none",
+    crust_shipping,
     not(feature = "reader-strips"),
     not(feature = "app-test")
 ))]
@@ -465,7 +465,7 @@ pub(in crate::app) use self::{
 };
 #[cfg(all(
     feature = "display-uc8253",
-    target_os = "none",
+    crust_shipping,
     not(any(feature = "app-test", feature = "simple-band-compare"))
 ))]
 pub(in crate::app) use children::{percent_leaf, percent_page};

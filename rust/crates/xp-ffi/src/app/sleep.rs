@@ -415,7 +415,7 @@ pub trait Reader {
     unsafe fn save_page_for_sleep(&self) -> Option<Self::Saved>;
 }
 
-#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+#[cfg(all(feature = "display-uc8253", crust_shipping))]
 pub struct Plans {
     pub target: xp_core::glyph::GlyphTarget,
     pub main: Box<crate::ui_plan::Plan>,
@@ -424,7 +424,7 @@ pub struct Plans {
     pub invert: bool,
 }
 
-#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+#[cfg(all(feature = "display-uc8253", crust_shipping))]
 impl Plans {
     /// # Safety
     /// All recorded glyphs and masks must remain pinned through this call.

@@ -159,7 +159,7 @@ impl EpubSession {
         })();
         #[cfg(all(
             feature = "display-uc8253",
-            target_os = "none",
+            crust_shipping,
             not(feature = "simple-band-compare")
         ))]
         let background = {
@@ -176,7 +176,7 @@ impl EpubSession {
         };
         #[cfg(not(all(
             feature = "display-uc8253",
-            target_os = "none",
+            crust_shipping,
             not(feature = "simple-band-compare")
         )))]
         let background = ();

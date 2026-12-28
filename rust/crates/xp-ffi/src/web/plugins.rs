@@ -4,7 +4,7 @@ use super::{
 };
 use core::ffi::{c_char, c_void};
 
-#[cfg(not(target_os = "none"))]
+#[cfg(not(crust_shipping))]
 #[repr(C)]
 pub(super) struct Entry {
     pub(super) name: Span,
@@ -24,17 +24,17 @@ pub struct Upload {
 #[repr(C)]
 pub struct Plugins {
     pub(super) transfers: *const Transfers,
-    #[cfg(not(target_os = "none"))]
+    #[cfg(not(crust_shipping))]
     pub(super) scan: unsafe extern "C" fn(*mut c_void) -> usize,
-    #[cfg(not(target_os = "none"))]
+    #[cfg(not(crust_shipping))]
     pub(super) entry: unsafe extern "C" fn(*mut c_void, usize, *mut Entry),
     pub(super) find: unsafe extern "C" fn(*mut c_void, *const c_char) -> Span,
-    #[cfg(not(target_os = "none"))]
+    #[cfg(not(crust_shipping))]
     pub(super) read: unsafe extern "C" fn(*mut c_void, *const c_char) -> Span,
     pub(super) decode: unsafe extern "C" fn(Span, *mut u8, usize) -> i32,
     pub(super) store: unsafe extern "C" fn(*const c_char, *const u8, usize, i64) -> bool,
     pub(super) page: Asset,
-    #[cfg(not(target_os = "none"))]
+    #[cfg(not(crust_shipping))]
     pub(super) diagnostic: unsafe extern "C" fn(*mut c_void, u32, Span, Span),
     pub(super) file_tag: unsafe extern "C" fn(*mut c_void, *mut c_char) -> i32,
 }
@@ -51,11 +51,11 @@ impl PluginRequest<'_> {
         &self.t.r
     }
     fn event(&self, event: Plugin, a: &[u8], b: &[u8]) {
-        #[cfg(target_os = "none")]
+        #[cfg(crust_shipping)]
         {
             crate::net_log::plugin(event, a, b);
         }
-        #[cfg(not(target_os = "none"))]
+        #[cfg(not(crust_shipping))]
         unsafe {
             (self.p.diagnostic)(self.r().ctx, event as u32, Span::new(a), Span::new(b))
         }
@@ -77,7 +77,7 @@ impl PluginRequest<'_> {
         self.r().send(403, b"plugin system disabled");
         true
     }
-    #[cfg(target_os = "none")]
+    #[cfg(crust_shipping)]
     fn serve_list(&self) {
         let Some(mut holder) = crate::css::boxed((
             crate::plugin::scan::List::default(),
@@ -94,25 +94,25 @@ impl PluginRequest<'_> {
     }
     fn list(
         &self,
-        #[cfg(target_os = "none")] list: &mut crate::plugin::scan::List,
-        #[cfg(target_os = "none")] scratch: &mut super::server::device::Manifest,
+        #[cfg(crust_shipping)] list: &mut crate::plugin::scan::List,
+        #[cfg(crust_shipping)] scratch: &mut super::server::device::Manifest,
     ) -> Result<()> {
-        #[cfg(target_os = "none")]
+        #[cfg(crust_shipping)]
         list.load(super::server::xp_web_plugins_enabled())
             .map_err(|_| ())?;
-        #[cfg(target_os = "none")]
+        #[cfg(crust_shipping)]
         let count = list.entries().len();
-        #[cfg(not(target_os = "none"))]
+        #[cfg(not(crust_shipping))]
         let count = unsafe { (self.p.scan)(self.r().ctx) };
         let mut out = Text::new(b"[")?;
         let mut comma = false;
         for index in 0..count {
-            #[cfg(target_os = "none")]
+            #[cfg(crust_shipping)]
             let (entry, name, dir) = {
                 let entry = list.web_entry(index);
                 (entry, entry.name(), entry.dir())
             };
-            #[cfg(not(target_os = "none"))]
+            #[cfg(not(crust_shipping))]
             let (entry, name, dir) = {
                 let mut entry = Entry {
                     name: EMPTY,
@@ -139,7 +139,7 @@ impl PluginRequest<'_> {
                 }
                 let mut path = Text::new(dir)?;
                 path.append(file)?;
-                #[cfg(target_os = "none")]
+                #[cfg(crust_shipping)]
                 let data = scratch.read(
                     &path,
                     if file == b"/manifest.json" {
@@ -148,7 +148,7 @@ impl PluginRequest<'_> {
                         8192
                     },
                 );
-                #[cfg(not(target_os = "none"))]
+                #[cfg(not(crust_shipping))]
                 let data = unsafe { (self.p.read)(self.r().ctx, path.ptr()).bytes() };
                 if let Ok(root) = crate::json::Value::parse(data, xp_core::json::reader::MAX_DEPTH)
                 {
@@ -159,9 +159,9 @@ impl PluginRequest<'_> {
                         }
                     }
                 }
-                #[cfg(target_os = "none")]
+                #[cfg(crust_shipping)]
                 scratch.release();
-                #[cfg(not(target_os = "none"))]
+                #[cfg(not(crust_shipping))]
                 unsafe {
                     (self.p.read)(self.r().ctx, core::ptr::null());
                 }
@@ -425,9 +425,9 @@ pub unsafe extern "C" fn xp_web_plugins(ctx: *mut c_void, plugins: *const Plugin
         p,
     };
     let result = match route {
-        #[cfg(target_os = "none")]
+        #[cfg(crust_shipping)]
         0 => return r.serve_list(),
-        #[cfg(not(target_os = "none"))]
+        #[cfg(not(crust_shipping))]
         0 => r.list(),
         1 => r.file(),
         2 => r.key(),
@@ -475,9 +475,9 @@ pub unsafe extern "C" fn xp_web_plugin_upload(
     }
 }
 
-#[cfg(target_os = "none")]
+#[cfg(crust_shipping)]
 use crate::net_log::Plugin;
-#[cfg(not(target_os = "none"))]
+#[cfg(not(crust_shipping))]
 enum Plugin {
     Rejected,
     Served,

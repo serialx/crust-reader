@@ -828,7 +828,7 @@ pub const BOOT_INPUT_STATE: u8 = 14;
 #[cfg(not(feature = "app-test"))]
 pub const PICK_FIRMWARE: u8 = 16;
 pub const MEMORY_DEFAULT: u8 = 0;
-#[cfg(not(all(feature = "band-only", target_os = "none")))]
+#[cfg(not(all(feature = "band-only", crust_shipping)))]
 pub const MEMORY_PSRAM_ONLY: u8 = 1;
 
 pub const BOOK_REFLOWABLE: u8 = 0;

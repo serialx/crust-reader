@@ -1,6 +1,6 @@
 use super::super::lwip::Network;
 use super::{Page::*, *};
-#[cfg(target_os = "none")]
+#[cfg(crust_shipping)]
 use crate::net_log::{life as xp_web_life_log, transport as xp_web_transport_error};
 use lifecycle::Log;
 use wire::session::{Clock, Phase, Session};
@@ -9,14 +9,14 @@ fn log(event: Log) {
 }
 
 unsafe extern "C" {
-    #[cfg(not(target_os = "none"))]
+    #[cfg(not(crust_shipping))]
     safe fn xp_web_life_log(event: Log, value: u32);
     fn xp_web_hostname() -> *const c_char;
     fn xp_web_radio_mode() -> u32;
     fn xp_web_station_connected() -> bool;
     fn xp_web_wifi_awake();
     fn xp_web_delay(ms: u32);
-    #[cfg(not(target_os = "none"))]
+    #[cfg(not(crust_shipping))]
     safe fn xp_web_transport_error(memory: bool);
 }
 

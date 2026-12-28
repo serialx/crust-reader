@@ -27,7 +27,7 @@ unsafe extern "C" {
         callbacks: *const fetch::Sink,
         resumable: bool,
     ) -> fetch::Result;
-    #[cfg(not(target_os = "none"))]
+    #[cfg(not(crust_shipping))]
     fn xp_web_fetch_configure(
         p: *mut c_void,
         client: *mut c_void,
@@ -35,7 +35,7 @@ unsafe extern "C" {
         timeout: u32,
         same: bool,
     );
-    #[cfg(not(target_os = "none"))]
+    #[cfg(not(crust_shipping))]
     fn xp_web_fetch_log(
         tls: *mut c_void,
         event: u32,
@@ -121,7 +121,7 @@ unsafe extern "C" fn write(p: *mut c_void, data: Span) -> bool {
 }
 // The host oracle also accepts a caller-supplied table. The device has
 // exactly one synchronous writer, so it needs no runtime dispatch.
-#[cfg(target_os = "none")]
+#[cfg(crust_shipping)]
 impl rpc::Relay {
     pub(in crate::web) fn request_header(&self) -> unsafe extern "C" fn(*mut c_void, Header) {
         tls_header
@@ -148,9 +148,9 @@ impl rpc::Relay {
         write(p, bytes)
     }
 }
-#[cfg(target_os = "none")]
+#[cfg(crust_shipping)]
 const RELAY: rpc::Relay = rpc::Relay;
-#[cfg(not(target_os = "none"))]
+#[cfg(not(crust_shipping))]
 const RELAY: rpc::Relay = rpc::Relay {
     request: &RPC,
     prepare: relay_prepare,
@@ -160,15 +160,15 @@ const RELAY: rpc::Relay = rpc::Relay {
     request_header: tls_header,
     write,
 };
-#[cfg(not(target_os = "none"))]
+#[cfg(not(crust_shipping))]
 unsafe extern "C" fn fetch_prepare(p: *mut c_void, field: u32, bytes: Span) {
     xp_web_fetch_prepare(context(p).physical, field, bytes)
 }
-#[cfg(not(target_os = "none"))]
+#[cfg(not(crust_shipping))]
 unsafe extern "C" fn path(p: *mut c_void, field: u32) -> Span {
     xp_web_fetch_path(context(p).physical, field)
 }
-#[cfg(not(target_os = "none"))]
+#[cfg(not(crust_shipping))]
 unsafe extern "C" fn run(
     p: *mut c_void,
     offset: usize,
@@ -182,7 +182,7 @@ unsafe extern "C" fn run(
     let resumable = CStr::from_ptr(method) == c"GET" && body.len == 0;
     xp_web_fetch_run(tls, offset, method, body, sink, callbacks, resumable)
 }
-#[cfg(not(target_os = "none"))]
+#[cfg(not(crust_shipping))]
 unsafe extern "C" fn fetch_log(
     p: *mut c_void,
     event: u32,
@@ -193,7 +193,7 @@ unsafe extern "C" fn fetch_log(
 ) {
     xp_web_fetch_log(context(p).physical, event, n, elapsed, text, connected)
 }
-#[cfg(target_os = "none")]
+#[cfg(crust_shipping)]
 impl fetch::Fetch {
     pub(in crate::web) fn request_header(&self) -> unsafe extern "C" fn(*mut c_void, Header) {
         tls_header
@@ -233,9 +233,9 @@ impl fetch::Fetch {
         )
     }
 }
-#[cfg(target_os = "none")]
+#[cfg(crust_shipping)]
 const FETCH: fetch::Fetch = fetch::Fetch;
-#[cfg(not(target_os = "none"))]
+#[cfg(not(crust_shipping))]
 const FETCH: fetch::Fetch = fetch::Fetch {
     request: &RPC,
     prepare: fetch_prepare,

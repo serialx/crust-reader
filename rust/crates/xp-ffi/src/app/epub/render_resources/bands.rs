@@ -441,7 +441,7 @@ fn present<P: physical::Physical, C: Context>(
 
 #[cold]
 pub(in crate::app::epub) fn source_lost() -> ! {
-    #[cfg(target_os = "none")]
+    #[cfg(crust_shipping)]
     unsafe {
         extern "C" {
             fn freeink_x3_abandon_band();
@@ -1134,12 +1134,12 @@ impl SharedBody {
         y: i32,
         orientation: u8,
     ) -> Option<Self> {
-        #[cfg(any(not(target_os = "none"), feature = "app-test"))]
+        #[cfg(any(not(crust_shipping), feature = "app-test"))]
         {
             let _ = (bytes, font, x, y, orientation);
             None
         }
-        #[cfg(all(target_os = "none", not(feature = "app-test")))]
+        #[cfg(all(crust_shipping, not(feature = "app-test")))]
         {
             let owned = Self(crate::app::epub::render::pages::borrow(None)?);
             let page = owned.0.as_ref();
@@ -1162,7 +1162,7 @@ impl SharedBody {
 
 impl Drop for SharedBody {
     fn drop(&mut self) {
-        #[cfg(all(target_os = "none", not(feature = "app-test")))]
+        #[cfg(all(crust_shipping, not(feature = "app-test")))]
         unsafe {
             crate::app::epub::render::xp_epub_release_page(self.0.as_ptr())
         };

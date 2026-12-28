@@ -211,7 +211,7 @@ impl Footnote {
     pub(super) fn forget_source(&self) {
         #[cfg(all(
             feature = "display-uc8253",
-            target_os = "none",
+            crust_shipping,
             not(feature = "reader-strips"),
             not(feature = "app-test")
         ))]
@@ -224,7 +224,7 @@ impl Footnote {
 }
 #[cfg(all(
     feature = "display-uc8253",
-    target_os = "none",
+    crust_shipping,
     not(feature = "reader-strips"),
     not(feature = "app-test")
 ))]
@@ -238,7 +238,7 @@ impl LookupData {
     pub(super) fn forget_source(&self) {
         #[cfg(all(
             feature = "display-uc8253",
-            target_os = "none",
+            crust_shipping,
             not(feature = "reader-strips"),
             not(feature = "app-test")
         ))]

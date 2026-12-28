@@ -11,13 +11,13 @@ use super::device::{self, Device};
 use super::picker::Removal;
 use super::view::Label as Cell;
 use super::*;
-#[cfg(not(target_os = "none"))]
+#[cfg(not(crust_shipping))]
 use crate::app::catalog::plugin_physical::fixture::with_readme;
 use crate::app::catalog::shell::{
     handle, Download, Footer, Label, Returned, Row, Rows, Screen, Shell,
 };
 use crate::app::{abi, app, dialog, ActivityResult, App, Owner};
-#[cfg(target_os = "none")]
+#[cfg(crust_shipping)]
 use crate::plugin::document::with_readme;
 use core::{
     ffi::{c_char, CStr},

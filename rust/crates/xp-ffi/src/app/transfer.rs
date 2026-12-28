@@ -44,7 +44,7 @@ unsafe extern "C" {
     safe fn xp_web_usb_supported() -> bool;
     fn xp_prepare_join_network() -> bool;
     fn xp_web_font_released();
-    #[cfg(not(target_os = "none"))]
+    #[cfg(not(crust_shipping))]
     fn xp_web_activity_log(message: *const core::ffi::c_char, value: u32);
 }
 
@@ -537,9 +537,9 @@ impl calibre::Effects for Run<'_> {
     }
 }
 
-#[cfg(target_os = "none")]
+#[cfg(crust_shipping)]
 use crate::net_log::activity as activity_log;
-#[cfg(not(target_os = "none"))]
+#[cfg(not(crust_shipping))]
 fn activity_log(message: &core::ffi::CStr, value: u32) {
     // SAFETY: host observer consumes the literal synchronously.
     unsafe { xp_web_activity_log(message.as_ptr(), value) }

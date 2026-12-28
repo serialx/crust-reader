@@ -23,22 +23,22 @@ use core::{
 use xp_core::i18n::ids::*;
 use xp_ui::app::Services;
 use xp_ui::scene::{Rect, Refresh};
-#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+#[cfg(all(feature = "display-uc8253", crust_shipping))]
 mod bands;
-#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+#[cfg(all(feature = "display-uc8253", crust_shipping))]
 mod composed;
-#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+#[cfg(all(feature = "display-uc8253", crust_shipping))]
 use super::super::{sleep_art, viewer_page as page};
-#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+#[cfg(all(feature = "display-uc8253", crust_shipping))]
 #[path = "pack.rs"]
 mod pack;
-#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+#[cfg(all(feature = "display-uc8253", crust_shipping))]
 mod pages;
-#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+#[cfg(all(feature = "display-uc8253", crust_shipping))]
 mod passes;
-#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+#[cfg(all(feature = "display-uc8253", crust_shipping))]
 mod rows;
-#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+#[cfg(all(feature = "display-uc8253", crust_shipping))]
 mod panel {
     use super::{physical::GlyphTarget, *};
     use crate::app::epub::band_geometry::BandGeometry;
@@ -78,9 +78,9 @@ mod panel {
         true
     }
 }
-#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+#[cfg(all(feature = "display-uc8253", crust_shipping))]
 use crate::app::scene::list;
-#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+#[cfg(all(feature = "display-uc8253", crust_shipping))]
 mod physical {
     use super::*;
     pub(super) use xp_core::glyph::GlyphTarget;
@@ -126,9 +126,9 @@ fn overlay() -> bool {
     matches!(record().get(at::sleepScreen), 7 | 8)
 }
 fn resident() -> bool {
-    #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+    #[cfg(all(feature = "display-uc8253", crust_shipping))]
     return app().epub.query(Query::UsesBandPath) != 0;
-    #[cfg(not(all(feature = "display-uc8253", target_os = "none")))]
+    #[cfg(not(all(feature = "display-uc8253", crust_shipping)))]
     false
 }
 fn release() {
@@ -283,14 +283,14 @@ impl Output for Writer {
 
 struct Screen {
     visit: UnsafeCell<Visit>,
-    #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+    #[cfg(all(feature = "display-uc8253", crust_shipping))]
     record: UnsafeCell<bands::Record>,
 }
 pub(in crate::app) fn create(path: &[u8]) -> Option<Owner> {
     Visit::admit(path, resident(), release, |name| unsafe {
         Owner::session(|out: *mut Screen| {
             Visit::init((&raw mut (*out).visit).cast(), name);
-            #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+            #[cfg(all(feature = "display-uc8253", crust_shipping))]
             bands::Record::init((&raw mut (*out).record).cast());
         })
     })
@@ -309,7 +309,7 @@ impl Screen {
     }
     fn show(&self, v: &mut Visit) {
         v.enter(&&Card::default(), overlay());
-        #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+        #[cfg(all(feature = "display-uc8253", crust_shipping))]
         if resident() {
             return self.paint(v, None);
         }
@@ -324,7 +324,7 @@ impl Screen {
     fn save(&self, selection: u8) {
         let _token = app().render_lock();
         let v = unsafe { &mut *self.visit.get() };
-        #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+        #[cfg(all(feature = "display-uc8253", crust_shipping))]
         if resident() {
             return self.save_bands(v, selection);
         }
@@ -372,7 +372,7 @@ impl application::Session for Screen {
             }
             Action::Reload => self.show(v),
             Action::Sibling { restore_on_failure } => {
-                #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+                #[cfg(all(feature = "display-uc8253", crust_shipping))]
                 if resident() {
                     return self.select(v, restore_on_failure);
                 }
@@ -389,7 +389,7 @@ impl application::Session for Screen {
             }
             Action::Confirm => {
                 let result = confirm(app, v.path.bytes(), || {
-                    #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+                    #[cfg(all(feature = "display-uc8253", crust_shipping))]
                     unsafe {
                         (*self.record.get()).selection = u8::MAX;
                         (*self.record.get()).loading = false;
@@ -410,7 +410,7 @@ impl application::Session for Screen {
     fn render(&self, _: &mut abi::RenderToken) -> bool {
         let v = unsafe { &mut *self.visit.get() };
         if v.model.gate.failed() {
-            #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+            #[cfg(all(feature = "display-uc8253", crust_shipping))]
             if resident() {
                 return self.retry_error(v);
             }
@@ -421,7 +421,7 @@ impl application::Session for Screen {
     }
     fn exit(&self) {
         self.log(b"Exiting activity: BmpViewer");
-        #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+        #[cfg(all(feature = "display-uc8253", crust_shipping))]
         if resident() {
             return self.leave();
         }
@@ -446,7 +446,7 @@ impl application::Session for Screen {
 }
 impl Screen {
     fn save_retry(&self) {
-        #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+        #[cfg(all(feature = "display-uc8253", crust_shipping))]
         self.save(unsafe { (*self.record.get()).selection })
     }
 }

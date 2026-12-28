@@ -29,7 +29,7 @@ pub(super) struct Guarded {
     // Loop-only retained popup payload; render never reads these choices.
     pub(super) font_sizes: Vec<u8>,
     pub(super) selection_metadata: SelectionMetadata,
-    #[cfg(target_os = "none")]
+    #[cfg(crust_shipping)]
     pub(super) vocabulary: Option<alloc::boxed::Box<super::vocabulary::Series>>,
 }
 
@@ -57,7 +57,7 @@ impl GuardedCell {
         core::ptr::addr_of_mut!((*data).more_actions).write(Default::default());
         core::ptr::addr_of_mut!((*data).more_count).write(Default::default());
         core::ptr::addr_of_mut!((*data).font_sizes).write(Default::default());
-        #[cfg(target_os = "none")]
+        #[cfg(crust_shipping)]
         core::ptr::addr_of_mut!((*data).vocabulary).write(None);
         core::ptr::addr_of_mut!((*data).selection_metadata).write(Default::default());
     }
@@ -127,7 +127,7 @@ impl EpubSession {
     }
 
     pub(super) fn take_book(&self, access: &ResourceAccess<'_>) -> Option<NonNull<c_void>> {
-        #[cfg(target_os = "none")]
+        #[cfg(crust_shipping)]
         unsafe {
             (*self.guarded_ptr(access)).vocabulary = None
         };
@@ -382,7 +382,7 @@ impl EpubSession {
         sizes.get(index).copied()
     }
 
-    #[cfg(target_os = "none")]
+    #[cfg(crust_shipping)]
     pub(super) fn with_vocabulary<R>(
         &self,
         edit: impl FnOnce(&mut Option<alloc::boxed::Box<super::vocabulary::Series>>) -> R,

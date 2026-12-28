@@ -24,7 +24,7 @@ pub(super) unsafe fn shape(cmd: &xp_ui::scene::Command) {
     let cache = crate::page_render::direct::xp_native_render_target(target.as_mut_ptr()) != 0;
     let target = target.assume_init_ref();
     let g = &target.glyphs;
-    #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+    #[cfg(all(feature = "display-uc8253", crust_shipping))]
     if let Some(plan) = (crate::app::text_paint::XP_APP_TEXT_FACTS.plan)(target.native)
         .cast::<crate::ui_plan::Plan>()
         .as_mut()
@@ -53,7 +53,7 @@ pub(super) enum SimpleScreen {
     Dialog,
     Splash = 9,
     Crash,
-    #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+    #[cfg(all(feature = "display-uc8253", crust_shipping))]
     KoReader,
     Transfer = 18,
 }
@@ -116,20 +116,14 @@ pub(super) unsafe fn simple_screen(
 ) -> u8 {
     #[cfg(all(
         feature = "simple-band-compare",
-        any(
-            all(feature = "display-uc8253", target_os = "none"),
-            feature = "app-test"
-        )
+        any(all(feature = "display-uc8253", crust_shipping), feature = "app-test")
     ))]
     if let Some(result) = unsafe { simple::try_paint(screen, keyboard_title, scene, resources) } {
         return result;
     }
     #[cfg(not(all(
         feature = "simple-band-compare",
-        any(
-            all(feature = "display-uc8253", target_os = "none"),
-            feature = "app-test"
-        )
+        any(all(feature = "display-uc8253", crust_shipping), feature = "app-test")
     )))]
     let _ = (screen, keyboard_title);
     unsafe { paint(services, scene, resources) }
@@ -172,7 +166,7 @@ unsafe extern "C" fn clear(
     if t.strip == 0 {
         #[cfg(all(
             feature = "display-uc8253",
-            any(target_os = "none", feature = "simple-band-compare")
+            any(crust_shipping, feature = "simple-band-compare")
         ))]
         if let Some(plan) = (super::text_paint::XP_APP_TEXT_FACTS.plan)(_native)
             .cast::<crate::ui_plan::Plan>()
@@ -181,7 +175,7 @@ unsafe extern "C" fn clear(
             crate::ui_plan::xp_ui_plan_clear(plan, 0xff);
             return;
         }
-        #[cfg(target_os = "none")]
+        #[cfg(crust_shipping)]
         (super::text_paint::XP_APP_TEXT_FACTS.begin_clear)(_native);
     }
     t.buffer.write_bytes(0xff, (t.stride * t.rows) as usize);
@@ -241,51 +235,24 @@ pub unsafe extern "C" fn xp_app_test_simple_screen(
 
 #[cfg(all(
     feature = "simple-band-compare",
-    any(
-        all(feature = "display-uc8253", target_os = "none"),
-        feature = "app-test"
-    )
+    any(all(feature = "display-uc8253", crust_shipping), feature = "app-test")
 ))]
 mod simple;
 
-#[cfg(all(
-    feature = "display-uc8253",
-    target_os = "none",
-    not(feature = "app-test")
-))]
+#[cfg(all(feature = "display-uc8253", crust_shipping, not(feature = "app-test")))]
 pub(super) mod list;
 // The comparison build keeps no screen of these. No owner ends its hold early yet.
-#[cfg(all(
-    feature = "display-uc8253",
-    target_os = "none",
-    not(feature = "app-test")
-))]
+#[cfg(all(feature = "display-uc8253", crust_shipping, not(feature = "app-test")))]
 #[allow(dead_code)]
 pub(super) mod kept;
-#[cfg(all(
-    feature = "display-uc8253",
-    target_os = "none",
-    not(feature = "app-test")
-))]
+#[cfg(all(feature = "display-uc8253", crust_shipping, not(feature = "app-test")))]
 #[cfg_attr(feature = "simple-band-compare", allow(dead_code))]
 pub(super) mod kept_list;
-#[cfg(all(
-    feature = "display-uc8253",
-    target_os = "none",
-    not(feature = "app-test")
-))]
+#[cfg(all(feature = "display-uc8253", crust_shipping, not(feature = "app-test")))]
 pub(super) mod overlay;
-#[cfg(all(
-    feature = "display-uc8253",
-    target_os = "none",
-    not(feature = "app-test")
-))]
+#[cfg(all(feature = "display-uc8253", crust_shipping, not(feature = "app-test")))]
 pub(super) mod shown;
-#[cfg(all(
-    feature = "display-uc8253",
-    target_os = "none",
-    not(feature = "app-test")
-))]
+#[cfg(all(feature = "display-uc8253", crust_shipping, not(feature = "app-test")))]
 #[cfg_attr(feature = "simple-band-compare", allow(dead_code))]
 pub(super) mod shown_list;
 

@@ -117,7 +117,7 @@ impl LookupData {
                         let _access = parent.lock_resources();
                         self.release_page();
                         drop(_access);
-                        #[cfg(target_os = "none")]
+                        #[cfg(crust_shipping)]
                         parent.record_vocabulary(self.native.get());
                     },
                 )

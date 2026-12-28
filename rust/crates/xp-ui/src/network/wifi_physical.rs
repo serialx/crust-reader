@@ -1,6 +1,6 @@
 #![allow(unsafe_code)]
 //! Physical Wi-Fi leaves; Rust owns visit resources.
-#[cfg(not(target_os = "none"))]
+#[cfg(not(crust_shipping))]
 use super::wifi_view;
 use core::ffi::{c_char, c_void};
 pub const ERROR_GENERAL: u32 = 0x200000;
@@ -73,7 +73,7 @@ pub enum Diagnostic {
 #[repr(C)]
 pub struct Physical {
     pub resource_lock: unsafe extern "C" fn(*mut c_void, u8),
-    #[cfg(not(target_os = "none"))]
+    #[cfg(not(crust_shipping))]
     pub screen_facts: unsafe extern "C" fn(*mut c_void, *mut wifi_view::Layout),
     pub read_mac: unsafe extern "C" fn(*mut u8) -> i32,
     pub station_mode: unsafe extern "C" fn(),
@@ -86,20 +86,20 @@ pub struct Physical {
     pub scan_delete: unsafe extern "C" fn(),
     pub connect: unsafe extern "C" fn(*const c_char, *const c_char, u8),
     pub connection_status: unsafe extern "C" fn() -> i32,
-    #[cfg(not(target_os = "none"))]
+    #[cfg(not(crust_shipping))]
     pub connection_ip: unsafe extern "C" fn(*mut c_char),
-    #[cfg(not(target_os = "none"))]
+    #[cfg(not(crust_shipping))]
     pub connected_diagnostic: unsafe extern "C" fn(),
     pub clock_available: unsafe extern "C" fn() -> u8,
     pub clock_sync: unsafe extern "C" fn() -> u8,
     pub trusted_time_start: unsafe extern "C" fn(),
-    #[cfg(not(target_os = "none"))]
+    #[cfg(not(crust_shipping))]
     pub diagnostic: unsafe extern "C" fn(Diagnostic, Bytes, u32),
 }
 const _: () = {
     assert!(
         core::mem::size_of::<Physical>()
-            == (if cfg!(target_os = "none") { 15 } else { 19 }) * core::mem::size_of::<usize>()
+            == (if cfg!(crust_shipping) { 15 } else { 19 }) * core::mem::size_of::<usize>()
     );
     #[cfg(target_pointer_width = "32")]
     {

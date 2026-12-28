@@ -313,6 +313,7 @@
       "clippy::while_let_loop": 1
     },
     "crates": {
+      "crust-sim": [],
       "miniz_oxide": [],
       "xp-core": [
         "miniz_oxide",
@@ -1480,6 +1481,7 @@
   "fixtures": {
     "files": {
       "lib/EpdFont/scripts/train.rs": {"forbid": 1},
+      "rust/crates/crust-sim/src/main.rs": {"forbid": 1},
       "rust/crates/xp-core/examples/file_names.rs": {"forbid": 1},
       "rust/crates/xp-core/examples/opds_oracle.rs": {"unsafe": 3, "unsafe_functions": 2, "unsafe_impls": 1},
       "rust/crates/xp-core/src/css/tests.rs": {"forbid": 1},

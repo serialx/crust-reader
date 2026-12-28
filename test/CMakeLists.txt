@@ -435,3 +435,8 @@ foreach(dir IN LISTS suite_dirs)
     set_property(DIRECTORY "${dir}" APPEND PROPERTY LABELS default)
   endif()
 endforeach()
+
+if(APPLE)
+  add_test(NAME shipping_x3_probes COMMAND ${Python3_EXECUTABLE}
+    ${CMAKE_CURRENT_SOURCE_DIR}/../rust/crates/crust-sim/run.py ${CMAKE_CURRENT_BINARY_DIR}/shipping-x3)
+endif()

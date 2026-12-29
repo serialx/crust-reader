@@ -141,7 +141,9 @@ reader_document_id reader_protection replay_ownership settings_store stack_route
 text_settings theme_oracle transfer_host ui_catalog ui_network ui_runtime ui_settings
 ui_updates ui_utility web_wire""".split())
 HOST_FILES = set("""test/CMakeLists.txt test/host-test-lanes.md test/popup_ports.py test/test_gate.py
+test/test_board_features.py test/test_firmware_size.py
 test/test_plugin_browse_list_index.py test/test_rust_display_features.py test/theme_ports.py
+scripts/board_sizes.py scripts/board_sizes.tsv scripts/check_board_features.py
 scripts/compare_firmware.py scripts/firmware_size_history.py scripts/gate.py scripts/rust_size.py
 scripts/rust_speed.py scripts/rust_speed.tsv scripts/rust_ports/ports.lock
 scripts/rust_ports/dynamic.lock scripts/rust_ports/policy.txt scripts/rust_ports/fbf-compare.policy

@@ -13,6 +13,7 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
+import board_sizes
 import firmware_size as meter
 import relink_rust
 from link_map import checked_map, pair_map
@@ -221,6 +222,60 @@ table:      .fill 44,1,77
     def test_relink_requires_build(self):
         with patch.object(relink_rust, "ROOT", self.root), self.assertRaisesRegex(SystemExit, "full pio"):
             relink_rust.main()
+
+
+class BoardSizes(unittest.TestCase):
+    def setUp(self):
+        temp = TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.history = self.root / "sizes.tsv"
+        self.limits = board_sizes.limits(board_sizes.DECISION)
+        for profile in self.limits.keys() - {"x3-x4"}:
+            folder = self.root / profile
+            folder.mkdir()
+            (folder / "firmware.bin").write_bytes(b"baseline")
+
+    def command(self, action, *options, status=0):
+        result = subprocess.run([sys.executable, board_sizes.__file__, action, self.root, *options],
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, status, result.stderr)
+        return result.stdout if status != 2 else result.stderr
+
+    def step(self, number, status=0):
+        return self.command("step", "--record", str(number), "--history", self.history, status=status)
+
+    def test_missing_profile_prevents_record(self):
+        (self.root / "onepage/firmware.bin").unlink()
+        self.assertIn("onepage", self.step(63, status=2))
+        self.assertFalse(self.history.exists())
+
+    def test_repeated_step_checks_values_and_running_sum(self):
+        self.step(63)
+        path = self.root / "picco/firmware.bin"
+        path.write_bytes(b"ten bytes!")
+        original = self.step(64)
+        before = self.history.read_bytes()
+        self.assertEqual(self.step(64), original)
+        path.write_bytes(b"short")
+        self.assertIn("different sizes", self.step(64, status=2))
+        self.assertEqual(self.history.read_bytes(), before)
+        self.assertIn("picco\t10\t5\t-5\t-3\t299536\t299539", self.step(65))
+
+    def test_release_at_and_over_ceiling(self):
+        for name, _, ceiling in self.limits.values():
+            with (self.root / name).open("wb") as image:
+                image.truncate(ceiling)
+        self.assertEqual(len(self.command("release").splitlines()), 11)
+        with (self.root / name).open("ab") as image:
+            image.write(b"x")
+        self.assertIn(f"{name}\t{ceiling + 1}\t{ceiling}\t-1", self.command("release", status=1))
+
+    def test_bad_table_row_is_not_skipped(self):
+        table = self.root / "decision.md"
+        table.write_text(board_sizes.DECISION.read_text().replace("5,463,376", "5,46x,376"))
+        with self.assertRaisesRegex(ValueError, "budget row.*Sticky"):
+            board_sizes.limits(table)
 
 
 if __name__ == "__main__":

@@ -330,6 +330,31 @@ class Derivation(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, 'Empty coverage'):
                     core_set.store(Path(tmp) / 'records', 'case', marks)
 
+    def test_before_keeps_missed_copies_and_unmapped_lines(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            elf = root / 'firmware.elf'
+            elf.write_bytes(b'parent')
+            row = dict(case='files', image={'firmware.elf': core_set.capture.sha(elf)}, marks=packed(mask(self.A)))
+            (root / 'case.json').write_text(json.dumps(row))
+            ranges = [(self.A, self.A + 2, 'f.c', 2), (self.B, self.B + 2, 'f.c', 3)]
+            args = core_set.argparse.Namespace(elf=elf, records=[root], lines=['f.c:2-4', 'absent.rs:9'],
+                                               file=None, diff=None, require=True, named=None)
+            table = {self.A: (32, 'same'), self.B: (32, 'same')}
+            with patch.object(core_set, 'functions', return_value=table), \
+                    patch.object(core_set, 'line_ranges', return_value=ranges), \
+                    patch.object(core_set, 'tool', return_value='cat'), redirect_stdout(io.StringIO()) as out:
+                self.assertTrue(core_set.before(args))
+                self.assertEqual(out.getvalue().splitlines()[1:], [
+                    f'{self.A:#x}\tsame\tf.c\t2\tfiles', f'{self.B:#x}\tsame\tf.c\t3\tno case',
+                    '-\tno function\tabsent.rs\t9\t-', '-\tno function\tf.c\t4\t-'])
+                args.named = root / 'named'
+                args.named.write_text('same\thost only\n')
+                self.assertFalse(core_set.before(args))
+                elf.write_bytes(b'different')
+                with self.assertRaisesRegex(ValueError, 'No record belongs'):
+                    core_set.before(args)
+
     def test_parent_reach_uses_each_image_and_requires_coverage(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -389,6 +414,8 @@ class Unreached(unittest.TestCase):
             with patch.object(core_set, 'HERE', root / 'test/ui_screens'):
                 self.assertEqual(core_set.changed_lines(parent, candidate),
                                  {'a.c': {2, 3, 4, 5}, 'gone.c': {0, 1}, 'ü b.c': {1}, 'new.c': {1}})
+                self.assertEqual(core_set.changed_lines(candidate, parent, neighbors=False),
+                                 {'a.c': {3}, 'gone.c': {1}, 'ü b.c': {1}})
                 self.assertEqual(core_set.changed_lines(parent, parent), {})
                 with self.assertRaises(subprocess.CalledProcessError):
                     core_set.changed_lines(parent, 'missing')

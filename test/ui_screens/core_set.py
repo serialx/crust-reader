@@ -468,8 +468,8 @@ def clean(name):
 HUNK = re.compile(r'@@ -\S+ \+(\d+)(?:,(\d+))? @@')
 
 
-def changed_lines(parent, candidate):
-    """Lines of each file that the candidate commit adds or changes, and the two lines around a pure deletion."""
+def changed_lines(parent, candidate, *, neighbors=True):
+    """Lines of each file that the candidate commit adds or changes, optionally including neighbors of pure deletions."""
     text = subprocess.run(['git', '-c', 'core.quotePath=false', 'diff', '-U0', '--no-color', '--no-ext-diff', '--no-renames',
                            '--submodule=diff', '--src-prefix=a/', '--dst-prefix=b/', parent, candidate, '--'],
                           cwd=HERE.parents[1], check=True, capture_output=True).stdout.decode(errors='replace')
@@ -483,7 +483,8 @@ def changed_lines(parent, candidate):
             path = line[6:].rstrip('\t') if line.startswith('+++ b/') else None
         elif path and (match := HUNK.match(line)):
             start, left = int(match[1]), int(match[2] or 1)
-            found.setdefault(path, set()).update(range(start, start + left) if left else (start, start + 1))
+            if left or neighbors:
+                found.setdefault(path, set()).update(range(start, start + left) if left else (start, start + 1))
     return found
 
 
@@ -806,6 +807,74 @@ def function_names(table, changed):
     return {a: re.sub(r'\[[0-9a-f]{16}\]', '', name) for a, name in zip(sorted(changed), text)}
 
 
+def parent_hits(table, changed, rows):
+    """Keep addresses separate until the caller chooses how to group copies."""
+    executed = finder(table)
+    for row in rows:
+        try:
+            data = marks(row)
+        except (KeyError, ValueError, TypeError, zlib.error) as error:
+            raise ValueError(f'{row["case"]}: no coverage ({error})') from error
+        if len(data) != (FLASH_SIZE + IRAM_SIZE) // BLOCK or not any(data):
+            raise ValueError(f'{row["case"]}: no coverage')
+        case = re.sub(r'\+\d+$', '', row['case'])
+        yield case, executed(data) & changed.keys()
+
+
+def before(args):
+    """One witness per linked function, not a claim that a particular instruction ran."""
+    if args.diff:
+        base, sep, tip = args.diff.partition('..')
+        if not (base and sep and tip) or tip.startswith('.') or '..' in tip:
+            raise ValueError('Expected BASE..HEAD')
+        # Reverse the diff for the parent line numbers. Insertions have no old lines.
+        lines = changed_lines(tip, base, neighbors=False)
+        if args.file:
+            lines = {path: lines[path] for path in args.file if path in lines}
+    else:
+        if args.file:
+            raise ValueError('--file filters --diff only')
+        lines = defaultdict(set)
+        for item in args.lines:
+            match = re.fullmatch(r'(.+):([1-9]\d*)(?:-([1-9]\d*))?', item)
+            if not match or int(match[2]) > int(match[3] or match[2]):
+                raise ValueError(f'Expected FILE:FIRST[-LAST], got {item}')
+            lines[match[1]].update(range(int(match[2]), int(match[3] or match[2]) + 1))
+    if not lines:
+        raise ValueError('No parent lines selected')
+
+    digest = capture.sha(args.elf)
+    records = read_records(args.records)
+    runs = [row for row in records.values() if row.get('image', {}).get('firmware.elf') == digest]
+    if not runs:
+        raise ValueError('No record belongs to the parent image')
+    print(f'{len(runs)} parent records, {len(records) - len(runs)} other records ignored', file=sys.stderr)
+    table = functions(args.elf)
+    changed = changed_functions(args.elf, table, lines)
+    names = function_names(table, changed)
+    first = {}
+    for case, hits in parent_hits(table, changed, runs):
+        for address in hits:
+            first.setdefault(address, case)
+
+    print('address\tfunction\tfile\tlines\tcase')
+    unmapped = {path: numbers.copy() for path, numbers in lines.items()}
+    for address, name in sorted(names.items()):
+        by_file = defaultdict(list)
+        for path, number in sorted(changed[address]):
+            by_file[path].append(number)
+            unmapped[path].discard(number)
+        for path, numbers in by_file.items():
+            print(hex(address), name, path, ','.join(map(str, numbers)), first.get(address, 'no case'), sep='\t')
+    for path, numbers in sorted(unmapped.items()):
+        if numbers:
+            print('-', 'no function', path, ','.join(map(str, sorted(numbers))), '-', sep='\t')
+    if args.require:
+        missed = {names[a] for a in changed.keys() - first.keys()}
+        _, unnamed, _ = judge(missed, set(), reasons(args.named) if args.named else {})
+        return bool(unnamed)
+
+
 def reach(args):
     """Report parent witnesses without changing the plan or the candidate-side gate."""
     images = {capture.sha(elf): elf for elf in args.elf}
@@ -830,18 +899,10 @@ def reach(args):
         table = functions(elf)
         changed = changed_functions(elf, table, lines)
         names = function_names(table, changed)
-        executed = finder(table)
         for name in names.values():
             cases.setdefault(name, set())
-        for row in runs[digest]:
-            try:
-                data = marks(row)
-            except (ValueError, TypeError, zlib.error) as error:
-                raise ValueError(f'{row["case"]}: no coverage ({error})') from error
-            if len(data) != (FLASH_SIZE + IRAM_SIZE) // BLOCK or not any(data):
-                raise ValueError(f'{row["case"]}: no coverage')
-            case = re.sub(r'\+\d+$', '', row['case'])
-            for address in executed(data) & changed.keys():
+        for case, hits in parent_hits(table, changed, runs[digest]):
+            for address in hits:
                 cases[names[address]].add(case)
 
     print('status\tcase\tfunction')
@@ -952,6 +1013,16 @@ def main():
     r.add_argument('tip', help='commit to compare with the parent')
     r.add_argument('records', type=Path, nargs='+', help='parent coverage folders only, including lane runs')
     r.add_argument('--elf', type=Path, action='append', required=True, help='repeat for every recorded parent image')
+    b = add('before', before, 'Find one case per parent function holding selected source lines. '
+            'No function means no linked code maps to the line, including files absent from the image.')
+    b.add_argument('records', type=Path, nargs='+', help='coverage folders, filtered by ELF digest')
+    b.add_argument('--elf', type=Path, required=True, help='recorded parent ELF')
+    selection = b.add_mutually_exclusive_group(required=True)
+    selection.add_argument('--lines', action='append', metavar='FILE:FIRST[-LAST]', help='repeat for more ranges')
+    selection.add_argument('--diff', metavar='BASE..HEAD', help='lines removed or changed since BASE')
+    b.add_argument('--file', action='append', help='restrict --diff to this repository path, repeatable')
+    b.add_argument('--require', action='store_true', help='exit 1 for a function without a case or accepted name')
+    b.add_argument('--named', type=Path, help='accepted PATTERN<TAB>REASON lines as for unreached')
     u = add('unreached', unreached, 'List functions with a changed source line that no recorded case executes.')
     u.add_argument('parent', help='parent commit')
     u.add_argument('candidate', help='commit of the candidate image')

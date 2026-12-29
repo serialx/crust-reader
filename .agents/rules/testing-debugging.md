@@ -152,7 +152,7 @@ Rust code compiles with the feature set of every board profile in the
 [CI matrix](../../.github/workflows/ci.yml#L103). Run one `cargo check`
 for each distinct set, on the target of that board. The feature set of a
 profile is the one that [the build hook](../../scripts/build_rust.py)
-passes to Cargo. The task card gives the commands until the tree has one.
+passes to Cargo. Run `~/.platformio/penv/bin/python scripts/check_board_features.py`.
 The hand-back names each command and its result. Like the checks above,
 this checks the Rust code only.
 

@@ -552,7 +552,7 @@ pub(in crate::app) struct Live {
 #[cfg(not(feature = "simple-band-compare"))]
 #[inline(never)]
 pub(in crate::app) unsafe fn prepare(
-    slot: Raw,
+    slot: Slot,
     commands: &[Command],
     labels: &Labels,
     status: Option<HeaderSample>,
@@ -582,7 +582,7 @@ pub(in crate::app) unsafe fn prepare(
 /// place in `shown`, because a copy would lie below the whole recording.
 #[inline(never)]
 pub(in crate::app) unsafe fn prepare_shelf(
-    slot: Raw,
+    slot: Slot,
     commands: &[Command],
     labels: &Labels,
     shown: &mut Option<Live>,
@@ -596,14 +596,14 @@ pub(in crate::app) unsafe fn prepare_shelf(
 
 #[inline(always)]
 unsafe fn install(
-    slot: Raw,
+    slot: Slot,
     commands: &[Command],
     recording: &mut Recording<'_>,
     window: Window,
     shown: &mut Option<Live>,
 ) {
     #[cfg(all(crust_shipping, target_pointer_width = "64"))]
-    crate::require_slot::<Record, [u32; 18]>("epub.children.displayed");
+    let slot = slot.checked();
     *shown = None;
     let Some(app) = crate::app::app() else {
         return;
@@ -900,4 +900,38 @@ unsafe fn library_title(
         text: abi::Text::from_bytes(text.as_bytes()),
         words: [0; 2],
     }))
+}
+
+// Erase the address only after taking the storage type from the owner.
+// The render lock still pins the backing through publication and withdrawal.
+#[cfg(not(all(crust_shipping, target_pointer_width = "64")))]
+pub(in crate::app) type Slot = Raw;
+
+#[cfg(not(all(crust_shipping, target_pointer_width = "64")))]
+#[inline(always)]
+pub(in crate::app) fn slot<T>(storage: *mut T) -> Slot {
+    storage.cast()
+}
+
+#[cfg(all(crust_shipping, target_pointer_width = "64"))]
+pub(in crate::app) struct Slot {
+    address: Raw,
+    check: fn(&str),
+}
+
+#[cfg(all(crust_shipping, target_pointer_width = "64"))]
+pub(in crate::app) fn slot<T>(storage: *mut T) -> Slot {
+    Slot {
+        address: storage.cast(),
+        check: crate::require_slot::<Record, T>,
+    }
+}
+
+#[cfg(all(crust_shipping, target_pointer_width = "64"))]
+impl Slot {
+    fn checked(self) -> Raw {
+        (self.check)("epub.children.displayed");
+        assert!(!self.address.is_null() && self.address.cast::<Record>().is_aligned());
+        self.address
+    }
 }

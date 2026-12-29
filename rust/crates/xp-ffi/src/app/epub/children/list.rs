@@ -262,7 +262,7 @@ impl ListFrame {
                 owner: paint.context,
                 header: core::ptr::null_mut(),
             };
-            let slot = (&raw mut self.theme).cast();
+            let slot = displayed::slot(&raw mut self.theme);
             let commands = &self.commands.as_slice()[..usize::from(view.command_count)];
             let titles = drawing.rows.chapter_cuts();
             if let Some(source) =

@@ -443,7 +443,12 @@ impl Target {
         // The render token pins the frame until its source is forgotten.
         unsafe {
             let labels = frame.labels.assume_init_ref();
-            displayed::prepare_shelf(self.slot, &frame.commands[..n], labels, &mut self.pending)
+            displayed::prepare_shelf(
+                displayed::slot(frame.slot.get()),
+                &frame.commands[..n],
+                labels,
+                &mut self.pending,
+            )
         };
         let Some(shown) = &self.pending else {
             return Err(Error::Invalid);

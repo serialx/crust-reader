@@ -22,7 +22,7 @@ use xp_ui::{
 };
 
 pub(in crate::app) struct Display {
-    slot: UnsafeCell<[u32; 18]>,
+    slot: UnsafeCell<Backing>,
     serial: Cell<u32>,
     visit: Cell<*mut Visit>,
     scratch: UnsafeCell<[u8; 512]>,
@@ -344,7 +344,7 @@ impl Target<'_> {
         // The render token pins the display, its rows and commands.
         unsafe {
             displayed::prepare_shelf(
-                d.slot.get().cast(),
+                displayed::slot(d.slot.get()),
                 loan.commands,
                 &labels,
                 &mut self.pending,
@@ -462,7 +462,7 @@ impl presentation::Target<u32> for Target<'_> {
 }
 impl Display {
     pub(super) unsafe fn init(p: *mut Self) {
-        (&raw mut (*p).slot).write(UnsafeCell::new([0; 18]));
+        (&raw mut (*p).slot).write(UnsafeCell::new(EMPTY_SLOT));
         (&raw mut (*p).serial).write(Cell::new(0));
         (&raw mut (*p).visit).write(Cell::new(ptr::null_mut()));
         (&raw mut (*p).scratch).write(UnsafeCell::new([0; 512]));
@@ -664,3 +664,15 @@ unsafe extern "C" fn draw(
         }
     }
 }
+
+// Only the native-width shipping probe stores a wider, pointer-bearing record.
+// The screen owns the backing until withdrawal, just as on the device.
+#[cfg(all(crust_shipping, target_pointer_width = "64"))]
+type Backing = mem::MaybeUninit<displayed::Record>;
+#[cfg(all(crust_shipping, target_pointer_width = "64"))]
+const EMPTY_SLOT: Backing = mem::MaybeUninit::uninit();
+
+#[cfg(not(all(crust_shipping, target_pointer_width = "64")))]
+type Backing = [u32; 18];
+#[cfg(not(all(crust_shipping, target_pointer_width = "64")))]
+const EMPTY_SLOT: Backing = [0; 18];

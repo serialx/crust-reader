@@ -1,5 +1,5 @@
 """Exercise the actual owner completion against model-locked transitions."""
-from test_part import positive_only
+from test_part import link_build_inputs, positive_only
 from pathlib import Path
 import hashlib
 import json
@@ -42,8 +42,7 @@ with tempfile.TemporaryDirectory(prefix='reader-completion-') as directory:
     copied_repo = out / 'source'
     copied_rust = copied_repo / 'rust'
     shutil.copytree(source / 'rust', copied_rust, ignore=shutil.ignore_patterns('target', '__pycache__'))
-    for name in ('scripts', 'lib', 'src'):
-        (copied_repo / name).symlink_to(source / name, target_is_directory=True)
+    link_build_inputs(source, copied_repo)
     changed = original.replace(before, after, 1)
     (copied_rust / path).write_text(changed)
     target = out / 'target'

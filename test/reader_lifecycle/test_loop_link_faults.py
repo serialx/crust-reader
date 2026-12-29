@@ -3,7 +3,7 @@
 Unrelated actions retain the full-loop fixture's historical hooks. This helper
 checks the real Rust allocation, borrowed metadata copy, release, and loop return.
 """
-from test_part import positive_only
+from test_part import link_build_inputs, positive_only
 import argparse
 import hashlib
 import json
@@ -236,8 +236,7 @@ def main():
                 return
             copied_repo = work / 'source'; copied_rust = copied_repo / 'rust'
             shutil.copytree(ROOT / 'rust', copied_rust, ignore=shutil.ignore_patterns('target', '__pycache__'))
-            for name in ('scripts', 'lib', 'src'):
-                (copied_repo / name).symlink_to(ROOT / name, target_is_directory=True)
+            link_build_inputs(ROOT, copied_repo)
             (copied_rust / PRODUCTION).write_text(changed)
             target = work / 'target'
             subprocess.run(['cargo', 'build', '--manifest-path', str(copied_rust / 'Cargo.toml'),

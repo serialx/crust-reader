@@ -3,7 +3,7 @@
 Compare unchanged events with native traces and pin the full event stream,
 including directional prewarming and the lock around queued turns.
 """
-from test_part import positive_only
+from test_part import link_build_inputs, positive_only
 import argparse
 import collections
 import gzip
@@ -236,8 +236,7 @@ def main():
                 return
             copied_repo = work / 'source'; copied_rust = copied_repo / 'rust'
             shutil.copytree(ROOT / 'rust', copied_rust, ignore=shutil.ignore_patterns('target', '__pycache__'))
-            for name in ('scripts', 'lib', 'src'):
-                (copied_repo / name).symlink_to(ROOT / name, target_is_directory=True)
+            link_build_inputs(ROOT, copied_repo)
             target = work / 'target'
             for name, path, changed in rust_mutants(sources[EPUB / 'loop_owner.rs'], sources[EPUB / 'loop_maintenance.rs']):
                 for source_path, original_source in sources.items():

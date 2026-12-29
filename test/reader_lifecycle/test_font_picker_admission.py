@@ -3,7 +3,7 @@
 This reuses the real overlay-input owner and existing fixture hooks. It does not
 capture, project, or overwrite a golden; rejection is injected deterministically.
 """
-from test_part import positive_only
+from test_part import link_build_inputs, positive_only
 import argparse
 import gzip
 import hashlib
@@ -277,8 +277,7 @@ def main():
             copied = work / 'source'
             copied_rust = copied / 'rust'
             shutil.copytree(root / 'rust', copied_rust, ignore=shutil.ignore_patterns('target', '__pycache__'))
-            for name in ('scripts', 'lib', 'src'):
-                (copied / name).symlink_to(root / name, target_is_directory=True)
+            link_build_inputs(root, copied)
             target = work / 'target'
             for ordinal, changed in mutants:
                 name = 'guard-%d-removed' % ordinal

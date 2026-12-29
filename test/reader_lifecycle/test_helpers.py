@@ -5,7 +5,7 @@ disable_fast_initial_refresh makes one state write with no interleaving physical
 calls. The adapter observes the production counter after that method returns and
 prints its value; it does not supply the expected zero or add a production hook.
 """
-from test_part import positive_only
+from test_part import link_build_inputs, positive_only
 import argparse
 import hashlib
 import json
@@ -92,8 +92,8 @@ def main():
          '/* deliberate mutant: omitted pending-refresh settlement */'),
         ('refresh-orientation', 'refresh-counter', 'self.set_refresh_counter(0);',
          'self.set_refresh_counter(1);'),
-        ('refresh-orientation', 'orientation-forward', 'settings.assume_init().orientation',
-         'settings.assume_init().orientation.wrapping_add(1)'),
+        ('refresh-orientation', 'orientation-forward', 'self.settings(false).orientation',
+         'self.settings(false).orientation.wrapping_add(1)'),
     ]
     with tempfile.TemporaryDirectory(prefix='reader-helper-session-') as directory:
         work = Path(directory)
@@ -119,8 +119,7 @@ def main():
         copied_repo = work / 'source'
         copied_rust = copied_repo / 'rust'
         shutil.copytree(ROOT / 'rust', copied_rust, ignore=shutil.ignore_patterns('target', '__pycache__'))
-        for name in ('scripts', 'lib', 'src'):
-            (copied_repo / name).symlink_to(ROOT / name, target_is_directory=True)
+        link_build_inputs(ROOT, copied_repo)
         target = work / 'target'
         copied_production = copied_rust / PRODUCTION_PATH
         assert copied_production.read_text() == production
@@ -139,6 +138,10 @@ def main():
                 mutant = compile_fixture(name, target / 'release/libxp_ffi.a')
                 result = subprocess.run([str(mutant), mode], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
                 assert result.returncode != 0 or result.stdout != expected[mode], f'mutant survived: {name}'
+                if name == 'orientation-forward':
+                    assert result.returncode == 0
+                    assert b'orientation initial=0\norientation-forward 0\n' in expected[mode]
+                    assert b'orientation initial=0\norientation-forward 1\n' in result.stdout
         finally:
             assert production_file.read_text() == production
     print(f'helper session: {", ".join(modes)} reference comparison and production mutants passed')

@@ -26,6 +26,15 @@ shutil.copytree(workspace.parent / "lib/I18n/translations", work / "lib/I18n/tra
 (work / "test/ui_runtime").mkdir(parents=True, exist_ok=True)
 shutil.copy(workspace.parent / "test/ui_runtime/scene_paint_oracle.inc",
             work / "test/ui_runtime/scene_paint_oracle.inc")
+# xp-ffi includes host modules outside the Rust workspace. Leave out image_golden
+# because its presence selects the separate picture-oracle build in xp_ffi_host.cmake.
+fixtures = workspace.parent / "test"
+for source in fixtures.rglob("*.rs"):
+    relative = source.relative_to(fixtures)
+    if relative.parts[0] != "image_golden":
+        destination = work / "test" / relative
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(source, destination)
 source = copy / "crates/xp-display/src" / ("uc8253.rs" if args.kind == "sleep" else "papermono.rs")
 text = source.read_text()
 old, new = (("bus.cmd(0x07);", "bus.cmd(0x06);") if args.kind == "sleep" else
@@ -35,8 +44,9 @@ if text.count(old) != 1:
 source.write_text(text.replace(old, new))
 work.mkdir(parents=True, exist_ok=True)
 with (work / "build.log").open("w") as log:
+    # Match the host app configuration of the unmutated display tests.
     subprocess.run(["cmake", "-S", str(HERE), "-B", str(work / "build"), f"-DXP_FFI_HOST_WORKSPACE={copy}",
-                    f"-DDISPLAY_TRACE_SDK={args.sdk.resolve()}"],
+                    "-DXP_FFI_HOST_CARGO_ARGS=--features;app-test", f"-DDISPLAY_TRACE_SDK={args.sdk.resolve()}"],
                    stdout=log, stderr=subprocess.STDOUT, check=True)
     target = "display_trace_c3_single" if args.kind == "sleep" else "display_retained_abi_test"
     subprocess.run(["cmake", "--build", str(work / "build"), "--target", target, "-j", "2"],

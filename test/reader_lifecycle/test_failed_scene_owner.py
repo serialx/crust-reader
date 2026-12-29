@@ -2,7 +2,7 @@
 
 Use actual native toolbar/command faults and fail on unexpected physical calls.
 """
-from test_part import positive_only
+from test_part import link_build_inputs, positive_only
 import argparse
 import hashlib
 import json
@@ -220,8 +220,7 @@ def main():
                 return
             copied = work / 'source'
             shutil.copytree(root / 'rust', copied / 'rust', ignore=shutil.ignore_patterns('target', '__pycache__'))
-            for name in ('scripts', 'lib', 'src'):
-                (copied / name).symlink_to(root / name, target_is_directory=True)
+            link_build_inputs(root, copied)
             (copied / 'rust' / PRODUCTION).write_text(changed)
             target = work / 'target'
             result = command('mutant.cargo', ['cargo', 'build', '--manifest-path', str(copied / 'rust/Cargo.toml'),

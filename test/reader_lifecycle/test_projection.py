@@ -1,5 +1,5 @@
 """Compare real owner projections against the immutable, explicitly projected trace."""
-from test_part import positive_only
+from test_part import link_build_inputs, positive_only
 import collections
 import gzip
 import hashlib
@@ -29,8 +29,8 @@ MUTANTS = (
     ('percent-upper-bound', PROJECTION, b'progress.clamp(0.0, 1.0)', b'progress.clamp(0.0, 0.5)'),
     ('touch-threshold', PROJECTION, b'let board_touch = unsafe { input.assume_init() }.board_touch;',
      b'let board_touch = 0;'),
-    ('cross-spine-lock-omitted', PROJECTION, b'let access = self.lock_resources();',
-     b'let access = unsafe { self.borrowed_resources() };'),
+    ('cross-spine-lock-omitted', PROJECTION, b'acquired = self.lock_resources();',
+     b'acquired = unsafe { self.borrowed_resources() };'),
 )
 
 
@@ -193,8 +193,7 @@ def main():
             copied_repo = work / 'source'
             copied_rust = copied_repo / 'rust'
             shutil.copytree(ROOT / 'rust', copied_rust, ignore=shutil.ignore_patterns('target', '__pycache__'))
-            for name in ('scripts', 'lib', 'src'):
-                (copied_repo / name).symlink_to(ROOT / name, target_is_directory=True)
+            link_build_inputs(ROOT, copied_repo)
             for path, data in production.items():
                 assert (copied_rust / path).read_bytes() == data
             target = work / 'target'
@@ -210,6 +209,9 @@ def main():
                 result = run(mutant)
                 edge_result = run(mutant, True)
                 assert (result.returncode != 0 or result.stdout != expected or edge_result.returncode != 0), (name, 'mutant survived')
+                if name == 'cross-spine-lock-omitted':
+                    for rejected in (result, edge_result):
+                        assert rejected.returncode != 0 and b'lockDepth == 1' in rejected.stderr, rejected.stderr
                 print(json.dumps({
                     'test_name': TEST_NAME, 'mutant': name, 'kind': 'production-rust', 'replacement_count': 1,
                     'source': str(path), 'original_source_sha256': digest(production[path]),

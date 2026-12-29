@@ -1,5 +1,5 @@
 """Separate direct menu admission from completion of an actual retained menu result."""
-from test_part import positive_only
+from test_part import link_build_inputs, positive_only
 import argparse
 import hashlib
 import json
@@ -49,7 +49,7 @@ def main():
         copied=work/'source'
         if not (positive_only() and args.archive_on):
             shutil.copytree(ROOT/'rust',copied/'rust',ignore=shutil.ignore_patterns('target','__pycache__'))
-            for name in ('scripts','lib','src'): (copied/name).symlink_to(ROOT/name,target_is_directory=True)
+            link_build_inputs(ROOT, copied)
         target=work/'target'; cpp=work/'fixture.cpp'; cpp.write_text(source);(evidence/'fixture.cpp').write_text(source)
         records=[]; commands=[]
         def run(name,command,**kwargs):

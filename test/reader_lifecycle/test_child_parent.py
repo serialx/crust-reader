@@ -3,7 +3,7 @@
 Only the approved ResourceAccess scopes are projected into the original trace.
 Every original event stays in order, with exact lock depths outside those scopes.
 """
-from test_part import positive_only
+from test_part import link_build_inputs, positive_only
 import argparse
 import collections
 import gzip
@@ -263,8 +263,7 @@ def main():
             copied_rust = copied_repo / 'rust'
             if not (positive_only() and args.archive_on):
                 shutil.copytree(ROOT / 'rust', copied_rust, ignore=shutil.ignore_patterns('target', '__pycache__'))
-                for name in ('scripts', 'lib', 'src'):
-                    (copied_repo / name).symlink_to(ROOT / name, target_is_directory=True)
+                link_build_inputs(ROOT, copied_repo)
             target = work / 'target'
 
             def build(strip):

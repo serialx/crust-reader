@@ -1,5 +1,5 @@
 """Verify the exact physical sampler and real owner failed-scene admission."""
-from test_part import positive_only
+from test_part import link_build_inputs, positive_only
 from pathlib import Path
 import hashlib
 import json
@@ -49,8 +49,7 @@ with tempfile.TemporaryDirectory(prefix='reader-rejected-input-') as directory:
     copied_repo = work / 'source'
     copied_rust = copied_repo / 'rust'
     shutil.copytree(ROOT / 'rust', copied_rust, ignore=shutil.ignore_patterns('target', '__pycache__'))
-    for name in ('scripts', 'lib', 'src'):
-        (copied_repo / name).symlink_to(ROOT / name, target_is_directory=True)
+    link_build_inputs(ROOT, copied_repo)
     target = work / 'target'
     for name, before, after in [
         ('held-suppression-lost', 'gate.suppress_buttons &= input.held as u16;', 'gate.suppress_buttons = 0;'),

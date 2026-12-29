@@ -1,5 +1,5 @@
 """Fault the real Rust packed metadata allocation and verify every release path."""
-from test_part import positive_only
+from test_part import link_build_inputs, positive_only
 import hashlib
 import json
 from pathlib import Path
@@ -69,8 +69,7 @@ def main():
             copied_repo = work / 'source'
             copied_rust = copied_repo / 'rust'
             shutil.copytree(ROOT / 'rust', copied_rust, ignore=shutil.ignore_patterns('target', '__pycache__'))
-            for name in ('scripts', 'lib', 'src'):
-                (copied_repo / name).symlink_to(ROOT / name, target_is_directory=True)
+            link_build_inputs(ROOT, copied_repo)
             (copied_rust / PRODUCTION).write_bytes(changed)
             target = work / 'target'
             subprocess.run(['cargo', 'build', '--manifest-path', str(copied_rust / 'Cargo.toml'),

@@ -1,0 +1,18 @@
+#pragma once
+#include <xp_sd_physical.h>
+
+// The single-threaded board keeps FsFile inside the SdFat translation unit.
+// HalFile::Impl owns the slot from construction to destruction.
+bool directoryNext(XpSdFileSlot* parent, XpSdFileSlot* entry);
+void directoryRewind(XpSdFileSlot*);
+bool directoryIsFolder(XpSdFileSlot*);
+size_t directoryName(XpSdFileSlot*, char*, size_t);
+size_t cardPosition(XpSdFileSlot*);
+bool cardReadError(XpSdFileSlot*);
+bool cardSeek(XpSdFileSlot*, size_t);
+bool cardClose(XpSdFileSlot*);
+bool cardExists(const char*);
+bool cardRemove(const char*);
+bool cardRename(const char*, const char*);
+bool cardRmdir(const char*);
+bool cardRemoveTree(const char*);

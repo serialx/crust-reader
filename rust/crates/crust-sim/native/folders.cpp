@@ -2,17 +2,11 @@
 #define xp_settings_set_timezone boardTimezone
 #define xp_settings_board boardProbes
 #define xp_settings_record boardRecord
-#include <xp_sd_physical.h>
+#include "folders.h"
 
 #include "SettingsBoard.cpp"
 #include "boot.h"
 
-// The dictionary registry reads the same mounted volume as the font catalogue.
-bool directoryNext(XpSdFileSlot*, XpSdFileSlot*);
-void directoryRewind(XpSdFileSlot*);
-bool directoryIsFolder(XpSdFileSlot*);
-size_t directoryName(XpSdFileSlot*, char*, size_t);
-bool cardExists(const char*);
 HalStorage HalStorage::instance;
 HalStorage::HalStorage() = default;
 class HalFile::Impl {
@@ -31,6 +25,14 @@ size_t HalFile::write(const uint8_t*, size_t) { unserved("dictionary file write"
 bool HalFile::isDirectory() const { return impl && directoryIsFolder(&impl->slot); }
 size_t HalFile::getName(char* name, size_t len) { return directoryName(&impl->slot, name, len); }
 void HalFile::rewindDirectory() { directoryRewind(&impl->slot); }
+size_t HalFile::position() const { return cardPosition(&impl->slot); }
+bool HalFile::hasReadError() const { return impl && cardReadError(&impl->slot); }
+bool HalFile::seekSet(size_t offset) { return cardSeek(&impl->slot, offset); }
+bool HalFile::close() {
+  const bool closed = cardClose(&impl->slot);
+  impl.reset();
+  return closed;
+}
 HalFile HalFile::openNextFile() {
   HalFile entry;
   entry.impl = std::make_unique<Impl>();
@@ -45,6 +47,11 @@ HalFile HalStorage::open(const char* path, oflag_t mode) {
   return file;
 }
 bool HalStorage::exists(const char* path) { return cardExists(path); }
+
+bool HalStorage::remove(const char* path) { return cardRemove(path); }
+bool HalStorage::rename(const char* from, const char* to) { return cardRename(from, to); }
+bool HalStorage::rmdir(const char* path) { return cardRmdir(path); }
+bool HalStorage::removeDir(const char* path) { return cardRemoveTree(path); }
 
 bool String::concat(const char* bytes, size_t size) {
   append(bytes, size);

@@ -2559,6 +2559,7 @@
       "test/end_oracle/Navigation.rs": {"exports": 2, "extern_c_fns": 2, "fn_fields": 5, "largest_block": 35, "raw_fields": 1, "reason": "The frozen and live navigation fixtures call the host driver synchronously with live C strings and return lock tokens to the same driver.", "unsafe": 16, "unsafe_blocks": 6, "unsafe_extern_blocks": 1, "unsafe_fn_types": 5, "unsafe_functions": 3, "unsafe_impls": 1, "unsafe_lines": 11},
       "test/end_oracle/Split.rs": {"largest_block": 4, "reason": "The live split-store fixture calls the native test driver with a static path and holds the store loan until release.", "unsafe": 2, "unsafe_blocks": 1, "unsafe_extern_blocks": 1, "unsafe_lines": 1},
       "test/file_icons/rows.rs": {"largest_block": 131, "raw_fields": 3, "reason": "This host fixture lends terminated names to the frozen C++ callbacks", "unsafe": 5, "unsafe_blocks": 5, "unsafe_lines": 52, "unsafe_statements": 9},
+      "test/files1/bodies.rs": {"reason": "Pointer-free test calls run on an exclusive temporary card image.", "unsafe": 1, "unsafe_extern_blocks": 1},
       "test/files1/probe.rs": {"reason": "The probe links the two card owners to tracing C++ HAL functions."},
       "test/files1/ranges.rs": {"forbid": 1},
       "test/font_manifest_reader/queries.rs": {"reason": "The C++ fixture owns the source file until the test process exits.", "unsafe": 1, "unsafe_extern_blocks": 1},

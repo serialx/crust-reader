@@ -1,0 +1,56 @@
+event open /absent 0
+event drop
+event open /.crosspoint 1
+event open /.crosspoint 1
+event next 1
+event drop
+event next 1
+event drop
+event drop
+event drop
+event open /absent 0
+event drop
+event open /.crosspoint 1
+event close
+event drop
+event interrupt, refuse seek 0
+event open /.crosspoint 1
+event directory 1
+event rewind
+event position 0
+event next 0
+event drop
+event latch 1
+event seek 0 1
+event position 0
+event next 1
+event name settings.json
+event directory 0
+event drop
+event position 128
+event next 1
+event name state.json
+event directory 0
+event drop
+event position 192
+event next 0
+event drop
+event drop
+event interrupt, refuse seek 1
+event open /.crosspoint 1
+event directory 1
+event rewind
+event position 0
+event next 0
+event drop
+event latch 1
+event seek 0 0
+event drop
+event rmdir /.crosspoint
+event tree /.crosspoint/state.json
+event rename /absent /other
+event remove /absent
+event rename /.crosspoint/settings.json /.crosspoint/moved.json
+event remove /.crosspoint/state.json
+event rmdir /empty
+event tree /cache

@@ -83,6 +83,35 @@ impl<'a> Handle<'a> {
         + part(builder, "fn ext(name:", "fn hidden(")
         + part(builder, "pub(crate) fn supported", "struct Index")
         + part(builder, "static DIRTY_IN_MEMORY:", "fn clear_dirty("))
+    scan_sources(work)
+    probe = dispatch.methods(work, FILES.parent, (HERE / "probe.rs").read_text())
+    probe += '\nunsafe extern "C" { safe fn scenario(i:i32); safe fn heapCases() -> u32; }\n'
+    (work / "probe.rs").write_text(probe)
+    obj = work / "trace.o"
+    if sys.platform == "darwin":
+        links = ["-C", f"link-arg={obj}", "-C", "link-arg=-lc++"]
+    else:
+        links = rustc_cxx_link_args(obj)
+    subprocess.run(["rustc", "--edition=2021", work / "probe.rs", *links,
+                    "-o", work / "probe"], cwd=ROOT / "rust", check=True)
+
+    # Rewinding before the live entry drops must be a compile-time error.
+    (work / "conflict.rs").write_text(probe + '''
+fn conflict(pool: &library::card::FilesPool) {
+    let mut dir = pool.open(c"/").unwrap();
+    let child = dir.next().unwrap();
+    dir.rewind();
+    drop(child);
+}
+''')
+    rejected = subprocess.run(["rustc", "--edition=2021", "--emit=metadata", work / "conflict.rs",
+                               "-o", work / "conflict.rmeta"], cwd=ROOT / "rust",
+                              capture_output=True, text=True)
+    if not rejected.returncode or "error[E0499]" not in rejected.stderr or "dir.rewind()" not in rejected.stderr:
+        raise AssertionError("parent could be reused before the child drops:\n" + rejected.stderr)
+
+
+def scan_sources(work):
     out = work / "app/files"
     out.mkdir(parents=True)
     shutil.copy(SRC / "app/stable_owner.rs", out.parent)
@@ -116,31 +145,6 @@ pub fn check(card:&impl Storage, lines:&[Text]) {
     code += part(card, "    fn rmdir(", "    fn sleep_image_changed(")
     code += "}}\npub(in crate::app) use card::Card;"
     (out / "device.rs").write_text(code)
-    probe = dispatch.methods(work, FILES.parent, (HERE / "probe.rs").read_text())
-    probe += '\nunsafe extern "C" { safe fn scenario(i:i32); safe fn heapCases() -> u32; }\n'
-    (work / "probe.rs").write_text(probe)
-    obj = work / "trace.o"
-    if sys.platform == "darwin":
-        links = ["-C", f"link-arg={obj}", "-C", "link-arg=-lc++"]
-    else:
-        links = rustc_cxx_link_args(obj)
-    subprocess.run(["rustc", "--edition=2021", work / "probe.rs", *links,
-                    "-o", work / "probe"], cwd=ROOT / "rust", check=True)
-
-    # Rewinding before the live entry drops must be a compile-time error.
-    (work / "conflict.rs").write_text(probe + '''
-fn conflict(pool: &library::card::FilesPool) {
-    let mut dir = pool.open(c"/").unwrap();
-    let child = dir.next().unwrap();
-    dir.rewind();
-    drop(child);
-}
-''')
-    rejected = subprocess.run(["rustc", "--edition=2021", "--emit=metadata", work / "conflict.rs",
-                               "-o", work / "conflict.rmeta"], cwd=ROOT / "rust",
-                              capture_output=True, text=True)
-    if not rejected.returncode or "error[E0499]" not in rejected.stderr or "dir.rewind()" not in rejected.stderr:
-        raise AssertionError("parent could be reused before the child drops:\n" + rejected.stderr)
 
 
 if __name__ == "__main__":

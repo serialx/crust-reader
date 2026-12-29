@@ -72,6 +72,9 @@ pub trait Root {
         self.model(|m| m.labels = labels);
     }
     fn enter(&self, commands: &mut Commands<<Self::Services as Host>::Memory>) -> bool {
+        self.enter_with(|| self.reserve(commands, 32))
+    }
+    fn enter_with(&self, reserve: impl FnOnce() -> bool) -> bool {
         self.host().log(Log::Enter);
         self.model(|m| {
             m.ready = false;
@@ -79,7 +82,7 @@ pub trait Root {
             m.exited = false;
             m.state = ListState::new(0);
         });
-        if !self.reserve(commands, 32) {
+        if !reserve() {
             self.host().home();
             return false;
         }
@@ -185,16 +188,25 @@ pub trait Root {
             _ => {}
         }
     }
-    #[inline(never)]
+    fn admitted(&self) -> bool {
+        self.model(|m| m.entered && !m.exited)
+    }
     fn prepare(
         &self,
         frame: &mut Frame,
         commands: &mut Commands<<Self::Services as Host>::Memory>,
     ) -> Option<view::Prepared> {
-        if !self.model(|m| m.entered && !m.exited) {
+        if !self.admitted() {
             return None;
         }
-
+        self.prepare_admitted(frame, commands)
+    }
+    #[inline(never)]
+    fn prepare_admitted(
+        &self,
+        frame: &mut Frame,
+        commands: &mut Commands<<Self::Services as Host>::Memory>,
+    ) -> Option<view::Prepared> {
         self.model(|m| {
             frame.snapshot = m.state;
             frame.labels = m.labels;

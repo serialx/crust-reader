@@ -397,13 +397,17 @@ mod admission {
         }
     }
 
+    struct RootPaint {
+        frame: Frame,
+        commands: Commands<Heap>,
+    }
+
     struct Settings {
         platform: Platform,
         model: RefCell<Model>,
         releases: Cell<u32>,
         published: RefCell<Option<Box<dyn FnOnce()>>>,
-        frame: Port<Frame>,
-        commands: Port<Commands<Heap>>,
+        paint: Port<RootPaint>,
     }
 
     mod adapter {
@@ -455,8 +459,13 @@ mod admission {
             model: RefCell::new(Model::new(0).unwrap()),
             releases: Cell::new(0),
             published: RefCell::new(None),
-            frame: Port::new(frame, &facts),
-            commands: Port::new(Commands::new(), &facts),
+            paint: Port::new(
+                RootPaint {
+                    frame,
+                    commands: Commands::new(),
+                },
+                &facts,
+            ),
             platform: Platform(facts),
         })
     }
@@ -482,13 +491,11 @@ mod admission {
     }
 
     #[test]
-    #[should_panic(expected = "projected unpublished picture")]
     fn pending_before_entry() {
         pending_redraw(&owner());
     }
 
     #[test]
-    #[should_panic(expected = "projected unpublished picture")]
     fn pending_during_reserve() {
         let root = owner();
         let interrupted = Rc::clone(&root);
@@ -500,13 +507,12 @@ mod admission {
     }
 
     #[test]
-    #[should_panic(expected = "entry still owns commands")]
     fn render_after_publication_before_entry_returns() {
         let root = owner();
         let interrupted = Rc::downgrade(&root);
         root.published.replace(Some(Box::new(move || {
             let root = interrupted.upgrade().unwrap();
-            assert!(!root.commands.before_log.get(), "entry still owns commands");
+            assert!(!root.paint.before_log.get(), "entry still owns commands");
             first_picture(&root);
         })));
         adapter::enter(&root);
@@ -515,7 +521,6 @@ mod admission {
     }
 
     #[test]
-    #[should_panic(expected = "projected unpublished picture")]
     fn failed_entry_returns_home() {
         let root = owner();
         FAIL.set(true);

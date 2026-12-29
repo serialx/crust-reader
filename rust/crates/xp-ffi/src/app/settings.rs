@@ -92,8 +92,12 @@ use crust_app::{
 pub(super) struct Settings {
     host: NativeHost,
     model: UnsafeCell<Model>,
-    frame: UnsafeCell<Frame>,
-    commands: UnsafeCell<Commands<NativeMemory>>,
+    paint: UnsafeCell<RootPaint>,
+}
+
+struct RootPaint {
+    frame: Frame,
+    commands: Commands<NativeMemory>,
 }
 
 impl Root for Settings {
@@ -298,11 +302,12 @@ pub(super) fn create(app: &'static App, section: u8) -> Option<Owner> {
     unsafe {
         ptr::addr_of_mut!((*out).host).write(NativeHost { app });
         ptr::addr_of_mut!((*out).model).write(UnsafeCell::new(Model::new(section).unwrap()));
-        let frame = ptr::addr_of_mut!((*out).frame).cast::<Frame>();
+        // Obtain the cell payload without borrowing the uninitialized frame.
+        let paint = UnsafeCell::raw_get(ptr::addr_of_mut!((*out).paint));
         // Both list states accept zero. Preparation overwrites snapshot
         // from the model and writes next before any successful publication.
-        ptr::addr_of_mut!((*frame).labels).write([c""; 6]);
-        ptr::addr_of_mut!((*out).commands).write(UnsafeCell::new(Commands::new()));
+        ptr::addr_of_mut!((*paint).frame.labels).write([c""; 6]);
+        ptr::addr_of_mut!((*paint).commands).write(Commands::new());
         Some(Owner::Settings(StableOwner::from(
             super::alloc::boxed::Box::from_raw(out),
         )))
@@ -321,8 +326,11 @@ pub(super) fn facts() -> abi::LegacyFacts {
 }
 #[inline(never)]
 pub(super) fn enter(root: &Settings) {
-    // Entry and exit exclude rendering.
-    root.enter(unsafe { &mut *root.commands.get() });
+    root.enter_with(|| {
+        // SAFETY: entry is single-shot. Rendering rejects the unpublished owner.
+        // This loan ends on return from reserve, before entered is published.
+        root.reserve(unsafe { &mut (*root.paint.get()).commands }, 32)
+    });
 }
 #[inline(never)]
 pub(super) fn input(root: &Settings, input: Input) {
@@ -330,31 +338,35 @@ pub(super) fn input(root: &Settings, input: Input) {
 }
 #[inline(never)]
 pub(super) fn render(root: &Settings) -> bool {
+    // RenderLock excludes exit throughout. Entry can overlap dispatch but
+    // publishes admission only after releasing the command arena.
+    if !root.admitted() {
+        return false;
+    }
+    // SAFETY: after admission the one render task owns both fields under RenderLock.
+    let RootPaint { frame, commands } = unsafe { &mut *root.paint.get() };
     #[cfg(all(
         feature = "display-uc8253",
         crust_shipping,
         not(feature = "simple-band-compare")
     ))]
-    super::scene::shown_list::withdraw(root.commands.get());
-    // RenderLock excludes preparation and teardown. Paint reads the
-    // command tail only after the mutable preparation loan has ended.
-    unsafe {
-        let frame = &mut *root.frame.get();
-        let Some(prepared) = root.prepare(frame, &mut *root.commands.get()) else {
-            return false;
-        };
-        root.present(frame, &*root.commands.get(), prepared)
-    }
+    super::scene::shown_list::withdraw(&*commands);
+    let Some(prepared) = root.prepare_admitted(frame, commands) else {
+        return false;
+    };
+    root.present(frame, commands, prepared)
 }
 
 pub(super) fn exit(root: &Settings) {
+    // SAFETY: the loop has returned from entry and owns RenderLock for teardown.
+    let commands = unsafe { &mut (*root.paint.get()).commands };
     #[cfg(all(
         feature = "display-uc8253",
         crust_shipping,
         not(feature = "simple-band-compare")
     ))]
-    super::scene::shown_list::withdraw(root.commands.get());
-    root.exit(unsafe { &mut *root.commands.get() });
+    super::scene::shown_list::withdraw(&*commands);
+    root.exit(commands);
 }
 
 #[cfg(not(feature = "app-test"))]

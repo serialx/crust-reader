@@ -799,8 +799,8 @@ withdraw(&self.commands)
 [rust/crates/xp-ffi/src/app/settings/section/paint.rs]
 withdraw(self.commands.get())
 [rust/crates/xp-ffi/src/app/settings.rs]
-withdraw(root.commands.get())
-withdraw(root.commands.get())
+withdraw(&*commands)
+withdraw(&*commands)
 [rust/crates/xp-ffi/src/app/sleep_device/bands.rs]
 (app::app().unwrap().epub.display_source)(ptr::null_mut());
 DisplayPlaneSource { source: DisplaySource { struct_size: if plane.is_some() { size_of::<DisplayPlaneSource>() } else { size_of::<DisplaySource>() } as u32, ctx: ptr::null_mut(), scratch, capacity: capacity as u32, rows: 80, width: g.width as u16, paint: Some(feed), }, paint_plane: plane, }

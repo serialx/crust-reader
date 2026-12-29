@@ -12,10 +12,10 @@ mod xp_ui {
 mod app {
     pub mod abi {
         use crate::xp_ui::scene::{Command, Rect};
-        use std::ffi::{c_void, CString};
+        use std::ffi::{c_char, c_void, CString};
         extern "C" {
-            fn p33_text(r: *const Rect, paint: i32, bold: bool, centered: bool, n: i32, s: *const i8);
-            fn p33_measure(s: *const i8, bold: i32) -> i32;
+            fn p33_text(r: *const Rect, paint: i32, bold: bool, centered: bool, n: i32, s: *const c_char);
+            fn p33_measure(s: *const c_char, bold: i32) -> i32;
         }
         pub const MEMORY_DEFAULT: u8 = 0;
         #[repr(C)]

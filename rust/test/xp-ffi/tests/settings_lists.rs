@@ -1,9 +1,11 @@
 // SAFETY(unsafe_code): The host callbacks borrow the test scene and write only to its supplied row and hit slots.
 #![allow(unsafe_code)]
+#[path = "../../../../test/ui_settings/view/lib.rs"]
+mod fixture;
 use core::ffi::{c_char, c_void};
 use xp_ui::settings::{
     hits,
-    settings_ffi::{self, DataRow, Services},
+    settings_ffi::{DataRow, Services},
     view::Layout,
 };
 use xp_ui::{
@@ -77,7 +79,7 @@ fn typed_preparation_matches_wire_output_and_failed_publication() {
                 let mut wire_hits = hits::Layout::default();
                 let mut scene: SceneView = unsafe { core::mem::zeroed() };
                 let wire = unsafe {
-                    settings_ffi::view(
+                    fixture::fixture_list_view(
                         &state,
                         &l,
                         &services(6),
@@ -92,7 +94,7 @@ fn typed_preparation_matches_wire_output_and_failed_publication() {
                 let result = xp_ui::settings::view::prepare(
                     &state,
                     &l,
-                    &mut services(6),
+                    &mut unsafe { services(6).borrow(None) },
                     6,
                     &mut typed_commands[..usize::from(capacity)],
                     &mut next,
@@ -159,7 +161,7 @@ fn too_many_visible_rows_preserves_publication() {
     };
     assert_eq!(
         unsafe {
-            settings_ffi::view(
+            fixture::fixture_list_view(
                 &state,
                 &layout(),
                 &services(count),
@@ -206,7 +208,7 @@ fn invalid_kind_and_callback_do_not_publish() {
     l.kind = 255;
     assert_eq!(
         unsafe {
-            settings_ffi::view(
+            fixture::fixture_list_view(
                 &state,
                 &l,
                 &services(1),
@@ -222,7 +224,7 @@ fn invalid_kind_and_callback_do_not_publish() {
     s.row = None;
     assert_eq!(
         unsafe {
-            settings_ffi::view(
+            fixture::fixture_list_view(
                 &state,
                 &layout(),
                 &s,
@@ -300,7 +302,7 @@ fn long_touch_selects_without_moving_viewport() {
         value: 1,
         ..Input::default()
     };
-    let effect = unsafe { xp_ui::settings::settings_ffi::update(&mut state, &input, 8) };
+    let effect = xp_ui::settings::settings_ffi::update(Some(&mut state), Some(&input), 8);
     assert_eq!((effect.kind, effect.value), (4, 1));
     assert_eq!(
         (state.selected, state.active, state.top, state.follow),
@@ -314,7 +316,7 @@ fn long_touch_selects_without_moving_viewport() {
             value,
             ..Input::default()
         };
-        let effect = unsafe { xp_ui::settings::settings_ffi::update(&mut state, &input, 8) };
+        let effect = xp_ui::settings::settings_ffi::update(Some(&mut state), Some(&input), 8);
         assert_eq!(effect.kind, 0);
         assert_eq!(state.selected, 1);
     }
@@ -401,4 +403,33 @@ fn preview_bar_uses_truncated_book_or_chapter_progress_above_hints() {
     }
     facts.bar_mode = 2;
     assert!(xp_ui::settings::view::preview_bar(&facts).is_none());
+}
+
+// Use the shipping loan, including its private row storage.
+#[path = "../../../crates/xp-ffi/src/app/scene/list_host/bank.rs"]
+mod bank;
+
+#[test]
+fn sealed_bank_moves_without_moving_its_backing() {
+    let storage = *b"Before\0";
+    let rows = [DataRow {
+        label: storage.as_ptr().cast(),
+        value: c"42".as_ptr(),
+        icon: 6,
+        ..DataRow::default()
+    }];
+    // SAFETY: the borrowed array and the literal are terminated, immutable
+    // and live until the last read. Move the sealed bank before freezing.
+    let bank = unsafe { bank::Sealed::seal(&rows, (), &storage) };
+    let moved = Some(bank);
+    let frozen = moved.as_ref().unwrap().freeze();
+    assert!(frozen.prefix(2).is_none());
+    assert_eq!(frozen.text(1).unwrap(), c"Before");
+    assert_eq!(frozen.text(3).unwrap(), c"42");
+    assert_eq!(frozen.icon(4), Some(5));
+    assert_eq!(frozen.icon(1), None);
+    for bad in [0, 2, 4, 5, u32::MAX] {
+        assert!(frozen.text(bad).is_err());
+    }
+    assert!(frozen.row(1).is_err());
 }

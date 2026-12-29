@@ -1,0 +1,6 @@
+{
+  "unit": "LIST63",
+  "counter": "unsafe",
+  "amount": 2,
+  "reason": "The new platform body checks two output layouts before calling the sampler. The signature and the explicit call each count. Production sites, lines and statements do not rise."
+}

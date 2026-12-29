@@ -1,0 +1,7 @@
+{
+  "unit": "LIST63",
+  "counter": "extern_c_fns",
+  "amount": 1,
+  "reason": "The validation callback accepts any handle and generation and ignores the context.",
+  "path": "rust/crates/xp-ffi/src/app/scene/list/publication.rs"
+}

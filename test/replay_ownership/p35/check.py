@@ -21,6 +21,8 @@ APP = ROOT / "rust/crates/xp-ffi/src/app"
 MODULES = {
     "menu": APP / "startup/replay/menu.rs",
     "painted": APP / "settings/painted/recorded.rs",
+    "publication": APP / "scene/list/publication.rs",
+    "bank": APP / "scene/list_host/bank.rs",
     "wifi": APP / "wifi/replay.rs",
     "text": APP / "epub/children/text/view/replay.rs",
 }
@@ -36,14 +38,14 @@ FAULTS = (
     ("a menu replay without its status", "menu", "ptr::null_mut(), memo.sample)", "ptr::null_mut(), None)"),
     ("a replay that changes the title cut", "menu", "Labels::new(app, operands, ptr::null_mut(), memo",
      "Labels::new(app, operands, 8 as *mut Command, memo"),
-    ("a list record over its commands", "painted", "used + SLOTS <= usize::from(list.capacity)", "used < usize::from(list.capacity)"),
-    ("a list of another owner", "painted", "        || (*source).owner != owner\n", ""),
-    ("a source of another kind", "painted",
+    ("a list record over its commands", "publication", "used + SLOTS <= usize::from(capacity)", "used < usize::from(capacity)"),
+    ("a list of another owner", "publication", "        || (*source).owner != owner\n", ""),
+    ("a source of another kind", "publication",
      "        || !ptr::fn_addr_eq((*source).replay?, xp_recorded_list_replay as Replay)\n", ""),
     ("a list that maps its labels twice", "painted", "mapped: true", "mapped: false"),
-    ("a remapped list with new labels", "painted", "    if list.remap_captions.is_null() {\n", "    {\n"),
-    ("a preview with the first signature", "painted", "preview.sample() && !installed.renew()", "preview.sample() && false"),
-    ("a copy that loses the digits", "painted", "    let underlay = if labels.digits() {", "    let underlay = if false {"),
+    ("a remapped list with new labels", "publication", "    if !list.remapped() {\n", "    {\n"),
+    ("a preview with the first signature", "publication", "preview.sample() && !installed.renew()", "preview.sample() && false"),
+    ("a copy that loses the digits", "publication", "    let underlay = if labels.digits() {", "    let underlay = if false {"),
     ("a Wi-Fi record without its texts", "wifi", "recorded: wifi.keep_text(),", "recorded: true,"),
     ("a Wi-Fi replay with live texts", "wifi", "Labels::new(wifi, Some(text), memo.sample)",
      "Labels::new(wifi, None, memo.sample)"),
@@ -91,9 +93,13 @@ pub mod ffi {{
 pub mod settings {{
     pub mod settings_ffi {{
         use core::ffi::c_char;
+        use super::view::Row;
+        use crate::scene::Error;
         {c}{definition(text["settings/settings_ffi.rs"], "pub struct DataRow {")}
+        {definition(text["settings/settings_ffi.rs"], "impl DataRow {")}
     }}
     pub mod view {{
+        {definition(text["settings/view.rs"], "pub struct Row {")}
         {handles("settings/view.rs", "HEADER", "FOOTER", "PREVIEW")}
     }}
 }}

@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 
 import list_frame
+import settings_section
 from plugin_catalog_rebind import ENGINE, TRANSFER, NATIVE_PROGRESS, progress_tail
 
 SESSION = "<xp_ffi::app::updates::Screen as xp_ffi::app::Session>::"
@@ -57,17 +58,12 @@ def screen(chain, label, routes, one, bind, blocks, functions):
     draw = chain[:chain.index("xp_app_render")+1] + [SESSION + "render", OWNER + "draw"]
     build = draw + [OWNER + "build"]
     if "xp_ui_updates_view" in chain:
-        chain[:] = build + ["xp_ui::updates::ffi::build"] + chain[chain.index("xp_ui_updates_view")+1:]
+        chain[:] = build + ["xp_ui::updates::view::prepare"] + chain[chain.index("xp_ui_updates_view")+1:]
         if "xp_native_width" in chain:
-            height = PAINT + "height"
-            host = one("<xp_ffi::app::settings::NativeHost as xp_ui::settings::root::Host>::height")
-            via = [k for k in blocks if k.startswith("OUTLINED_FUNCTION_") and
-                   f"<{k}>" in blocks[height] and f"<{host}>" in blocks[k]]
-            j = next(i for i,n in enumerate(chain) if n.startswith("UpdateUiActivity::resources("))
-            bind(chain[j-1], height, "updates/paint.rs: Services.rows.height")
+            j = chain.index(settings_section.CONTENT) + 1
             suffix = routes["owned-menu-measure-sd-open"]["segments"]
-            chain[j:chain.index("xp_native_width")] = [height, *via, host] + suffix[
-                suffix.index("<xp_ffi::app::abi::Resources>::wrapped_height"):suffix.index("xp_native_width")]
+            chain[j:chain.index("xp_native_width")] = [settings_section.HEIGHT, settings_section.HOST] + suffix[
+                suffix.index(settings_section.WRAP):suffix.index("xp_native_width")]
     elif label.endswith("allocation"):
         prepare = "<xp_ffi::app::updates::content::View>::prepare"
         # Keep the C decimal formatter and the entire original malloc

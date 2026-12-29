@@ -1,0 +1,6 @@
+{
+  "unit": "LIST63",
+  "counter": "imports",
+  "amount": 1,
+  "reason": "crust-sys declares the sampler with opaque pointers in place of the xp-ffi declaration with UI types. One import leaves xp-ffi."
+}

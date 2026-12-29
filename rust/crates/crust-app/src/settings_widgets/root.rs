@@ -253,7 +253,8 @@ pub trait Root {
             &commands.read()[..usize::from(prepared.command_count)],
             prepared.refresh,
             |scene| {
-                let Some(_painted) = self.host().paint(scene, &mut rows) else {
+                let Some(_painted) = self.host().paint(scene, commands, &frame.labels, &mut rows)
+                else {
                     self.host().log(Log::Paint);
                     self.reject();
                     return false;

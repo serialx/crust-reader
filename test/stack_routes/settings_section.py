@@ -6,24 +6,42 @@ import struct
 
 EDITOR = "<xp_ffi::app::settings::section::Editor"
 CLOCK = "<xp_ffi::app::settings::section::clock::Clock"
-SHOW = "xp_ffi::app::settings::painted::recorded::prepare"  # Installs the Rust list.
+SHOW = "xp_ffi::app::scene::list::publication::prepare"  # Installs the Rust list.
 ROWS = "<xp_ffi::app::settings::painted::Frame>::layout_rows"
-VIEW = "xp_ui::settings::settings_ffi::view"
+VIEW = "xp_ui::settings::view::prepare"
 WRAP = "<xp_ffi::app::abi::Resources>::wrapped_height"
 
 
-PAINTED_HEIGHT = "xp_ffi::app::settings::painted::height"
-KO_HEIGHT = "xp_ffi::app::ko_settings::paint::height"
+CONTENT = "<xp_ui::settings::view::Content as xp_ui::list::Rows>::height"
+HEIGHT = "<xp_ffi::app::scene::list_host::Rows as xp_ui::settings::view::Resources>::height"
+HOST = "<xp_ffi::app::settings::NativeHost as xp_ui::settings::root::Host>::height"
+UPDATE = "<xp_ffi::app::updates::Screen>::build"
+KO = "<xp_ffi::app::ko_settings::Editor>::build"
 
 
-def height_callback(blocks, rows):
-    # LLVM can coalesce the two NativeHost adapters. Require the actual
-    # initializer in this layout and charge the frame it selects.
-    found = [n for n in blocks if n.startswith("xp_ffi::app::") and n.endswith("::height") and f"<{n}>" in blocks[rows]]
-    assert len(found) == 1, ("height callback", rows, found)
-    callback, = found
-    assert callback in (PAINTED_HEIGHT, KO_HEIGHT), callback
-    return callback
+def height_binding(blocks, rows, read, target):
+    """Inspect the Resources vtable selected by each owner and its height slot in Content."""
+    candidates = {}
+    for line in blocks[rows].splitlines():
+        found = re.search(r"\baddi\s+\w+,\w+,-?\d+ # (3c\w+) ", line)
+        if found:
+            address = int(found[1], 16)
+            if read(address + 24) == target:
+                candidates[address] = line.strip()
+    assert len(candidates) == 1, (rows, candidates, HEIGHT)
+    address, = candidates
+    # Drop, size and alignment precede window, row, width, height and line.
+    calls = []
+    for load in re.finditer(r"^.*\blw\s+(\w+),24\((?!sp\))\w+\)$", blocks[CONTENT], re.M):
+        register = load[1]
+        for line in blocks[CONTENT][load.end():].splitlines()[1:12]:
+            if re.search(r"\bjalr\s+" + register + "$", line):
+                calls.append((load[0].strip(), line.strip(), register))
+                break
+            if re.search(r"\b(?:j|jal|jalr|jr|ret)\b|(?:^|\s)\w+\s+" + register + ",", line):
+                break
+    assert calls, (CONTENT, "missing Resources::height load and call")
+    return candidates[address], f"{rows}: {address:#x} + 24 = {target:#x}", calls
 
 
 def qualify(im, work, routes, names, linked, record):
@@ -48,24 +66,16 @@ def qualify(im, work, routes, names, linked, record):
     prepare = "<xp_ffi::app::settings::painted::Frame>::prepare"
     prefix += linked(prefix[-1], EDITOR + ">::render_section", build, prepare)[1:]
     record("settings-section/prepare", "render", prefix + [im.edge(prepare, SHOW)])
-    # Same list layout as the native rows, then the same Rust wrapper as the
-    # owned menu. The Services::height pointer is installed for this call only.
     layout = names(routes["native-settingsui-measure-sd-open"])
-    height = im.one("<xp_ui::settings::settings_ffi::Services as xp_ui::settings::view::Resources>::height")
     rows = ROWS if ROWS in im.frame else prepare
     if rows != prepare:
         prefix.append(im.edge(prepare, rows))
-    prefix += [im.edge(rows, VIEW)] + layout[layout.index(VIEW) + 1:layout.index(height) + 1]
-    callback = height_callback(im.blocks, rows)
-    im.indirect(height, callback, r"\w+", im.initializer(rows, callback))
-    host = im.one("<xp_ffi::app::settings::NativeHost as xp_ui::settings::root::Host>::height")
-    # The machine outliner can also move the callback's argument set-up into
-    # an OUTLINED_FUNCTION that tail-jumps to the same NativeHost thunk.
-    # Count that block's frame too.
-    hops = [n for n in im.outgoing(callback) if n.startswith("OUTLINED_FUNCTION_") and host in im.outgoing(n)]
-    via = [] if host in im.outgoing(callback) else hops
-    assert len(via) <= 1, via
-    prefix += linked(callback, *via, host, WRAP)
+    prefix += [im.edge(rows, VIEW)] + layout[layout.index(VIEW) + 1:layout.index(CONTENT) + 1]
+    target, = [pc for pc, name in im.address.items() if name == HEIGHT]
+    init, slot, calls = height_binding(im.blocks, rows, lambda pc: struct.unpack("<I", im.bytes_at(pc, 4))[0], target)
+    for load, call, register in calls:
+        im.indirect(CONTENT, HEIGHT, register, [init, slot, load, call])
+    prefix += linked(HEIGHT, HOST, WRAP)
     # Bind the Clock session from its own construction site. All three
     # children share the painted-list measurement and preparation tails.
     create = "xp_ffi::app::settings::section::clock::create"
@@ -120,7 +130,7 @@ def qualify(im, work, routes, names, linked, record):
 def rebind(chain, label, one, bind, blocks):
     """Follow the former menu paths through the shared section session.
 
-    qualify verifies the two Session slots and the height thunk in this ELF.
+    qualify verifies the two Session slots and the height slot in this ELF.
     The remaining recording suffix is shared with the other Rust lists.
     """
     name = label.removeprefix("native-settingsui-")
@@ -152,20 +162,12 @@ def rebind(chain, label, one, bind, blocks):
         layout = "xp_ffi::app::settings::sample_layout"
         chain[first:chain.index("UITheme::getStatusBarHeight()")] = frame + [layout, "xp_settings_shell_metrics"]
     elif name == "build" or name.startswith("measure-sd-"):
-        chain[first:chain.index("xp_ui::settings::view::prepare")] = frame + [ROWS, VIEW]
+        chain[first:chain.index(VIEW)] = frame + ([ROWS] if ROWS in blocks else [])
         if name == "build":
             return
-        height = one("<xp_ui::settings::settings_ffi::Services as xp_ui::settings::view::Resources>::height")
-        thunk = height_callback(blocks, ROWS)
-        bind(height, thunk, "rust/crates/xp-ffi/src/app/settings/painted.rs:104, Services.height",
-             logical_target=PAINTED_HEIGHT)
-        host = one("<xp_ffi::app::settings::NativeHost as xp_ui::settings::root::Host>::height")
-        via = [] if f"<{host}>" in blocks[thunk] else [
-            n for n in blocks if n.startswith("OUTLINED_FUNCTION_") and f"<{n}>" in blocks[thunk]
-            and f"<{host}>" in blocks[n]]
         fit = "<xp_ffi::app::text_fit::Fit>::"
-        chain[chain.index(height)+1:chain.index("xp_native_width")] = [
-            thunk, *via, host, WRAP, fit + "next_line", fit + "fits", fit + "measure",
+        chain[chain.index(CONTENT)+1:chain.index("xp_native_width")] = [
+            HEIGHT, HOST, WRAP, fit + "next_line", fit + "fits", fit + "measure",
             "<xp_ffi::app::abi::Resources>::text_width"]
     else:
         return first, frame + [SHOW]
@@ -179,6 +181,10 @@ RENDER = "xp_ffi::app::settings::render"
 def root_visits(routes, edges, edge, proof):
     """Follow the two disjoint command loans from the same render entry."""
     def moved(name):
+        name = name.replace("<xp_ffi::app::settings::NativeHost as xp_ui::settings::root::Host>::paint::paint::<",
+                            "<xp_ffi::app::scene::painter::Binding>::new::paint::<")
+        name = name.replace("<xp_ffi::app::settings::NativeHost as xp_ui::settings::root::Host>::paint::valid::<",
+                            "<xp_ffi::app::scene::painter::Binding>::new::valid::<")
         return name.replace(ROOT_OLD, ROOT).replace(
             "xp_ui::settings::root::rows::Rows<", "crust_app::settings_widgets::root::rows::Rows<")
 
@@ -204,3 +210,38 @@ def root_visits(routes, edges, edge, proof):
             item["caller"] = prepare if item["callee"].startswith("ActivityManager::begin(") else RENDER
         for key in ("caller", "callee"):
             item[key] = moved(item[key])
+
+
+def painter_binding(blocks):
+    """The synchronous Rust painter fills the last two words of one Paint table."""
+    rows = "::<crust_app::settings_widgets::root::rows::Rows<xp_ffi::app::settings::NativeHost>>"
+    owner = "<xp_ffi::app::settings::NativeHost as xp_ui::settings::root::Host>::paint" + rows
+    raster = "<xp_ui::ffi::Raster as xp_ui::draw::Sink>::"
+    origins = set()
+    result = {}
+    for operation, sink, slot in (("valid", "resource_valid", 12), ("paint", "paint", 16)):
+        callback = "<xp_ffi::app::scene::painter::Binding>::new::" + operation + rows
+        assert callback in blocks
+        load, = re.finditer(r"^.*\baddi\s+(\w+),.*<" + re.escape(callback) + ">$", blocks[owner], re.M)
+        register = load[1]
+        for line in blocks[owner][load.end():].splitlines()[1:25]:
+            write = re.search(r"\bsw\s+" + register + r",(\d+)\(sp\)$", line)
+            if write:
+                origins.add(int(write[1]) - slot)
+                break
+            assert not re.search(r"\s\w+\s+" + register + ",", line), (callback, line)
+        else:
+            raise AssertionError(callback)
+        calls = []
+        code = blocks[raster + sink]
+        for fetch in re.finditer(r"^.*\blw\s+(\w+)," + str(slot) + r"\((?!sp\))\w+\)$", code, re.M):
+            for instruction in code[fetch.end():].splitlines()[1:26]:
+                if re.search(r"\b(?:jalr|jr)\s+" + fetch[1] + "$", instruction):
+                    calls.append([fetch[0].strip(), instruction.strip()])
+                    break
+                if re.search(r"\b(?:jal|jalr|jr|ret|j)\b|\s(?!b(?:eq|ne|lt|ge)|s[whb]\b)\w+\s+" + fetch[1] + ",", instruction):
+                    break
+        assert calls, (callback, sink)
+        result[callback] = [load[0].strip(), line.strip(), calls]
+    assert len(origins) == 1 and min(origins) >= 0, origins
+    return result

@@ -1,3 +1,4 @@
+// SAFETY(unsafe_code): The frozen host builder reads callback strings only during this call.
 // Frozen parent FFI builder, retained only as an independent layout oracle.
 use crate::{
     ffi::{Buffer, SceneView},
@@ -38,7 +39,7 @@ pub(super) unsafe fn wifi_view(
         return 0;
     }
     let mut working = *s;
-    let mut resources = *c;
+    let mut resources = (c, unsafe { c.rows.borrow(c.text) });
     if s.phase == wifi::Phase::List as u8 {
         working.list.active = -1;
     }

@@ -7,14 +7,9 @@ pub(super) mod painted;
 pub(super) mod section;
 
 use super::{abi, app, App, Owner, StableOwner, Transition};
-use core::{
-    alloc::Layout as Allocation,
-    ffi::{c_void, CStr},
-    fmt::Write,
-};
-use xp_core::{glyph::GlyphTarget, i18n::ids::*};
+use core::{alloc::Layout as Allocation, ffi::CStr, fmt::Write};
+use xp_core::i18n::ids::*;
 use xp_ui::{
-    ffi::Paint,
     model::Input,
     scene::{Command, Rect, Refresh, Scene},
     settings::{
@@ -23,7 +18,6 @@ use xp_ui::{
     },
 };
 extern "C" {
-    fn xp_settings_shell_metrics(facts: *mut xp_ui::utility::Facts, layout: *mut Layout);
     fn xp_settings_shell_theme_reload(change: bool);
 }
 // Band replay borrows the four labels at offset zero. Only the buffered
@@ -53,7 +47,7 @@ pub(in crate::app) struct PaintedList {
     #[cfg(feature = "display-uc8253")]
     pub(super) preview: *mut super::status_preview::Preview,
     #[cfg(not(feature = "display-uc8253"))]
-    preview: *mut c_void,
+    preview: *mut core::ffi::c_void,
 }
 #[cfg(target_pointer_width = "32")]
 const _: () = assert!(size_of::<PaintedList>() == 48);
@@ -133,12 +127,11 @@ fn text(value: &CStr) -> abi::Text {
 /// The settings root and File Transfer share the oriented list style.
 #[inline(never)]
 pub(super) fn sample_layout(out: &mut Layout) {
-    let mut facts = core::mem::MaybeUninit::uninit();
-    // SAFETY: The synchronous sampler initializes both outputs and retains neither.
-    unsafe {
-        xp_settings_shell_metrics(facts.as_mut_ptr(), out);
-        out.compose_root(facts.assume_init_ref());
-    }
+    let mut facts = xp_ui::utility::Facts::default();
+    // SAFETY: Both repr(C) outputs are exclusive during this synchronous
+    // sample. The app keeps the renderer and active theme stable for layout.
+    unsafe { crust_platform::settings_metrics(&mut facts, out) };
+    out.compose_root(&facts);
 }
 
 unsafe impl Host for NativeHost {
@@ -147,11 +140,12 @@ unsafe impl Host for NativeHost {
         crust_platform::model_lock()
     }
     fn translate(&self, id: u16) -> &'static CStr {
-        // I18n::get delegates to the immutable built-in Rust translation table.
+        // SAFETY: The host accepts any translation key and returns a static string.
         let value = unsafe { self.app.resources.translate(id) };
         if value.len == 0 {
             c""
         } else {
+            // SAFETY: Nonempty translations include a trailing NUL.
             unsafe { CStr::from_ptr(value.data.cast()) }
         }
     }
@@ -159,9 +153,11 @@ unsafe impl Host for NativeHost {
         sample_layout(out);
     }
     fn width(&self, value: &CStr, font: i32, style: u8) -> i32 {
+        // SAFETY: The host measures the borrowed string synchronously.
         unsafe { self.app.resources.text_width(text(value), font, style) }
     }
     fn height(&self, value: &CStr, font: i32, style: u8, lines: u8, width: i16) -> i32 {
+        // SAFETY: The host wraps the borrowed string before returning.
         i32::from(unsafe {
             self.app
                 .resources
@@ -169,6 +165,7 @@ unsafe impl Host for NativeHost {
         })
     }
     fn line(&self, font: i32) -> i32 {
+        // SAFETY: The current font table stays installed during layout.
         unsafe { self.app.resources.line_height(font) }
     }
     #[cfg(not(all(
@@ -187,68 +184,19 @@ unsafe impl Host for NativeHost {
     fn paint<'a>(
         &self,
         scene: &'a Scene<'_>,
+        arena: &'a Commands<Self::Memory>,
+        labels: &[&'static CStr; 6],
         resources: &mut impl Resources,
     ) -> Option<Self::Painted<'a>> {
-        unsafe extern "C" fn valid<R: Resources>(p: *mut c_void, h: u32, g: u32) -> u8 {
-            unsafe { &*p.cast::<R>() }.valid(h, g).into()
-        }
-        unsafe extern "C" fn paint<R: Resources>(
-            p: *mut c_void,
-            _: *const GlyphTarget,
-            c: *const Command,
-            clip: Rect,
-        ) {
-            unsafe { (&mut *p.cast::<R>()).paint(&*c, clip) };
-        }
-        fn bindings<R: Resources>(resources: &mut R) -> Paint {
-            Paint {
-                context: (resources as *mut R).cast(),
-                clear: None,
-                text: None,
-                resource_valid: Some(valid::<R>),
-                resource: Some(paint::<R>),
-            }
-        }
-        #[cfg(all(
-            feature = "display-uc8253",
-            crust_shipping,
-            not(feature = "simple-band-compare")
-        ))]
-        return unsafe {
-            let (spare, labels) = command_tail(scene)?;
-            super::startup::replay::menu::present(
-                self.app,
-                scene,
-                super::startup::replay::menu::Operands {
-                    network: None,
-                    labels,
-                },
-                spare,
-                &bindings(resources),
-            )
-        };
-        #[cfg(not(all(
-            feature = "display-uc8253",
-            crust_shipping,
-            not(feature = "simple-band-compare")
-        )))]
-        unsafe {
-            super::scene::present(
-                self.app.resources,
-                super::scene::SimpleScreen::SettingsRoot,
-                core::ptr::null(),
-                scene,
-                &bindings(resources),
-                scene.refresh,
-            )
-        }
+        super::scene::painter::Binding::new(resources).root(self.app, scene, arena, labels)
     }
     fn text(&self, command: &Command, clip: Rect, value: &CStr) {
+        // SAFETY: RenderLock covers the target and the text is live through draw.
         unsafe { self.app.resources.draw_text(command, clip, text(value)) };
     }
     fn chrome(&self, command: &Command, clip: Rect, _title: &CStr, icon: u8) {
         if icon == 0 {
-            // The Rust list and the comparison presentation intercept the header on C3.
+            // SAFETY: The locked header borrows the title and version synchronously.
             #[cfg(not(any(test, feature = "app-test", feature = "band-only")))]
             unsafe {
                 super::header::with_right_label(
@@ -258,7 +206,7 @@ unsafe impl Host for NativeHost {
                 )
             };
         } else {
-            // The render lock covers the active plan or writable target.
+            // SAFETY: The render lock covers the active plan or writable target.
             unsafe { super::icons::settings(icon, command.rect, clip, command.paint) };
         }
     }
@@ -267,9 +215,11 @@ unsafe impl Host for NativeHost {
     fn footer(&self) {
         let labels = [STR_BACK, STR_SELECT, STR_DIR_UP, STR_DIR_DOWN]
             .map(|id| abi::TerminatedText::from_cstr(self.translate(id)));
+        // SAFETY: The four static labels and locked target cover the call.
         unsafe { self.app.resources.draw_footer(&labels) };
     }
     fn refresh(&self, refresh: Refresh) {
+        // SAFETY: The caller holds the render lock through refresh.
         unsafe { (self.app.resources.refresh)(refresh as u8) };
     }
     fn request_update(&self) {
@@ -361,7 +311,12 @@ pub(super) fn create(app: &'static App, section: u8) -> Option<Owner> {
 pub(super) fn facts() -> abi::LegacyFacts {
     abi::LegacyFacts {
         kind: abi::SETTINGS,
-        ..unsafe { core::mem::zeroed() }
+        reader: 0,
+        remote_input: 0,
+        prevent_sleep: 0,
+        exclusive_storage: 0,
+        skip_delay: 0,
+        input_over_page: 0,
     }
 }
 #[inline(never)]
@@ -390,33 +345,6 @@ pub(super) fn render(root: &Settings) -> bool {
         };
         root.present(frame, &*root.commands.get(), prepared)
     }
-}
-
-#[cfg(all(
-    feature = "display-uc8253",
-    crust_shipping,
-    not(feature = "simple-band-compare")
-))]
-/// The free commands behind the scene, and the row labels.
-#[inline(never)]
-unsafe fn command_tail(
-    scene: &Scene<'_>,
-) -> Option<((*mut Command, usize), [*const core::ffi::c_char; 6])> {
-    let super::Target::Settings(root) = super::app()?.signals.with(|state| state.target)? else {
-        return None;
-    };
-    let root = root.as_ref();
-    let arena = &*root.commands.get();
-    let (commands, capacity) = (arena.pointer(), usize::from(arena.capacity()));
-    let used = scene.commands.len();
-    if commands.is_null() || commands.cast_const() != scene.commands.as_ptr() || used > capacity {
-        return None;
-    }
-    let spare = (
-        commands.add(used),
-        super::startup::replay::menu::root_spare::<painted::recorded::Recorded>(capacity - used),
-    );
-    Some((spare, root.model(|m| m.labels.map(CStr::as_ptr))))
 }
 
 pub(super) fn exit(root: &Settings) {

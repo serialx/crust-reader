@@ -23,14 +23,13 @@ def omissions(image):
     rebuild = image.one("<xp_ffi::app::settings::section::edits::Store as crust_settings::section::Edits>::rebuild")
     reserve = image.one("<alloc::raw_vec::RawVecInner>::try_reserve_exact")
     rows = section.ROWS if section.ROWS in image.frame else PREPARE
-    height = section.height_callback(image.blocks, rows)
     calls = [
         (section.EDITOR + ">::render_section", build, "section build"),
         (build, PREPARE, "section preparation"),
         (clock, PREPARE, "clock preparation"),
         (PREPARE, section.SHOW, "recorded list"),
         (rows, section.VIEW, "row layout"),
-        (rows, height, "row height callback"),
+        (section.HEIGHT, section.HOST, "native height measurement"),
         (section.EDITOR + ">::poll", section.EDITOR + ">::activate", "activation"),
         (section.EDITOR + ">::activate", section.EDITOR + ">::show::choose", "popup choice"),
         (section.EDITOR + ">::choose", commit, "popup commit"),

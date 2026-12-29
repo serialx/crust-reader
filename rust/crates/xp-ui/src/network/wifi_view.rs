@@ -14,8 +14,6 @@ use crate::{
         view::{self, Content, Resources},
     },
 };
-#[cfg(any(test, feature = "legacy-network-oracles"))]
-use core::ffi::{c_char, c_void};
 #[repr(C)]
 #[derive(Clone, Copy, Default)]
 pub struct Layout {
@@ -76,61 +74,30 @@ pub const PROMPT_FORGET: u32 = 0x10001f;
 #[derive(Clone, Copy)]
 pub struct Services {
     pub rows: settings_ffi::Services,
-    pub text: Option<unsafe extern "C" fn(*mut c_void, u32) -> *const c_char>,
+    pub text: Option<crate::updates::Label>,
 }
 #[cfg(any(test, feature = "legacy-network-oracles"))]
-impl Services {
-    #[inline(never)]
-    fn text(&self, handle: u32) -> Result<*const c_char, Error> {
-        let p = unsafe { self.text.ok_or(Error::Invalid)?(self.rows.context, handle) };
-        if p.is_null() {
-            Err(Error::Invalid)
-        } else {
-            Ok(p)
-        }
-    }
-}
-#[cfg(any(test, feature = "legacy-network-oracles"))]
-fn metric(v: i32) -> Result<i32, Error> {
-    if (0..=32767).contains(&v) {
-        Ok(v)
-    } else {
-        Err(Error::Invalid)
-    }
-}
-#[cfg(any(test, feature = "legacy-network-oracles"))]
-impl Resources for Services {
+impl Resources for (&Services, crate::updates::wire::Loan<'_>) {
     fn window(&mut self, first: u16, requested: u16) -> Result<(), Error> {
-        self.rows.window(first, requested)
+        self.1.window(first, requested)
     }
     fn row(&mut self, index: u16) -> Result<view::Row, Error> {
-        self.rows.row(index)
+        self.1.row(index)
     }
     fn width(&mut self, h: u32, font: i32, bold: u8) -> Result<i32, Error> {
         if h < HEADER {
-            return self.rows.width(h, font, bold);
+            return self.1.width(h, font, bold);
         }
-        metric(unsafe {
-            self.rows.width.ok_or(Error::Invalid)?(self.rows.context, self.text(h)?, font, bold)
-        })
+        self.1.label_width(h, font, bold)
     }
     fn height(&mut self, h: u32, font: i32, bold: u8, lines: u8, width: i16) -> Result<i32, Error> {
         if h < HEADER {
-            return self.rows.height(h, font, bold, lines, width);
+            return self.1.height(h, font, bold, lines, width);
         }
-        metric(unsafe {
-            self.rows.height.ok_or(Error::Invalid)?(
-                self.rows.context,
-                self.text(h)?,
-                font,
-                bold,
-                lines,
-                width,
-            )
-        })
+        self.1.label_height(h, font, bold, lines, width)
     }
     fn line(&mut self, font: i32) -> Result<i32, Error> {
-        self.rows.line(font)
+        self.1.line(font)
     }
 }
 #[repr(C)]

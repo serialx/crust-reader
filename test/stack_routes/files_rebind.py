@@ -44,8 +44,8 @@ def rebind_leaf(chain, i, path, one, bind, hints):
 def rebind_files(chain, label, one, bind, proof, delivery, release_image=None):
     if label == "s1-render-icon-pixels":
         # This was always a Settings row, charged via the Files bitmap callback.
-        paint = one("<xp_ffi::app::settings::NativeHost as ", ">::paint::paint::<")
-        bind(chain[10], paint, "rust/crates/xp-ffi/src/app/settings: NativeHost::paint")
+        paint = one("<xp_ffi::app::scene::painter::Binding>::new::paint::<crust_app::settings_widgets::root::")
+        bind(chain[10], paint, "rust/crates/xp-ffi/src/app/scene/painter.rs: Binding::new")
         chain[11:] = [paint, "xp_ffi::app::icons::current", "xp_ffi::app::icons::mask",
                       "<xp_core::glyph::Surface>::pixel"]
         return True

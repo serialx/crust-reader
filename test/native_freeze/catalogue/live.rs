@@ -4,6 +4,7 @@ mod bank;
 mod buffers;
 mod catalogue;
 mod content;
+mod row_bank;
 use catalogue::Catalogue;
 use content::Content;
 use std::{cell::Cell, mem};
@@ -139,9 +140,16 @@ impl Screen {
                 continue;
             }
             assert_eq!(v.rows.len(), count as usize);
+            // SAFETY: This pass borrows both the prepared view and the
+            // catalogue backing its strings until the last row observation.
+            let bank = row_bank::Sealed::seal(&v.rows, (), (v, &*c));
+            let frozen = bank.freeze();
             for i in 0..=count {
                 let mut r = mem::zeroed::<rows::DataRow>();
-                let ok = row(self.canvas, i as u16, &mut r);
+                let ok = u8::from(frozen.row(i as u16).is_ok());
+                if ok != 0 {
+                    r = v.rows[i as usize];
+                }
                 let previous = &mut before[i as usize];
                 let same = r.label == previous.label
                     && r.subtitle == previous.subtitle

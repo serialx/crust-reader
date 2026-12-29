@@ -1,15 +1,12 @@
 #![forbid(unsafe_code)]
 use super::{
     state::{cache, font, ota, sd, Kind as ScreenKind, State, CACHE, FONTS, OTA, SD},
-    Feedback, Layout, Services,
+    Feedback, Layout,
 };
 use crate::{
     list,
     scene::{Arena, Command, Error, Kind, Rect, Refresh},
-    settings::{
-        settings_ffi::Services as Rows,
-        view::{Content, Resources},
-    },
+    settings::view::{Content, Resources},
 };
 
 pub const HEADER: u32 = 0x8000_0001;
@@ -57,15 +54,25 @@ fn raw(arena: &mut Arena<'_>, kind: Kind, r: Rect, resource: u32) -> Result<(), 
         ..Command::default()
     })
 }
-struct View<'a, 'b> {
+pub trait Labels {
+    fn present(&self, handle: u32) -> Result<bool, Error>;
+    fn width(&self, handle: u32, font: i32, bold: u8) -> Result<i32, Error>;
+    fn height(&self, handle: u32, font: i32, width: i16, bold: u8, lines: u8)
+        -> Result<i16, Error>;
+}
+pub struct Sources<'a> {
+    pub labels: &'a dyn Labels,
+    pub rows: &'a mut dyn Resources,
+    pub count: u16,
+}
+struct View<'a, 'b, 'r> {
     arena: &'a mut Arena<'b>,
     layout: &'a Layout,
-    services: &'a Services,
-    rows: Rows,
+    services: Sources<'r>,
 }
-impl View<'_, '_> {
+impl View<'_, '_, '_> {
     fn line(&mut self) -> Result<i16, Error> {
-        let h = self.rows.line(self.layout.list.help_font)?;
+        let h = self.services.rows.line(self.layout.list.help_font)?;
         if !(1..=512).contains(&h) {
             return Err(Error::Invalid);
         }
@@ -73,8 +80,7 @@ impl View<'_, '_> {
     }
     fn text(&mut self, handle: u32, x: Option<i16>, y: i16, bold: u8) -> Result<(), Error> {
         let font = self.layout.list.help_font;
-        let text = self.services.text(handle)?;
-        let width = self.services.width(text, font, bold)?;
+        let width = self.services.labels.width(handle, font, bold)?;
         let x = x.unwrap_or(((i32::from(self.layout.list.list.screen.w) - width) / 2) as i16);
         self.arena.push(Command {
             kind: Kind::TextHandle as u8,
@@ -164,7 +170,7 @@ impl View<'_, '_> {
             l.list.list.area
         };
         let font = l.list.list.font;
-        let line = self.rows.line(font)?;
+        let line = self.services.rows.line(font)?;
         if !(1..=512).contains(&line) {
             return Err(Error::Invalid);
         }
@@ -174,9 +180,12 @@ impl View<'_, '_> {
         if inner <= 0 {
             return Err(Error::Invalid);
         }
-        let title_h = self.services.height(POPUP_TITLE, font, inner, 1, 2)?;
+        let title_h = self
+            .services
+            .labels
+            .height(POPUP_TITLE, font, inner, 1, 2)?;
         let body_h = if state.kind == ScreenKind::Cache as u8 {
-            self.services.height(POPUP_BODY, font, inner, 0, 6)?
+            self.services.labels.height(POPUP_BODY, font, inner, 0, 6)?
         } else {
             0
         };
@@ -255,7 +264,7 @@ impl View<'_, '_> {
         let top = (l.top_padding + l.header_height).max(style.area.y) + l.spacing;
         let bottom = (style.screen.h - l.hints_height).min(style.area.y + style.area.h);
         style.area = rect(style.area.x, top, style.area.w, (bottom - top).max(0));
-        let line = self.rows.line(style.font)?;
+        let line = self.services.rows.line(style.font)?;
         if !(1..=512).contains(&line) {
             return Err(Error::Invalid);
         }
@@ -267,9 +276,9 @@ impl View<'_, '_> {
             style.row_height = style.row_height.max(style.min_touch).max(56);
             style.row_gap = style.row_gap.max(6);
         }
-        let count = self.rows.count;
+        let count = self.services.count;
         if count == 0 && state.phase == font::FAMILIES {
-            let height = self.rows.line(style.font)? as i16;
+            let height = self.services.rows.line(style.font)? as i16;
             self.wrapped(
                 NO_FONTS,
                 rect(style.area.x, style.area.y, style.area.w, height),
@@ -279,7 +288,7 @@ impl View<'_, '_> {
                 1,
             )?;
         } else {
-            let mut content = Content::new(&mut self.rows, count, l.small_font, pad, 1, 8);
+            let mut content = Content::new(self.services.rows, count, l.small_font, pad, 1, 8);
             feedback.list = list::view_rows(
                 self.arena,
                 *state.nav(),
@@ -308,7 +317,7 @@ pub fn view(
     arena: &mut Arena<'_>,
     state: &State,
     layout: &Layout,
-    services: &Services,
+    services: Sources<'_>,
     feedback: &mut Feedback,
 ) -> Result<Refresh, Error> {
     let l = layout.list;
@@ -359,7 +368,6 @@ pub fn view(
         arena,
         layout,
         services,
-        rows: services.rows,
     };
     let line = v.line()?;
     let top = (screen.h - line) / 2;
@@ -405,7 +413,7 @@ pub fn view(
         }
         (OTA, ota::FAILED) | (SD, sd::FAILED) => {
             v.text(UPDATE_FAILED, None, top, 1)?;
-            if services.present(DETAIL)? {
+            if v.services.labels.present(DETAIL)? {
                 v.text(DETAIL, None, top + line + l.spacing, 0)?;
             }
             v.footer(0)?;
@@ -447,7 +455,7 @@ pub fn view(
         }
         (FONTS, font::FAILED) => {
             v.text(FONT_FAILED, None, top - line, 1)?;
-            if services.present(DETAIL)? {
+            if v.services.labels.present(DETAIL)? {
                 v.text(DETAIL, None, top + l.spacing, 0)?;
             }
             v.footer(5)?;
@@ -471,4 +479,26 @@ pub fn view(
     }
     feedback.rendered = 1;
     Ok(Refresh::Fast)
+}
+
+/// Keep both the row layout and popup feedback private until the scene fits.
+pub fn prepare(
+    state: &State,
+    layout: &Layout,
+    resources: Sources<'_>,
+    commands: &mut [Command],
+    feedback: &mut Feedback,
+) -> Result<crate::settings::view::Prepared, Error> {
+    let mut hits = crate::settings::hits::Layout::default();
+    let mut arena = Arena::with_hit_sink(commands, &mut hits)?;
+    let mut next = Feedback::default();
+    let refresh = view(&mut arena, state, layout, resources, &mut next)?;
+    let scene = arena.finish(refresh, 1)?;
+    let command_count = scene.commands.len() as u16;
+    next.rows = hits;
+    *feedback = next;
+    Ok(crate::settings::view::Prepared {
+        command_count,
+        refresh,
+    })
 }

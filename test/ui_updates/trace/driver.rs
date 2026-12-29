@@ -15,7 +15,8 @@ use xp_ui::{
     ffi::{Buffer, SceneView},
     model::{Input, BACK, TOUCH_RELEASED},
     runtime::SceneGate,
-    updates::{state::*, Feedback, Layout, Services},
+    scene::Error,
+    updates::{state::*, view, Feedback, Layout},
 };
 type Raw = *mut c_void;
 extern "C" {
@@ -53,6 +54,12 @@ macro_rules! mark {
     };
 }
 macro_rules! println {($($v:tt)*)=>{{use std::io::Write;let mut bytes=[0u8;192];write!(&mut bytes[..],$($v)*).unwrap();unsafe{crate::puts(bytes.as_ptr().cast());}}}}
+mod app {
+    use crate::{settings, App};
+    pub(crate) mod scene {
+        pub(crate) mod list_host;
+    }
+}
 mod paint;
 mod panel;
 mod services;
@@ -117,38 +124,42 @@ fn sample(s: &State) {
         s.last_percent
     );
 }
-unsafe fn observed_build(
+fn observed_build(
     s: &State,
-    l: *const Layout,
-    io: &Services,
-    b: *const Buffer,
-    f: *mut Feedback,
-    out: &mut SceneView,
-) -> u8 {
-    let status = if RETRIES.get() > 0 {
+    layout: &Layout,
+    sources: view::Sources<'_>,
+    commands: &mut [xp_ui::scene::Command],
+    feedback: &mut Feedback,
+) -> Result<xp_ui::settings::view::Prepared, Error> {
+    let result = if RETRIES.get() > 0 {
         RETRIES.set(RETRIES.get() - 1);
-        2
+        Err(Error::Capacity)
     } else if scenario(b"bad-build") {
-        0
+        Err(Error::Invalid)
     } else {
-        xp_ui::updates::ffi::build(s, l, io, b, f, out)
+        view::prepare(s, layout, sources, commands, feedback)
     };
-    mark!(c"build", status, (*b).command_capacity, out.command_count);
+    let (status, count) = match &result {
+        Ok(ready) => (1, ready.command_count),
+        Err(Error::Capacity) => (2, 0),
+        Err(_) => (0, 0),
+    };
+    mark!(c"build", status, commands.len(), count);
     if status == 1 {
         mark!(
             c"feedback",
-            (*f).list.selected,
-            (*f).last_percent,
-            (*f).rendered
+            feedback.list.selected,
+            feedback.last_percent,
+            feedback.rendered
         );
-        for cmd in core::slice::from_raw_parts(out.commands, out.command_count.into()) {
+        for cmd in &commands[..usize::from(count)] {
             if cmd.resource == 0x8000_0003 {
                 mark!(c"first-bar", cmd.rect.y, cmd.rect.h, cmd.font);
                 break;
             }
         }
     }
-    status
+    result
 }
 fn observed_publish(m: &mut Model, old: &State, f: &Feedback) -> bool {
     mark!(c"live", m.state.kind, m.state.phase, m.state.popup_active);

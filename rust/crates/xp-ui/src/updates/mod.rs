@@ -3,12 +3,14 @@
 pub mod ffi;
 pub mod state;
 pub mod view;
+pub mod wire;
 use crate::{
     model::ListState,
     scene::{Error, Rect},
     settings::{hits, settings_ffi, view as settings_view},
 };
 use core::ffi::{c_char, c_void};
+pub type Label = unsafe extern "C" fn(*mut c_void, u32) -> *const c_char;
 #[repr(C)]
 #[derive(Clone, Copy, Default)]
 pub struct Layout {
@@ -27,30 +29,17 @@ pub struct Layout {
 pub struct Services {
     pub rows: settings_ffi::Services,
     pub context: *mut c_void,
-    pub text: Option<unsafe extern "C" fn(*mut c_void, u32) -> *const c_char>,
+    pub text: Option<Label>,
     pub text_height: Option<unsafe extern "C" fn(*mut c_void, u32, i32, i16, u8, u8) -> i16>,
 }
-impl Services {
-    fn text(&self, handle: u32) -> Result<*const c_char, Error> {
-        let callback = self.text.ok_or(Error::Invalid)?;
-        let text = unsafe { callback(self.context, handle) };
-        if text.is_null() {
-            Err(Error::Invalid)
-        } else {
-            Ok(text)
-        }
-    }
+/// Constructed only by the ABI entry and its own fixtures.
+struct Foreign<'a>(&'a Services, wire::Loan<'a>);
+impl view::Labels for Foreign<'_> {
     fn present(&self, handle: u32) -> Result<bool, Error> {
-        Ok(unsafe { *self.text(handle)? } != 0)
+        self.1.present(handle)
     }
-    fn width(&self, text: *const c_char, font: i32, bold: u8) -> Result<i32, Error> {
-        let callback = self.rows.width.ok_or(Error::Invalid)?;
-        let width = unsafe { callback(self.rows.context, text, font, bold) };
-        if (0..=32767).contains(&width) {
-            Ok(width)
-        } else {
-            Err(Error::Invalid)
-        }
+    fn width(&self, handle: u32, font: i32, bold: u8) -> Result<i32, Error> {
+        self.1.label_width(handle, font, bold)
     }
     fn height(
         &self,
@@ -60,8 +49,9 @@ impl Services {
         bold: u8,
         lines: u8,
     ) -> Result<i16, Error> {
-        let callback = self.text_height.ok_or(Error::Invalid)?;
-        let height = unsafe { callback(self.context, handle, font, width, bold, lines) };
+        let callback = self.0.text_height.ok_or(Error::Invalid)?;
+        // SAFETY: The foreign entry keeps the context live during layout.
+        let height = unsafe { callback(self.0.context, handle, font, width, bold, lines) };
         if (0..=4096).contains(&height) {
             Ok(height)
         } else {

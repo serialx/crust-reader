@@ -1,0 +1,7 @@
+{
+  "unit": "LIST63",
+  "path": "rust/crates/xp-ffi/src/app/scene/list_host/bank.rs",
+  "counter": "unsafe",
+  "amount": 1,
+  "reason": "A sealed bank holds the backing loans before row measurement or buffered painting."
+}

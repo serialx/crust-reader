@@ -310,7 +310,7 @@ PROOFS = {
         "app/scene/kept": r"xp_native_screen_mark",
         "app/home/bands": r"xp_home_replay",
         "app/popup": r"xp_splash_replay",
-        "app/settings/painted/recorded": r"xp_recorded_list_replay",
+        "app/scene/list/publication": r"xp_recorded_list_replay",
         "app/epub/toolbar_bands": r"xp_toolbar_replay",
         "app/viewer/device/bands": r"WHITE|rows::white",
         "src/components/UiAppHelpers.h": r"pool\[|cell\.(load|store)",
@@ -515,7 +515,7 @@ app/result adapter bytes caller-bound 9c1de4345d9255ff
 app/scene/kept tag from function-address 979604134cabd618
 app/scene/list/leaves adapter terminated caller-bound 021e50fffaa48aaf
 app/session_name loan name table 69cbd8acdca4d512
-app/settings/painted/recorded tag loan function-address bfc877ffb37e004f
+app/scene/list/publication tag loan function-address bfc877ffb37e004f
 app/settings loan translate translation fecd8a51d3a5a053
 app/sleep_device/rows tag identity function-address df6b1202a03860f2
 app/sleep_device/rows tag displayed function-address 8960ae0f46a39481
@@ -629,7 +629,7 @@ PROOF_HASHES = {
     "font": "2e57bd3bd32c8e74",
     "physical": "878ad4ce13925261",
     "shared": "f07eb417fed19883",
-    "markers": "1702ba1be709e556",
+    "markers": "9ebb56ce99d3cdc6",
 }
 
 

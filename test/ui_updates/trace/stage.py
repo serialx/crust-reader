@@ -226,7 +226,14 @@ def driver(work):
     paint = (
         read('paint').replace('super::super::catalog', 'crate::catalog').replace('crust_shipping', 'all()')
     )
-    paint = replace(paint, 'match ffi::build(', 'match observed_build(')
+    # Keep the live bank and its row metrics. Only NativeHost is a fixture.
+    scene = work / 'app/scene'
+    scene.mkdir(parents=True)
+    # The staged paint module sits at crate root, outside crate::app.
+    host = (APP / 'scene/list_host.rs').read_text()
+    (scene / 'list_host.rs').write_text(host.replace('pub(in crate::app)', 'pub(crate)'))
+    shutil.copytree(APP / 'scene/list_host', scene / 'list_host')
+    paint = replace(paint, 'match view::prepare(', 'match observed_build(')
     paint = replace(paint, 'let Some(next) = self.build', 'sample(&old); let Some(next) = self.build')
     paint = replace(
         paint,

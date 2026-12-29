@@ -4,6 +4,7 @@ use super::*;
 use crate::app::epub::option_popup;
 #[cfg(all(feature = "display-uc8253", crust_shipping))]
 use crate::app::scene;
+use crate::app::scene::list_host::bank::Sealed;
 use crate::app::{epub::manual_sync::paint::metrics, settings::painted::Frame as SharedFrame};
 use xp_ui::runtime::Publication;
 
@@ -95,7 +96,11 @@ impl Editor {
         let (kind, select) = self.sample_rows(bank, paint, frame);
         let Some(prepared) = frame.prepare(
             self.app,
-            &mut paint.list,
+            Sealed::seal(
+                &paint.rows,
+                &mut paint.list,
+                (bank, &paint.number, &paint.ui_font),
+            ),
             &mut *self.commands.get(),
             kind,
             select,

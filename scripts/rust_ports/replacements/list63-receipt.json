@@ -1,0 +1,7 @@
+{
+  "unit": "LIST63",
+  "counter": "unsafe",
+  "amount": 6,
+  "reason": "The list kernel verifies the arena before preparing a tail, and verifies live receipt identity before replay.",
+  "path": "rust/crates/xp-ffi/src/app/scene/list/publication.rs"
+}

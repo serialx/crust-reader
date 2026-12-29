@@ -99,8 +99,12 @@ unsafe impl Host for Platform {
     fn paint<'a>(
         &self,
         scene: &'a Scene<'_>,
+        arena: &'a Commands<Self::Memory>,
+        labels: &[&'static CStr; 6],
         resources: &mut impl Resources,
     ) -> Option<Self::Painted<'a>> {
+        assert_eq!(arena.pointer().cast_const(), scene.commands.as_ptr());
+        assert_eq!(labels.len(), 6);
         assert!(!self.0.locked.get());
         if self.0.fail_paint.replace(false) {
             return None;

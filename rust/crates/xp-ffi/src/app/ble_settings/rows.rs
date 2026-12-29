@@ -40,10 +40,10 @@ const MAX_ROWS: usize = 1 + 24;
 pub(super) struct Bank {
     pub list: PaintedList,
     pub rows: [list::DataRow; MAX_ROWS],
-    peers: Vec<[u8; 32]>,
+    pub(super) peers: Vec<[u8; 32]>,
     pub status: *const c_char,
-    message: Snapshot,
-    mapping: [[u8; 24]; 8],
+    pub(super) message: Snapshot,
+    pub(super) mapping: [[u8; 24]; 8],
     pub codes: [i16; MAX_ROWS],
 }
 

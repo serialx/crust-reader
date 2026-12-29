@@ -1,0 +1,7 @@
+{
+  "unit": "LIST63",
+  "counter": "exports",
+  "amount": 3,
+  "reason": "The existing recorder names stay on the verified list owner. The callback that ignores its pointer needs no unsafe signature.",
+  "path": "rust/crates/xp-ffi/src/app/scene/list/publication.rs"
+}

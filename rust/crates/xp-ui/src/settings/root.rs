@@ -32,6 +32,8 @@ pub unsafe trait Host {
     fn paint<'a>(
         &self,
         scene: &'a Scene<'_>,
+        arena: &'a Commands<Self::Memory>,
+        labels: &[&'static CStr; 6],
         resources: &mut impl Resources,
     ) -> Option<Self::Painted<'a>>;
     fn text(&self, command: &Command, clip: Rect, text: &CStr);

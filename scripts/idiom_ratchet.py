@@ -989,7 +989,21 @@ def violations(old, new, *, result=None, layers=None, renamed=None, step=False):
     moved = {m["to"] for m in moves}
     credits = Counter((m["to"], m["counter"]) for m in moves)
     allowed = {a["counter"] for a in result["allowances"]} if result else set()
+    named = result.get("replacement_cards", ()) if result else ()
+    # A changed body pays only for a rise at its destination after exact
+    # moves. It never enters the allowance set or credits a derived counter.
+    for card in named:
+        path, key = card["path"], card["counter"]
+        before = old["files"].get((renamed or {}).get(path, path), {}).get(key, 0)
+        credits[path, key] += card["amount"]
+        if before + credits[path, key] > new["files"].get(path, {}).get(key, 0):
+            yield f"{path}: unused replacement credit for {key}"
     reported = set()
+    if named:
+        for key in ("unsafe_lines", "unsafe_statements", "largest_block"):
+            if after_total.get(key, 0) > before_total.get(key, 0):
+                reported.add(key)
+                yield f"replacement: total {key} {before_total.get(key, 0)} -> {after_total[key]}"
     for path, row in new["files"].items():
         before = old["files"].get((renamed or {}).get(path, path))
         if before is None and not (row.get("forbid") or row.get("reason")):

@@ -3,6 +3,7 @@
 use super::*;
 #[cfg(all(feature = "display-uc8253", crust_shipping))]
 use crate::app::scene;
+use crate::app::scene::list_host::bank::Sealed;
 use crate::app::{epub::manual_sync::paint::metrics, settings::painted::Frame as SharedFrame};
 use xp_core::i18n::ids::STR_SELECT;
 use xp_ui::runtime::Publication;
@@ -44,7 +45,11 @@ impl Editor {
         let (kind, select) = (BLE, STR_SELECT);
         let Some(prepared) = frame.prepare(
             self.app,
-            &mut bank.list,
+            Sealed::seal(
+                &bank.rows,
+                &mut bank.list,
+                (&bank.peers, &bank.message, &bank.mapping),
+            ),
             &mut *self.commands.get(),
             kind,
             select,

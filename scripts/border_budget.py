@@ -12,6 +12,7 @@ else:
 
 LAYERS = Path("scripts/rust_ports/layers.json")
 ALLOWANCES = "scripts/rust_ports/allowances/"
+REPLACEMENTS = "scripts/rust_ports/replacements/"
 KINDS = ("unsafe", "exports", "imports", "raw_fields", "fn_fields", "extern_c_fns")
 
 
@@ -58,7 +59,7 @@ def inputs(ref):
             return Path(name).read_text()
     layers = json.loads(read(str(LAYERS))) if str(LAYERS) in names else default_layers()
     ports = contracts(read) if "scripts/rust_ports/ports.lock" in names else {}
-    cards = {p: read(p) for p in names if p.startswith(ALLOWANCES)}
+    cards = {p: read(p) for p in names if p.startswith((ALLOWANCES, REPLACEMENTS))}
     return layers, ports, cards
 
 
@@ -135,24 +136,45 @@ def compare_sites(sources, destinations, before, after):
     return moves, edits, replacements, additions
 
 
-def allowances(old, new):
-    used = Counter()
-    entries = []
+def new_cards(old, new, folder):
+    """Only the comparing unit can spend a card, and only on its stated purpose."""
+    replacement = folder == REPLACEMENTS
+    fields = {"unit", "reason", "counter", "amount"}
+    if replacement:
+        fields.add("path")
     for path, data in sorted(new.items()):
+        if not path.startswith(folder):
+            continue
         if path in old:
             if old[path] != data:
-                raise ValueError(f"{path}: do not edit a prior allowance")
+                raise ValueError(f"{path}: do not edit a prior card")
             continue
         card = json.loads(data)
-        if (not isinstance(card, dict) or set(card) != {"unit", "reason", "counter", "amount"}
-                or not all(isinstance(card[k], str) and card[k].strip() for k in ("unit", "reason", "counter"))
+        if (not isinstance(card, dict) or set(card) != fields
+                or not all(isinstance(card[k], str) and card[k].strip() for k in fields - {"amount"})
                 or type(card["amount"]) is not int or card["amount"] <= 0):
-            raise ValueError(f"{path}: expected unit, counter, positive integer amount and reason")
-        used[card["counter"]] += card["amount"]
-        entries.append(card)
+            raise ValueError(f"{path}: expected {sorted(fields)} with a positive integer amount")
+        if replacement and card["counter"] not in KINDS:
+            raise ValueError(f"{path}: cannot replace {card['counter']}")
+        yield card
     if old.keys() - new.keys():
-        raise ValueError("removed prior allowance")
-    return used, entries
+        raise ValueError("removed prior card")
+
+
+def replacement_errors(cards, pairs, old, new, after):
+    available = Counter((item["to"], item["counter"]) for item in pairs)
+    for card in cards:
+        path, key, amount = card["path"], card["counter"], card["amount"]
+        target = after.get(path)
+        if not target or not target.shipping or not available[path, key]:
+            yield f"{path}: unused replacement card for {key}"
+            continue
+        if amount > available[path, key]:
+            yield f"{path}: {key} replacement amount {amount} exceeds pairs {available[path, key]}"
+        available[path, key] -= amount
+        for scope in (target.crate, "production"):
+            if new[scope][key] > old[scope][key]:
+                yield f"{path}: cannot credit replacement when {scope} {key} rises"
 
 
 def evaluate(before, after, base, tip, *, action="check"):
@@ -170,14 +192,21 @@ def evaluate(before, after, base, tip, *, action="check"):
         new["workspace"][key] = len(items)
         for pair in sorted(items - previous.get(key, set())):
             additions.append(dict(counter=key, item=" ".join(pair), to="scripts/rust_ports"))
-    used, entries = Counter(), []
+    used, entries, named = Counter(), [], []
     if action in ("step", "update"):
         if action == "update":
             # A lock may be prepared before commit, but only from staged cards.
             for path in cards.keys() - prior.keys():
                 if git("show", ":" + path) != cards[path]:
-                    raise ValueError(f"{path}: stage this allowance before updating")
-        used, entries = allowances(prior, cards)
+                    raise ValueError(f"{path}: stage this card before updating")
+        entries = list(new_cards(prior, cards, ALLOWANCES))
+        for card in entries:
+            used[card["counter"]] += card["amount"]
+        named = list(new_cards(prior, cards, REPLACEMENTS))
+        invalid = list(replacement_errors(named, replacements, old, new, after))
+        if invalid:
+            errors.extend(invalid)
+            named = []
     remaining = used.copy()
     charged = Counter()
     for item in additions:
@@ -196,7 +225,7 @@ def evaluate(before, after, base, tip, *, action="check"):
             errors.append(f"{key}: allowance {used[key]} exceeds new items {used[key] - unused}")
     rows = table(old, new, moves, after, current, used, charged, layers)
     return dict(rows=rows, moves=moves, edits=edits, replacements=replacements,
-                allowances=entries), errors, layers
+                allowances=entries, replacement_cards=named), errors, layers
 
 
 def table(old, new, moves, after, current, used, charged, layers):
@@ -230,3 +259,5 @@ def display(result):
                   "->", item["item"], item["id"][:12], item["to"])
     for card in result["allowances"]:
         print("allowance", card["unit"], card["counter"], card["amount"], card["reason"])
+    for card in result["replacement_cards"]:
+        print("replacement card", card["unit"], card["path"], card["counter"], card["amount"], card["reason"])

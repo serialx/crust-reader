@@ -1,3 +1,4 @@
+// SAFETY(unsafe_code): The host Wi-Fi oracle lends its callback context for one view.
 #![allow(unsafe_code)]
 //! Host-only compatibility transport; the live owner calls safe Rust directly.
 use super::{wifi, wifi_view};
@@ -43,7 +44,7 @@ pub unsafe fn wifi_view(
     }
     let commands =
         unsafe { core::slice::from_raw_parts_mut(b.commands, usize::from(b.command_capacity)) };
-    let mut resources = *c;
+    let mut resources = (c, unsafe { c.rows.borrow(c.text) });
     let mut updated = ListState::default();
     let mut routing = wifi_view::Hits::default();
     let (count, refresh) =

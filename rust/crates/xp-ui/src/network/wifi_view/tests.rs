@@ -1,3 +1,4 @@
+// SAFETY(unsafe_code): The host rows return static labels for the duration of each test.
 #[path = "legacy_oracle.rs"]
 mod legacy_oracle;
 use super::*;
@@ -5,7 +6,11 @@ use crate::{
     ffi::{Buffer, SceneView},
     network::legacy_wifi as ffi,
 };
-use core::{mem::MaybeUninit, ptr};
+use core::{
+    ffi::{c_char, c_void},
+    mem::MaybeUninit,
+    ptr,
+};
 
 unsafe extern "C" fn row(_: *mut c_void, _: u16, out: *mut settings_ffi::DataRow) -> u8 {
     unsafe {
@@ -70,7 +75,10 @@ fn built(
 ) -> Result<(ListState, Hits, usize, Refresh), Error> {
     let mut next = ListState::default();
     let mut hits = Hits::default();
-    let (count, refresh) = build(commands, state, layout, resources, &mut next, &mut hits)?;
+    let mut loan = (&*resources, unsafe {
+        resources.rows.borrow(resources.text)
+    });
+    let (count, refresh) = build(commands, state, layout, &mut loan, &mut next, &mut hits)?;
     Ok((next, hits, count, refresh))
 }
 

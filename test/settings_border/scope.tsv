@@ -1,69 +1,70 @@
-safe family	rust/crates/crust-app/src/settings_widgets.rs
-safe family	rust/crates/crust-app/src/settings_widgets/buttons.rs
-safe family	rust/crates/crust-app/src/settings_widgets/labels.rs
-safe family	rust/crates/crust-app/src/settings_widgets/menu.rs
-safe family	rust/crates/crust-app/src/settings_widgets/navigation.rs
-safe family	rust/crates/crust-app/src/settings_widgets/root.rs
-safe family	rust/crates/crust-app/src/settings_widgets/root/rows.rs
-safe family	rust/crates/crust-app/src/settings_widgets/text_view.rs
-safe family	rust/crates/crust-app/src/settings_widgets/text_visit.rs
-safe family	rust/crates/crust-settings/src/buttons.rs
-safe family	rust/crates/crust-settings/src/clock.rs
-safe family	rust/crates/crust-settings/src/clock/zones.rs
-safe family	rust/crates/crust-settings/src/ids.rs
-safe family	rust/crates/crust-settings/src/lib.rs
-safe family	rust/crates/crust-settings/src/menu.rs
-safe family	rust/crates/crust-settings/src/screen.rs
-safe family	rust/crates/crust-settings/src/section.rs
-safe family	rust/crates/crust-settings/src/section/rows.rs
-safe family	rust/crates/crust-settings/src/state.rs
-safe family	rust/crates/crust-settings/src/store/codec.rs
-safe family	rust/crates/crust-settings/src/store/files.rs
-safe family	rust/crates/crust-settings/src/store/font.rs
-safe family	rust/crates/crust-settings/src/store/labels.rs
-safe family	rust/crates/crust-settings/src/store/live.rs
-safe family	rust/crates/crust-settings/src/store/mod.rs
-safe family	rust/crates/crust-settings/src/store/radio.rs
-safe family	rust/crates/crust-settings/src/store/schema.rs
-safe family	rust/crates/crust-settings/src/store/values.rs
-safe family	rust/crates/crust-settings/src/text.rs
-session adapters	rust/crates/xp-ffi/src/app/epub/children/text.rs
-session adapters	rust/crates/xp-ffi/src/app/epub/children/text/services.rs
-session adapters	rust/crates/xp-ffi/src/app/epub/children/text/view.rs
-session adapters	rust/crates/xp-ffi/src/app/epub/children/text/view/replay.rs
-earlier family and shared kit	rust/crates/xp-ffi/src/app/epub/option_popup/text_settings.rs
-earlier family and shared kit	rust/crates/xp-ffi/src/app/epub/text_preview.rs
-session adapters	rust/crates/xp-ffi/src/app/settings.rs
-session adapters	rust/crates/xp-ffi/src/app/settings/painted.rs
-session adapters	rust/crates/xp-ffi/src/app/settings/painted/recorded.rs
-session adapters	rust/crates/xp-ffi/src/app/settings/section.rs
-session adapters	rust/crates/xp-ffi/src/app/settings/section/about.rs
-session adapters	rust/crates/xp-ffi/src/app/settings/section/about/hardware.rs
-session adapters	rust/crates/xp-ffi/src/app/settings/section/buttons.rs
-session adapters	rust/crates/xp-ffi/src/app/settings/section/clock.rs
-session adapters	rust/crates/xp-ffi/src/app/settings/section/clock/paint.rs
-session adapters	rust/crates/xp-ffi/src/app/settings/section/clock/sync.rs
-session adapters	rust/crates/xp-ffi/src/app/settings/section/edits.rs
-session adapters	rust/crates/xp-ffi/src/app/settings/section/menu.rs
-session adapters	rust/crates/xp-ffi/src/app/settings/section/paint.rs
-session adapters	rust/crates/xp-ffi/src/app/settings/section/physical.rs
-session adapters	rust/crates/xp-ffi/src/app/settings/section/rows.rs
-earlier family and shared kit	rust/crates/xp-ffi/src/settings/actions.rs
-earlier family and shared kit	rust/crates/xp-ffi/src/settings/folder_order.rs
-earlier family and shared kit	rust/crates/xp-ffi/src/settings/folders.rs
-earlier family and shared kit	rust/crates/xp-ffi/src/settings/table.rs
-earlier family and shared kit	rust/crates/xp-ffi/src/ui_settings.rs
-earlier family and shared kit	rust/crates/xp-ui/src/settings/abi.rs
-earlier family and shared kit	rust/crates/xp-ui/src/settings/hits.rs
-earlier family and shared kit	rust/crates/xp-ui/src/settings/mod.rs
-earlier family and shared kit	rust/crates/xp-ui/src/settings/protocol.rs
-earlier family and shared kit	rust/crates/xp-ui/src/settings/root.rs
-earlier family and shared kit	rust/crates/xp-ui/src/settings/root/storage.rs
-earlier family and shared kit	rust/crates/xp-ui/src/settings/settings_ffi.rs
-earlier family and shared kit	rust/crates/xp-ui/src/settings/table.rs
-earlier family and shared kit	rust/crates/xp-ui/src/settings/table/record.rs
-earlier family and shared kit	rust/crates/xp-ui/src/settings/view.rs
-earlier family and shared kit	rust/crates/xp-ui/src/text_settings/abi.rs
-earlier family and shared kit	rust/crates/xp-ui/src/text_settings/mod.rs
-earlier family and shared kit	rust/crates/xp-ui/src/text_settings/preview.rs
-earlier family and shared kit	rust/crates/xp-ui/src/text_settings/view.rs
+group	path	gate_items
+safe family	rust/crates/crust-app/src/settings_widgets.rs	-
+safe family	rust/crates/crust-app/src/settings_widgets/buttons.rs	-
+safe family	rust/crates/crust-app/src/settings_widgets/labels.rs	-
+safe family	rust/crates/crust-app/src/settings_widgets/menu.rs	-
+safe family	rust/crates/crust-app/src/settings_widgets/navigation.rs	-
+safe family	rust/crates/crust-app/src/settings_widgets/root.rs	-
+safe family	rust/crates/crust-app/src/settings_widgets/root/rows.rs	-
+safe family	rust/crates/crust-app/src/settings_widgets/text_view.rs	-
+safe family	rust/crates/crust-app/src/settings_widgets/text_visit.rs	-
+safe family	rust/crates/crust-settings/src/buttons.rs	-
+safe family	rust/crates/crust-settings/src/clock.rs	-
+safe family	rust/crates/crust-settings/src/clock/zones.rs	-
+safe family	rust/crates/crust-settings/src/ids.rs	-
+safe family	rust/crates/crust-settings/src/lib.rs	-
+safe family	rust/crates/crust-settings/src/menu.rs	-
+safe family	rust/crates/crust-settings/src/screen.rs	-
+safe family	rust/crates/crust-settings/src/section.rs	-
+safe family	rust/crates/crust-settings/src/section/rows.rs	-
+safe family	rust/crates/crust-settings/src/state.rs	-
+safe family	rust/crates/crust-settings/src/store/codec.rs	-
+safe family	rust/crates/crust-settings/src/store/files.rs	-
+safe family	rust/crates/crust-settings/src/store/font.rs	-
+safe family	rust/crates/crust-settings/src/store/labels.rs	-
+safe family	rust/crates/crust-settings/src/store/live.rs	-
+safe family	rust/crates/crust-settings/src/store/mod.rs	-
+safe family	rust/crates/crust-settings/src/store/radio.rs	-
+safe family	rust/crates/crust-settings/src/store/schema.rs	-
+safe family	rust/crates/crust-settings/src/store/values.rs	-
+safe family	rust/crates/crust-settings/src/text.rs	-
+session adapters	rust/crates/xp-ffi/src/app/epub/children/text.rs	-
+session adapters	rust/crates/xp-ffi/src/app/epub/children/text/services.rs	-
+session adapters	rust/crates/xp-ffi/src/app/epub/children/text/view.rs	-
+session adapters	rust/crates/xp-ffi/src/app/epub/children/text/view/replay.rs	-
+earlier family and shared kit	rust/crates/xp-ffi/src/app/epub/option_popup/text_settings.rs	-
+earlier family and shared kit	rust/crates/xp-ffi/src/app/epub/text_preview.rs	feature="app-test":xp_ui_text_preview_geometry/cfg! | (not(feature="app-test")):xp_ui_text_preview_pack/letallocator=&Allocator{reclaim:Some(
+session adapters	rust/crates/xp-ffi/src/app/settings.rs	(not(test)):mod actions | (not(feature="app-test")):mod painted | (not(feature="app-test")):mod section | (not(all(feature="display-uc8253",crust_shipping,not(feature="simple-band-compare")))):type Painted | (all(feature="display-uc8253",crust_shipping,not(feature="simple-band-compare"))):type Painted | (not(any(test,feature="app-test",feature="band-only"))):chrome/unsafe{super::header::with_right_label(command. | (feature="simple-band-compare",inline(never)):fn footer | (all(feature="display-uc8253",crust_shipping,not(feature="simple-band-compare"))):render/super::scene::shown_list::withdraw(&* | (all(feature="display-uc8253",crust_shipping,not(feature="simple-band-compare"))):exit/super::scene::shown_list::withdraw(&* | (not(feature="app-test")):fn text_facts | (not(feature="app-test")):implApp{pub(super)fnpush_text_settings( | (not(feature="app-test")):fn save_edit
+session adapters	rust/crates/xp-ffi/src/app/settings/painted.rs	-
+session adapters	rust/crates/xp-ffi/src/app/settings/painted/recorded.rs	-
+session adapters	rust/crates/xp-ffi/src/app/settings/section.rs	(all(feature="serial-control",not(feature="app-test"))):implcrate::app::ControlScreenforEditor{fn
+session adapters	rust/crates/xp-ffi/src/app/settings/section/about.rs	-
+session adapters	rust/crates/xp-ffi/src/app/settings/section/about/hardware.rs	-
+session adapters	rust/crates/xp-ffi/src/app/settings/section/buttons.rs	-
+session adapters	rust/crates/xp-ffi/src/app/settings/section/clock.rs	-
+session adapters	rust/crates/xp-ffi/src/app/settings/section/clock/paint.rs	-
+session adapters	rust/crates/xp-ffi/src/app/settings/section/clock/sync.rs	-
+session adapters	rust/crates/xp-ffi/src/app/settings/section/edits.rs	-
+session adapters	rust/crates/xp-ffi/src/app/settings/section/menu.rs	-
+session adapters	rust/crates/xp-ffi/src/app/settings/section/paint.rs	-
+session adapters	rust/crates/xp-ffi/src/app/settings/section/physical.rs	-
+session adapters	rust/crates/xp-ffi/src/app/settings/section/rows.rs	-
+earlier family and shared kit	rust/crates/xp-ffi/src/settings/actions.rs	-
+earlier family and shared kit	rust/crates/xp-ffi/src/settings/folder_order.rs	-
+earlier family and shared kit	rust/crates/xp-ffi/src/settings/folders.rs	-
+earlier family and shared kit	rust/crates/xp-ffi/src/settings/table.rs	-
+earlier family and shared kit	rust/crates/xp-ffi/src/ui_settings.rs	(not(test)):mod ble
+earlier family and shared kit	rust/crates/xp-ui/src/settings/abi.rs	-
+earlier family and shared kit	rust/crates/xp-ui/src/settings/hits.rs	-
+earlier family and shared kit	rust/crates/xp-ui/src/settings/mod.rs	-
+earlier family and shared kit	rust/crates/xp-ui/src/settings/protocol.rs	(test):mod tests
+earlier family and shared kit	rust/crates/xp-ui/src/settings/root.rs	-
+earlier family and shared kit	rust/crates/xp-ui/src/settings/root/storage.rs	(test):mod tests
+earlier family and shared kit	rust/crates/xp-ui/src/settings/settings_ffi.rs	-
+earlier family and shared kit	rust/crates/xp-ui/src/settings/table.rs	-
+earlier family and shared kit	rust/crates/xp-ui/src/settings/table/record.rs	-
+earlier family and shared kit	rust/crates/xp-ui/src/settings/view.rs	-
+earlier family and shared kit	rust/crates/xp-ui/src/text_settings/abi.rs	-
+earlier family and shared kit	rust/crates/xp-ui/src/text_settings/mod.rs	(test):mod tests
+earlier family and shared kit	rust/crates/xp-ui/src/text_settings/preview.rs	-
+earlier family and shared kit	rust/crates/xp-ui/src/text_settings/view.rs	-

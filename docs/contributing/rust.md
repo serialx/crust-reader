@@ -298,6 +298,7 @@ Use `compare` for revisions with an older lock.
 
 A family that has moved keeps its border in three checked files, as in
 [test/settings_border](../../test/settings_border/check.py) for Settings.
+[Files](../../test/files_border/check.py) uses the same [scanner](../../test/family_border.py) with its own three files.
 The scope lists every file of the family and its session adapters. The
 kernel manifest has one row for each shared kernel file with its class,
 duty, callers and counts. The third file sets the limits of each group.

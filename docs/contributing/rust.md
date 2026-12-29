@@ -200,6 +200,13 @@ items, they match identical moves first, then edits in the same file,
 then replacements in another file of the same crate. Each deletion counts
 once. Only identical moves can cross crates.
 
+On a branch that holds several merged units, `step BASE HEAD` judges each
+first-parent merge as its own segment and prints one line for each
+([moving Rust code between crates](../../scripts/rust_ports/README.md#moving-rust-code-between-crates)).
+So a join merges each unit with a merge commit of its own. A unit without
+one shares a segment with the next merge. The join gives the printed lines
+in its hand-back.
+
 `check` rejects unmatched additions. For `update`, stage new allowance cards
 covering exactly those additions per counter, even when the total falls.
 `step` reads committed cards. A new port contract pair always counts as new.

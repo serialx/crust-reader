@@ -116,7 +116,9 @@ instead. The task card names the unit checks and no batch check.
 
 **Join.** A join puts several finished units on one branch. It runs the
 builds, formatting, Rust and host tests, the stack audit and the port
-gate. It runs the emulator comparison only for the screen groups that two
+gate. It merges each unit with a merge commit of its own and runs the ratchet
+step check from the previous confirmed step. The tool judges each merge alone.
+It runs the emulator comparison only for the screen groups that two
 or more of its units touch, plus anything a conflict resolution changed. It
 does not repeat the cases each unit already ran. Start the batch tier on
 the join commit at once. The accepted cost: a fault from the combination

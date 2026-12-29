@@ -381,15 +381,20 @@ add_subdirectory(reader_document_id)
 add_test(NAME PanelReferenceReaders
   COMMAND ${Python3_EXECUTABLE} -m unittest discover -s ${CMAKE_CURRENT_SOURCE_DIR}/panel_reference -p "test_*.py")
 
+option(CRUST_TEST_ALLOW_NO_PILLOW "Allow reduced UI checks when the configure Python lacks Pillow" OFF)
 execute_process(COMMAND ${Python3_EXECUTABLE} -c "from PIL import Image"
   RESULT_VARIABLE pillow_status ERROR_QUIET)
 if(pillow_status EQUAL 0)
   add_test(NAME ui_screens COMMAND ${Python3_EXECUTABLE} -m unittest discover -s test/ui_screens
     WORKING_DIRECTORY ${REPO_ROOT})
-else()
+elseif(CRUST_TEST_ALLOW_NO_PILLOW)
   message(STATUS "Skipping full ui_screens discovery (requires Pillow). Running theme checks only.")
   add_test(NAME ui_theme_repeats COMMAND ${Python3_EXECUTABLE} -m unittest discover
     -s ${CMAKE_CURRENT_SOURCE_DIR}/ui_screens -p test_theme_repeats.py)
+else()
+  set(pillow_error "ui_screens needs Pillow. Configure with -DPython3_EXECUTABLE=/path/to/python-with-Pillow")
+  message(STATUS "${pillow_error}")
+  add_test(NAME ui_screens COMMAND ${Python3_EXECUTABLE} -c "import sys; sys.exit(sys.argv[1])" "${pillow_error}")
 endif()
 
 # The C++ shaper of CrossPoint, frozen as the reference of the Rust one.

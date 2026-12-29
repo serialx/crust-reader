@@ -183,6 +183,8 @@ add_test(NAME settings_border COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOUR
 add_test(NAME idiom_ratchet_import COMMAND ${Python3_EXECUTABLE} -ES -c "from scripts import idiom_ratchet as ratchet"
   WORKING_DIRECTORY ${REPO_ROOT})
 add_test(NAME idiom_ratchet COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_idiom_ratchet.py)
+add_test(NAME idiom_sweep COMMAND ${Python3_EXECUTABLE} -m unittest discover
+  -s ${CMAKE_CURRENT_SOURCE_DIR} -p test_idiom_sweep.py)
 add_test(NAME reader_chain_guard COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_reader_chain_guard.py)
 add_test(NAME replay_ownership_h1 COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/replay_ownership/h1/inventory.py)
 add_test(NAME release_license COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_release_license.py)
@@ -231,6 +233,8 @@ add_test(NAME simple_screen_wire_gate COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURR
 add_test(NAME simple_screen_stack_parent COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/stack_routes/test_screen_parent.py)
 add_test(NAME stack_route_guards COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/stack_routes/test_routes.py)
 add_test(NAME stack_compare_routes COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/stack_routes/test_compare_routes.py)
+add_test(NAME stack_routes COMMAND ${Python3_EXECUTABLE} -m unittest discover
+  -s ${CMAKE_CURRENT_SOURCE_DIR}/stack_routes -p "test_*.py")
 add_test(NAME rust_display_features COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_rust_display_features.py)
 add_test(NAME TrustedTimeTimezone COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_trusted_time.py)
 add_test(NAME RemoteButtonInputIntegration COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_remote_button_input.py)
@@ -385,6 +389,8 @@ option(CRUST_TEST_ALLOW_NO_PILLOW "Allow reduced UI checks when the configure Py
 execute_process(COMMAND ${Python3_EXECUTABLE} -c "from PIL import Image"
   RESULT_VARIABLE pillow_status ERROR_QUIET)
 if(pillow_status EQUAL 0)
+  add_test(NAME crosspoint COMMAND ${Python3_EXECUTABLE} -m unittest discover
+    -s ${CMAKE_CURRENT_SOURCE_DIR}/reference -p test_crosspoint.py)
   add_test(NAME ui_screens COMMAND ${Python3_EXECUTABLE} -m unittest discover -s test/ui_screens
     WORKING_DIRECTORY ${REPO_ROOT})
 elseif(CRUST_TEST_ALLOW_NO_PILLOW)

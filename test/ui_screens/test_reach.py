@@ -5,6 +5,7 @@ import posixpath
 from pathlib import Path
 import re
 import unittest
+from unittest.mock import patch
 
 import select_cases as plan
 
@@ -26,6 +27,8 @@ class ReachTests(unittest.TestCase):
                  'test/ui_network/usb_effects.rs', 'scripts/rust_ports/policy.txt',
                  'scripts/rust_ports/ports.lock', 'scripts/rust_size.py', 'scripts/gate.py',
                  'scripts/board_sizes.py', 'scripts/board_sizes.tsv', 'scripts/check_board_features.py',
+                 'test/files1/probe.rs', 'test/files_border/check.py', 'test/settings_border/kernels.tsv',
+                 'test/family_border.py', 'scripts/idiom_ratchet.py', 'scripts/idiom.lock',
                  'test/test_board_features.py', 'test/test_firmware_size.py',
                  'scripts/pio_check.py', 'scripts/check_cached_build.py', 'test/no_crash_report.py',
                  'test/test_build_cost_tools.py', 'test/ui_screens/network_heap.py',
@@ -37,6 +40,23 @@ class ReachTests(unittest.TestCase):
         # A real map always takes precedence over the exclusion list.
         _, _, parts, _ = plan.select(paths, [{'AGENTS.md': ['files']}], 38)
         self.assertIn('x3-o0-d0-files', parts['reachable'])
+
+    def test_rust_test_module_and_child(self):
+        paths = {'rust/crates/xp-ffi/src/app/files/tests.rs',
+                 'rust/crates/xp-ffi/src/app/files/tests/presenter.rs'}
+        maps = [plan.mapped_groups(COVERAGE)]
+        self.assertEqual(plan.select(paths, maps, STEP), plan.select(set(), maps, STEP))
+        # The translation scan sees this module even though Cargo does not.
+        self.assertFalse(plan.rust_test('rust/crates/xp-ui/src/utility/tests.rs', (None,)))
+
+    def test_rust_exclusion_checks_both_revisions(self):
+        path = 'rust/crates/example/src/tests.rs'
+        owner = '#[cfg(test)]\nmod tests;'
+        for old, new in [('STR_KEY', ''), ('', 'STR_KEY')]:
+            with patch.object(plan, 'rust_source', side_effect=[old, owner, new]):
+                self.assertFalse(plan.rust_test(path, ('before', 'after')))
+        with patch.object(plan, 'rust_source', side_effect=['', 'mod tests;']):
+            self.assertFalse(plan.rust_test(path, ('after',)))
 
     def test_shared_and_unknown_inputs(self):
         mapped = plan.mapped_groups(COVERAGE)
@@ -166,6 +186,14 @@ class BuildInputTests(unittest.TestCase):
                 self.assertEqual(hook in flags, section == 'env:ui_oracle', (section, hook))
             self.assertNotIn('env:ui_oracle', flags, section)
 
+    def test_rust_test_modules_are_unreachable_in_firmware(self):
+        # Check the naming convention itself, even if someone has removed
+        # cfg(test). The ratchet walks mod, path overrides and include! from
+        # the actual Cargo roots with the union of firmware features.
+        from scripts import idiom_ratchet
+        production = idiom_ratchet.snapshot()['production']['files']
+        self.assertEqual([path for path in production if plan.RUST_TEST.fullmatch(path)], [])
+
     def test_native_and_rust_includes(self):
         guarded = set()
         for path, (owner, module) in TEST_MODULES.items():
@@ -204,7 +232,7 @@ class BuildInputTests(unittest.TestCase):
                 check_includes('source', line)
         with self.assertRaises(ValueError):
             check_includes('test/ui_updates/UiUpdateOracle.cpp', '#include "scripted.inc"')
-        for line in ['open("test/stack_routes/linked.py")', 'root.join("docs/new.md")',
+        for line in ['open("test/files1/probe.rs")', 'open("test/stack_routes/linked.py")', 'root.join("docs/new.md")',
                      '(root / "scripts" / "rust_ports" / "policy.txt").read_text()', 'import rust_size',
                      'pre:scripts/gate.py', 'from scripts.gate import slot']:
             with self.assertRaises(ValueError):

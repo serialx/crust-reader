@@ -5,6 +5,8 @@ from collections import defaultdict
 from fnmatch import fnmatchcase
 import hashlib
 import json
+from pathlib import Path
+import re
 import subprocess
 
 import core_set
@@ -135,17 +137,19 @@ def revision(value):
 
 # See README "Build inputs and exclusions". Only reviewed host suites qualify.
 # New test directories and scripts need classification before they can be skipped.
-HOST_SUITES = set("""boot_ui clipping_sync cmake dictionary_ui font_installer font_manifest_reader home_ui
+HOST_SUITES = set("""boot_ui clipping_sync cmake dictionary_ui files1 files_border
+font_installer font_manifest_reader home_ui
 keyboard_oracle opds_client ota_policy plugin_catalog plugin_event_budget reader_children
-reader_document_id reader_protection replay_ownership settings_store stack_routes text_golden
+reader_document_id reader_protection replay_ownership settings_border settings_store stack_routes text_golden
 text_settings theme_oracle transfer_host ui_catalog ui_network ui_runtime ui_settings
 ui_updates ui_utility web_wire""".split())
 HOST_FILES = set("""rust/test/xp-ffi/tests/model_cell.rs
-test/CMakeLists.txt test/host-test-lanes.md test/popup_ports.py test/test_gate.py
+test/CMakeLists.txt test/family_border.py test/host-test-lanes.md test/popup_ports.py test/test_gate.py
 test/test_board_features.py test/test_firmware_size.py
 test/test_plugin_browse_list_index.py test/test_rust_display_features.py test/theme_ports.py
 scripts/board_sizes.py scripts/board_sizes.tsv scripts/check_board_features.py
 scripts/compare_firmware.py scripts/firmware_size_history.py scripts/gate.py scripts/rust_size.py
+scripts/idiom.lock scripts/idiom_ratchet.py
 scripts/rust_speed.py scripts/rust_speed.tsv scripts/rust_ports/ports.lock
 scripts/rust_ports/dynamic.lock scripts/rust_ports/policy.txt scripts/rust_ports/fbf-compare.policy
 scripts/rust_ports/fbf-compare.lock scripts/rust_ports/fbf-compare.dynamic.lock
@@ -167,6 +171,42 @@ def host_only(path):
         return True
     parts = path.split('/')
     return len(parts) >= 3 and parts[0] == 'test' and parts[1] in HOST_SUITES
+
+
+# Only the conventional out-of-line tests module and its children. The
+# independent firmware walk in test_reach also catches a second route in.
+RUST_TEST = re.compile(r'(rust/crates/[\w-]+/src/(?:\w+/)*?)tests(?:/\w+)*\.rs')
+
+
+def rust_source(path, revision):
+    if revision is None:
+        file = HERE.parents[1] / path
+        return file.read_text() if file.is_file() else None
+    if git('ls-tree', '--full-tree', '--name-only', revision, '--', str(path)):
+        return git('show', f'{revision}:{path}')
+    return None
+
+
+def rust_test(path, revisions):
+    match = RUST_TEST.fullmatch(path)
+    if not match:
+        return False
+    folder = Path(match[1])
+    owner = folder / 'lib.rs' if folder.name == 'src' else folder.with_suffix('.rs')
+    found = False
+    for revision in revisions:
+        text = rust_source(path, revision)
+        if text is None:
+            continue
+        found = True
+        # The translation scan reads Rust even inside cfg(test). Check
+        # both ends: deleting the last use can change the firmware too.
+        if re.search(r'\bSTR_\w+\b', text, re.ASCII):
+            return False
+        source = rust_source(folder / 'mod.rs', revision) or rust_source(owner, revision)
+        if not source or not re.search(r'(?m)^#\[cfg\(test\)\]\n(?:pub(?:\([\w: ]+\))? )?mod tests;', source):
+            return False
+    return found
 
 
 def shared_harness(path):
@@ -227,7 +267,8 @@ SD_LIST_INPUTS = (
 )
 
 
-def select(changed, maps, step, reviews=(), include=(), full=None, machines=DEFAULT_MACHINES):
+def select(changed, maps, step, reviews=(), include=(), full=None, machines=DEFAULT_MACHINES,
+           revisions=(None,)):
     """Mode, reason, cases, and under 'core' the groups of changed files that run only in part.
 
     'core' replaces 'full' when the reach is shared or unknown. It runs the groups named by a
@@ -265,7 +306,7 @@ def select(changed, maps, step, reviews=(), include=(), full=None, machines=DEFA
         groups = {g for table in maps if table for g in table.get(path, [])}
         if '*' in groups or shared_harness(path):
             shared.append(path)
-        elif not groups and path not in reviewed and not host_only(path):
+        elif not groups and path not in reviewed and not host_only(path) and not rust_test(path, revisions):
             unresolved.append(path)
         for group in sorted(groups - {'*'}):
             if group.endswith('*'):
@@ -340,7 +381,8 @@ def main():
         data = json.loads((HERE / 'coverage.json').read_text())
         local = mapped_groups(data)
         mode, reason, parts, partial = select(changed, [coverage(parent), coverage(candidate), local],
-                                              args.step, args.review, args.include, args.full, args.machines)
+                                              args.step, args.review, args.include, args.full, args.machines,
+                                              revisions=(parent, candidate))
         if pairs := paired_cases(changed, data, mode, args.machines):
             parts['paired'] = pairs
     except (ValueError, OSError, subprocess.CalledProcessError) as exc:

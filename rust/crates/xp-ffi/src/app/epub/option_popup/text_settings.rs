@@ -42,6 +42,7 @@ pub(in crate::app) unsafe fn popup(services: &Resources, live: *mut c_void, sour
 /// The preview of the screen as a page below its caption.
 #[cfg(all(feature = "display-uc8253", crust_shipping))]
 pub(in crate::app::epub) mod preview {
+    extern crate alloc;
     use super::*;
     use crate::{
         app::{
@@ -51,6 +52,7 @@ pub(in crate::app::epub) mod preview {
         },
         ui_plan::Plan,
     };
+    use alloc::vec::Vec;
     use core::{ffi::c_char, mem::MaybeUninit, ptr, slice};
     use xp_core::{glyph::Clip, i18n::ids};
     use xp_layout::para::Allocator;
@@ -154,6 +156,68 @@ pub(in crate::app::epub) mod preview {
                 geometry,
                 page: ptr::slice_from_raw_parts(*s.arena, *s.size),
             })
+        }
+
+        pub(in crate::app::epub) fn visible_font(&self) -> Option<i32> {
+            (self.geometry.text_visible != 0).then_some(self.key.font_id)
+        }
+
+        /// Save only the inputs of record. Keep the page at a four-byte offset.
+        /// The arena can be absent when there is only room for the caption.
+        pub(in crate::app::epub) unsafe fn save(
+            &self,
+            caption: &[u8],
+            bytes: &mut Vec<u8>,
+        ) -> Option<[u32; 2]> {
+            let g = &self.geometry;
+            let page = if g.text_visible != 0 {
+                slice::from_raw_parts(self.page.cast::<u8>(), self.page.len())
+            } else {
+                &[]
+            };
+            let len = u8::try_from(caption.len()).ok()?;
+            bytes.clear();
+            bytes
+                .try_reserve_exact(8 + page.len() + caption.len())
+                .ok()?;
+            for v in [g.caption.x, g.caption.y, g.text.x, g.text.y] {
+                bytes.extend_from_slice(&v.to_ne_bytes());
+            }
+            bytes.extend_from_slice(page);
+            bytes.extend_from_slice(caption);
+            Some([
+                self.key.font_id as u32,
+                u32::from_ne_bytes([len, self.key.focus, g.caption_visible, g.text_visible]),
+            ])
+        }
+
+        /// Borrow the copy for one recording. No pointer to the visit is stored.
+        pub(in crate::app::epub) fn saved(words: [u32; 2], bytes: &[u8]) -> Option<(Self, &[u8])> {
+            let [len, focus, caption_visible, text_visible] = words[1].to_ne_bytes();
+            let (at, content) = bytes.split_at_checked(8)?;
+            let (page, caption) = content.split_at(content.len().checked_sub(usize::from(len))?);
+            let mut geometry = Geometry {
+                caption_visible,
+                text_visible,
+                ..Geometry::default()
+            };
+            geometry.caption.x = i16::from_ne_bytes([at[0], at[1]]);
+            geometry.caption.y = i16::from_ne_bytes([at[2], at[3]]);
+            geometry.text.x = i16::from_ne_bytes([at[4], at[5]]);
+            geometry.text.y = i16::from_ne_bytes([at[6], at[7]]);
+            let key = Key {
+                font_id: words[0] as i32,
+                focus,
+                ..Key::default()
+            };
+            Some((
+                Self {
+                    key,
+                    geometry,
+                    page,
+                },
+                caption,
+            ))
         }
 
         /// The place of the caption, if there is room for it.

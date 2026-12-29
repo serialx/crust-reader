@@ -1,0 +1,6 @@
+{
+  "unit": "SLEEP63",
+  "counter": "extern_c_fns",
+  "amount": 1,
+  "reason": "The private callback for the copied preview uses the existing Custom.draw ABI. It adds no import or export."
+}

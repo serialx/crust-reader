@@ -310,9 +310,12 @@ publication::publish(frame.storage(), owner.cast(), replay, None, false)
 replay: xp_text_settings_replay,
 Memo::finish(memo, installed, saved.cast_const().cast(), "TextSettings")
 layered::prepare( app(), &painted(commands), &labels.recorder(), Style::PLAIN, Window::None, ptr::null_mut(), )
-fn xp_text_settings_replay( raw: Raw, visit: Use, context: Raw, rows: Raw, _repeat: bool, )
+fn xp_text_settings_replay( raw: Raw, visit: Use, context: Raw, out: Raw, repeat: bool, )
 xp_native_simple_current(saved.cast())
+copy(owner, &*saved, out)
 layered::reproduce( app(), &painted(commands), &labels.recorder(), Style::PLAIN, &saved.memo.receipt, saved.memo.signature, )
+copy(owner: &Owner, saved: &Saved, rows: Raw)
+sleep_copy::described( app(), commands, &saved.memo.receipt, saved.memo.sample, layered::Underlay::Standard, first, rows, &mut |c| { if c.resource != PREVIEW { return labels.leaf(c.resource); } let caption = CStr::from_ptr((*owner.frame.get()).caption.as_ptr().cast()).to_bytes(); let words = labels.preview.as_ref()?.save(caption, &mut page)?; Some(Leaf::Custom(Custom { draw: preview, text: abi::Text::from_bytes(&page), words, })) }, )
 [rust/crates/xp-ffi/src/app/epub/children/text/view.rs]
 withdraw(self.scratch.get().cast::<replay::Saved>())
 [rust/crates/xp-ffi/src/app/epub/children/toolbar_view.rs]

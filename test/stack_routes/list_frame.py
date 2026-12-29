@@ -68,6 +68,7 @@ CUSTOM = {
     "SlotCopy": ["xp_utility_footer_leaf", "xp_keypad_footer_leaf", "xp_qr_leaf"],
     "ReaderList": ["xp_keypad_footer_leaf", "xp_library_mark_leaf"],
     "ListCopy": ["xp_keypad_footer_leaf", "xp_library_mark_leaf", "xp_library_header_leaf", "xp_recorded_list_preview",
+                 APP + "epub::children::text::view::replay::sleep::preview",
                  "xp_wifi_leaf_text", APP + "transfer::paint::bands::line", APP + "transfer::paint::bands::bar",
                  SHELL + "qr_draw", KO + "centered", KO + "failed"],
 }

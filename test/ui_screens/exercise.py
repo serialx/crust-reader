@@ -100,6 +100,8 @@ def picture(case, root):
 
 
 def prepare(case, root, port):
+    if case in settings.SLEEP:
+        return settings.sleep_card(case, root)
     if case in PICTURES:
         return picture(case, root)
     if case in (XTC, PNG):

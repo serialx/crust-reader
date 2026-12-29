@@ -151,7 +151,9 @@ def stage_frame(work, change=None):
         name = next(name for name, text in shipping.items() if change[0] in text)
         shipping[name] = replace_once(shipping[name], *change)
     # Supply one active kerning table in place of the device font registry.
-    copy = replace_once(shipping["sleep_copy.rs"], '#[cfg(feature = "sd-font-catalog")]', '')
+    guard = '#[cfg(feature = "sd-font-catalog")]'
+    assert shipping["sleep_copy.rs"].count(guard) == 2
+    copy = shipping["sleep_copy.rs"].replace(guard, "")
     shipping["sleep_copy.rs"] = replace_once(copy, """let fonts = target().fonts;
         let tables =
             super::record::menu_tables(crate::font_sd::control(fonts), &(*fonts).builtin_ui);""",
@@ -252,9 +254,10 @@ FRAME_FAULTS = (
     ("a sleep copy that stays turned", "    turn(current);\n", ""),
     ("a sleep copy that records twice", "if copy.pixels.is_some() {", "if false {"),
     ("a sleep copy that keeps its pixels", "        copy.drop_pixels();", ""),
+    ("a book face released before artwork", "_first == First::ReaderPreview", "false"),
     ("a reader copy dropped on first release", "if !core::mem::take(&mut copy.keep_for_artwork)", "if true"),
     ("a reader copy kept on second release", "core::mem::take(&mut copy.keep_for_artwork)", "copy.keep_for_artwork"),
-    ("a Files or Library copy marked for retention", "_first == First::Reader", "_first != First::Later"),
+    ("a Files or Library copy marked for retention", "_first == First::Reader {", "_first != First::Later {"),
     ("a sleep copy with live texts", "text.data = at;", ""),
     ("a sleep copy with the live title cut", "h.cut = ptr::null_mut();", ""),
     ("a sleep copy that records too early", "first != First::Later && !", "!"),

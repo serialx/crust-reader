@@ -1,3 +1,4 @@
+// SAFETY(unsafe_code): This host probe lends live owner buffers only during replay and uses System for every successful allocation.
 //! The shipping records of four screens with a double of the list frame. It asks the recorder
 //! for each command, as the real frame does, and logs what it gets.
 #![allow(dead_code)]
@@ -9,6 +10,29 @@ use std::ptr;
 use xp_ui::scene::{Command, Kind, Rect};
 
 type Raw = *mut c_void;
+
+// The two provisional vectors in the reader copy. The allocator fails a single
+// matching request. p33 exercises every allocation in the list frame itself.
+use std::alloc::{GlobalAlloc, Layout as Block, System};
+struct Allocator;
+#[global_allocator]
+static ALLOCATOR: Allocator = Allocator;
+thread_local! {
+    static REFUSE: Cell<usize> = const { Cell::new(0) };
+}
+unsafe impl GlobalAlloc for Allocator {
+    unsafe fn alloc(&self, block: Block) -> *mut u8 {
+        if block.size() == REFUSE.get() {
+            REFUSE.set(0);
+            return ptr::null_mut();
+        }
+        System.alloc(block)
+    }
+    unsafe fn dealloc(&self, address: *mut u8, block: Block) {
+        System.dealloc(address, block)
+    }
+}
+
 
 #[derive(Clone, Copy)]
 struct World {
@@ -466,7 +490,7 @@ mod app {
                 use super::{layers::Receipt, leaves::Leaf, *};
                 use crate::app::epub::children::list::HeaderSample;
                 #[derive(Clone, Copy, Debug)]
-                pub enum First { Now, Later }
+                pub enum First { Now, Later, Reader, ReaderPreview }
                 pub unsafe fn described(
                     _: &App, commands: &[Command], receipt: &Receipt, sample: Option<HeaderSample>,
                     underlay: layered::Underlay, first: First, out: Raw, leaf: &mut dyn FnMut(&Command) -> Option<Leaf>,
@@ -475,6 +499,12 @@ mod app {
                     note(format_args!("copy {underlay:?} {first:?}"));
                     if WORLD.get().no_copy {
                         return false;
+                    }
+                    if matches!(first, First::Reader | First::ReaderPreview) {
+                        assert!(commands[1..].iter().all(|c| c.generation == 1));
+                        if WORLD.get().changed {
+                            return false;
+                        }
                     }
                     let mut sample = sample;
                     for c in &commands[1..] {
@@ -648,6 +678,7 @@ mod app {
                     pub scratch: UnsafeCell<MaybeUninit<Hits>>,
                     pub native: UnsafeCell<[u32; 4]>,
                     pub hits: Cell<u64>,
+                    pub generation: Cell<u32>,
                 }
                 impl Owner {
                     pub unsafe fn text(&self, h: u32) -> Option<abi::Text> {
@@ -660,27 +691,43 @@ mod app {
                 }
                 unsafe extern "C" fn valid(raw: Raw, h: u32, g: u32) -> u8 {
                     let owner = &*raw.cast::<Owner>();
-                    u8::from(g == 1 && (matches!(h, HEADER | FOOTER | PREVIEW) || owner.text(h).is_some()))
+                    u8::from(g == owner.generation.get() && (matches!(h, HEADER | FOOTER | PREVIEW) || owner.text(h).is_some()))
                 }
                 unsafe fn publish_hits(raw: Raw) {
                     let owner = &*raw.cast::<Owner>();
                     owner.hits.set((*owner.scratch.get()).assume_init_ref()[0]);
                     note("hits");
                 }
-                mod text_settings {
+                pub mod text_settings {
                     pub mod preview {
                         use super::super::*;
-                        pub struct Preview(i32);
+                        use std::slice;
+                        // Preview records
+                        pub struct Preview {
+                            key: Key,
+                            geometry: Geometry,
+                            page: *const [u8],
+                        }
                         impl Preview {
-                            pub unsafe fn layout(_: Raw, font: i32, _: Rect, padding: i16, gap: i16) -> Option<Self> {
+                            // Preview storage
+                            pub unsafe fn layout(storage: Raw, font: i32, _: Rect, padding: i16, gap: i16) -> Option<Self> {
                                 assert!(font != 0 && padding == 4 && gap == 2);
                                 note(format_args!("page {font} files{}", u8::from(WORLD.get().files)));
-                                (!WORLD.get().no_copy).then_some(Self(font))
+                                let key = Key { font_id: font, focus: 1, ..Key::default() };
+                                let mut geometry = Geometry { caption_visible: 1, text_visible: 1, ..Geometry::default() };
+                                (geometry.caption.x, geometry.caption.y) = (1, 2);
+                                (geometry.text.x, geometry.text.y) = (3, -4);
+                                let page = ptr::slice_from_raw_parts(storage.cast::<u8>(), 16);
+                                (!WORLD.get().no_copy).then_some(Self { key, geometry, page })
                             }
                             pub unsafe fn record(
                                 &self, _: *mut crate::ui_plan::Plan, _: Rect, caption: impl FnOnce((i16, i16)) -> bool,
                             ) -> bool {
-                                caption((1, 2))
+                                assert_eq!((self.key.font_id, self.key.focus), (17, 1));
+                                assert_eq!((self.geometry.caption_visible, self.geometry.text_visible), (1, 1));
+                                assert_eq!((self.geometry.text.x, self.geometry.text.y), (3, -4));
+                                assert_eq!(&*self.page, &[42; 16]);
+                                caption((self.geometry.caption.x, self.geometry.caption.y))
                             }
                         }
                     }
@@ -1033,8 +1080,9 @@ unsafe fn text() {
                 caption: *b"Sample\0\0",
             }.into(),
             scratch: std::mem::MaybeUninit::new([6u64; 32]).into(),
-            native: [0; 4].into(),
+            native: [0x2a2a2a2a; 4].into(),
             hits: Cell::new(0),
+            generation: Cell::new(1),
         };
         world(|w| (w.source, w.battery, w.complete) = (ptr::null(), 70, complete));
         assert!(replay::show(&owner, 17, &view));
@@ -1045,7 +1093,7 @@ unsafe fn text() {
         let mut calls = 0u32;
         let context: Raw = ptr::from_mut(&mut calls).cast();
         let again = replay::xp_text_settings_replay;
-        world(|w| w.battery = 12);
+        world(|w| (w.battery, w.sd_title) = (12, false));
         assert_eq!(again(raw, Some(visit), context, ptr::null_mut(), false), complete);
         if !complete {
             assert!(log().is_empty());
@@ -1053,9 +1101,38 @@ unsafe fn text() {
         }
         assert_eq!(log(), format!("page 17 files1|again Standard 9|{PICTURE}|visit"));
         assert!(!WORLD.get().files);
-        assert!(again(raw, None, ptr::null_mut(), OUT, true));
+        assert!(again(raw, None, ptr::null_mut(), OUT, false));
         assert_eq!(log(), format!("page 17 files1|again Standard 9|{PICTURE}|give 64"));
+        assert!(again(raw, None, ptr::null_mut(), OUT, true));
+        assert_eq!(log(), format!("page 17 files1|copy Standard Reader|{PICTURE}"),
+                   "Transparent sleep needs repeatable rows after the message, not a fixed frame");
         assert!(!again(raw, Some(visit), context, OUT, false) && !again(raw, None, context, ptr::null_mut(), false));
+        world(|w| w.sd_title = true);
+        assert!(again(raw, None, context, OUT, true));
+        assert_eq!(log(), format!("page 17 files1|copy Standard ReaderPreview|{PICTURE}"));
+        // A stale live handle must be rejected before assigning the local generation.
+        (*owner.frame.get()).commands.as_mut_slice()[1].generation = 2;
+        assert!(!again(raw, None, context, OUT, true));
+        assert_eq!(log(), "page 17 files1|again Standard 9");
+        (*owner.frame.get()).commands.as_mut_slice()[1].generation = 1;
+        world(|w| w.changed = true);
+        assert!(!again(raw, None, context, OUT, true));
+        assert_eq!(log(), "page 17 files1|copy Standard ReaderPreview|page 17 files1");
+        world(|w| w.changed = false);
+        owner.generation.set(2);
+        for c in &mut (*owner.frame.get()).commands.as_mut_slice()[1..] {
+            c.generation = 2;
+        }
+        assert!(again(raw, None, context, OUT, true));
+        assert_eq!(log(), format!("page 17 files1|copy Standard ReaderPreview|{PICTURE}"));
+        for (size, prefix) in [(5 * size_of::<Command>(), ""),
+                               (8 + 16 + 6, "page 17 files1|copy Standard ReaderPreview|[Text - 70% theme]|Row|")] {
+            REFUSE.set(size);
+            assert!(again(raw, None, context, OUT, true));
+            assert_eq!(REFUSE.get(), 0);
+            assert_eq!(log(), format!("{prefix}page 17 files1|again Standard 9|{PICTURE}|give 64"));
+            assert!(!WORLD.get().files);
+        }
         // There is no memory for the page.
         world(|w| w.no_copy = true);
         assert!(!again(raw, Some(visit), context, ptr::null_mut(), false) && calls == 1);
@@ -1064,6 +1141,19 @@ unsafe fn text() {
         assert_eq!(log(), "page 17 files0|TXT: Cannot build text preview page");
         world(|w| (w.no_copy, w.source) = (false, ptr::null()));
         assert!(!again(raw, Some(visit), context, ptr::null_mut(), false) && log().is_empty());
+
+        use app::epub::children::text::text_settings::preview::Preview;
+        let mut bytes = Vec::new();
+        let words = {
+            let preview = Preview::layout(owner.native.get().cast(), 17, Rect::default(), 4, 2).unwrap();
+            preview.save(b"Sample", &mut bytes).unwrap()
+        };
+        assert_eq!(log(), "page 17 files0");
+        drop(owner);
+        let (page, caption) = Preview::saved(words, &bytes).unwrap();
+        assert!(page.record(&mut ui_plan::Plan, Rect::default(), |at| at == (1, 2) && caption == b"Sample"));
+        assert!(Preview::saved(words, &bytes[..7]).is_none());
+        assert!(Preview::saved(words, &bytes[..9]).is_none());
     }
 }
 

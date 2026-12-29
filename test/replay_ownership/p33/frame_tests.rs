@@ -421,7 +421,7 @@ unsafe fn copies(shown: &Receipt) {
 
     // With kerning active, only a reader list keeps the verified picture
     // between the sleep message and the artwork. Files and Library use Now.
-    for first in [First::Now, First::Reader] {
+    for first in [First::Now, First::Reader, First::ReaderPreview] {
         assert!(copy_rich(&receipt, first, ptr::null_mut(), PLAIN));
         let (raw, ops) = world(|w| w.adopted);
         let release = (*ops).release_pixels.unwrap();
@@ -429,7 +429,7 @@ unsafe fn copies(shown: &Receipt) {
         let frozen = bytes(raw);
         assert_ne!(frozen, 0);
         counted(|| release(raw));
-        assert_eq!(bytes(raw), if first == First::Reader { frozen } else { 0 });
+        assert_eq!(bytes(raw), if first == First::Now { 0 } else { frozen });
         counted(|| release(raw));
         assert_eq!(bytes(raw), 0);
         counted(|| ((*ops).release)(raw));
@@ -442,7 +442,7 @@ unsafe fn copies(shown: &Receipt) {
         reset();
         DENY.set(blocks + 1);
         world(|w| w.adopted.0 = ptr::null_mut());
-        let copied = copy_rich(&receipt, First::Now, ptr::null_mut(), PLAIN);
+        let copied = copy_rich(&receipt, First::ReaderPreview, ptr::null_mut(), PLAIN);
         let raw = world(|w| w.adopted.0);
         assert_eq!(copied, !raw.is_null());
         if copied {

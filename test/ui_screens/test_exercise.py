@@ -18,17 +18,21 @@ class ExerciseTests(unittest.TestCase):
     def test_source_reach_and_machines(self):
         data = json.loads((select_cases.HERE / 'coverage.json').read_text())
         paired = select_cases.paired_cases
-        cases = set(exercise.CASES)
+        x4 = [settings.X4_SLEEP, settings.FALLBACK_X4, settings.PNG_X4]
+        cases = set(exercise.CASES) - set(x4)
         self.assertEqual(set(paired(set(), data, 'full', ['x3'])), cases)
         self.assertEqual(set(paired(set(), data, 'core', ['x3'])), cases)
-        self.assertFalse(paired(set(), data, 'full', ['x4']))
+        self.assertEqual(paired(set(), data, 'full', ['x4']), x4)
+        self.assertEqual(set(paired(set(), data, 'core', ['x3', 'x4'])), set(exercise.CASES))
         self.assertFalse(paired({'README.md'}, data, 'cases', ['x3']))
         for path, expected in (
-            ('rust/crates/xp-ffi/src/app/epub/children/text.rs', [settings.SPACING]),
+            ('rust/crates/xp-ffi/src/app/epub/children/text.rs',
+             [settings.SPACING, settings.TEXT_SLEEP, settings.BOOK_SLEEP, settings.MENU_SLEEP,
+              settings.PNG_X3, settings.FALLBACK_X3]),
             ('rust/crates/xp-ffi/src/app/settings/section.rs',
              [*exercise.PICTURES, settings.DICTIONARY, settings.POST, settings.TRANSFER, settings.UPDATE]),
             ('rust/crates/xp-ffi/src/app/settings/section/edits.rs', [*exercise.PICTURES, settings.DICTIONARY]),
-            ('rust/crates/xp-ffi/src/settings/table.rs', settings.STOPS),
+            ('rust/crates/xp-ffi/src/settings/table.rs', set(settings.STOPS) - set(settings.SLEEP)),
             ('rust/crates/xp-ffi/src/app/updates/fonts.rs',
              [exercise.OTA, exercise.FONT, exercise.CANCEL, exercise.REPLAY, settings.UPDATE]),
             ('rust/crates/xp-ffi/src/app/updates/manifest.rs',
@@ -68,6 +72,47 @@ class ExerciseTests(unittest.TestCase):
                     self.assertEqual(steps[steps.index('heap:popup') + 1:steps.index('shot:selected')],
                                      ['press:down', 'press:confirm', 'wait-quiet:2'])
                     self.assertIn('press:back', steps[steps.index('heap:selected'):steps.index('shot:again')])
+
+    def test_cover_transparent_uses_a_book_without_a_cover(self):
+        for case in (settings.FALLBACK_X3, settings.FALLBACK_X4):
+            with self.subTest(case=case), tempfile.TemporaryDirectory() as folder:
+                root = Path(folder)
+                assets, _ = exercise.prepare(case, root, 18080)
+                self.assertEqual(json.loads((root / 'settings.json').read_text())['sleepScreen'], 8)
+                book = next(path for path, _ in assets if path.name == 'Oracle.epub')
+                with zipfile.ZipFile(book) as epub:
+                    self.assertNotIn(b'cover', epub.read('book.opf'))
+
+    def test_transparent_sleep_rejects_a_missing_page(self):
+        with tempfile.TemporaryDirectory() as folder, patch('presentation_faults.page_kept', return_value=False):
+            with self.assertRaisesRegex(ValueError, 'behind the sleep picture'):
+                settings.check(settings.TEXT_SLEEP, Path(folder), [], [])
+            with self.assertRaisesRegex(ValueError, 'Sleep picture refused'):
+                settings.check(settings.BOOK_SLEEP, Path(folder), [], [{'line': 'left out: page unavailable'}])
+
+    def test_png_requires_the_board_cache_and_preserves_all_files(self):
+        for case in settings.PNG_SLEEP:
+            _, size, digest, sleep = settings.PNG_SLEEP[case]
+            card = {settings.CACHE: digest, '/Oracle.epub': 'book'}
+            with self.subTest(case=case), patch('stored_card.record', return_value=card), \
+                    patch('stored_card.files35', return_value=[(settings.CACHE, bytes(size), None)]):
+                shots = [('sleep', sleep, 'Sleep')]
+                self.assertEqual(settings.check(case, None, shots, [])['files'], card)
+                with self.assertRaisesRegex(ValueError, 'picture'):
+                    settings.check(case, None, [('sleep', 'wrong', 'Sleep')], [])
+                with patch('stored_card.files35', return_value=[(settings.CACHE, bytes(size - 1), None)]):
+                    with self.assertRaisesRegex(ValueError, 'length'):
+                        settings.check(case, None, shots, [])
+                card['/.crosspoint/sleep_1.ovl'] = digest
+                with self.assertRaisesRegex(ValueError, 'cache'):
+                    settings.check(case, None, shots, [])
+                del card['/.crosspoint/sleep_1.ovl']
+                del card[settings.CACHE]
+                with self.assertRaisesRegex(ValueError, 'cache'):
+                    settings.check(case, None, shots, [])
+                card[settings.CACHE] = 'wrong'
+                with self.assertRaisesRegex(ValueError, 'cache'):
+                    settings.check(case, None, shots, [])
 
     def test_dictionary_needs_the_intermediate_write_and_clear(self):
         shots = [('dictionary', 'none', 'Settings'), ('chosen', 'name', 'Settings'), ('cleared', 'none', 'Settings')]

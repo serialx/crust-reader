@@ -1,0 +1,6 @@
+{
+  "unit": "SLEEP63",
+  "counter": "unsafe",
+  "amount": 3,
+  "reason": "Capture the live Text Settings rows under the render lock, copy the preview arena while it is lent and draw the owned preview during sleep."
+}

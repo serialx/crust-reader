@@ -291,21 +291,24 @@ impl Percent {
             crust_shipping,
             not(feature = "simple-band-compare")
         ))]
-        if unsafe {
-            super::menu_underlay::present(
-                reader.0,
-                reader.1,
-                self,
-                &labels,
-                &view,
-                super::menu_underlay::Request::Show((&raw mut frame.layout).cast()),
-                || {
-                    self.publish(frame.controls);
-                    (services.refresh)(refresh as u8);
-                },
-            )
-        } {
-            return Ok(count);
+        {
+            use super::displayed;
+            if unsafe {
+                super::menu_underlay::present(
+                    reader.0,
+                    reader.1,
+                    self,
+                    &labels,
+                    &view,
+                    super::menu_underlay::Request::Show(displayed::slot(&raw mut frame.layout)),
+                    || {
+                        self.publish(frame.controls);
+                        (services.refresh)(refresh as u8);
+                    },
+                )
+            } {
+                return Ok(count);
+            }
         }
         #[cfg(all(
             feature = "display-uc8253",

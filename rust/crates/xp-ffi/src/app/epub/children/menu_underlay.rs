@@ -267,7 +267,7 @@ impl Layers<'_, '_> {
 /// What to do with the menu and the percent dialog above it.
 pub(super) enum Request<'a> {
     /// Show it and record it in this slot.
-    Show(*mut c_void),
+    Show(displayed::Slot),
     /// Lend the shown picture again.
     Lend(&'a mut Delivery),
 }

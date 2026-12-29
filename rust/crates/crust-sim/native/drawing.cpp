@@ -246,6 +246,7 @@ void startDrawing(XpAppResources& resources, XpAppRuntime& runtime, XpEpubLeaves
   BIND(epub, leaves, display_source);
   BIND(epub, leaves, render_physical_query);
   BIND(epub, leaves, input_snapshot);
+  BIND(epub, leaves, input_screen_point);
   BIND(epub, leaves, popup_open);
   BIND(epub, leaves, popup_active);
   BIND(epub, leaves, popup_input);

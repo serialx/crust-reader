@@ -36,7 +36,7 @@ SERVED = {
     "resources.font_owner", "resources.language",
     "epub.clipping_physical", "radio.compiledIn", "radio.running", "radio.stopping", "radio.hold",
     "resources.buffer_allocate", "resources.buffer_release", "resources.settings_snapshot", "resources.popup_facts", "resources.theme_snapshot", "resources.refresh",
-    "epub.log_enabled", "epub.log", "epub.display_source", "epub.render_physical_query", "epub.input_snapshot",
+    "epub.log_enabled", "epub.log", "epub.display_source", "epub.render_physical_query", "epub.input_snapshot", "epub.input_screen_point",
     "epub.popup_open", "epub.popup_active", "epub.popup_input", "epub.popup_show", "epub.popup_close", "epub.status_facts", "epub.text_storage",
     "epub.child_list_theme", "epub.render_orientation",
     "runtime.model_lock", "runtime.model_unlock",

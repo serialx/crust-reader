@@ -295,7 +295,7 @@ impl EndRows<'_> {
                 owner: paint.context,
                 header: ptr::null_mut(),
             };
-            let slot = frame.theme.cast();
+            let slot = displayed::slot(frame.theme);
             let shown = &commands[..usize::from(view.command_count)];
             let source = displayed::prepare(slot, shown, &labels, None, ptr::null_mut())
                 .ok_or(Error::Invalid)?;

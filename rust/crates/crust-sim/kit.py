@@ -26,6 +26,7 @@ freeink-sdk/libs/ui/FreeInkUI/src/FreeInkUI.cpp
 lib/GfxRenderer/GfxRenderer.cpp
 lib/hal/HalDisplay.cpp
 src/components/ListLeaves.cpp
+src/activities/home/FilesPhysical.cpp
 src/activities/settings/RustSettingsDrawing.cpp
 src/components/PopupPresentation.cpp
 src/activities/settings/SettingsActivity.cpp

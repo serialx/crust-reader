@@ -1,3 +1,4 @@
+// SAFETY(unsafe_code): This host probe lends live owner buffers only during replay and uses System for every successful allocation.
 //! The shipping records of four screens with a double of the list frame. It asks the recorder
 //! for each command, as the real frame does, and logs what it gets.
 #![allow(dead_code)]

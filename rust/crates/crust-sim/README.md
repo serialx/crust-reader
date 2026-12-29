@@ -84,6 +84,25 @@ sector. Grid on X3 needs a debugger write to the live settings after
 loading and before theme reload (test/ui_screens/fault.py). The runner
 rejects that input. Use the emulator for it.
 
+The launch lane uses a pinned harness and a different recording layout.
+Set LAUNCH to the parent of `launch/`. Each case directory holds the
+lane’s `steps`, `pair.json` and `old/` output, plus `input.img`, `seed.json`,
+`busy` and `manifest.json`. Verify the supplied SHA256SUMS before replay.
+Omit the case name to check all 16 walks. The launch runner compares two
+runs by default, including the raw panel events and replay buffers.
+Use `--runs 2` with the stock runner for the same repeat check.
+
+```sh
+python3 rust/crates/crust-sim/launch_run.py --tools "$SIM" --heap 259144 \
+  --build "$ORACLE" --recordings "$LAUNCH" launch/x3-o0-d0-lang
+```
+
+The lane starts with `ready`, after Home settles. Keep the guest times
+of the button edges, including the recorded hold durations. Preview
+uses the emulator’s real-time RTC within one minute. The probe samples
+elapsed wall seconds at recorded steps for that clock while input
+continues on guest time.
+
 The native theme guard detects overlap with painting, and the dialog
 callbacks check balanced model access on the single host thread.
 These checks do not simulate scheduling or prove cross-task exclusion.

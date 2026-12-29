@@ -37,8 +37,6 @@ bool append(void* ctx, const uint8_t* bytes, size_t n) {
 }
 }  // namespace
 
-uint8_t language;
-
 bool board[XP_SETTINGS_CLOCK + 1];
 
 extern "C" {
@@ -152,7 +150,7 @@ void loadDocuments() {
   call("xp_recent_load");
   xp_recent_load();
   call("xp_i18n_select_language");
-  language = xp_i18n_select_language(language, settings[Field::language]);
+  selectLanguage();
   call("xp_ko_storage");
   auto* account = new (ko::xp_ko_storage()) ko::AccountSlots;
   new (account->slots) ko::Text();

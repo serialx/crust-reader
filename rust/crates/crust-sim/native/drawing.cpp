@@ -219,6 +219,7 @@ extern "C" void xp_ble_atomic_store8(uint8_t* p, uint8_t x, int order) {
 
 static const XpAppResources& app() { return rustAppResources(renderer, mappedInputManager); }
 static const XpEpubLeaves& leaves() { return rustEpubResources(renderer, mappedInputManager); }
+void selectLanguage() { I18N.setLanguage(static_cast<Language>(settings[Field::language])); }
 void reloadTheme() { UITheme::getInstance().reload(); }
 void startDrawing(XpAppResources& resources, XpAppRuntime& runtime, XpEpubLeaves& epub) {
   gpio.begin();
@@ -235,6 +236,7 @@ void startDrawing(XpAppResources& resources, XpAppRuntime& runtime, XpEpubLeaves
     call(#table "." #name);       \
     return owner().name(args...); \
   }
+  BIND(resources, app, language);
   BIND(resources, app, settings_snapshot);
   BIND(resources, app, popup_facts);
   BIND(resources, app, theme_snapshot);

@@ -92,10 +92,6 @@ void boot(const char* samples, const char* image, const char* events, bool refus
   call("xp_ble_init");
   bleturner::rust::xp_ble_init(&radio, &loadedConfig);
   displayBegin(events);
-  resources.language = []() -> uint8_t {
-    std::puts("call resources.language");
-    return language;
-  };
   epub.clipping_physical = &clipping;
   startDrawing(resources, runtime, epub);
   XpAppEvent event{};

@@ -130,6 +130,7 @@ add_test(NAME static_loans_tests
   COMMAND ${Python3_EXECUTABLE} -m unittest discover -s ${CMAKE_CURRENT_SOURCE_DIR}/static_loans)
 add_test(NAME file_row_icons COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/file_icons/check.py)
 add_test(NAME files_card_order COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/files1/check.py)
+add_test(NAME files_button_timeline COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/files1/timeline.py)
 add_test(NAME files_order_ranges COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/files1/ranges.py)
 add_subdirectory(http_header)
 # The server oracle compiles the production server, which includes the generated

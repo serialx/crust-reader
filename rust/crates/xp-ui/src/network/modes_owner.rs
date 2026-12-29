@@ -153,7 +153,7 @@ impl<H: Host> Modes<H> {
                     resolved.value = hit.value;
                 }
             }
-            let effect = unsafe { settings_ffi::update(&mut m.state, &resolved, count) };
+            let effect = settings_ffi::update(Some(&mut m.state), Some(&resolved), count);
             m.touch_activated = resolved.action != 0
                 && resolved.touch_flags & model::TOUCH_RELEASED != 0
                 && effect.kind == EffectKind::Activate as u8;

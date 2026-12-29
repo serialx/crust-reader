@@ -8,13 +8,11 @@ use super::abi;
 use super::{App, NativeHost, NativeMemory, PaintedList};
 #[cfg(not(feature = "band-only"))]
 use crate::app::scene;
-use core::{
-    ffi::{c_char, c_void, CStr},
-    ptr,
-};
+#[cfg(not(feature = "band-only"))]
+use core::ffi::{c_void, CStr};
 use xp_core::i18n::ids::*;
 use xp_ui::{
-    ffi::{Buffer, SceneView},
+    ffi::SceneView,
     model::ListState,
     settings::{
         hits,
@@ -30,36 +28,21 @@ pub(in crate::app) struct Frame {
     layout: view::Layout,
 }
 
+#[cfg(not(feature = "band-only"))]
 struct Loan {
     app: &'static App,
     list: *const PaintedList,
     #[cfg(not(feature = "band-only"))]
     layout: *const view::Layout,
 }
+#[cfg(not(feature = "band-only"))]
 type Io = *mut c_void;
+#[cfg(not(feature = "band-only"))]
 unsafe fn host(raw: Io) -> NativeHost {
     NativeHost {
         app: (*raw.cast::<Loan>()).app,
     }
 }
-unsafe extern "C" fn width(raw: Io, s: *const c_char, font: i32, style: u8) -> i32 {
-    host(raw).width(CStr::from_ptr(s), font, style)
-}
-unsafe extern "C" fn height(raw: Io, s: *const c_char, font: i32, style: u8, n: u8, w: i16) -> i32 {
-    host(raw).height(CStr::from_ptr(s), font, style, n, w)
-}
-unsafe extern "C" fn line(raw: Io, font: i32) -> i32 {
-    host(raw).line(font)
-}
-unsafe extern "C" fn row(raw: Io, i: u16, out: *mut list::DataRow) -> u8 {
-    let list = &*(*raw.cast::<Loan>()).list;
-    if i >= list.count {
-        return 0;
-    };
-    out.write(*list.rows.add(i.into()));
-    1
-}
-
 pub(in crate::app) struct Prepared {
     #[cfg(all(feature = "display-uc8253", crust_shipping))]
     bands: Option<recorded::Upload>,
@@ -89,49 +72,31 @@ pub(super) fn receipt_slots(kind: u8) -> u16 {
 }
 
 impl Frame {
-    // The transient service table and buffer are used only during layout.
     #[inline(never)]
-    unsafe fn layout_rows(
+    fn layout_rows(
         &mut self,
-        raw: Io,
+        rows: &mut crate::app::scene::list_host::Rows<'_>,
         n: u16,
         arena: &mut Commands<NativeMemory>,
-        scene: &mut SceneView,
-    ) -> bool {
-        let frame = self;
-        let services = list::Services {
-            context: raw,
-            row: Some(row),
-            width: Some(width),
-            height: Some(height),
-            line: Some(line),
-            count: n,
-            reserved: 0,
-        };
-
+    ) -> Option<SceneView> {
         loop {
             let capacity = arena.capacity();
             if !arena.reserve(capacity) {
-                return false;
+                return None;
             }
-            let buf = Buffer {
-                commands: arena.pointer(),
-                hits: ptr::null_mut(),
-                command_capacity: capacity - receipt_slots(frame.layout.kind),
-                hit_capacity: 0,
-            };
+            let usable = capacity - receipt_slots(self.layout.kind);
             match list::view(
-                &frame.snapshot,
-                &frame.layout,
-                &services,
-                &buf,
-                &mut frame.next,
-                scene,
-                &mut frame.hits,
+                &self.snapshot,
+                &self.layout,
+                rows,
+                n,
+                &mut arena.slice()[..usize::from(usable)],
+                &mut self.next,
+                &mut self.hits,
             ) {
-                1 => return true,
-                2 if arena.reserve(capacity + 16) => {}
-                _ => return false,
+                Ok(ready) => return Some(ready.scene(arena.pointer())),
+                Err(xp_ui::scene::Error::Capacity) if arena.reserve(capacity + 16) => {}
+                Err(_) => return None,
             }
         }
     }
@@ -163,17 +128,16 @@ impl Frame {
         host.layout(&mut frame.layout);
         frame.layout.kind = kind;
         frame.layout.flags |= list.remap_error;
-        let loan = Loan {
-            app,
-            list,
-            #[cfg(not(feature = "band-only"))]
-            layout: &frame.layout,
+        let entries = if n == 0 {
+            &[]
+        } else {
+            core::slice::from_raw_parts(list.rows, usize::from(n))
         };
-        let raw = ptr::from_ref(&loan).cast_mut().cast();
-        let mut scene: SceneView = core::mem::zeroed();
-        if !frame.layout_rows(raw, n, arena, &mut scene) {
-            return None;
-        }
+        let scene = frame.layout_rows(
+            &mut crate::app::scene::list_host::Rows::borrow(app, entries),
+            n,
+            arena,
+        )?;
         #[cfg(all(feature = "display-uc8253", crust_shipping))]
         let bands = {
             list.commands = arena.pointer();
@@ -188,19 +152,27 @@ impl Frame {
             #[cfg(feature = "band-only")]
             return None;
             #[cfg(not(feature = "band-only"))]
-            if scene::paint(
-                app.resources,
-                &scene,
-                &xp_ui::ffi::Paint {
-                    context: raw,
-                    resource_valid: Some(valid),
-                    resource: Some(draw),
-                    clear: None,
-                    text: None,
-                },
-            ) == 0
             {
-                return None;
+                let loan = Loan {
+                    app,
+                    list,
+                    layout: &frame.layout,
+                };
+                let raw = core::ptr::from_ref(&loan).cast_mut().cast();
+                if scene::paint(
+                    app.resources,
+                    &scene,
+                    &xp_ui::ffi::Paint {
+                        context: raw,
+                        resource_valid: Some(valid),
+                        resource: Some(draw),
+                        clear: None,
+                        text: None,
+                    },
+                ) == 0
+                {
+                    return None;
+                }
             }
         }
         Some(Prepared {

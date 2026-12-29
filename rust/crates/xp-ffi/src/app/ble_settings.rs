@@ -137,7 +137,7 @@ impl Editor {
             let n = bank.list.count;
             self.model.with(|m| {
                 if m.state.selected >= i32::from(n) {
-                    unsafe { list::select(&mut m.state, i32::from(n) - 1, n) };
+                    list::select(&mut m.state, i32::from(n) - 1, n);
                 }
             });
         }
@@ -190,8 +190,7 @@ impl Editor {
             }
             ((*bank).codes[i], count)
         };
-        self.model
-            .with(|m| unsafe { list::select(&mut m.state, index, n) });
+        self.model.with(|m| list::select(&mut m.state, index, n));
         let update = self.step(BLE_ACTIVATE, i32::from(code));
         if matches!(update, OpenMenu | OpenScan | OpenPaired | OpenMapping) {
             let _guard = self.app.render_lock();
@@ -277,7 +276,7 @@ impl Editor {
                     input.value = hit.value;
                 }
             }
-            Some(unsafe { list::update(&mut m.state, &input, n) })
+            Some(list::update(Some(&mut m.state), Some(&input), n))
         }) else {
             return;
         };

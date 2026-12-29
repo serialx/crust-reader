@@ -1,9 +1,11 @@
 // SAFETY(unsafe_code): The host callbacks borrow the test scene and write only to its supplied row and hit slots.
 #![allow(unsafe_code)]
+#[path = "../../../../test/ui_settings/view/lib.rs"]
+mod fixture;
 use core::ffi::{c_char, c_void};
 use xp_ui::settings::{
     hits,
-    settings_ffi::{self, DataRow, Services},
+    settings_ffi::{DataRow, Services},
     view::Layout,
 };
 use xp_ui::{
@@ -77,7 +79,7 @@ fn typed_preparation_matches_wire_output_and_failed_publication() {
                 let mut wire_hits = hits::Layout::default();
                 let mut scene: SceneView = unsafe { core::mem::zeroed() };
                 let wire = unsafe {
-                    settings_ffi::view(
+                    fixture::fixture_list_view(
                         &state,
                         &l,
                         &services(6),
@@ -92,7 +94,7 @@ fn typed_preparation_matches_wire_output_and_failed_publication() {
                 let result = xp_ui::settings::view::prepare(
                     &state,
                     &l,
-                    &mut services(6),
+                    &mut unsafe { services(6).borrow() },
                     6,
                     &mut typed_commands[..usize::from(capacity)],
                     &mut next,
@@ -159,7 +161,7 @@ fn too_many_visible_rows_preserves_publication() {
     };
     assert_eq!(
         unsafe {
-            settings_ffi::view(
+            fixture::fixture_list_view(
                 &state,
                 &layout(),
                 &services(count),
@@ -206,7 +208,7 @@ fn invalid_kind_and_callback_do_not_publish() {
     l.kind = 255;
     assert_eq!(
         unsafe {
-            settings_ffi::view(
+            fixture::fixture_list_view(
                 &state,
                 &l,
                 &services(1),
@@ -222,7 +224,7 @@ fn invalid_kind_and_callback_do_not_publish() {
     s.row = None;
     assert_eq!(
         unsafe {
-            settings_ffi::view(
+            fixture::fixture_list_view(
                 &state,
                 &layout(),
                 &s,
@@ -300,7 +302,7 @@ fn long_touch_selects_without_moving_viewport() {
         value: 1,
         ..Input::default()
     };
-    let effect = unsafe { xp_ui::settings::settings_ffi::update(&mut state, &input, 8) };
+    let effect = xp_ui::settings::settings_ffi::update(Some(&mut state), Some(&input), 8);
     assert_eq!((effect.kind, effect.value), (4, 1));
     assert_eq!(
         (state.selected, state.active, state.top, state.follow),
@@ -314,7 +316,7 @@ fn long_touch_selects_without_moving_viewport() {
             value,
             ..Input::default()
         };
-        let effect = unsafe { xp_ui::settings::settings_ffi::update(&mut state, &input, 8) };
+        let effect = xp_ui::settings::settings_ffi::update(Some(&mut state), Some(&input), 8);
         assert_eq!(effect.kind, 0);
         assert_eq!(state.selected, 1);
     }

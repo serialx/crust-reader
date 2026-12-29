@@ -1,3 +1,4 @@
+// SAFETY(unsafe_code): The test callbacks return static labels and never retain output slots.
 extern crate std;
 use super::{ffi, state::*, Feedback, Layout, Services};
 use crate::{
@@ -272,8 +273,19 @@ fn popup_geometry_cache_and_ota() {
             let mut commands = [Command::default(); 20];
             let mut arena = Arena::new(&mut commands, &mut [], &mut []).unwrap();
             let mut feedback = Feedback::default();
-            let refresh =
-                super::view::view(&mut arena, &state, &l, &resources(0), &mut feedback).unwrap();
+            let r = resources(0);
+            let refresh = super::view::view(
+                &mut arena,
+                &state,
+                &l,
+                super::view::Sources {
+                    labels: &super::Foreign(&r),
+                    rows: &mut unsafe { r.rows.borrow() },
+                    count: 0,
+                },
+                &mut feedback,
+            )
+            .unwrap();
             let scene = arena.finish(refresh, 1).unwrap();
             let mut fills = scene.commands.iter().filter(|c| c.kind == Draw::Fill as u8);
             let width = w * 3 / 4;

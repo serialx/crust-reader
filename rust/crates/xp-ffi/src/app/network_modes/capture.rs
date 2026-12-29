@@ -14,7 +14,7 @@ use xp_ui::{
 
 struct Capture<'a> {
     layout: Layout,
-    resources: Services,
+    resources: xp_ui::updates::wire::Loan<'a>,
     buffer: &'a Buffer,
     out: *mut SceneView,
     locked: Cell<bool>,
@@ -32,7 +32,7 @@ unsafe impl Host for Capture<'_> {
     fn enter(&self) {}
     fn exit(&self) {}
     fn count(&self) -> u16 {
-        self.resources.count
+        self.resources.count()
     }
     fn layout(&self) -> Layout {
         self.layout
@@ -98,7 +98,7 @@ pub unsafe extern "C" fn network_modes_owner_render(
 ) -> u8 {
     let host = Capture {
         layout: unsafe { *layout },
-        resources: unsafe { *resources },
+        resources: unsafe { (*resources).borrow() },
         buffer: unsafe { &*buffer },
         out,
         locked: Cell::new(false),

@@ -1,14 +1,14 @@
-#![allow(unsafe_code)]
-use super::{
-    hits::Layout as Hits,
-    view::{self, Layout, Resources, Row},
-};
+#![forbid(unsafe_code)]
+//! List operations share no mutable state with the painter.
+pub use super::view::prepare as view;
+use super::{hits::Layout as Hits, view::Row};
+pub use crate::updates::wire::Services;
 use crate::{
-    ffi::{Buffer, SceneView},
     model::{Effect, Input, Interest, ListState},
     scene::{Error, Interaction},
 };
-use core::ffi::{c_char, c_void};
+use core::ffi::c_char;
+
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct DataRow {
@@ -35,113 +35,40 @@ impl Default for DataRow {
         }
     }
 }
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct Services {
-    pub context: *mut c_void,
-    pub row: Option<unsafe extern "C" fn(*mut c_void, u16, *mut DataRow) -> u8>,
-    pub width: Option<unsafe extern "C" fn(*mut c_void, *const c_char, i32, u8) -> i32>,
-    pub height: Option<unsafe extern "C" fn(*mut c_void, *const c_char, i32, u8, u8, i16) -> i32>,
-    pub line: Option<unsafe extern "C" fn(*mut c_void, i32) -> i32>,
-    pub count: u16,
-    pub reserved: u16,
-}
-impl Services {
-    fn data(&self, index: u16) -> Result<DataRow, Error> {
-        if index >= self.count {
+
+impl DataRow {
+    /// Project presence and handles only. The owner resolves text under its own loan.
+    pub fn project(&self, index: u16) -> Result<Row, Error> {
+        if self.label.is_null() {
             return Err(Error::Invalid);
         }
-        let mut row = DataRow::default();
-        let f = self.row.ok_or(Error::Invalid)?;
-        if unsafe { f(self.context, index, &mut row) } == 0 || row.label.is_null() {
-            return Err(Error::Invalid);
-        }
-        Ok(row)
-    }
-    fn text(&self, handle: u32) -> Result<*const c_char, Error> {
-        let h = handle.checked_sub(1).ok_or(Error::Invalid)?;
-        let row = self.data(u16::try_from(h / 4).map_err(|_| Error::Invalid)?)?;
-        let p = match h % 4 {
-            0 => row.label,
-            1 => row.subtitle,
-            2 => row.value,
-            _ => return Err(Error::Invalid),
-        };
-        if p.is_null() {
-            Err(Error::Invalid)
-        } else {
-            Ok(p)
-        }
-    }
-}
-fn metric(v: i32) -> Result<i32, Error> {
-    if (0..=32767).contains(&v) {
-        Ok(v)
-    } else {
-        Err(Error::Invalid)
-    }
-}
-impl Resources for Services {
-    fn window(&mut self, _: u16, _: u16) -> Result<(), Error> {
-        Ok(())
-    }
-    fn row(&mut self, index: u16) -> Result<Row, Error> {
-        let d = self.data(index)?;
         let h = u32::from(index) * 4 + 1;
         Ok(Row {
             label: h,
-            subtitle: if d.subtitle.is_null() { 0 } else { h + 1 },
-            value: if d.value.is_null() { 0 } else { h + 2 },
-            icon: if d.icon == 0 { 0 } else { h + 3 },
-            toggle: d.toggle,
-            checked: d.checked,
-            enabled: d.enabled,
+            subtitle: if self.subtitle.is_null() { 0 } else { h + 1 },
+            value: if self.value.is_null() { 0 } else { h + 2 },
+            icon: if self.icon == 0 { 0 } else { h + 3 },
+            toggle: self.toggle,
+            checked: self.checked,
+            enabled: self.enabled,
             reserved: 0,
         })
     }
-    fn width(&mut self, h: u32, font: i32, bold: u8) -> Result<i32, Error> {
-        let f = self.width.ok_or(Error::Invalid)?;
-        metric(unsafe { f(self.context, self.text(h)?, font, bold) })
-    }
-    fn height(&mut self, h: u32, font: i32, bold: u8, lines: u8, width: i16) -> Result<i32, Error> {
-        let f = self.height.ok_or(Error::Invalid)?;
-        metric(unsafe { f(self.context, self.text(h)?, font, bold, lines, width) })
-    }
-    fn line(&mut self, font: i32) -> Result<i32, Error> {
-        let f = self.line.ok_or(Error::Invalid)?;
-        metric(unsafe { f(self.context, font) })
-    }
 }
 
-/// # Safety
-/// Non-null pointers must be aligned and live for the call; mutable descriptors
-/// must be exclusively borrowed and disjoint from the other arguments.
-pub unsafe fn init(state: *mut ListState, selected: i32) {
-    if let Some(s) = unsafe { state.as_mut() } {
-        *s = ListState::new(selected);
-    }
+pub fn init(state: &mut ListState, selected: i32) {
+    *state = ListState::new(selected);
 }
-/// # Safety
-/// Non-null pointers must be aligned and live for the call; mutable descriptors
-/// must be exclusively borrowed and disjoint from the other arguments.
-pub unsafe fn select(state: *mut ListState, selected: i32, count: u16) {
-    if let Some(s) = unsafe { state.as_mut() } {
-        s.selected = selected.clamp(0, (i32::from(count) - 1).max(0));
-        s.follow = 1;
-        s.navigation_revision = s.navigation_revision.wrapping_add(1);
-    }
+pub fn select(s: &mut ListState, selected: i32, count: u16) {
+    s.selected = selected.clamp(0, (i32::from(count) - 1).max(0));
+    s.follow = 1;
+    s.navigation_revision = s.navigation_revision.wrapping_add(1);
 }
-/// # Safety
-/// Non-null pointers must be aligned and live for the call; mutable descriptors
-/// must be exclusively borrowed and disjoint from the other arguments.
-pub unsafe fn interest(state: *const ListState, now: u32) -> Interest {
-    unsafe { state.as_ref() }.map_or(Interest::default(), |s| s.interest(now))
+pub fn interest(state: Option<&ListState>, now: u32) -> Interest {
+    state.map_or(Interest::default(), |s| s.interest(now))
 }
-/// # Safety
-/// Non-null pointers must be aligned and live for the call; mutable descriptors
-/// must be exclusively borrowed and disjoint from the other arguments.
-pub unsafe fn update(state: *mut ListState, input: *const Input, count: u16) -> Effect {
-    match (unsafe { state.as_mut() }, unsafe { input.as_ref() }) {
+pub fn update(state: Option<&mut ListState>, input: Option<&Input>, count: u16) -> Effect {
+    match (state, input) {
         (Some(s), Some(i)) => {
             if i.action == 2 {
                 if i.value < 0 || i.value >= i32::from(count) {
@@ -161,93 +88,25 @@ pub unsafe fn update(state: *mut ListState, input: *const Input, count: u16) -> 
         _ => Effect::default(),
     }
 }
-/// # Safety
-/// Non-null pointers must be aligned and live for the call; mutable descriptors
-/// must be exclusively borrowed and disjoint from the other arguments.
-pub unsafe fn publish(state: *mut ListState, next: *const ListState, scroll: i32) {
-    if let (Some(s), Some(n)) = (unsafe { state.as_mut() }, unsafe { next.as_ref() }) {
-        s.publish(n, scroll);
-    }
+pub fn publish(state: &mut ListState, next: &ListState, scroll: i32) {
+    state.publish(next, scroll)
 }
-/// # Safety
-/// Non-null pointers must be aligned and live for the call; mutable descriptors
-/// must be exclusively borrowed and disjoint from the other arguments.
-pub unsafe fn hit(layout: *const Hits, x: i16, y: i16, out: *mut Interaction) -> u8 {
-    if let (Some(l), Some(o)) = (unsafe { layout.as_ref() }, unsafe { out.as_mut() }) {
-        if let Some(h) = l.hit(x, y) {
-            *o = h;
-            return 1;
-        }
-    }
-    0
+pub fn hit(layout: &Hits, x: i16, y: i16) -> Option<Interaction> {
+    layout.hit(x, y)
 }
-/// # Safety
-/// Non-null pointers must be aligned and live for the call; mutable descriptors
-/// must be exclusively borrowed and disjoint from the other arguments.
-/// The command buffer has its declared capacity and is writable scratch storage.
-/// Callbacks and their borrowed text resources remain valid throughout the call.
-pub unsafe fn view(
-    state: *const ListState,
-    layout: *const Layout,
-    services: *const Services,
-    buffer: *const Buffer,
-    next: *mut ListState,
-    out: *mut SceneView,
-    hits: *mut Hits,
-) -> u8 {
-    let (Some(state), Some(l), Some(s), Some(b)) = (
-        unsafe { state.as_ref() },
-        unsafe { layout.as_ref() },
-        unsafe { services.as_ref() },
-        unsafe { buffer.as_ref() },
-    ) else {
-        return 0;
-    };
-    if next.is_null()
-        || out.is_null()
-        || hits.is_null()
-        || b.commands.is_null()
-        || b.command_capacity > 256
-        || b.hit_capacity != 0
-        || s.row.is_none()
-        || s.width.is_none()
-        || s.height.is_none()
-        || s.line.is_none()
-    {
-        return 0;
-    }
-    let mut services = *s;
-    let commands =
-        unsafe { core::slice::from_raw_parts_mut(b.commands, usize::from(b.command_capacity)) };
-    let mut next_state = *state;
-    let mut routing = Hits::default();
-    let prepared = match view::prepare(
-        state,
-        l,
-        &mut services,
-        s.count,
-        commands,
-        &mut next_state,
-        &mut routing,
-    ) {
-        Ok(prepared) => prepared,
-        Err(Error::Capacity) => return 2,
-        Err(_) => return 0,
-    };
-    unsafe {
-        next.write(next_state);
-        hits.write(routing);
-        out.write(SceneView {
-            commands: b.commands,
+
+impl super::view::Prepared {
+    pub fn scene(self, commands: *const crate::scene::Command) -> crate::ffi::SceneView {
+        crate::ffi::SceneView {
+            commands,
             text: core::ptr::null(),
             interactions: core::ptr::null(),
             generation: 1,
-            command_count: prepared.command_count,
+            command_count: self.command_count,
             text_len: 0,
             interaction_count: 0,
-            refresh: prepared.refresh as u8,
+            refresh: self.refresh as u8,
             reserved: 0,
-        });
+        }
     }
-    1
 }

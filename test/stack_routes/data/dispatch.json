@@ -1006,19 +1006,11 @@
       "rustAppResources(GfxRenderer&, MappedInputManager&)::{lambda(unsigned char, unsigned int)#1}::_FUN(unsigned char, unsigned int)"
     ]
   },
-  "<xp_ui::settings::settings_ffi::Services as xp_ui::settings::view::Resources>::height": {
-    "source": "rust/crates/xp-ui/src/settings/settings_ffi.rs:108",
-    "targets": [
-      "xp_ffi::app::settings::painted::height",
-      "SettingsUiActivity::resources()::{lambda(void*, char const*, long, unsigned char, unsigned char, short)#1}::_FUN(void*, char const*, long, unsigned char, unsigned char, short)",
-      "xp_ffi::app::updates::paint::height"
-    ]
-  },
   "<xp_ui::settings::view::Content as xp_ui::list::Rows>::height": {
     "source": "rust/crates/xp-ui/src/settings/view.rs:169",
     "targets": [
       "<xp_ffi::app::network_modes::Labels as xp_ui::settings::view::Resources>::height",
-      "<xp_ui::settings::settings_ffi::Services as xp_ui::settings::view::Resources>::height"
+      "<xp_ffi::app::scene::list_host::Rows as xp_ui::settings::view::Resources>::height"
     ]
   },
   "<xp_ui::utility::owner::labels::Labels<xp_ffi::app::dialog::NativeHost, xp_ui::utility::owner::labels::Confirmation<xp_ffi::app::dialog::NativeMemory>> as xp_ui::utility::owner::labels::Source>::text": {

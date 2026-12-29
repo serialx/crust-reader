@@ -471,26 +471,22 @@ impl Pages {
             popup_border: u.popup_border,
             ..Default::default()
         };
-        let services = updates::Services {
-            context: ptr::null_mut(),
-            text: Some(text),
-            text_height: Some(height),
-            rows: crate::settings::settings_ffi::Services {
-                context: ptr::null_mut(),
-                row: None,
-                width: Some(width),
-                height: Some(row_height),
-                line: Some(line),
-                count: 0,
-                reserved: 0,
-            },
-        };
         for kind in 0..=updates::state::CACHE {
             let mut s = updates::state::State::new(kind, 0);
             while s.valid() {
                 s.popup_active = s.popup().into();
                 self.check(|a| {
-                    updates::view::view(a, &s, &update, &services, &mut Default::default())
+                    updates::view::view(
+                        a,
+                        &s,
+                        &update,
+                        updates::view::Sources {
+                            labels: &Rows,
+                            rows: &mut Rows,
+                            count: 0,
+                        },
+                        &mut Default::default(),
+                    )
                 });
                 s.phase += 1;
             }
@@ -512,4 +508,16 @@ extern "C" fn width(_: *mut c_void, _: *const c_char, _: i32, _: u8) -> i32 {
 }
 extern "C" fn text(_: *mut c_void, _: u32) -> *const c_char {
     c"Label".as_ptr()
+}
+
+impl updates::view::Labels for Rows {
+    fn present(&self, _: u32) -> Result<bool, Error> {
+        Ok(true)
+    }
+    fn width(&self, _: u32, _: i32, _: u8) -> Result<i32, Error> {
+        Ok(60)
+    }
+    fn height(&self, _: u32, _: i32, _: i16, _: u8, _: u8) -> Result<i16, Error> {
+        Ok(20)
+    }
 }

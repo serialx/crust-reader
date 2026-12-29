@@ -99,38 +99,31 @@ fn metric(v: i32) -> Result<i32, Error> {
     }
 }
 #[cfg(any(test, feature = "legacy-network-oracles"))]
-impl Resources for Services {
+impl Resources for (&Services, crate::updates::wire::Loan<'_>) {
     fn window(&mut self, first: u16, requested: u16) -> Result<(), Error> {
-        self.rows.window(first, requested)
+        self.1.window(first, requested)
     }
     fn row(&mut self, index: u16) -> Result<view::Row, Error> {
-        self.rows.row(index)
+        self.1.row(index)
     }
     fn width(&mut self, h: u32, font: i32, bold: u8) -> Result<i32, Error> {
         if h < HEADER {
-            return self.rows.width(h, font, bold);
+            return self.1.width(h, font, bold);
         }
-        metric(unsafe {
-            self.rows.width.ok_or(Error::Invalid)?(self.rows.context, self.text(h)?, font, bold)
-        })
+        let rows = &self.0.rows;
+        let width = rows.width.ok_or(Error::Invalid)?;
+        metric(unsafe { width(rows.context, self.0.text(h)?, font, bold) })
     }
     fn height(&mut self, h: u32, font: i32, bold: u8, lines: u8, width: i16) -> Result<i32, Error> {
         if h < HEADER {
-            return self.rows.height(h, font, bold, lines, width);
+            return self.1.height(h, font, bold, lines, width);
         }
-        metric(unsafe {
-            self.rows.height.ok_or(Error::Invalid)?(
-                self.rows.context,
-                self.text(h)?,
-                font,
-                bold,
-                lines,
-                width,
-            )
-        })
+        let rows = &self.0.rows;
+        let height = rows.height.ok_or(Error::Invalid)?;
+        metric(unsafe { height(rows.context, self.0.text(h)?, font, bold, lines, width) })
     }
     fn line(&mut self, font: i32) -> Result<i32, Error> {
-        self.rows.line(font)
+        self.1.line(font)
     }
 }
 #[repr(C)]

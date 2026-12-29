@@ -236,7 +236,7 @@ impl Editor {
                     input.value = hit.value;
                 }
             }
-            Some(unsafe { list::update(&mut m.state, &input, 13) })
+            Some(list::update(Some(&mut m.state), Some(&input), 13))
         }) else {
             return;
         };

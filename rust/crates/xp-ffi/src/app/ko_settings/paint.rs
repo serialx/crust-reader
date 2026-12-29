@@ -10,9 +10,9 @@ use super::super::{
 };
 use super::*;
 use crate::app::koreader_view::replay::Bands;
-use core::ffi::{c_char, CStr};
+use core::ffi::c_char;
 use xp_ui::{
-    ffi::{Buffer, SceneView},
+    ffi::SceneView,
     runtime::Publication,
     settings::{protocol, view},
 };
@@ -127,28 +127,6 @@ impl Frame {
         true
     }
 }
-unsafe fn host(raw: Io) -> NativeHost {
-    NativeHost {
-        app: (*raw.cast::<Editor>()).app,
-    }
-}
-unsafe extern "C" fn row(raw: Io, i: u16, out: *mut list::DataRow) -> u8 {
-    let entries = &*ptr::addr_of!((*(*raw.cast::<Editor>()).frame.get()).rows);
-    let Some(data) = entries.get(usize::from(i)) else {
-        return 0;
-    };
-    out.write(*data);
-    1
-}
-unsafe extern "C" fn width(raw: Io, s: *const c_char, font: i32, style: u8) -> i32 {
-    host(raw).width(CStr::from_ptr(s), font, style)
-}
-unsafe extern "C" fn height(raw: Io, s: *const c_char, font: i32, style: u8, n: u8, w: i16) -> i32 {
-    host(raw).height(CStr::from_ptr(s), font, style, n, w)
-}
-unsafe extern "C" fn line(raw: Io, font: i32) -> i32 {
-    host(raw).line(font)
-}
 unsafe extern "C" fn text(raw: Io, id: u32) -> *const c_char {
     let frame = &*(*raw.cast::<Editor>()).frame.get();
     let Some(row) = frame.rows.get((id / 4) as usize) else {
@@ -232,49 +210,35 @@ impl Editor {
             return false;
         }
         if let Some(row) = memory_row {
-            (*frame).rows[usize::from(row)].value =
-                host(self.raw()).translate(STR_MEMORY_ERROR).as_ptr();
+            (*frame).rows[usize::from(row)].value = NativeHost { app: self.app }
+                .translate(STR_MEMORY_ERROR)
+                .as_ptr();
         }
         let layout = &mut (*frame).layout;
         NativeHost { app: self.app }.layout(layout);
         layout.kind = protocol::SECTION;
         layout.flags = protocol::SMALL_LABELS_ON_TOUCH;
-        let services = list::Services {
-            context: self.raw(),
-            row: Some(row),
-            width: Some(width),
-            height: Some(height),
-            line: Some(line),
-            count: 13,
-            reserved: 0,
-        };
+        let mut rows = crate::app::scene::list_host::Rows::borrow(self.app, &(*frame).rows);
         let arena = &mut *self.commands.get();
-        let mut scene: SceneView = core::mem::zeroed();
-        loop {
+        let scene = loop {
             let capacity = arena.capacity();
             if !arena.reserve(capacity) {
                 return false;
             }
-            let buf = Buffer {
-                commands: arena.pointer(),
-                hits: ptr::null_mut(),
-                command_capacity: capacity,
-                hit_capacity: 0,
-            };
             match list::view(
                 &(*frame).snapshot,
                 layout,
-                &services,
-                &buf,
+                &mut rows,
+                13,
+                arena.slice(),
                 &mut (*frame).next,
-                &mut scene,
                 &mut (*frame).hits,
             ) {
-                1 => break,
-                2 if arena.reserve(capacity + 16) => {}
-                _ => return false,
+                Ok(ready) => break ready.scene(arena.pointer()),
+                Err(xp_ui::scene::Error::Capacity) if arena.reserve(capacity + 16) => {}
+                Err(_) => return false,
             }
-        }
+        };
         // Map list handles once. The same command bank is used for X3 replay.
         for c in &mut arena.slice()[..usize::from(scene.command_count)] {
             match c.resource {

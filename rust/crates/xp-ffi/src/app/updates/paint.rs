@@ -4,8 +4,7 @@ mod progress;
 use xp_ui::{
     ffi::{Buffer, SceneView},
     scene::Rect,
-    settings::settings_ffi as rows,
-    updates::{ffi, view, Layout, Services},
+    updates::{view, Layout},
 };
 #[cfg(all(feature = "display-uc8253", crust_shipping, not(feature = "app-test")))]
 #[path = "replay.rs"]
@@ -29,7 +28,7 @@ extern "C" {
         scene: &SceneView,
         region: Rect,
         labels: *const *const c_char,
-        rows: *const rows::DataRow,
+        rows: *const xp_ui::settings::settings_ffi::DataRow,
         count: usize,
     ) -> u8;
 }
@@ -40,32 +39,34 @@ fn bar(commands: &[xp_ui::scene::Command]) -> *const Rect {
         .find(|c| c.resource == PROGRESS)
         .map_or(ptr::null(), |c| &c.rect)
 }
-unsafe extern "C" fn label(c: Raw, id: u32) -> *const c_char {
-    (*c.cast::<Content>()).view.text(id)
+/// The canvas and catalogue stay locked for this loan, including retries.
+struct Labels<'a> {
+    host: settings::NativeHost,
+    data: &'a content::View,
 }
-unsafe extern "C" fn row(c: Raw, i: u16, out: *mut rows::DataRow) -> u8 {
-    let Some(value) = (*c.cast::<Content>()).view.rows.as_slice().get(i as usize) else {
-        return 0;
-    };
-    out.write(*value);
-    1
-}
-fn host() -> settings::NativeHost {
-    settings::NativeHost {
-        app: app().unwrap(),
+use xp_ui::scene::Error;
+impl Labels<'_> {
+    fn text(&self, id: u32) -> Result<&CStr, Error> {
+        let p = self.data.text(id);
+        if p.is_null() {
+            return Err(Error::Invalid);
+        }
+        // SAFETY: the canvas lock pins all terminated labels of this prepared view.
+        Ok(unsafe { CStr::from_ptr(p) })
     }
 }
-unsafe extern "C" fn width(_: Raw, s: *const c_char, f: i32, b: u8) -> i32 {
-    host().width(CStr::from_ptr(s), f, b)
-}
-unsafe extern "C" fn height(_: Raw, s: *const c_char, f: i32, b: u8, n: u8, w: i16) -> i32 {
-    host().height(CStr::from_ptr(s), f, b, n, w)
-}
-extern "C" fn line(_: Raw, f: i32) -> i32 {
-    host().line(f)
-}
-unsafe extern "C" fn text_height(c: Raw, id: u32, f: i32, w: i16, b: u8, n: u8) -> i16 {
-    height(c, label(c, id), f, b, n, w) as i16
+impl view::Labels for Labels<'_> {
+    fn present(&self, id: u32) -> Result<bool, Error> {
+        Ok(!self.text(id)?.is_empty())
+    }
+    fn width(&self, id: u32, f: i32, b: u8) -> Result<i32, Error> {
+        let w = self.host.width(self.text(id)?, f, b);
+        (0..=32767).contains(&w).then_some(w).ok_or(Error::Invalid)
+    }
+    fn height(&self, id: u32, f: i32, w: i16, b: u8, n: u8) -> Result<i16, Error> {
+        let h = self.host.height(self.text(id)?, f, b, n, w) as i16;
+        (0..=4096).contains(&h).then_some(h).ok_or(Error::Invalid)
+    }
 }
 /// A build without a recorded list.
 #[cfg(not(all(feature = "display-uc8253", crust_shipping, not(feature = "app-test"))))]
@@ -116,30 +117,32 @@ impl Screen {
         style.selection = tokens.selection;
         style.bold = tokens.bold.into();
         l.help_font = 1322569422;
-        let io = Services {
-            rows: rows::Services {
-                context: c,
-                row: Some(row),
-                width: Some(width),
-                height: Some(height),
-                line: Some(line),
-                count,
-                reserved: 0,
-            },
-            context: c,
-            text: Some(label),
-            text_height: Some(text_height),
+        let labels = Labels {
+            host: settings::NativeHost { app: self.app },
+            data,
         };
+        let mut rows = crate::app::scene::list_host::Rows::borrow(self.app, &data.rows);
         let mut n = if self.kind == Kind::Fonts { 71 } else { 20 };
         let mut buffer = MaybeUninit::uninit();
         while xp_update_reserve(c, n, buffer.as_mut_ptr()) {
-            match ffi::build(s, &layout, &io, buffer.as_ptr(), next, scene) {
-                1 => {
-                    (*c.cast::<Content>()).view.selected = (*next).list.selected;
+            let b = buffer.assume_init_ref();
+            if b.commands.is_null() || b.command_capacity > 256 || b.hit_capacity != 0 {
+                return None;
+            }
+            let commands = core::slice::from_raw_parts_mut(b.commands, b.command_capacity.into());
+            let resources = view::Sources {
+                labels: &labels,
+                rows: &mut rows,
+                count,
+            };
+            match view::prepare(s, &layout, resources, commands, &mut *next) {
+                Ok(ready) => {
+                    *scene = ready.scene(b.commands);
+                    data.selected = (*next).list.selected;
                     return Some(next);
                 }
-                2 => n = buffer.assume_init_ref().command_capacity + 16,
-                _ => break,
+                Err(Error::Capacity) => n = b.command_capacity + 16,
+                Err(_) => break,
             }
         }
         None

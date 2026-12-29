@@ -25,7 +25,7 @@ aebaeaa53968874bd14295eef81bbf5f62cd71951192c4f2bfd4c20fb94fa2ad  rust/crates/xp
 a59877513c925925ebebcf3462b26535d6afc6215ee28539f424a268e317563e  rust/crates/xp-ffi/src/app/library_list/session/paint.rs
 d1a4398065d722aa5ba54ce678daaad80ccf78ef52bc96a36f030b2f7d051e00  rust/crates/xp-ffi/src/app/mod.rs
 ed8a7915a9c6307be4682c715ed2fc78e0ac8bcef9936c3401f94a3f39913de4  rust/crates/xp-ffi/src/app/popup.rs
-e482603385630c20fb5bef0e63057a2bd5a145cb7233d7e5dbc7635fcbf3d863  rust/crates/xp-ffi/src/app/scene.rs
+7b75e108329887059fd273c4f6a752d6d16dc23bd0f0b2923c51f30f3b2aa9ff  rust/crates/xp-ffi/src/app/scene.rs
 d08dc6df4d4c55054af269eaaeb2547ddcda2d6d1c3009971af2cd72da8b09ff  rust/crates/xp-ffi/src/app/stable_owner.rs
 3f20f34ed46d554efa259b1c93991080906da91343fb8028d259534922339855  rust/crates/xp-ffi/src/app/startup.rs
 a2606d413db3bf5d0cdb572a45f63ee47b1ec1deb5c19f93edc40ea76bf9dc7f  rust/crates/xp-ffi/src/app/startup/replay.rs

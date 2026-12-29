@@ -164,6 +164,14 @@ def qualify(spec, functions, blocks, att, work, proof, release_edge=None):
 
     image = (work / "firmware.elf").read_bytes()
     symbols = (work / "symbols.txt").read_text().splitlines()
+    # Settings and BLE share the first site. KO and Updates construct their own loans.
+    height = settings_section.HEIGHT
+    for owner in (settings_section.ROWS, settings_section.KO, settings_section.UPDATE):
+        fact = settings_section.height_binding(
+            blocks, owner, lambda pc: (_elf_words(image, pc, 1) or [None])[0], int(functions[height]["address"], 16))
+        proof.setdefault("list height", {})[owner] = fact
+    bind(settings_section.CONTENT, height, "scene/list_host.rs: Resources for Rows, vtable +24")
+
 
     @cache
     def mode_slot(caller, target, table, index, line):

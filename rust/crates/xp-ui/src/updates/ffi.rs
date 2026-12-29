@@ -5,8 +5,7 @@ use super::{
 use crate::{
     ffi::{Buffer, SceneView},
     model::{Input, Interest},
-    scene::{Arena, Error},
-    settings::hits,
+    scene::Error,
 };
 
 /// # Safety
@@ -74,10 +73,10 @@ pub unsafe fn build(
     feedback: *mut Feedback,
     out: *mut SceneView,
 ) -> u8 {
-    let (Some(s), Some(l), Some(r), Some(b), Some(f), Some(o)) = (
+    let (Some(s), Some(l), Some((r, mut loan)), Some(b), Some(f), Some(o)) = (
         unsafe { state.as_ref() },
         unsafe { layout.as_ref() },
-        unsafe { services.as_ref() },
+        unsafe { services.as_ref().map(|s| (s, s.rows.borrow())) },
         unsafe { buffer.as_ref() },
         unsafe { feedback.as_mut() },
         unsafe { out.as_mut() },
@@ -95,34 +94,19 @@ pub unsafe fn build(
     }
     let commands =
         unsafe { core::slice::from_raw_parts_mut(b.commands, usize::from(b.command_capacity)) };
-    let mut rows = hits::Layout::default();
-    let Ok(mut arena) = Arena::with_hit_sink(commands, &mut rows) else {
-        return 0;
+    let sources = view::Sources {
+        labels: &super::Foreign(r),
+        rows: &mut loan,
+        count: r.rows.count,
     };
-    let mut next = Feedback::default();
-    let refresh = match view::view(&mut arena, s, l, r, &mut next) {
-        Ok(v) => v,
-        Err(Error::Capacity) => return 2,
-        Err(_) => return 0,
-    };
-    let Ok(scene) = arena.finish(refresh, 1) else {
-        return 0;
-    };
-    let count = scene.commands.len() as u16;
-    next.rows = rows;
-    *f = next;
-    *o = SceneView {
-        commands: b.commands,
-        text: core::ptr::null(),
-        interactions: core::ptr::null(),
-        generation: 1,
-        command_count: count,
-        text_len: 0,
-        interaction_count: 0,
-        refresh: refresh as u8,
-        reserved: 0,
-    };
-    1
+    match view::prepare(s, l, sources, commands, f) {
+        Ok(ready) => {
+            *o = ready.scene(b.commands);
+            1
+        }
+        Err(Error::Capacity) => 2,
+        Err(_) => 0,
+    }
 }
 /// # Safety
 /// Descriptors are aligned, live and disjoint; state is exclusively writable.

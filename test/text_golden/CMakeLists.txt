@@ -194,9 +194,34 @@ add_custom_target(fixture_list_archive
     --manifest-path ${REPO_ROOT}/test/ui_settings/view/Cargo.toml --target-dir ${view_dir}
   WORKING_DIRECTORY ${REPO_ROOT}/rust
   BYPRODUCTS ${view_archive} VERBATIM)
-add_library(fixture_list_view INTERFACE)
-add_dependencies(fixture_list_view fixture_list_archive)
-target_link_libraries(fixture_list_view INTERFACE ${view_archive})
+
+# Both Rust archives define xp-ui's C API. Resolve the fixture's references
+# against its own build before hiding everything except its adapter.
+function(add_list_view_fixture archive)
+  set(object "${view_dir}/fixture_list_view.o")
+  if(APPLE)
+    add_custom_command(OUTPUT "${object}"
+      COMMAND ${CMAKE_C_COMPILER} -nostdlib -r -Wl,-all_load,-exported_symbol,_fixture_list_view
+        "${archive}" -o "${object}"
+      DEPENDS fixture_list_archive "${archive}" VERBATIM)
+  else()
+    # A COMDAT group can discard xp-ffi's unwind reference even after objcopy
+    # makes the fixture's DW.ref.rust_eh_personality local.
+    add_custom_command(OUTPUT "${object}"
+      COMMAND ${CMAKE_C_COMPILER} -nostdlib -r -Wl,--force-group-allocation,--whole-archive
+        "${archive}" -Wl,--no-whole-archive -o "${object}"
+      COMMAND ${CMAKE_OBJCOPY} --keep-global-symbol fixture_list_view "${object}"
+      DEPENDS fixture_list_archive "${archive}" VERBATIM)
+  endif()
+  add_custom_target(fixture_list_object DEPENDS "${object}")
+  add_library(fixture_list_view INTERFACE)
+  add_dependencies(fixture_list_view fixture_list_object)
+  target_link_libraries(fixture_list_view INTERFACE "${object}")
+  add_test(NAME fixture_list_view_exports COMMAND ${CMAKE_COMMAND}
+    "-DNM=${CMAKE_NM}" "-DREADELF=${CMAKE_READELF}" "-DOBJECT=${object}"
+    -P "${REPO_ROOT}/test/ui_settings/view/exports.cmake")
+endfunction()
+add_list_view_fixture("${view_archive}")
 
 add_library(simple_compare_host INTERFACE)
 add_dependencies(simple_compare_host simple_compare_archive xp_ffi_host_i18n)

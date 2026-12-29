@@ -180,6 +180,7 @@ add_test(NAME rust_ports COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DI
 # Exercise the CI Clippy import from the repository root without PYTHONPATH or site packages.
 add_test(NAME idiom_ratchet_import COMMAND ${Python3_EXECUTABLE} -ES -c "from scripts import idiom_ratchet as ratchet"
   WORKING_DIRECTORY ${REPO_ROOT})
+add_test(NAME idiom_ratchet COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_idiom_ratchet.py)
 add_test(NAME reader_chain_guard COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_reader_chain_guard.py)
 add_test(NAME replay_ownership_h1 COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/replay_ownership/h1/inventory.py)
 add_test(NAME release_license COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_release_license.py)

@@ -856,3 +856,7 @@ struct Row { callback: fn(), data: *const u8 }
         self.run_tool("update", "--clippy", self.report)
         self.source.write_text("")
         self.assertIn("neither scope", self.run_tool("check", status=1).stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()

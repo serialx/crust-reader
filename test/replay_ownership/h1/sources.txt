@@ -606,7 +606,7 @@ Bands::record(view.bands, scene, (*buffer).command_capacity)
 [rust/crates/xp-ffi/src/app/library_list/session/paint.rs]
 withdraw(slot.cast::<displayed::Record>())
 withdraw(self.slot.cast::<displayed::Record>())
-displayed::prepare_shelf( displayed::slot(frame.slot.get()), &frame.commands[..n], labels, &mut self.pending, )
+displayed::prepare_shelf(slot, commands, labels, &mut self.pending)
 Rows::Library(frame.commands.as_ptr(), &frame.window, frame.header.get())
 shown.retain(displayed::LIBRARY, false, n as u16, rows)
 delivery.record(&self.frame.commands[..n], labels)

@@ -916,21 +916,19 @@ pub(in crate::app) fn slot<T>(storage: *mut T) -> Slot {
 #[cfg(all(crust_shipping, target_pointer_width = "64"))]
 pub(in crate::app) struct Slot {
     address: Raw,
-    check: fn(&str),
 }
 
 #[cfg(all(crust_shipping, target_pointer_width = "64"))]
 pub(in crate::app) fn slot<T>(storage: *mut T) -> Slot {
+    crate::require_slot::<Record, T>("epub.children.displayed");
     Slot {
         address: storage.cast(),
-        check: crate::require_slot::<Record, T>,
     }
 }
 
 #[cfg(all(crust_shipping, target_pointer_width = "64"))]
 impl Slot {
     fn checked(self) -> Raw {
-        (self.check)("epub.children.displayed");
         assert!(!self.address.is_null() && self.address.cast::<Record>().is_aligned());
         self.address
     }

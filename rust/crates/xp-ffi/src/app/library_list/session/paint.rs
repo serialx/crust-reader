@@ -440,15 +440,12 @@ impl Target {
     fn prepare(&mut self, frame: &mut Frame, n: usize) -> Result<(), Error> {
         self.serial = self.serial.wrapping_add(1);
         frame.lend();
+        let slot = displayed::slot(frame.slot.get());
+        let commands = &frame.commands[..n];
         // The render token pins the frame until its source is forgotten.
         unsafe {
             let labels = frame.labels.assume_init_ref();
-            displayed::prepare_shelf(
-                displayed::slot(frame.slot.get()),
-                &frame.commands[..n],
-                labels,
-                &mut self.pending,
-            )
+            displayed::prepare_shelf(slot, commands, labels, &mut self.pending)
         };
         let Some(shown) = &self.pending else {
             return Err(Error::Invalid);

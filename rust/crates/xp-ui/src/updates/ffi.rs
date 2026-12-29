@@ -76,7 +76,8 @@ pub unsafe fn build(
     let (Some(s), Some(l), Some((r, mut loan)), Some(b), Some(f), Some(o)) = (
         unsafe { state.as_ref() },
         unsafe { layout.as_ref() },
-        unsafe { services.as_ref().map(|s| (s, s.rows.borrow())) },
+        // SAFETY: The foreign caller lends both tables together through layout.
+        unsafe { services.as_ref().map(|s| (s, s.borrow())) },
         unsafe { buffer.as_ref() },
         unsafe { feedback.as_mut() },
         unsafe { out.as_mut() },
@@ -95,7 +96,7 @@ pub unsafe fn build(
     let commands =
         unsafe { core::slice::from_raw_parts_mut(b.commands, usize::from(b.command_capacity)) };
     let sources = view::Sources {
-        labels: &super::Foreign(r),
+        labels: &super::Foreign(r, loan),
         rows: &mut loan,
         count: r.rows.count,
     };

@@ -218,7 +218,9 @@ impl Editor {
         NativeHost { app: self.app }.layout(layout);
         layout.kind = protocol::SECTION;
         layout.flags = protocol::SMALL_LABELS_ON_TOUCH;
-        let mut rows = crate::app::scene::list_host::Rows::borrow(self.app, &(*frame).rows);
+        use crate::app::scene::list_host::{bank::Sealed, Rows};
+        let bank = Sealed::seal(&(*frame).rows, (), &(*frame).strings);
+        let mut rows = Rows::borrow(self.app, bank.freeze());
         let arena = &mut *self.commands.get();
         let scene = loop {
             let capacity = arena.capacity();

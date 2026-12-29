@@ -1,0 +1,7 @@
+{
+  "unit": "LIST63",
+  "path": "rust/crates/xp-ffi/src/app/scene/painter.rs",
+  "counter": "unsafe",
+  "amount": 2,
+  "reason": "The root lends its arena and labels directly and submits the private table before releasing its painter."
+}

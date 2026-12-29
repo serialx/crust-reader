@@ -181,6 +181,10 @@ RENDER = "xp_ffi::app::settings::render"
 def root_visits(routes, edges, edge, proof):
     """Follow the two disjoint command loans from the same render entry."""
     def moved(name):
+        name = name.replace("<xp_ffi::app::settings::NativeHost as xp_ui::settings::root::Host>::paint::paint::<",
+                            "<xp_ffi::app::scene::painter::Binding>::new::paint::<")
+        name = name.replace("<xp_ffi::app::settings::NativeHost as xp_ui::settings::root::Host>::paint::valid::<",
+                            "<xp_ffi::app::scene::painter::Binding>::new::valid::<")
         return name.replace(ROOT_OLD, ROOT).replace(
             "xp_ui::settings::root::rows::Rows<", "crust_app::settings_widgets::root::rows::Rows<")
 
@@ -206,3 +210,38 @@ def root_visits(routes, edges, edge, proof):
             item["caller"] = prepare if item["callee"].startswith("ActivityManager::begin(") else RENDER
         for key in ("caller", "callee"):
             item[key] = moved(item[key])
+
+
+def painter_binding(blocks):
+    """The synchronous Rust painter fills the last two words of one Paint table."""
+    rows = "::<crust_app::settings_widgets::root::rows::Rows<xp_ffi::app::settings::NativeHost>>"
+    owner = "<xp_ffi::app::settings::NativeHost as xp_ui::settings::root::Host>::paint" + rows
+    raster = "<xp_ui::ffi::Raster as xp_ui::draw::Sink>::"
+    origins = set()
+    result = {}
+    for operation, sink, slot in (("valid", "resource_valid", 12), ("paint", "paint", 16)):
+        callback = "<xp_ffi::app::scene::painter::Binding>::new::" + operation + rows
+        assert callback in blocks
+        load, = re.finditer(r"^.*\baddi\s+(\w+),.*<" + re.escape(callback) + ">$", blocks[owner], re.M)
+        register = load[1]
+        for line in blocks[owner][load.end():].splitlines()[1:25]:
+            write = re.search(r"\bsw\s+" + register + r",(\d+)\(sp\)$", line)
+            if write:
+                origins.add(int(write[1]) - slot)
+                break
+            assert not re.search(r"\s\w+\s+" + register + ",", line), (callback, line)
+        else:
+            raise AssertionError(callback)
+        calls = []
+        code = blocks[raster + sink]
+        for fetch in re.finditer(r"^.*\blw\s+(\w+)," + str(slot) + r"\((?!sp\))\w+\)$", code, re.M):
+            for instruction in code[fetch.end():].splitlines()[1:26]:
+                if re.search(r"\b(?:jalr|jr)\s+" + fetch[1] + "$", instruction):
+                    calls.append([fetch[0].strip(), instruction.strip()])
+                    break
+                if re.search(r"\b(?:jal|jalr|jr|ret|j)\b|\s(?!b(?:eq|ne|lt|ge)|s[whb]\b)\w+\s+" + fetch[1] + ",", instruction):
+                    break
+        assert calls, (callback, sink)
+        result[callback] = [load[0].strip(), line.strip(), calls]
+    assert len(origins) == 1 and min(origins) >= 0, origins
+    return result

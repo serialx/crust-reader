@@ -274,13 +274,14 @@ fn popup_geometry_cache_and_ota() {
             let mut arena = Arena::new(&mut commands, &mut [], &mut []).unwrap();
             let mut feedback = Feedback::default();
             let r = resources(0);
+            let mut loan = unsafe { r.borrow() };
             let refresh = super::view::view(
                 &mut arena,
                 &state,
                 &l,
                 super::view::Sources {
-                    labels: &super::Foreign(&r),
-                    rows: &mut unsafe { r.rows.borrow() },
+                    labels: &super::Foreign(&r, loan),
+                    rows: &mut loan,
                     count: 0,
                 },
                 &mut feedback,

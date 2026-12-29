@@ -164,6 +164,7 @@ def qualify(spec, functions, blocks, att, work, proof, release_edge=None):
 
     image = (work / "firmware.elf").read_bytes()
     symbols = (work / "symbols.txt").read_text().splitlines()
+    proof["root painter"] = settings_section.painter_binding(blocks)
     # Settings and BLE share the first site. KO and Updates construct their own loans.
     height = settings_section.HEIGHT
     for owner in (settings_section.ROWS, settings_section.KO, settings_section.UPDATE):

@@ -1,0 +1,7 @@
+{
+  "unit": "LIST63",
+  "path": "rust/crates/xp-ui/src/updates/wire/loan.rs",
+  "counter": "unsafe",
+  "amount": 7,
+  "reason": "Separate the four host-only list callbacks and share lookup and metrics across the two foreign views."
+}

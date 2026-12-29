@@ -1,4 +1,5 @@
 pub(super) mod list_host;
+pub(super) mod painter;
 use super::abi;
 use xp_ui::ffi::{Paint, SceneView};
 

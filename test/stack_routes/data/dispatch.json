@@ -912,7 +912,7 @@
       "<xp_ffi::app::home::PaintContext>::paint",
       "<xp_ffi::app::keyboard::NativeHost as xp_ui::keyboard::owner::Host>::paint::paint::<xp_ui::keyboard::owner::PaintResources<xp_ffi::app::keyboard::NativeHost>>",
       "<xp_ffi::app::network_modes::NativeHost as xp_ui::network::modes_owner::Host>::paint::paint",
-      "<xp_ffi::app::settings::NativeHost as xp_ui::settings::root::Host>::paint::paint::<crust_app::settings_widgets::root::rows::Rows<xp_ffi::app::settings::NativeHost>>",
+      "<xp_ffi::app::scene::painter::Binding>::new::paint::<crust_app::settings_widgets::root::rows::Rows<xp_ffi::app::settings::NativeHost>>",
       "GfxRenderer::uiPaint() const::{lambda(void*, XpGlyphTarget const*, XpUiCommand const*, XpUiRect, char const*)#1}::_FUN(void*, XpGlyphTarget const*, XpUiCommand const*, XpUiRect, char const*)",
       "xp_ffi::app::dialog::paint::<xp_ui::utility::owner::labels::View<xp_ffi::app::dialog::NativeHost>>",
       "xp_ffi::app::scene::text",
@@ -924,7 +924,7 @@
     "targets": [
       "<xp_ffi::app::epub::children::definition_view::Drawing>::valid",
       "<xp_ffi::app::keyboard::NativeHost as xp_ui::keyboard::owner::Host>::paint::valid::<xp_ui::keyboard::owner::PaintResources<xp_ffi::app::keyboard::NativeHost>>",
-      "<xp_ffi::app::settings::NativeHost as xp_ui::settings::root::Host>::paint::valid::<crust_app::settings_widgets::root::rows::Rows<xp_ffi::app::settings::NativeHost>>"
+      "<xp_ffi::app::scene::painter::Binding>::new::valid::<crust_app::settings_widgets::root::rows::Rows<xp_ffi::app::settings::NativeHost>>"
     ]
   },
   "<xp_ui::home::rows::Content as xp_ui::list::Rows>::height": {

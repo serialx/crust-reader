@@ -8,6 +8,7 @@ use super::abi;
 use super::{App, NativeHost, NativeMemory, PaintedList};
 #[cfg(not(feature = "band-only"))]
 use crate::app::scene;
+use crate::app::scene::list_host::{bank::Sealed, Rows};
 #[cfg(not(feature = "band-only"))]
 use core::ffi::{c_void, CStr};
 use xp_core::i18n::ids::*;
@@ -28,21 +29,6 @@ pub(in crate::app) struct Frame {
     layout: view::Layout,
 }
 
-#[cfg(not(feature = "band-only"))]
-struct Loan {
-    app: &'static App,
-    list: *const PaintedList,
-    #[cfg(not(feature = "band-only"))]
-    layout: *const view::Layout,
-}
-#[cfg(not(feature = "band-only"))]
-type Io = *mut c_void;
-#[cfg(not(feature = "band-only"))]
-unsafe fn host(raw: Io) -> NativeHost {
-    NativeHost {
-        app: (*raw.cast::<Loan>()).app,
-    }
-}
 pub(in crate::app) struct Prepared {
     #[cfg(all(feature = "display-uc8253", crust_shipping))]
     bands: Option<recorded::Upload>,
@@ -102,16 +88,19 @@ impl Frame {
     }
 
     #[inline(never)]
-    pub unsafe fn prepare(
+    pub unsafe fn prepare<'a>(
         &mut self,
         app: &'static App,
-        list: &mut PaintedList,
+        mut bank: Sealed<'a, &'a mut PaintedList>,
         arena: &mut Commands<NativeMemory>,
         kind: u8,
         select: u16,
     ) -> Option<Prepared> {
         let frame = self;
+        let list = &mut *bank.descriptor_ptr();
         let n = list.count;
+        let entries = bank.freeze().prefix(n)?;
+        list.rows = entries.pointer();
         let host = NativeHost { app };
         // The band host maps hints in place, so restore logical order every time.
         if kind == xp_ui::settings::protocol::SYNC {
@@ -128,16 +117,7 @@ impl Frame {
         host.layout(&mut frame.layout);
         frame.layout.kind = kind;
         frame.layout.flags |= list.remap_error;
-        let entries = if n == 0 {
-            &[]
-        } else {
-            core::slice::from_raw_parts(list.rows, usize::from(n))
-        };
-        let scene = frame.layout_rows(
-            &mut crate::app::scene::list_host::Rows::borrow(app, entries),
-            n,
-            arena,
-        )?;
+        let scene = frame.layout_rows(&mut Rows::borrow(app, entries), n, arena)?;
         #[cfg(all(feature = "display-uc8253", crust_shipping))]
         let bands = {
             list.commands = arena.pointer();
@@ -153,17 +133,18 @@ impl Frame {
             return None;
             #[cfg(not(feature = "band-only"))]
             {
-                let loan = Loan {
-                    app,
-                    list,
+                let mut loan = Buffered {
+                    host,
+                    bank: &bank,
                     layout: &frame.layout,
                 };
-                let raw = core::ptr::from_ref(&loan).cast_mut().cast();
+                // SAFETY: The table, this exact loan and all scene commands
+                // stay live together until paint returns. No callback escapes.
                 if scene::paint(
                     app.resources,
                     &scene,
                     &xp_ui::ffi::Paint {
-                        context: raw,
+                        context: core::ptr::from_mut(&mut loan).cast(),
                         resource_valid: Some(valid),
                         resource: Some(draw),
                         clear: None,
@@ -184,6 +165,16 @@ impl Frame {
 }
 
 #[cfg(not(feature = "band-only"))]
+
+struct Buffered<'a, 'b> {
+    host: NativeHost,
+    bank: &'a Sealed<'b, &'b mut PaintedList>,
+    layout: &'a view::Layout,
+}
+
+#[cfg(not(feature = "band-only"))]
+type Io = *mut c_void;
+#[cfg(not(feature = "band-only"))]
 unsafe extern "C" fn valid(_: Io, id: u32, generation: u32) -> u8 {
     u8::from(id != 0 && generation == 1)
 }
@@ -194,9 +185,14 @@ unsafe extern "C" fn draw(
     command: *const xp_ui::scene::Command,
     clip: xp_ui::scene::Rect,
 ) {
+    // SAFETY: Frame::prepare submits this callback with a matching Buffered
+    // and calls it synchronously on a command in the initialized prefix.
     let c = &*command;
-    let list = &*(*raw.cast::<Loan>()).list;
-    let host = host(raw);
+    let loan = &*raw.cast::<Buffered>();
+    let list = loan.bank.descriptor();
+    let host = &loan.host;
+    // SAFETY: Seal covers the terminated title, remap captions and four
+    // translated hints. RenderLock covers the target through submission.
     match c.resource {
         view::HEADER => crate::app::header::reader(
             c.rect,
@@ -206,7 +202,7 @@ unsafe extern "C" fn draw(
         0x8000_0004..=0x8000_0007 if !list.remap_captions.is_null() => {
             caption(host, &*list.remap_captions, c, clip);
         }
-        view::PREVIEW => preview(host.app, &*(*raw.cast::<Loan>()).layout, clip),
+        view::PREVIEW => preview(host.app, loan.layout, clip),
         view::FOOTER if !list.remap_captions.is_null() => {
             let labels = list
                 .footer
@@ -219,20 +215,12 @@ unsafe extern "C" fn draw(
                 .map(|p| abi::TerminatedText::from_cstr(CStr::from_ptr(p)));
             host.app.resources.draw_footer(&labels);
         }
+
         handle => {
-            let h = handle.wrapping_sub(1);
-            if h / 4 >= list.count.into() {
-                return;
-            };
-            let row = &*list.rows.add((h / 4) as usize);
-            let text = match h % 4 {
-                0 => row.label,
-                1 => row.subtitle,
-                2 => row.value,
-                _ => return,
-            };
-            if !text.is_null() {
-                host.text(c, clip, CStr::from_ptr(text))
+            if let Some(rows) = loan.bank.freeze().prefix(list.count) {
+                if let Ok(text) = rows.text(handle) {
+                    host.text(c, clip, text);
+                }
             }
         }
     }
@@ -241,7 +229,7 @@ unsafe extern "C" fn draw(
 #[cfg(not(feature = "band-only"))]
 #[inline(never)]
 unsafe fn caption(
-    host: NativeHost,
+    host: &NativeHost,
     captions: &super::RemapCaptions,
     c: &xp_ui::scene::Command,
     clip: xp_ui::scene::Rect,

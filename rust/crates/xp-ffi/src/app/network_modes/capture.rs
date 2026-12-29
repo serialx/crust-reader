@@ -98,7 +98,7 @@ pub unsafe extern "C" fn network_modes_owner_render(
 ) -> u8 {
     let host = Capture {
         layout: unsafe { *layout },
-        resources: unsafe { (*resources).borrow() },
+        resources: unsafe { (*resources).borrow(None) },
         buffer: unsafe { &*buffer },
         out,
         locked: Cell::new(false),

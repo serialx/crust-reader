@@ -2,6 +2,7 @@
 //! the next render or exit. Never resample the RTC during replay.
 use super::*;
 use crate::app::epub::manual_sync::paint::metrics;
+use crate::app::scene::list_host::bank::Sealed;
 use crust_app::{settings::clock::offset, settings_widgets::menu::clock_id};
 use xp_ui::runtime::Publication;
 
@@ -147,12 +148,15 @@ impl Clock {
             }
         };
         paint.list.title = host.translate(title).as_ptr();
-        paint.list.rows = paint.rows.as_ptr();
         let frame = &mut paint.frame;
         frame.snapshot = snapshot;
         let Some(prepared) = frame.prepare(
             self.app,
-            &mut paint.list,
+            Sealed::seal(
+                &paint.rows,
+                &mut paint.list,
+                (&paint.time, &paint.offsets, &paint.current),
+            ),
             &mut paint.commands,
             clock_id(self.screen),
             STR_SELECT,

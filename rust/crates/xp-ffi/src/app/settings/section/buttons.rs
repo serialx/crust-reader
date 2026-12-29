@@ -1,6 +1,7 @@
 //! Remap and layout selection share a fixed row bank. A model snapshot is
 //! copied into the bank under RenderLock and stays live through replay.
 use super::*;
+use crate::app::scene::list_host::bank::Sealed;
 use crate::app::{
     epub::manual_sync::paint::metrics,
     settings::{painted::Frame, PaintedList},
@@ -149,10 +150,13 @@ impl Child {
                 REMAP
             }
         };
-        list.rows = paint.rows.as_ptr();
-        let Some(prepared) =
-            frame.prepare(self.app, list, &mut *self.commands.get(), kind, STR_SELECT)
-        else {
+        let Some(prepared) = frame.prepare(
+            self.app,
+            Sealed::seal(&paint.rows, list, &paint.captions),
+            &mut *self.commands.get(),
+            kind,
+            STR_SELECT,
+        ) else {
             return false;
         };
         if self.model.with(|m| {

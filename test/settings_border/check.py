@@ -10,7 +10,7 @@ import idiom_ratchet as ratchet
 
 FIELDS = ('unsafe', 'exports', 'imports', 'gates')
 SESSION = 'session adapters'
-LIMITS = {SESSION: (172, 9, 17, 16), 'broad': (209, 13, 25, 22), 'safe family': (0, 0, 0, 0)}
+LIMITS = {SESSION: (164, 9, 17, 13), 'broad': (201, 13, 25, 19), 'safe family': (0, 0, 0, 0)}
 
 
 def gates(path):

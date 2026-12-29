@@ -121,7 +121,9 @@ impl Screen {
             host: settings::NativeHost { app: self.app },
             data,
         };
-        let mut rows = crate::app::scene::list_host::Rows::borrow(self.app, &data.rows);
+        use crate::app::scene::list_host::{bank::Sealed, Rows};
+        let bank = Sealed::seal(&data.rows, (), &*data);
+        let mut rows = Rows::borrow(self.app, bank.freeze());
         let mut n = if self.kind == Kind::Fonts { 71 } else { 20 };
         let mut buffer = MaybeUninit::uninit();
         while xp_update_reserve(c, n, buffer.as_mut_ptr()) {

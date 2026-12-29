@@ -45,7 +45,7 @@ pub unsafe extern "C" fn fixture_list_view(
     {
         return 0;
     }
-    let mut services = unsafe { s.borrow() };
+    let mut services = unsafe { s.borrow(None) };
     let commands =
         unsafe { core::slice::from_raw_parts_mut(b.commands, usize::from(b.command_capacity)) };
     let mut next_state = *state;

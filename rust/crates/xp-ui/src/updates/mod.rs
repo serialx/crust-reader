@@ -10,6 +10,7 @@ use crate::{
     settings::{hits, settings_ffi, view as settings_view},
 };
 use core::ffi::{c_char, c_void};
+pub type Label = unsafe extern "C" fn(*mut c_void, u32) -> *const c_char;
 #[repr(C)]
 #[derive(Clone, Copy, Default)]
 pub struct Layout {
@@ -28,35 +29,17 @@ pub struct Layout {
 pub struct Services {
     pub rows: settings_ffi::Services,
     pub context: *mut c_void,
-    pub text: Option<unsafe extern "C" fn(*mut c_void, u32) -> *const c_char>,
+    pub text: Option<Label>,
     pub text_height: Option<unsafe extern "C" fn(*mut c_void, u32, i32, i16, u8, u8) -> i16>,
 }
 /// Constructed only by the ABI entry and its own fixtures.
-struct Foreign<'a>(&'a Services);
-impl Foreign<'_> {
-    fn text(&self, handle: u32) -> Result<*const c_char, Error> {
-        let callback = self.0.text.ok_or(Error::Invalid)?;
-        let text = unsafe { callback(self.0.context, handle) };
-        if text.is_null() {
-            Err(Error::Invalid)
-        } else {
-            Ok(text)
-        }
-    }
-}
+struct Foreign<'a>(&'a Services, wire::Loan<'a>);
 impl view::Labels for Foreign<'_> {
     fn present(&self, handle: u32) -> Result<bool, Error> {
-        Ok(unsafe { *self.text(handle)? } != 0)
+        self.1.present(handle)
     }
     fn width(&self, handle: u32, font: i32, bold: u8) -> Result<i32, Error> {
-        let text = self.text(handle)?;
-        let callback = self.0.rows.width.ok_or(Error::Invalid)?;
-        let width = unsafe { callback(self.0.rows.context, text, font, bold) };
-        if (0..=32767).contains(&width) {
-            Ok(width)
-        } else {
-            Err(Error::Invalid)
-        }
+        self.1.label_width(handle, font, bold)
     }
     fn height(
         &self,
@@ -67,6 +50,7 @@ impl view::Labels for Foreign<'_> {
         lines: u8,
     ) -> Result<i16, Error> {
         let callback = self.0.text_height.ok_or(Error::Invalid)?;
+        // SAFETY: The foreign entry keeps the context live during layout.
         let height = unsafe { callback(self.0.context, handle, font, width, bold, lines) };
         if (0..=4096).contains(&height) {
             Ok(height)

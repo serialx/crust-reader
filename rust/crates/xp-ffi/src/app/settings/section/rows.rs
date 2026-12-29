@@ -23,8 +23,8 @@ pub(super) struct Paint {
     #[cfg(feature = "display-uc8253")]
     pub preview: Vec<app::status_preview::Preview>,
     pub rows: Vec<list::DataRow>,
-    number: [u8; 32],
-    ui_font: [u8; 128],
+    pub(super) number: [u8; 32],
+    pub(super) ui_font: [u8; 128],
 }
 
 impl Bank {
@@ -57,7 +57,6 @@ impl Bank {
         );
         self.fixed_count = count as u16;
         paint.list.count = self.fixed_count;
-        paint.list.rows = paint.rows.as_ptr();
         Some(&mut paint.rows)
     }
 
@@ -127,7 +126,6 @@ impl Bank {
         }
         let paint = self.paint.get_mut();
         paint.list.section = 1;
-        paint.list.rows = paint.rows.as_ptr();
         paint.list.count = paint.rows.len() as u16;
         true
     }

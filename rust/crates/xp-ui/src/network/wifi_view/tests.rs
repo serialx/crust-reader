@@ -6,7 +6,11 @@ use crate::{
     ffi::{Buffer, SceneView},
     network::legacy_wifi as ffi,
 };
-use core::{mem::MaybeUninit, ptr};
+use core::{
+    ffi::{c_char, c_void},
+    mem::MaybeUninit,
+    ptr,
+};
 
 unsafe extern "C" fn row(_: *mut c_void, _: u16, out: *mut settings_ffi::DataRow) -> u8 {
     unsafe {
@@ -71,7 +75,9 @@ fn built(
 ) -> Result<(ListState, Hits, usize, Refresh), Error> {
     let mut next = ListState::default();
     let mut hits = Hits::default();
-    let mut loan = (&*resources, unsafe { resources.rows.borrow() });
+    let mut loan = (&*resources, unsafe {
+        resources.rows.borrow(resources.text)
+    });
     let (count, refresh) = build(commands, state, layout, &mut loan, &mut next, &mut hits)?;
     Ok((next, hits, count, refresh))
 }

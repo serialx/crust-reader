@@ -39,7 +39,7 @@ pub(super) unsafe fn wifi_view(
         return 0;
     }
     let mut working = *s;
-    let mut resources = (c, unsafe { c.rows.borrow() });
+    let mut resources = (c, unsafe { c.rows.borrow(c.text) });
     if s.phase == wifi::Phase::List as u8 {
         working.list.active = -1;
     }

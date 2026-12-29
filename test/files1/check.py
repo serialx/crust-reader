@@ -11,6 +11,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT / "test"))
 from rust_host import cxx_command, rustc_cxx_link_args
+import dispatch
 
 SRC = ROOT / "rust/crates/xp-ffi/src"
 FILES = SRC / "app/files"
@@ -115,7 +116,7 @@ use super::storage::{self, File, Storage, Scratch};
     code += part(card, "    fn rmdir(", "    fn sleep_image_changed(")
     code += "}}\npub(in crate::app) use card::Card;"
     (out / "device.rs").write_text(code)
-    probe = (HERE / "probe.rs").read_text()
+    probe = dispatch.methods(work, FILES.parent, (HERE / "probe.rs").read_text())
     probe += '\nunsafe extern "C" { safe fn scenario(i:i32); safe fn heapCases() -> u32; }\n'
     (work / "probe.rs").write_text(probe)
     obj = work / "trace.o"

@@ -1238,3 +1238,32 @@ fn stale_prepared_source_is_withdrawn_before_one_retry() {
     assert_eq!(trace.0, ["prepare", "withdraw", "retry"]);
     assert!(model.hits().is_none());
 }
+
+#[test]
+fn composed_entry_keeps_the_original_bytes_for_rename() {
+    let raw = "e\u{301}te\u{301}.txt";
+    let path = format!("/{raw}");
+    let card = Card::new(&[&path]);
+    let mut visit = enter(&card, Launch::Books(b"/"));
+    card.take();
+    visit
+        .start_child(Action::Rename, |child| {
+            let Child::Keyboard { initial, .. } = child else {
+                panic!()
+            };
+            assert_eq!(initial, "été".as_bytes());
+            true
+        })
+        .unwrap();
+    let reload = visit.keyboard_returned(&card, Some(b"summer")).unwrap();
+    assert_eq!(
+        card.take(),
+        [
+            "exists /summer.txt".to_owned(),
+            format!("move {path} /summer.txt"),
+            "sleep /summer.txt".to_owned()
+        ]
+    );
+    visit.apply(&card, reload);
+    assert_eq!(visit.selected(), Some(&b"summer.txt"[..]));
+}

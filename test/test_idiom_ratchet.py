@@ -232,6 +232,42 @@ class BareOperationTests(CommandFixture):
             self.assertIn("Clippy", self.run_tool("update", "--clippy", self.report, status=1).stderr)
 
 
+class CallerTests(CommandFixture):
+    def test_all_kinds_and_guarded_references(self):
+        names = ("live", "internal", "foreign", "fixture", "guarded", "unused")
+        self.source.write_text("".join(f'#[no_mangle] pub fn {name}() {{}}\n' for name in names)
+                               + 'fn read() { internal() } #[cfg(test)] fn probe() { fixture() }'
+                               + 'mod other { extern "C" { fn foreign(); } fn call() { foreign() } }')
+        native = self.root / "src/calls.cpp"
+        native.parent.mkdir()
+        native.write_text("void unused(); // unused()\nvoid f() { live(); }\n"
+                          "#ifdef XP_APP_TEST\nvoid g() { guarded(); }\n#endif\n"
+                          "#ifndef ARDUINO\nvoid h() { fixture(); }\n#endif\n")
+        self.git("add", "src")
+        self.commit()
+        self.run_tool("update", "--clippy", self.report)
+        record = ratchet.read_lock(self.lock)["production"]["export_callers"]
+        self.assertEqual(record["counts"], dict(native=1, rust=1, extern=1, tests=2, none=1))
+        self.assertEqual(record["names"], {"rust": ["internal"], "extern": ["foreign"],
+                                           "tests": ["fixture", "guarded"], "none": ["unused"]})
+        self.run_tool("check")
+        original = native.read_text()
+        native.write_text(original.replace("live();", ""))
+        self.assertIn("export_none live", self.run_tool("check", status=1).stderr)
+        self.git("add", "src")
+        self.commit()
+        self.assertIn("lib.rs: new export_none live", self.run_tool("step", "HEAD^", status=1).stderr)
+        card = self.root / ratchet.budget.ALLOWANCES / "caller.json"
+        card.parent.mkdir(parents=True)
+        card.write_text(json.dumps(dict(unit="x", counter="export_none", amount=1, reason="ABI reserved")))
+        self.commit()
+        self.run_tool("step", "HEAD~2")
+        native.write_text(original)
+        self.git("add", "src")
+        self.commit()
+        self.run_tool("step", "HEAD^")
+
+
 class MergeTests(CommandFixture):
     def merge(self, name):
         self.git("checkout", "-qb", name)
@@ -448,7 +484,12 @@ struct Row { callback: fn(), data: *const u8 }
             for counter in ("exports", "extern_c_fns"):
                 self.assertIn(f"leaf.rs: {counter} 0 -> 1", result.stderr)
         self.commit()
-        result = self.run_tool("step", "HEAD^", "--details")
+        self.assertIn("new export_none other", self.run_tool("step", "HEAD^", status=1).stderr)
+        card = self.root / ratchet.budget.ALLOWANCES / "rename.json"
+        card.parent.mkdir(parents=True)
+        card.write_text(json.dumps(dict(unit="x", counter="export_none", amount=1, reason="rename")))
+        self.commit()
+        result = self.run_tool("step", "HEAD~2", "--details")
         for match in ("move unsafe", "replacement exports", "replacement extern_c_fns"):
             self.assertIn(match, result.stdout)
 

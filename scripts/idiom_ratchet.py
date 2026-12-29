@@ -3,7 +3,7 @@
 import argparse
 import ast
 import configparser
-from collections import Counter
+from collections import Counter, defaultdict
 from fnmatch import fnmatchcase
 import hashlib
 import io
@@ -17,8 +17,10 @@ import tomllib
 
 if __package__:
     from . import border_budget as budget
+    from .rust_ports import export_callers as callers
 else:
     import border_budget as budget
+    from rust_ports import export_callers as callers
 
 LOCK = Path("scripts/idiom.lock")
 TARGET = "riscv32imc-unknown-none-elf"
@@ -939,6 +941,108 @@ def operation_report(revision=None):
     return dict(totals=totals, crates=crates, files=rows)
 
 
+def rust_items(tokens, pairs):
+    """Index local spellings, foreign names and source ranges unavailable in firmware."""
+    definitions, imports, skip, fixtures = defaultdict(set), {}, set(), set()
+    gated = set()
+    macros = set()
+    for i, token in enumerate(tokens):
+        if token == "use":
+            skip.update(range(i, item_end(tokens, pairs, i, declarations=True) + 1))
+        if token == "extern":
+            brace = i + 1 + int(tokens[i + 1].startswith('"'))
+            if tokens[brace] == "{":
+                j = brace + 1
+                while j < pairs[brace]:
+                    end = item_end(tokens, pairs, j, declarations=True)
+                    item = tokens[j:end]
+                    local = item_name(item)
+                    if local:
+                        imports[local] = item[item.index("link_name") + 2].strip('"') if "link_name" in item else local
+                    j = end + 1
+        if token != "#" or tokens[i + 1] != "[":
+            continue
+        end = pairs[i + 1]
+        skip.update(range(i, end + 1))
+        attr = tokens[i + 2:end]
+        if attr[:1] == ["cfg"] and (condition(attr[2:-1], None) is False
+                                     or attr[2:-1] == ["feature", "=", '"strip-spike"']):
+            fixtures.update(range(i, item_end(tokens, pairs, end + 1, declarations=True) + 1))
+        if not {"no_mangle", "export_name"}.intersection(attr):
+            continue
+        local = item_name(tokens[end + 1:item_end(tokens, pairs, end + 1, declarations=True)])
+        if local == "$":
+            # Local macro_rules templates take the exported identifier first.
+            macro = next((j for j in range(i - 1, -1, -1) if tokens[j] == "macro_rules"), None)
+            if macro is None:
+                raise ValueError("unsupported export template outside macro_rules")
+            macros.add(tokens[macro + 2])
+        elif local:
+            name = attr[attr.index("export_name") + 2].strip('"') if "export_name" in attr else local
+            definitions[local].add(name)
+            if i in fixtures:
+                gated.add(name)
+    if macros:
+        for i, token in enumerate(tokens):
+            if token in macros and tokens[i + 1] == "!":
+                name = tokens[i + 3]
+                definitions[name].add(name)
+                skip.add(i + 3)
+    return definitions, imports, skip, fixtures, gated
+
+
+def item_name(item):
+    for i, tok in enumerate(item):
+        if tok in ("fn", "static"):
+            return item[i + 1 + int(item[i + 1] == "mut")]
+
+
+def export_inventory(ref, tree, cache):
+    definitions, modules, gated = {}, {}, set()
+    qualified = defaultdict(set)
+    for path, text in sources(ref, cache):
+        if not path.endswith(".rs"):
+            continue
+        tokens, _, pairs = lex(text)
+        local, imports, skip, fixtures, host = rust_items(tokens, pairs)
+        shipping = path in tree["files"]
+        if shipping:
+            gated.update(host)
+            for spelling, names in local.items():
+                definitions.update(dict.fromkeys(names, path))
+                if names != {spelling}:
+                    qualified[Path(path).stem, spelling].update(names)
+        modules[path] = (tokens, local, imports, skip, fixtures, shipping)
+    # Also follow simple re-exports such as pages.rs: pub(super) use page::write.
+    for path, (tokens, _, _, skip, _, shipping) in modules.items():
+        if shipping:
+            for i in sorted(skip):
+                if tokens[i] == "use" and tokens[i + 2:i + 3] == ["::"]:
+                    module, item = tokens[i + 1], tokens[i + 3]
+                    if (module, item) in qualified:
+                        qualified[Path(path).stem, item].update(qualified[module, item])
+    uses = {name: set() for name in definitions}
+    for tokens, local, imports, skip, fixtures, shipping in modules.values():
+        for i, token in enumerate(tokens):
+            if i in skip or tokens[i - 1] in ("fn", "static", ".", "let", "as", "const", "mut"):
+                continue
+            if tokens[i + 1:i + 2] in ([":"], ["!"]):
+                continue
+            names = local.get(token)
+            if tokens[i - 1] == "::" and i >= 2:
+                names = qualified.get((tokens[i - 2], token), names)
+            for name in names or (imports.get(token, token),):
+                if name not in uses:
+                    continue
+                if not shipping or i in fixtures or name in gated:
+                    uses[name].add("tests")
+                else:
+                    uses[name].add("extern" if token in imports else "rust")
+    for name, kind in callers.native_uses(ref, definitions.keys(), cache):
+        uses[name].add("tests" if name in gated else kind)
+    return callers.inventory(definitions, uses), definitions
+
+
 def clippy_counts(lines, *, operations=None, crates=()):
     # The sweep needs only the Clippy diagnostics. The gate also records zero
     # counts for libraries Cargo actually checked, including fresh artifacts.
@@ -1127,6 +1231,8 @@ def report(old, new, errors, as_json, result):
                 if label == "after" or row != new[scope]["files"].get(path):
                     print(label, scope, path, *(f"{k}={v}" for k, v in sorted(row.items())))
             print(label, scope, "total", *(f"{k}={v}" for k, v in tree[scope]["total"].items()))
+        if "export_callers" in tree["production"]:
+            print(label, "export callers", tree["production"]["export_callers"]["counts"])
         for name, deps in sorted(tree["production"]["crates"].items()):
             print(label, name, "uses", *deps)
         for lint, value in tree["production"].get("clippy", {}).items():
@@ -1285,7 +1391,17 @@ def evaluate(args, base, tip, cache, measured):
             if not args.clippy and args.action == "check":
                 # Fast source checks retain the committed count without remeasuring.
                 new["production"]["bare_ops"] = baseline["bare_ops"]
-    growth = operation_growth(baseline, new["production"])
+    growth = list(operation_growth(baseline, new["production"]))
+    if args.action != "compare":
+        # A lock records the inventory but grants no source credit.
+        if base not in cache:
+            cache[base] = export_inventory(base, baseline, cache)
+        previous, _ = cache[base]
+        if tip not in cache:
+            cache[tip] = export_inventory(tip, new["production"], cache)
+        current, paths = cache[tip]
+        new["production"]["export_callers"] = current
+        growth.extend(callers.growth(previous, current, paths))
     result, errors, layers = budget.evaluate(before, after, base, tip, action=args.action, extra=growth)
     new["grandfathered"] = [p for p in unreasoned(new["fixtures"])
                              if renamed.get(p, p) in fixture_base["grandfathered"]]

@@ -147,6 +147,21 @@ For an expected increase, add one JSON file per counter under
 {"unit":"P1","counter":"unsafe","amount":1,"reason":"Read one device register in the platform adapter"}
 ```
 
+The production lock also splits export names by caller. Priority is native
+(src, lib or the pinned SDK), ordinary Rust, only foreign Rust declarations,
+only tests, then no caller found. A function address counts as a use.
+The four non-native groups list their names. A name entering one costs one
+`export_rust`, `export_extern`, `export_tests` or `export_none` allowance,
+even if a different name leaves. The original export-site budget still applies.
+Leaving a group or gaining a native caller costs no caller allowance.
+
+The scan reads local Git objects, including the SDK revision, and worktree
+files for an uncommitted comparison. It recognizes direct spellings,
+simple qualified uses, the local export macros with the name first,
+test-only Rust items and common native host guards. Aliases, generated
+code and more complex conditional compilation can hide or add matches.
+The split describes source references. Check the ELF for linked size.
+
 For an increase in bare unsafe operations, use a counter such as
 `bare_ops:xp-ffi` with the exact increase in that crate. A fall in another
 crate gives no credit. Step reads the committed per-crate counts in

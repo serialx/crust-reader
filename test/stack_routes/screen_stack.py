@@ -11,7 +11,7 @@ import re
 import struct
 
 from widget_selectors import CURSOR_TAKE, LABEL_BLOCK, prove as prove_widget_selectors
-from compare_routes import RETIRED, UNRECORDED
+from compare_routes import KEYBOARD as KEYBOARD_OWNER, MODES, RETIRED, TRANSFER, UNRECORDED
 import list_frame
 import settings_rows
 import settings_theme
@@ -233,6 +233,9 @@ def audit(out, reference, mode, tool_prefix="riscv32-esp-elf-", *, gh_release=Fa
                 chain=row["chain"],
             )
     frame = image.frame
+    if mode == "release" and not gh_release:
+        # The unit audit has no comparison ELF. Check the shared names now.
+        check_capture_pins(image)
     suffix = defaultdict(list)
     physical = read(out / "sleep/RESULT.json")
     assert physical["elf_sha256"] == image.digest
@@ -1200,13 +1203,59 @@ def bind_prepared(im, indirect, widget_targets, replay_skips):
 
 
 START = "xp_ffi::app::startup::Startup>::"
+START_PRESENT = "xp_ffi::app::startup::present"
 KO_PRESENT = "xp_ffi::app::koreader_view::paint::present"
+CHROME_RENDER = "<xp_ffi::app::scene::simple::Chrome>::render"
+VALIDATE = "xp_ui::draw::validate"
+VALID_SINK = "<xp_ui::ffi::Raster as xp_ui::draw::Sink>::resource_valid"
+APP_PAINT = "xp_ffi::app::text_paint::paint"
+TEXT_DRAW = "xp_ffi::app::scene::text"
+DRAW_FOOTER = "<xp_ffi::app::abi::Resources>::draw_footer"
+SCREEN = "xp_native_simple_screen"
+RELEASE = "xp_native_simple_release"
+NEXT_BAND = "xp_native_simple_next_band"
+CHROME = "xp_native_simple_chrome"
+FONT_BEGIN = "xp_font_screen_begin"
+FONT_END = "xp_font_screen_end"
+FONT_SEAL = "xp_font_screen_seal"
+TAKE = "xp_prepared_take"
+CONSTRUCTOR = P + "SimpleScreenPresentation("
+DESTRUCTOR = P + "~SimpleScreenPresentation("
+PAINT_CHROME = P + "paintChrome("
+PREPARE_HEADER = P + "prepareHeader("
+PREPARE_BANDS = P + "prepareBands()"
+BEGIN_COMPARISON = P + "beginComparison()"
+COMPARISON_BAND = P + "nextComparisonBand()"
+END_COMPARISON = P + "endComparison()"
+PAINT_HEADER = "PreparedHeader::paint("
+CAPTURE_HEADER = "PreparedHeader::capture("
+BEGIN_PREPARATION = "PreparedScreenText::beginPreparation()"
+FINISH_PASS = "PreparedScreenText::finishPass()"
+BEGIN_BAND = "PreparedScreenText::beginBand()"
+BUTTON_HINTS = "::drawButtonHints("
+ROOT = Path(__file__).resolve().parents[2]
+FFI = ROOT / "rust/crates/xp-ffi/src"
 
 
-def simple_owners(im):
+def simple_owners(im, *, default=False):
     """Every caller of the comparison capture with its two Paint callbacks."""
+    if default:
+        # try_paint is compiled out. Recover the concrete view types from
+        # the linked host methods, excluding their nested paint functions.
+        owners = [START_PRESENT, KO_PRESENT, TRANSFER, MODES]
+        for prefix, count in (
+            ("<xp_ffi::app::dialog::NativeHost as xp_ui::utility::owner::Host>::paint", 2),
+            ("<xp_ffi::app::settings::NativeHost as xp_ui::settings::root::Host>::paint", 1),
+            (KEYBOARD_OWNER, 1),
+        ):
+            matches = [n for n in im.frame if n.startswith(prefix + "::<")]
+            if len(matches) != count:
+                raise ValueError(f"Expected {count} comparison owners for {prefix}, found {matches}")
+            owners.extend(matches)
+    else:
+        owners = [n for n in im.blocks if SIMPLE in im.outgoing(n) and n != SIMPLE]
     found = {}
-    for owner in (n for n in im.blocks if SIMPLE in im.outgoing(n) and n != SIMPLE):
+    for owner in owners:
         host, sep, view = owner.partition(">::paint")
         if owner.startswith("<xp_ffi::app::dialog::NativeHost as "):
             pair = ("xp_ffi::app::dialog::paint" + view, "xp_ffi::app::dialog::valid" + view)
@@ -1228,6 +1277,66 @@ def simple_owners(im):
     return found
 
 
+def check_rust_pin(path, name):
+    # This is only a declaration check. The comparison link proves the
+    # feature selection, concrete symbol, initializer and indirect edge.
+    function = name.rsplit("::", 1)[-1]
+    if not re.search(r'(?m)^[ \t\w()"]*\bfn\s+' + re.escape(function) + r"\s*\(", path.read_text()):
+        raise ValueError(f"Missing comparison pin {name} in {path}")
+
+
+def check_owner_callbacks(owners, functions):
+    source = {START_PRESENT: "startup.rs", KO_PRESENT: "koreader_view.rs", TRANSFER: "transfer/paint.rs"}
+    for owner, pair in owners.items():
+        for callback in pair:
+            if callback is None:
+                continue
+            if owner in source:
+                if callback.rsplit("::", 1)[0] != owner.rsplit("::", 1)[0]:
+                    raise ValueError(f"Wrong comparison callback {callback} for {owner}")
+                check_rust_pin(FFI / "app" / source[owner], callback)
+            elif callback not in functions:
+                raise ValueError(f"Missing comparison pin {callback} for {owner}")
+
+
+def settings_footer(owner):
+    return owner.split(">::paint")[0] + ">::footer"
+
+
+def check_capture_pins(image):
+    """Catch stale comparison names on the unit's default image without charging any route."""
+    functions = image.frame
+    owners = simple_owners(image, default=True)
+    required = {SCENE_PAINT, RENDER, WALK, RASTER, VALIDATE, VALID_SINK, APP_PAINT, TEXT_DRAW,
+                DRAW_FOOTER, FONT_END, LABEL_BLOCK, CURSOR_TAKE, *owners}
+    missing = required.difference(functions)
+    if missing:
+        raise ValueError(f"Missing comparison pins in default ELF: {sorted(missing)}")
+    check_owner_callbacks(owners, functions)
+    for owner in owners:
+        if "settings::NativeHost" in owner:
+            check_rust_pin(FFI / "app/settings.rs", settings_footer(owner))
+    for name in (SIMPLE, RESOURCE, VALID, CHROME_RENDER):
+        check_rust_pin(FFI / "app/scene/simple.rs", name)
+    for name in (FONT_BEGIN, FONT_SEAL):
+        check_rust_pin(FFI / "font_runtime.rs", name)
+    check_rust_pin(FFI / "app/text_paint/cursor.rs", TAKE)
+    for path, names in (
+        ("src/components/SimpleScreenPresentation.cpp", (
+            CONSTRUCTOR, DESTRUCTOR, PAINT_CHROME, PREPARE_HEADER, PREPARE_BANDS, BEGIN_COMPARISON,
+            COMPARISON_BAND, END_COMPARISON, SCREEN, RELEASE, NEXT_BAND, CHROME)),
+        ("src/components/PreparedHeader.cpp", (PAINT_HEADER, CAPTURE_HEADER)),
+        ("lib/GfxRenderer/PreparedScreenText.cpp", (BEGIN_PREPARATION, FINISH_PASS, BEGIN_BAND)),
+        ("src/components/themes/BaseTheme.cpp", ("BaseTheme" + BUTTON_HINTS,)),
+        ("src/components/themes/lyra/LyraTheme.cpp", ("LyraTheme" + BUTTON_HINTS,)),
+        ("src/components/themes/roundedraff/RoundedRaffTheme.cpp", ("RoundedRaffTheme" + BUTTON_HINTS,)),
+    ):
+        source = (ROOT / path).read_text()
+        for name in names:
+            if not re.search(r"(?m)^(?:[\w*]+ )?" + re.escape(name.split("(")[0]) + r"\s*\(", source):
+                raise ValueError(f"Missing comparison pin {name} in {path}")
+
+
 def owner_prefixes(im, work, routes, names, linked):
     """Task paths to the owners that the recorded route table does not name."""
     render = names(routes["mode-painted-text-0"])
@@ -1235,7 +1344,7 @@ def owner_prefixes(im, work, routes, names, linked):
     enter = "<xp_ffi::app::App as xp_ui::app::Services<xp_ffi::app::Owner>>::enter"
     message = names(routes["r3-message-enter-text"])
     message = message[:message.index(enter) + 1]
-    startup = "xp_ffi::app::startup::present"
+    startup = START_PRESENT
     session = read(work / "web-session.json")["routes"]["render-labels"]
     transfer = session["path"][1:3]
     evidence = session["edges"][0]
@@ -1253,7 +1362,7 @@ def owner_prefixes(im, work, routes, names, linked):
             ("loop", boot[:-1] + linked(enter, "<" + START + "enter", startup)),
             ("render", render[:-1] + linked(render[-1], "<" + START + "render", startup)),
         ],
-        "xp_ffi::app::transfer::paint::prepare": [("render", render + transfer)],
+        TRANSFER: [("render", render + transfer)],
         KO_PRESENT: [
             ("render", render[:-1] + linked(render[-1], editor + "render", editor + "render::{closure#1}",
                                             editor + "build", editor + "present", KO_PRESENT)),
@@ -1265,17 +1374,15 @@ def owner_prefixes(im, work, routes, names, linked):
 
 def capture(out, im, routes, names, record, continuation, linked, indirect, excluded):
     one = im.one
-    chrome = one(P + "paintChrome(")
-    header = one("PreparedHeader::paint(")
-    prepared = one("PreparedHeader::capture(")
+    chrome = one(PAINT_CHROME)
+    header = one(PAINT_HEADER)
+    prepared = one(CAPTURE_HEADER)
     sdk = header_painter(im)
-    next_band = P + "nextComparisonBand()"
-    rust_render = "<xp_ffi::app::scene::simple::Chrome>::render"
     raster = linked(RENDER, WALK, RASTER)
     themes = []
     for table in ("BaseTheme", "LyraTheme", "Lyra3CoversTheme", "RoundedRaffTheme"):
         n, fact = im.slot(table, 16)
-        assert "::drawButtonHints(" in n
+        assert BUTTON_HINTS in n
         im.indirect(chrome, n, "a6", [*im.lines(chrome, r"lw\s+a6,16\(a5\)"), fact])
         themes.append(n)
     assert len(set(themes)) == 3
@@ -1283,10 +1390,10 @@ def capture(out, im, routes, names, record, continuation, linked, indirect, excl
         target, fact = im.slot(table, 8)
         im.indirect(chrome, target, "a5", [fact, *im.lines(chrome, r"lw\s+a5,8\(\w+\)")])
         indirect[chrome].add(target)
-    labels = [n for n in im.frame if n.startswith("xp_native_simple_screen::{lambda")]
+    labels = [n for n in im.frame if n.startswith(SCREEN + "::{lambda")]
     assert len(labels) == 3, labels
     for fn in labels:
-        im.indirect(chrome, fn, "a5", im.initializer("xp_native_simple_screen", fn))
+        im.indirect(chrome, fn, "a5", im.initializer(SCREEN, fn))
         indirect[chrome].add(fn)
     linked(chrome, prepared)
     linked(chrome, header, *[n for n in [prepared_header(im)] if n != header], sdk)
@@ -1300,37 +1407,29 @@ def capture(out, im, routes, names, record, continuation, linked, indirect, excl
             elif n in themes:
                 continuation(label + "/sealed/" + n, task, prefix + [chrome], n, sealed=True)
 
-    constructor = one(P + "SimpleScreenPresentation(")
-    destructor = one(P + "~SimpleScreenPresentation(")
-    linked("xp_native_simple_screen", constructor, "xp_font_screen_begin")
-    linked("xp_native_simple_release", destructor, "xp_font_screen_end")
+    linked(SCREEN, one(CONSTRUCTOR), FONT_BEGIN)
+    linked(RELEASE, one(DESTRUCTOR), FONT_END)
     owners = simple_owners(im)
-    validate = "xp_ui::draw::validate"
-    valid_sink = "<xp_ui::ffi::Raster as xp_ui::draw::Sink>::resource_valid"
-    valid_path = linked(RENDER, validate, valid_sink)
-    im.indirect(valid_sink, VALID, "a3", im.initializer(SIMPLE, VALID))
-    app_paint = "xp_ffi::app::text_paint::paint"
-    text_draw = "xp_ffi::app::scene::text"
-    im.edge(text_draw, app_paint)
-    im.initializer(rust_render, text_draw)
+    valid_path = linked(RENDER, VALIDATE, VALID_SINK)
+    im.indirect(VALID_SINK, VALID, "a3", im.initializer(SIMPLE, VALID))
+    im.edge(TEXT_DRAW, APP_PAINT)
+    im.initializer(CHROME_RENDER, TEXT_DRAW)
     im.raster_resource(RESOURCE, im.initializer(SIMPLE, RESOURCE))
-    im.edge(RESOURCE, "xp_native_simple_chrome")
-    im.edge("xp_native_simple_chrome", chrome)
+    im.edge(RESOURCE, CHROME)
+    im.edge(CHROME, chrome)
     im.initializer(SIMPLE, VALID)
-    renderer = linked(SIMPLE, rust_render, RENDER)
-    for a, b in ((rust_render, RENDER), (RASTER, RESOURCE), ("xp_native_simple_chrome", chrome), (chrome, header)):
+    renderer = linked(SIMPLE, CHROME_RENDER, RENDER)
+    for a, b in ((CHROME_RENDER, RENDER), (RASTER, RESOURCE), (CHROME, chrome), (chrome, header)):
         im.prove_restored(a, b)
     extra = owner_prefixes(im, out / "stack/candidate/default", routes, names, linked)
     # Keep the two DRAWNT paths visible even when a larger sibling wins
     # next_band's maximum. The older comparison image has neither helper.
     lifecycle = {}
-    band = (SIMPLE, "xp_native_simple_next_band")
+    band = (SIMPLE, NEXT_BAND)
     if LABEL_BLOCK in im.frame:
-        lifecycle["label-block"] = linked(*band, P + "beginComparison()",
-                                          "PreparedScreenText::beginPreparation()", LABEL_BLOCK)
-    if "xp_prepared_take" in im.frame:
-        lifecycle["finish-cursor"] = linked(*band, next_band, "PreparedScreenText::finishPass()",
-                                            "xp_prepared_take", CURSOR_TAKE)
+        lifecycle["label-block"] = linked(*band, BEGIN_COMPARISON, BEGIN_PREPARATION, LABEL_BLOCK)
+    if TAKE in im.frame:
+        lifecycle["finish-cursor"] = linked(*band, COMPARISON_BAND, FINISH_PASS, TAKE, CURSOR_TAKE)
     for owner, callbacks in sorted(owners.items()):
         for dispatcher, slot, callback in ((RESOURCE, 16, callbacks[0]), (VALID, 12, callbacks[1])):
             if callback is None:
@@ -1340,22 +1439,21 @@ def capture(out, im, routes, names, record, continuation, linked, indirect, excl
         paint_callback, valid_callback = callbacks
         im.edge(owner, SIMPLE)
         im.edge(owner, SCENE_PAINT)
-        source_roots = [app_paint] if paint_callback and app_paint in im.outgoing(paint_callback) else []
+        source_roots = [APP_PAINT] if paint_callback and APP_PAINT in im.outgoing(paint_callback) else []
         if "settings::NativeHost" in owner:
             # The settings callback releases its header frame before entering the four-label footer.
-            footer = owner.split(">::paint")[0] + ">::footer"
+            footer = settings_footer(owner)
             im.edge(paint_callback, footer)
             im.prove_restored(paint_callback, footer)
             assert (paint_callback, footer) in im.restored
-            draw_footer = "<xp_ffi::app::abi::Resources>::draw_footer"
-            im.edge(footer, draw_footer)
+            im.edge(footer, DRAW_FOOTER)
             im.raster_resource(paint_callback, im.initializer(owner, paint_callback))
             for label, row in routes.items():
                 chain = names(row)
-                if label.startswith("s1-render-footer-") and draw_footer in chain:
+                if label.startswith("s1-render-footer-") and DRAW_FOOTER in chain:
                     start = chain[:chain.index(RASTER) + 1]
                     record("settings/root-footer/" + label, row["task"],
-                           start + [paint_callback, footer] + chain[chain.index(draw_footer):], label)
+                           start + [paint_callback, footer] + chain[chain.index(DRAW_FOOTER):], label)
         candidates = [(label, names(r)) for label, r in routes.items() if r["task"] in LIMITS and owner in names(r)]
         assert bool(candidates) != (owner in extra), owner
         for label, chain in candidates:
@@ -1363,7 +1461,7 @@ def capture(out, im, routes, names, record, continuation, linked, indirect, excl
                 continue
             prefix = chain[: chain.index(owner) + 1]
             converted = prefix + renderer[:-1] + raster
-            if RASTER in chain and chain[chain.index(RASTER) + 1 :][:1] == [text_draw]:
+            if RASTER in chain and chain[chain.index(RASTER) + 1 :][:1] == [TEXT_DRAW]:
                 record("direct-text/" + label, routes[label]["task"],
                        converted + chain[chain.index(RASTER) + 1 :], label)
             if paint_callback in chain and "header" not in label and "footer" not in label:
@@ -1376,25 +1474,25 @@ def capture(out, im, routes, names, record, continuation, linked, indirect, excl
             for stage, chain in lifecycle.items():
                 record(owner_key + "/" + stage, task, prefix + chain)
             converted = prefix + renderer[:-1] + raster
-            qualify_chrome(owner_key, converted + [RESOURCE, "xp_native_simple_chrome"], task)
+            qualify_chrome(owner_key, converted + [RESOURCE, CHROME], task)
             if paint_callback:
                 continuation(owner_key + "/source-entry", task, converted + [RESOURCE], paint_callback)
             for root in source_roots:
                 continuation(owner_key + "/sealed/" + root, task, converted + [RESOURCE, paint_callback], root, sealed=True)
                 continuation(owner_key + "/forward/" + root, task, converted + [RESOURCE, paint_callback], root)
             continuation(owner_key + "/validate", task, prefix + renderer[:-1] + valid_path + [VALID], valid_callback)
-            for n in ("xp_native_simple_screen", "xp_native_simple_release", "xp_native_simple_next_band"):
+            for n in (SCREEN, RELEASE, NEXT_BAND):
                 im.edge(SIMPLE, n)
                 continuation(owner_key + "/" + n, task, prefix + [SIMPLE], n)
     for a, b in (
-        ("xp_native_simple_next_band", next_band),
-        ("xp_native_simple_release", P + "endComparison()"),
-        ("xp_native_simple_screen", one(P + "prepareHeader(")),
-        ("xp_native_simple_next_band", P + "beginComparison()"),
-        (P + "beginComparison()", P + "prepareBands()"),
-        (next_band, "PreparedScreenText::finishPass()"),
-        (next_band, "PreparedScreenText::beginBand()"),
-        (P + "prepareBands()", "xp_font_screen_seal"),
+        (NEXT_BAND, COMPARISON_BAND),
+        (RELEASE, END_COMPARISON),
+        (SCREEN, one(PREPARE_HEADER)),
+        (NEXT_BAND, BEGIN_COMPARISON),
+        (BEGIN_COMPARISON, PREPARE_BANDS),
+        (COMPARISON_BAND, FINISH_PASS),
+        (COMPARISON_BAND, BEGIN_BAND),
+        (PREPARE_BANDS, FONT_SEAL),
     ):
         im.edge(a, b)
 

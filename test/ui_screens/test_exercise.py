@@ -18,17 +18,18 @@ class ExerciseTests(unittest.TestCase):
     def test_source_reach_and_machines(self):
         data = json.loads((select_cases.HERE / 'coverage.json').read_text())
         paired = select_cases.paired_cases
-        cases = set(exercise.CASES)
+        cases = set(exercise.CASES) - {settings.X4_SLEEP}
         self.assertEqual(set(paired(set(), data, 'full', ['x3'])), cases)
         self.assertEqual(set(paired(set(), data, 'core', ['x3'])), cases)
-        self.assertFalse(paired(set(), data, 'full', ['x4']))
+        self.assertEqual(paired(set(), data, 'full', ['x4']), [settings.X4_SLEEP])
+        self.assertEqual(set(paired(set(), data, 'core', ['x3', 'x4'])), set(exercise.CASES))
         self.assertFalse(paired({'README.md'}, data, 'cases', ['x3']))
         for path, expected in (
-            ('rust/crates/xp-ffi/src/app/epub/children/text.rs', [settings.SPACING]),
+            ('rust/crates/xp-ffi/src/app/epub/children/text.rs', [settings.SPACING, settings.TEXT_SLEEP, settings.BOOK_SLEEP, settings.MENU_SLEEP]),
             ('rust/crates/xp-ffi/src/app/settings/section.rs',
              [*exercise.PICTURES, settings.DICTIONARY, settings.POST, settings.TRANSFER, settings.UPDATE]),
             ('rust/crates/xp-ffi/src/app/settings/section/edits.rs', [*exercise.PICTURES, settings.DICTIONARY]),
-            ('rust/crates/xp-ffi/src/settings/table.rs', settings.STOPS),
+            ('rust/crates/xp-ffi/src/settings/table.rs', set(settings.STOPS) - set(settings.SLEEP)),
             ('rust/crates/xp-ffi/src/app/updates/fonts.rs',
              [exercise.OTA, exercise.FONT, exercise.CANCEL, exercise.REPLAY, settings.UPDATE]),
             ('rust/crates/xp-ffi/src/app/updates/manifest.rs',
@@ -68,6 +69,13 @@ class ExerciseTests(unittest.TestCase):
                     self.assertEqual(steps[steps.index('heap:popup') + 1:steps.index('shot:selected')],
                                      ['press:down', 'press:confirm', 'wait-quiet:2'])
                     self.assertIn('press:back', steps[steps.index('heap:selected'):steps.index('shot:again')])
+
+    def test_transparent_sleep_rejects_a_missing_page(self):
+        with tempfile.TemporaryDirectory() as folder, patch('presentation_faults.page_kept', return_value=False):
+            with self.assertRaisesRegex(ValueError, 'behind the sleep picture'):
+                settings.check(settings.TEXT_SLEEP, Path(folder), [], [])
+            with self.assertRaisesRegex(ValueError, 'Sleep picture refused'):
+                settings.check(settings.BOOK_SLEEP, Path(folder), [], [{'line': 'left out: page unavailable'}])
 
     def test_dictionary_needs_the_intermediate_write_and_clear(self):
         shots = [('dictionary', 'none', 'Settings'), ('chosen', 'name', 'Settings'), ('cleared', 'none', 'Settings')]

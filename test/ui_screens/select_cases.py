@@ -307,15 +307,13 @@ def select(changed, maps, step, reviews=(), include=(), full=None, machines=DEFA
 
 def paired_cases(changed, data, mode, machines):
     """Extra pairs outside the frozen lane recording. A shared change runs them all."""
-    if 'x3' not in machines:
-        return []
     selected = set()
     for row in data['paired']:
         if mode != 'cases' or any(fnmatchcase(path, pattern) for pattern in row['paths'] for path in changed):
             selected.update(row['cases'])
     if unknown := selected.difference(exercise.CASES):
         raise ValueError(f'Unknown paired cases: {sorted(unknown)}')
-    return sorted(selected)
+    return sorted(core_set.on(selected, machines))
 
 
 def main():

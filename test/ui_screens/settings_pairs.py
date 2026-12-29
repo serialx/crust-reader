@@ -1,4 +1,4 @@
-"""Settings edits and active SD menu fonts on X3. Each stop has a picture and a fresh heap sample."""
+"""Settings edits and active SD menu fonts on X3 and X4. Each stop has a picture and a fresh heap sample."""
 import http.client
 import json
 import os
@@ -9,6 +9,11 @@ import zlib
 import capture
 import stored_card
 
+TEXT_SLEEP = 'exercise/x3-text-sleep'
+MENU_SLEEP = 'exercise/x3-text-sleep-menu-font'
+BOOK_SLEEP = 'exercise/x3-text-sleep-book-font'
+X4_SLEEP = 'exercise/x4-text-sleep'
+SLEEP = (TEXT_SLEEP, MENU_SLEEP, BOOK_SLEEP, X4_SLEEP)
 SPACING = 'exercise/x3-text-spacing-choose'
 DICTIONARY = 'exercise/x3-dictionary-choose'
 TRANSFER = 'exercise/x3-transfer-ui-font'
@@ -24,6 +29,12 @@ SERVER = [DOWN, DOWN, OK, OK, 'wait-log:Web server started']
 
 # Each navigation starts at Home. Never open the book on the dictionary card.
 STOPS = {
+    **{case: [
+        ('page', 'EpubReader', [OK, OK, 'wait-log:Rendered page', 'wait:4']),
+        ('menu', 'EpubReaderMenu', [OK]),
+        ('text', 'TextSettings', [UP, OK]),
+        ('sleep', 'Sleep', ['press:power:1600', 'wait-log:Entering deep sleep']),
+    ] for case in SLEEP},
     SPACING: [
         ('popup', 'TextSettings', [*READER, OK, OK, OK, DOWN, OK]),
         ('selected', 'TextSettings', [DOWN, OK]),
@@ -104,7 +115,7 @@ def run(case, cmd, root, out, err, port):
         env['X4NET'] = '-nic user,model=esp32_wifi,restrict=on'
         if case == POST:
             env['X4NET'] += f',hostfwd=tcp:127.0.0.1:{port}-:80'
-    if case in (SPACING, TRANSFER):
+    if case in (SPACING, TRANSFER, *SLEEP):
         subprocess.run(cmd, stdout=out, stderr=err, env=env, check=True)
         return
 
@@ -141,7 +152,31 @@ def run(case, cmd, root, out, err, port):
             raise RuntimeError(f'Capture failed in {root}')
 
 
+def sleep_card(case, root):
+    import fixtures
+    kind = {MENU_SLEEP: '+sd-ui-font', BOOK_SLEEP: '+sd-font'}.get(case, '')
+    assets = fixtures.prepare(root, 'reader+overlay' + kind)
+    config = dict(sleepScreen=7, readerMenuStyle=0, orientation=0, dictionaryName='Oracle')
+    if case == MENU_SLEEP:
+        config.update(uiFontFamilyName=FAMILY)
+    if case == BOOK_SLEEP:
+        config.update(sdFontFamilyName=FAMILY, fontSize=14)
+    capture.save(root / 'settings.json', config)
+    capture.save(root / 'state.json', dict(showBootScreen=True))
+    return assets + [(root / file, '/.crosspoint') for file in ('settings.json', 'state.json')], steps(case)
+
+
 def check(case, root, shots, logs):
+    if case in SLEEP:
+        from presentation_faults import page_kept
+        if case == MENU_SLEEP:
+            capture.check_ui_font(logs, FAMILY)
+        if any('left out:' in e['line'] for e in logs):
+            raise ValueError('Sleep picture refused')
+        folder = root / 'run/shots'
+        if not page_kept(folder / 'text.png', folder / 'sleep.png'):
+            raise ValueError('Expected the Text Settings page behind the sleep picture')
+        return dict(files=stored_card.record(root))
     saved = json.loads(settings(root))
     result = dict(files=stored_card.record(root))
     pixels = {name: digest for name, digest, _ in shots}

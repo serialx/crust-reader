@@ -411,8 +411,8 @@ Each section of an X3 plan is the X3 part of the same section with both machines
 | --- | --- | --- |
 | Inventory, all of it under `--full` | 2,159 | 3,534 |
 | Guards, in every plan | 66 | 85 |
-| Core set | 499 | 1,367 |
-| Lane set | 60 | 60 |
+| Core set | 514 | 1,382 |
+| Lane set | 57 | 57 |
 
 A line `# changed file, no case on x3` names a mapped group that has only X4 cases.
 Naming such a group with `--review` or `--include` fails without `--machines x3 x4`.
@@ -523,18 +523,11 @@ machines. It refuses a set that lacks a group on one of them, and it does not as
 in an X3 plan. A recording of X3 alone is enough: the X4 cases are then `unmeasured`, so an X3
 plan does not have them and a plan with X4 has them all.
 
-The step 55 set uses the REL9 X3 recordings of release candidate `9af93919f`.
-The image hashes identify the heap-trace BIN and its matching ELF. The 499
-chosen cases cover all 97,372 blocks and 11,492 functions executed by the
-1,623 X3 cases in that recording. They took 27.0 % of the recorded time.
+The step 63 set uses the `ui_oracle` image of `1449dd888`. All 1,623 X3 cases
+ran on one Mac mini with the BIN, ELF and emulator identity in
+[core_set.json](core_set.json). The 514 chosen cases cover all 97,592 blocks
+and 11,521 functions executed by the matrix. They took 27.2 % of the recorded time.
 All 868 X4 cases are `unmeasured` and run when X4 is requested.
-
-The original 1,541 X3 runs and 20 additions used the emulator identity in
-[core_set.json](core_set.json). Another 62 used the same emulator, ROM, heap
-plugin and block recorder on a second Mac. Its panel recorder had SHA-256
-`6373374ee2a242fdca30415c380f2f6c3b3f4835ee3b82ab0dfb4695be4b3651`.
-All 82 additions used the same REL9 BIN and ELF for coverage. The separate
-comparison runs on `fad857f3b` supplied the repeatability checks only.
 
 The file keeps the step, revision, image hashes and emulator identity of the
 recording, a digest of each group and the counts.
@@ -553,7 +546,7 @@ until the next recording.
 ```sh
 python3 test/ui_screens/core_set.py record --build BUILD --emulator-identity EMULATOR_JSON --out OUT --jobs 4
 python3 test/ui_screens/core_set.py derive OUT/records --elf BUILD/firmware.elf \
-  --emulator-identity EMULATOR_JSON --step 44 --revision COMMIT
+  --emulator-identity EMULATOR_JSON --step 63 --revision COMMIT
 ```
 
 - The selector refuses a set that is more than eight steps older than the
@@ -646,11 +639,11 @@ retry. Use a Python-enabled RISC-V GDB for these cases.
 
 The prefixed supplement families (launch, update, sleep, wake, web and the
 others) are captured by other runners, so the core set cannot hold them.
-[lane_set.json](lane_set.json) lists the 60 supplement cases that a `core` plan
-runs as its `lane` section. The step 55 list uses the same REL9 candidate
-`9af93919f` and its sleep and loopback variants. The 60 cases reach all
-2,037 additional functions in the main image that the 536 X3 supplement
-cases reached beyond the capture.py matrix.
+[lane_set.json](lane_set.json) lists 57 supplement cases for a `core` plan.
+Cases already in the guards run there. The step 63 recording used the same
+`ui_oracle` image of `1449dd888` and its sleep and loopback variants.
+The 57 cases reach all 1,967 additional functions in the main image that
+the 536 X3 cases in 17 families reached beyond the capture.py matrix.
 The file keeps the functions that each case adds and a digest of each family.
 
 **What is weaker.** The list counts functions once, not three times, and no code
@@ -664,6 +657,7 @@ lane case; the selector still prints it as `supplement, in part`.
 | --- | --- |
 | `timeout/`, `web/x3-transfer-abort-chunk`, `wake/x4-o0-d0-auto-xtc` | [guard_pair.py](guard_pair.py) |
 | `opds/` without `-search` | [opds_download.py](opds_download.py) |
+| `service/` | [plugin_service.py](plugin_service.py) |
 | `sync/` | [sync_lane.py](sync_lane.py) |
 | all others | [lanes.py](lane_kit/lanes.py) of the integration kit |
 
@@ -726,7 +720,7 @@ python3 test/ui_screens/lane_kit/lanes.py run --repo . --ui UI --sleep SLEEP --l
 python3 test/ui_screens/core_set.py attach --emulator-identity EMULATOR_JSON --records LANES \
   --label timeout/x3-o0-d0-down -- test/ui_screens/guard_pair.py timeout/x3-o0-d0-down ...
 python3 test/ui_screens/core_set.py derive-lanes RECORDS LANES --elf UI/firmware.elf \
-  --elf SLEEP/firmware.elf --elf LOOP/firmware.elf --step 47 --revision COMMIT
+  --elf SLEEP/firmware.elf --elf LOOP/firmware.elf --step 63 --revision COMMIT
 ```
 
 The selector refuses the list when it is more than eight steps old, when a

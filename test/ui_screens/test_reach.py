@@ -24,6 +24,8 @@ class ReachTests(unittest.TestCase):
                  'test/stack_routes/linked.py', 'test/replay_ownership/h10/probe.rs',
                  'test/ui_network/usb_effects.rs', 'scripts/rust_ports/policy.txt',
                  'scripts/rust_ports/ports.lock', 'scripts/rust_size.py', 'scripts/gate.py',
+                 'scripts/board_sizes.py', 'scripts/board_sizes.tsv', 'scripts/check_board_features.py',
+                 'test/test_board_features.py', 'test/test_firmware_size.py',
                  'scripts/pio_check.py', 'scripts/check_cached_build.py', 'test/no_crash_report.py',
                  'test/test_build_cost_tools.py', 'test/ui_screens/network_heap.py',
                  'test/ui_screens/test_network_heap.py', 'test/ui_screens/core_set.py',

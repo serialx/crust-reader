@@ -138,8 +138,8 @@ extern "C" {
     static XP_HEADER_ICONS: [*const u8; 3];
 }
 
-// The definition already published Back at preparation. Only a live Library
-// records a single image per button. Other plans retain the per-pixel charge.
+// The definition already published Back at preparation. Library and its sleep
+// copy record one image per button. Other plans retain the per-pixel charge.
 #[inline(never)]
 pub(in crate::app) unsafe fn xp_native_header_actions(
     back: Rect,
@@ -375,7 +375,9 @@ pub(in crate::app) unsafe fn header(
     // lends its aligned capture scratch exclusively for this recording.
     const { assert!(core::mem::align_of::<Frame>() <= core::mem::align_of::<usize>()) };
     let mut owned;
-    let record = matches!(source, Source::Library(..));
+    // The sleep copy must reproduce the same icon and battery operations as
+    // the displayed Library. Only the live header can lend scratch or publish hits.
+    let record = library;
     let mut publish = None;
     let mut frame = if let Source::Library(hits, first) = source {
         if first {

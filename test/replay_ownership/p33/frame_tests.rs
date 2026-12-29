@@ -1,7 +1,8 @@
 //! The cases of frame.rs, inside the list module.
+use crate::app::epub::children::list::HeaderSample;
 use super::layered::{self as frame, Installed, Published, Style, Underlay, Window};
 use super::layers::{Receipt, Refusal};
-use super::leaves::{Custom, Header, Leaf};
+use super::leaves::{self, Custom, Header, Leaf};
 use super::sleep_copy::{self, Commands, First};
 use super::{Operations, Raw, Rows};
 use crate::app::{popup::Facts, App, Leaves, Resources};
@@ -93,7 +94,7 @@ unsafe extern "C" fn visitor(raw: Raw, rows: *mut Rows) {
     });
 }
 
-unsafe fn counted<R>(f: impl FnOnce() -> R) -> R {
+fn counted<R>(f: impl FnOnce() -> R) -> R {
     COUNTING.set(true);
     let out = f();
     COUNTING.set(false);
@@ -380,7 +381,99 @@ fn recorded(status: usize) -> Vec<String> {
     all.into_iter().filter(|e| !e.ends_with("scope") && e != "end" && e != "status").collect()
 }
 
+/// Record the shown Library header, then compare both recordings of its owned copy.
+unsafe fn library_copy(shown: &Receipt) {
+    use super::leaves::Source;
+    use crate::app::library_list::session::HeaderHits;
+
+    reset();
+    let mut header = command(Kind::Bitmap, 900);
+    header.style = 2; // Search
+    header.rect = Rect { x: 0, y: 0, w: 528, h: 84 };
+    let sample = HeaderSample { percentage: 82, charging: 1, ..HeaderSample::default() };
+    let live = {
+        let mut hits = HeaderHits {
+            controls: Default::default(),
+            count: 0,
+            scratch: std::mem::MaybeUninit::uninit(),
+        };
+        let mut plan = crate::ui_plan::Plan(0x11);
+        assert!(leaves::header(
+            &mut plan, &header, Rect { x: 0, y: 0, w: 528, h: 792 }, &Header::titled(c"Red".as_ptr().cast()),
+            &mut Some(sample), Source::Library(&mut hits, true),
+        ));
+        assert!(hits.count > 0);
+        recorded(0)
+    };
+    assert!(live.iter().any(|s| s == "search image"));
+    assert!(live.iter().any(|s| s.starts_with("image5 mode0 flags2 ")));
+
+    // As in displayed::library_title, a status sample followed by a title.
+    // 82 ('R') makes the fixture treat this text as RAM.
+    let copy = || {
+        let mut title = vec![0; size_of::<HeaderSample>()];
+        title[..2].copy_from_slice(&sample.percentage.to_ne_bytes());
+        title[2] = sample.charging;
+        title.extend_from_slice(b"Red");
+        counted(|| sleep_copy::described(
+            &APP, &[CLEAR, header], shown, Some(sample), Underlay::Standard, First::Now, 0x55 as Raw,
+            &mut |_| Some(Leaf::Custom(Custom {
+                draw: xp_library_header_leaf, text: Text::from_bytes(&title), words: [0; 2],
+            })),
+        ))
+    };
+
+    // Refuse each allocation through the first freeze. No failed attempt
+    // publishes a handle or leaves a live block.
+    for request in 1.. {
+        reset();
+        DENY.set(request);
+        if copy() {
+            DENY.set(0);
+            println!("Refused each of {} Library copy blocks", request - 1);
+            assert!(request > 5);
+            break;
+        }
+        assert!(world(|w| w.adopted.0.is_null()));
+    }
+    assert_eq!(recorded(0), live);
+    let (raw, ops) = world(|w| w.adopted);
+    let ops = &*ops;
+    for pass in 0..2 {
+        if pass == 1 {
+            // The title and the header hits are gone. Prepare for the artwork.
+            let empty = LIVE.get();
+            for request in 1.. {
+                DENY.set(request);
+                if counted(|| ops.prepare.unwrap()(raw)) {
+                    DENY.set(0);
+                    break;
+                }
+                assert_eq!(LIVE.get(), empty);
+                assert!((ops.band)(raw, 0, 80).is_null());
+                events();
+            }
+            assert_eq!(recorded(0), live);
+        }
+        assert!(!(ops.band)(raw, 0, 80).is_null());
+        counted(|| ops.release_pixels.unwrap()(raw));
+        assert_eq!(ops.bytes.unwrap()(raw), 0);
+        assert!((ops.band)(raw, 0, 80).is_null());
+    }
+    counted(|| (ops.release)(raw));
+    reset();
+    world(|w| w.move_during_record = true);
+    assert!(!copy());
+    assert!(world(|w| w.adopted.0.is_null()));
+    reset();
+    world(|w| w.list ^= 1);
+    assert!(!copy());
+    assert!(world(|w| w.adopted.0.is_null()));
+    reset();
+}
+
 unsafe fn copies(shown: &Receipt) {
+    library_copy(shown);
     let mut receipt = *shown;
     receipt.commands = RICH.len() as u16;
     let popups = [LABEL];

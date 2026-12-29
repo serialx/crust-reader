@@ -1046,10 +1046,14 @@ of how many different characters the page contains.
 If Crust cannot keep the page, it shows the default sleep screen.
 Previously it could put the sleep picture over a white background.
 
-This also affects a small BMP over the Library with an SD card font.
-CrossPoint 2.1.0 shows the Library behind the picture. In all eight X3
-tests below, Crust used to show white around the picture and now shows
-the default sleep screen.
+With **Transparent** sleep, Crust now keeps the Library visible behind
+the picture, as CrossPoint 2.1.0 does. This works with the built-in menu
+font and with a font from the SD card. Crust still shows the default
+sleep screen and logs the reason if it runs out of memory, the available
+fonts change during the copy, or the copy cannot reproduce the page.
+
+All eight X3 tests below show the Library behind a 96 × 128 BMP with
+NotoSans from the SD card. They previously showed the default sleep screen.
 
 | Theme | Light mode | Dark mode |
 |---|---|---|

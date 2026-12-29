@@ -5,6 +5,16 @@
   "paired": [
     {
       "paths": [
+        "rust/crates/xp-ffi/src/app/library_list*",
+        "rust/crates/xp-ffi/src/app/epub/children/displayed.rs",
+        "rust/crates/xp-ffi/src/app/scene/list/leaves.rs",
+        "rust/crates/xp-ffi/src/app/scene/list/sleep_copy.rs"
+      ],
+      "cases": ["exercise/x3-library-sleep", "exercise/x3-library-sleep-row", "exercise/x4-library-sleep"],
+      "reason": "Transparent sleep keeps the Library header and rows with the built-in font, including a selected book."
+    },
+    {
+      "paths": [
         "rust/crates/xp-ffi/src/app/epub/children/text*",
         "rust/crates/xp-ffi/src/app/epub/option_popup/text_settings.rs",
         "rust/crates/xp-ffi/src/app/scene/list/sleep_copy.rs"

@@ -1,4 +1,4 @@
-"""Settings edits and active SD menu fonts on X3 and X4. Each stop has a picture and a fresh heap sample."""
+"""Settings edits, Library sleep and active SD menu fonts on X3 and X4. Each stop has a picture and a fresh heap sample."""
 import http.client
 import json
 import os
@@ -17,7 +17,12 @@ PNG_X3 = 'exercise/x3-text-sleep-png'
 PNG_X4 = 'exercise/x4-text-sleep-png'
 FALLBACK_X3 = 'exercise/x3-text-sleep-no-cover'
 FALLBACK_X4 = 'exercise/x4-text-sleep-no-cover'
-SLEEP = (TEXT_SLEEP, MENU_SLEEP, BOOK_SLEEP, X4_SLEEP, PNG_X3, PNG_X4, FALLBACK_X3, FALLBACK_X4)
+LIBRARY = 'exercise/x3-library-sleep'
+LIBRARY_ROW = 'exercise/x3-library-sleep-row'
+LIBRARY_X4 = 'exercise/x4-library-sleep'
+LIBRARY_SLEEP = (LIBRARY, LIBRARY_ROW, LIBRARY_X4)
+READER_SLEEP = (TEXT_SLEEP, MENU_SLEEP, BOOK_SLEEP, X4_SLEEP, PNG_X3, PNG_X4, FALLBACK_X3, FALLBACK_X4)
+SLEEP = READER_SLEEP + LIBRARY_SLEEP
 
 # CrossPoint 2.1.0 has no Crust cache. The old Text Settings fallback stopped
 # before conversion. Successful PNG sleep must add exactly the copy made by
@@ -52,7 +57,12 @@ STOPS = {
         ('menu', 'EpubReaderMenu', [OK]),
         ('text', 'TextSettings', [UP, OK]),
         ('sleep', 'Sleep', ['press:power:1600', 'wait-log:Entering deep sleep']),
-    ] for case in SLEEP},
+    ] for case in READER_SLEEP},
+    **{case: [
+        ('library', 'Library', ['press:down:75', 'wait-quiet:1', OK] +
+         (['wait-quiet:1', DOWN] if case == LIBRARY_ROW else [])),
+        ('sleep', 'Sleep', ['press:power:1600', 'wait-log:Entering deep sleep']),
+    ] for case in LIBRARY_SLEEP},
     SPACING: [
         ('popup', 'TextSettings', [*READER, OK, OK, OK, DOWN, OK]),
         ('selected', 'TextSettings', [DOWN, OK]),
@@ -175,11 +185,13 @@ def sleep_card(case, root):
     kind = {MENU_SLEEP: '+sd-ui-font', BOOK_SLEEP: '+sd-font'}.get(case, '')
     if case in PNG_SLEEP:
         kind = '-png:rgba-' + PNG_SLEEP[case][0]
-    assets = fixtures.prepare(root, 'reader+overlay' + kind)
+    assets = fixtures.prepare(root, 'library+overlay' if case in LIBRARY_SLEEP else 'reader+overlay' + kind)
     # Cover + Transparent falls back to Transparent for the coverless Oracle EPUB.
     mode = 8 if case in (FALLBACK_X3, FALLBACK_X4) else 7
     config = dict(sleepScreen=mode, readerMenuStyle=0, orientation=0, dictionaryName='Oracle')
-    if case in PNG_SLEEP:
+    if case in LIBRARY_SLEEP:
+        config = dict(sleepScreen=7, orientation=0, clockShowInHeader=1, clockFormat=0)
+    if case in PNG_SLEEP or case in LIBRARY_SLEEP:
         suite = json.loads((capture.HERE / 'screens.json').read_text())
         config = dict(suite['settings'], screenInverted=0, **config)
     if case == MENU_SLEEP:
@@ -210,8 +222,9 @@ def check(case, root, shots, logs):
                 raise ValueError('Unexpected overlay cache length')
             return dict(files=files)
         folder = root / 'run/shots'
-        if not page_kept(folder / 'text.png', folder / 'sleep.png'):
-            raise ValueError('Expected the Text Settings page behind the sleep picture')
+        page, title = ('library', 'Library') if case in LIBRARY_SLEEP else ('text', 'Text Settings')
+        if not page_kept(folder / (page + '.png'), folder / 'sleep.png'):
+            raise ValueError(f'Expected the {title} page behind the sleep picture')
         return dict(files=stored_card.record(root))
     saved = json.loads(settings(root))
     result = dict(files=stored_card.record(root))

@@ -1,4 +1,4 @@
-"""Drive a stock X3 button case from the seed and compare the independent chip recording."""
+"""Drive an X3 button case from the seed and compare the independent chip recording."""
 import argparse
 import json
 import os
@@ -35,11 +35,15 @@ def samples(run, busy, inputs):
             raise ValueError(f"unserved input {event['step']}")
     if contacts:
         fields["buttons"] += " " + " ".join(map(str, contacts))
-    fields["until"] = str(release + steps[-1]["guest_ms"] - zero)
-    # fault.py injects Grid directly into guest RAM after the X3 load
-    # discarded it. There is no corresponding board input.
+    if inputs.get("rtc_realtime"):
+        # Preview uses QEMU clock=rt. Sample elapsed wall seconds on the same
+        # timeline as the buttons, independently of accelerated guest time.
+        fields["rtc_seconds"] = " ".join(f"{s['guest_ms']} {int(s['t'])}" for s in steps)
     if inputs["theme"] == 4:
-        raise ValueError("Grid requires the emulator RAM injection")
+        if inputs.get("stored_theme") != 4:
+            raise ValueError("expected an X3 Grid seed")
+        fields["inject_grid"] = "1"
+    fields["until"] = str(release + steps[-1]["guest_ms"] - zero)
     gauge = inputs["gauge_overrides"]
     if gauge.keys() - {"soc"}:
         raise ValueError(f"unserved gauge input {gauge}")
@@ -96,12 +100,18 @@ def pictures(run, events, log):
 
 def check(args, name, parts, root):
     cards = args.cards / name
-    ledger.verify_card(cards / "input.img", {p: key for p, (key, _) in parts["seed"].items()})
-    image = root / "work.img"
-    subprocess.run(["cp", "-c", cards / "input.img", image], check=True)
-    case, events = root / "samples", root / "events"
     run = args.batch / name / name / "run/run.jsonl"
-    case.write_text(samples(run, args.samples / f"{name}.busy", parts["inputs"]))
+    seed = {p: key for p, (key, _) in parts["seed"].items()}
+    drive(args, name, parts, root, run, args.samples / f"{name}.busy",
+          cards / "input.img", cards / "card.img", seed)
+
+
+def drive(args, name, parts, root, run, busy, initial, final, seed):
+    ledger.verify_card(initial, seed)
+    image = root / "work.img"
+    subprocess.run(["cp", "-c", initial, image], check=True)
+    case, events = root / "samples", root / "events"
+    case.write_text(samples(run, busy, parts["inputs"]))
     env = dict(os.environ, CRUST_SIM_HEAP_BYTES=str(args.heap))
     env.pop("CRUST_SIM_REPLAY", None)
     if args.replay:
@@ -113,12 +123,28 @@ def check(args, name, parts, root):
     log = (root / "log").read_text()
     if result.returncode:
         raise ValueError(f"{name} exit {result.returncode}: {log[-200:]} {result.stderr}")
+    if log.count("injected Grid before reload\n") != int(parts["inputs"]["theme"] == 4):
+        raise ValueError(f"{name}: wrong Grid injection count")
     report = compare(args.tools, events, log, parts["panel"])
     if args.replay:
         pictures(run, events, log)
     ledger.verify_card(image, parts["card"])
-    subprocess.run(["cmp", image, cards / "card.img"], check=True)
+    subprocess.run(["cmp", image, final], check=True)
     print(name, "complete", report, flush=True)
+
+
+def repeat(args, name, parts, execute=check):
+    first = None
+    for _ in range(args.runs):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            execute(args, name, parts, root)
+            # Both cards are compared byte for byte to the same final image.
+            # Compare the raw bus events and all replay buffers between runs too.
+            actual = {p.name: ledger.sha(p) for p in root.glob("events*")}
+            if first is not None and actual != first:
+                raise ValueError(f"{name}: different panel events or replays on repeat")
+            first = actual
 
 
 def main():
@@ -127,11 +153,11 @@ def main():
         parser.add_argument("--" + key, type=Path, required=True)
     parser.add_argument("--heap", type=int, required=True, help="DRAM budget in bytes")
     parser.add_argument("--replay", action="store_true", help="observe the displayed source under RenderGuard")
+    parser.add_argument("--runs", type=int, choices=(1, 2), default=1)
     parser.add_argument("names", nargs="+")
     args = parser.parse_args()
     for name, parts in ledger.records(args.batch, args.build, args.names):
-        with tempfile.TemporaryDirectory() as work:
-            check(args, name, parts, Path(work))
+        repeat(args, name, parts)
 
 
 if __name__ == "__main__":

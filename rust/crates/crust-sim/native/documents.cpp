@@ -10,6 +10,7 @@
 #include <mutex>
 #include <utility>
 
+#include "../../../../test/settings_grid/Injection.h"
 #include "boot.h"
 
 struct HostStore {
@@ -36,8 +37,6 @@ bool append(void* ctx, const uint8_t* bytes, size_t n) {
   return true;
 }
 }  // namespace
-
-uint8_t language;
 
 bool board[XP_SETTINGS_CLOCK + 1];
 
@@ -152,7 +151,7 @@ void loadDocuments() {
   call("xp_recent_load");
   xp_recent_load();
   call("xp_i18n_select_language");
-  language = xp_i18n_select_language(language, settings[Field::language]);
+  selectLanguage();
   call("xp_ko_storage");
   auto* account = new (ko::xp_ko_storage()) ko::AccountSlots;
   new (account->slots) ko::Text();
@@ -164,6 +163,7 @@ void loadDocuments() {
   xp_tokens_load();
   call("xp_passphrases_load");
   xp_passphrases_load();
+  if (sample.injectGrid) injectGridBeforeReload();
   reloadTheme();
   call("xp_plugin_refresh");
   xp_plugin_refresh(settings[Field::pluginsEnabled] != 0);

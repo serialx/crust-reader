@@ -20,6 +20,10 @@ struct Contact {
   uint32_t tick, mask;
 };
 std::vector<Contact> contacts;
+struct RtcSample {
+  uint32_t tick, seconds;
+};
+std::vector<RtcSample> rtcSeconds;
 std::vector<uint32_t> ticks;
 size_t cursor;
 uint32_t now, pending, changed, stable, holdMs;
@@ -177,6 +181,17 @@ void readCase(const char* path) {
     check(result.ec == std::errc{} && result.ptr == start + 2, "defaults byte");
   }
   if (in >> line) {
+    if (line == "inject_grid") {
+      check(bool(in >> sample.injectGrid >> line) && sample.injectGrid, "Grid injection");
+    } else if (line == "rtc_seconds") {
+      std::getline(in, line);
+      row = std::istringstream(line);
+      for (RtcSample s; row >> s.tick;) {
+        check(bool(row >> s.seconds) && (rtcSeconds.empty() || s.tick >= rtcSeconds.back().tick), "RTC sample");
+        rtcSeconds.push_back(s);
+      }
+      check(row.eof() && !rtcSeconds.empty() && bool(in >> line), "RTC samples");
+    }
     check(line == "until" && bool(in >> endTick) && endTick > contacts.back().tick && !(in >> line), "case duration");
   }
 }
@@ -289,4 +304,10 @@ void adoptClock() {
   check(floorNvs == utc && epoch == utc, "RTC adoption");
 }
 
-extern "C" int64_t sampledEpoch() { return epoch + (sample.loopTick - adopted) / 1000; }
+extern "C" int64_t sampledEpoch() {
+  if (rtcSeconds.empty()) return epoch + (sample.loopTick - adopted) / 1000;
+  for (auto it = rtcSeconds.rbegin(); it != rtcSeconds.rend(); ++it) {
+    if (it->tick <= sample.loopTick) return epoch + it->seconds;
+  }
+  return epoch;
+}

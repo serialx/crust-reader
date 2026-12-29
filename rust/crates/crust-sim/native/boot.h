@@ -27,12 +27,13 @@ XP_SETTINGS_FIELDS(FIELD)
 #undef FIELD
 }  // namespace Field
 extern bool board[];
-extern uint8_t language;
+void selectLanguage();
 void readCase(const char* path);
 bool setupSamples();
 void adoptClock();
 
 struct CaseSamples {
+  bool injectGrid;
   bool radioRunning, radioStopping, wifi, usb, console;
   unsigned charge, loops, frequency, capacity;
   std::vector<uint8_t> busy;

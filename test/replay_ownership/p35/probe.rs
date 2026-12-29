@@ -1053,8 +1053,11 @@ unsafe fn text() {
         }
         assert_eq!(log(), format!("page 17 files1|again Standard 9|{PICTURE}|visit"));
         assert!(!WORLD.get().files);
-        assert!(again(raw, None, ptr::null_mut(), OUT, true));
+        assert!(again(raw, None, ptr::null_mut(), OUT, false));
         assert_eq!(log(), format!("page 17 files1|again Standard 9|{PICTURE}|give 64"));
+        assert!(again(raw, None, ptr::null_mut(), OUT, true));
+        assert_eq!(log(), format!("page 17 files1|copy Standard Reader|{PICTURE}"),
+                   "Transparent sleep needs repeatable rows after the message, not a fixed frame");
         assert!(!again(raw, Some(visit), context, OUT, false) && !again(raw, None, context, ptr::null_mut(), false));
         // There is no memory for the page.
         world(|w| w.no_copy = true);

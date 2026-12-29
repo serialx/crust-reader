@@ -690,7 +690,7 @@ mod app {
 /// The renderer and the theme behind ListLeaves.cpp.
 mod native {
     use crate::{app::epub::children::list::HeaderSample, event};
-    use std::ffi::{c_void, CStr};
+    use std::ffi::{c_char, c_void, CStr};
     use crate::xp_ui::{header::passive::Measured, scene::Rect};
     #[no_mangle]
     unsafe extern "C" fn xp_native_list_scope_begin(_: *mut c_void, plan: *mut c_void, clip: *const [i16; 4]) {
@@ -713,8 +713,8 @@ mod native {
     }
     #[no_mangle]
     unsafe extern "C" fn xp_native_header_measure(
-        facts: &mut Measured, title: *const i8, trailing: *const i8, percent: *const i8,
-        _: *const i8, theme_rect: bool, _: Rect,
+        facts: &mut Measured, title: *const c_char, trailing: *const c_char, percent: *const c_char,
+        _: *const c_char, theme_rect: bool, _: Rect,
     ) {
         assert!(theme_rect);
         assert_eq!(CStr::from_ptr(title).to_bytes(), b"Red");

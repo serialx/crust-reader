@@ -2,7 +2,7 @@
 
 Uses physical storage/UI fakes and checks ordering with actual-source mutants.
 """
-from test_part import positive_only
+from test_part import link_build_inputs, positive_only
 import argparse
 import hashlib
 import json
@@ -126,8 +126,7 @@ def main():
             if args.mutants and not positive_only():
                 copied = work / 'copied'
                 shutil.copytree(root / 'rust', copied / 'rust', ignore=shutil.ignore_patterns('target', '__pycache__'))
-                for name in ('scripts', 'lib', 'src'):
-                    (copied / name).symlink_to(root / name, target_is_directory=True)
+                link_build_inputs(root, copied)
                 ui = Path('crates/xp-ui/src/app/mod.rs')
                 child = Path('crates/xp-ffi/src/app/epub/child_result.rs')
                 owner = Path('crates/xp-ffi/src/app/epub/ownership.rs')
@@ -153,8 +152,8 @@ def main():
                         '        self.set_child_intent(super::state::ChildIntent::None);', ''),
                         'stack-failure', 'APP_STACK_INTENT_RETAINED'),
                     ('wrong-reopen-destination', recovery, once((root / 'rust' / recovery).read_text(),
-                        'path: self.path().wire(),\n                fast_initial: 0,',
-                        'path: app_abi::Text::from_bytes(b"/wrong.epub"),\n                fast_initial: 0,'),
+                        'app.open_path(self.path().bytes(), false);',
+                        'app.open_path(b"/wrong.epub", false);'),
                         'wifi-success', 'WIFI_REOPEN_DESTINATION'),
                 ]
                 for name, path, content, case, marker in mutations:

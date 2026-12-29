@@ -1,5 +1,5 @@
 """Compare real Rust navigation methods with the frozen 1,882-case trace."""
-from test_part import positive_only
+from test_part import link_build_inputs, positive_only
 from pathlib import Path
 import gzip
 import hashlib
@@ -85,8 +85,7 @@ with tempfile.TemporaryDirectory(prefix='reader-navigation-') as directory:
     shutil.copytree(ROOT / 'rust', copied_rust,
                     ignore=shutil.ignore_patterns('target', '__pycache__'))
     # Build scripts only read these inputs; generated output stays in the private target.
-    for name in ('scripts', 'lib', 'src'):
-        (copied_repo / name).symlink_to(ROOT / name, target_is_directory=True)
+    link_build_inputs(ROOT, copied_repo)
     copied_navigation = copied_rust / navigation_path
     assert copied_navigation.read_text() == production
     target = work / 'target'

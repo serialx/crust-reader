@@ -1,5 +1,5 @@
 """Exercise the production owner render boundary during and after failed entry."""
-from test_part import positive_only
+from test_part import link_build_inputs, positive_only
 from pathlib import Path
 import argparse
 import hashlib
@@ -58,8 +58,7 @@ def main():
         copied_rust = copied_repo / 'rust'
         shutil.copytree(ROOT / 'rust', copied_rust,
                         ignore=shutil.ignore_patterns('target', '__pycache__'))
-        for name in ('scripts', 'lib', 'src'):
-            (copied_repo / name).symlink_to(ROOT / name, target_is_directory=True)
+        link_build_inputs(ROOT, copied_repo)
         (copied_rust / path).write_text(changed)
         target = work / 'target'
         subprocess.run(['cargo', 'build', '--manifest-path', str(copied_rust / 'Cargo.toml'),

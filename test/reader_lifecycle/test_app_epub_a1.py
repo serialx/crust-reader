@@ -1,4 +1,4 @@
-from test_part import positive_only
+from test_part import link_build_inputs, positive_only
 from legacy_page_native import source as legacy_page_source
 """App-owned EPUB rendering through actual native frame and metadata code.
 
@@ -238,8 +238,7 @@ def main():
             copied = work / 'source'
             if not (positive_only() and args.archive_on):
                 shutil.copytree(root / 'rust', copied / 'rust', ignore=shutil.ignore_patterns('target', '__pycache__'))
-                for name in ('scripts', 'lib', 'src'):
-                    (copied / name).symlink_to(root / name, target_is_directory=True)
+                link_build_inputs(root, copied)
             target = work / 'target'
             def build(mode, name, content):
                 (copied / 'rust' / PRODUCTION).write_text(content)

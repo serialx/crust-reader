@@ -4,7 +4,7 @@ The fake Section stores the production pointer and owner context. Registration
 into native Section is covered separately by the book-render oracle/A1; this
 fixture does not claim a complete actual Section lifetime.
 """
-from test_part import positive_only
+from test_part import link_build_inputs, positive_only
 import hashlib
 import json
 from pathlib import Path
@@ -71,8 +71,7 @@ def main():
             copied_repo = work / 'source'
             copied_rust = copied_repo / 'rust'
             shutil.copytree(ROOT / 'rust', copied_rust, ignore=shutil.ignore_patterns('target', '__pycache__'))
-            for name in ('scripts', 'lib', 'src'):
-                (copied_repo / name).symlink_to(ROOT / name, target_is_directory=True)
+            link_build_inputs(ROOT, copied_repo)
             copied_source = copied_rust / PRODUCTION
             assert copied_source.read_bytes() == production
             copied_source.write_bytes(changed)
@@ -84,10 +83,13 @@ def main():
             failed = run('eager-frame-read', target / 'release/libxp_ffi.a')
             assert failed.returncode != 0, 'actual Rust eager-frame mutant survived'
             stderr = failed.stderr.decode(errors='replace')
-            # The no_std host panic handler aborts without printing the expect message.
-            # The marker is immediately before invoking the retained no-frame callback.
+            # The host panic runtime reports the violated frame check after the marker.
             assert failed.returncode == -signal.SIGABRT, (failed.returncode, stderr)
-            assert stderr.strip() == 'background no-frame callback', stderr
+            lines = stderr.splitlines()
+            assert lines[0] == 'background no-frame callback', stderr
+            panic = next(i for i, line in enumerate(lines) if 'panicked at ' in line)
+            assert 'app/epub/render_scope.rs:' in lines[panic], stderr
+            assert lines[panic + 1] == 'active render frame', stderr
             print(json.dumps({
                 'test_name': 'reader_build_popup_lifetime', 'retained_callback_cases': 3,
                 'scope': 'actual production callback pointer and owner; real render_with; fake retaining Section',

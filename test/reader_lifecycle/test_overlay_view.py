@@ -1,5 +1,5 @@
 """Compare real owner overlay models and rows with both immutable historical traces."""
-from test_part import positive_only
+from test_part import link_build_inputs, positive_only
 import collections
 import gzip
 import hashlib
@@ -139,8 +139,7 @@ def main():
             copied_repo = work / 'source'
             copied_rust = copied_repo / 'rust'
             shutil.copytree(ROOT / 'rust', copied_rust, ignore=shutil.ignore_patterns('target', '__pycache__'))
-            for name in ('scripts', 'lib', 'src'):
-                (copied_repo / name).symlink_to(ROOT / name, target_is_directory=True)
+            link_build_inputs(ROOT, copied_repo)
             copied_source = copied_rust / PRODUCTION
             assert copied_source.read_bytes() == production
             target = work / 'target'

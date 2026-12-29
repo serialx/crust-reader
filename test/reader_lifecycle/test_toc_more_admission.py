@@ -3,7 +3,7 @@
 Requires an app-test archive without reader-strips. Deterministic physical lock injection,
 with existing historical hooks, is not a real-thread race or full A1 proof.
 """
-from test_part import positive_only
+from test_part import link_build_inputs, positive_only
 import argparse
 import gzip
 import hashlib
@@ -225,8 +225,7 @@ def main():
             copied = work / 'source'
             copied_rust = copied / 'rust'
             shutil.copytree(root / 'rust', copied_rust, ignore=shutil.ignore_patterns('target', '__pycache__'))
-            for name in ('scripts', 'lib', 'src'):
-                (copied / name).symlink_to(root / name, target_is_directory=True)
+            link_build_inputs(root, copied)
             target = work / 'target'
             for name, kind, changed, cases, marker in mutants:
                 # Reset both sources each iteration: each archive contains exactly one mutant.

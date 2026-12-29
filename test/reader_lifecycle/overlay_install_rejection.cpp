@@ -10,10 +10,11 @@ using namespace std::chrono_literals;
 static std::mutex modelMutex, renderMutex;
 static thread_local unsigned modelDepth, renderDepth;
 static std::promise<void> waiting;
-static std::atomic<unsigned> opened, closed, updates, resets;
+static std::atomic<unsigned> opened, closed, updates, resets, renderLocks;
 static void* lockRender() {
   assert(!modelDepth && !renderDepth);
-  waiting.set_value();
+  // Only the first lock is the rendezvous. A stale install can reach the paint lock too.
+  if (++renderLocks == 1) waiting.set_value();
   renderMutex.lock();
   ++renderDepth;
   return &renderMutex;
@@ -106,4 +107,5 @@ int main() {
   assert(after.stored == before.stored && after.counter == before.counter && after.failed && !after.hold);
   assert(opened == 1 && closed == 1 && resets == 1 && updates == 1);
   xp_epub_test_overlay_destroy(owner);
+  assert(renderLocks == 1);
 }

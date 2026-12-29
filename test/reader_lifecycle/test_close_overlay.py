@@ -1,5 +1,5 @@
 """Compare the ordinary EPUB owner with an immutable, explicitly locked trace."""
-from test_part import positive_only
+from test_part import link_build_inputs, positive_only
 import collections
 import gzip
 import hashlib
@@ -136,8 +136,7 @@ def main():
             copied_repo = work / 'source'
             copied_rust = copied_repo / 'rust'
             shutil.copytree(ROOT / 'rust', copied_rust, ignore=shutil.ignore_patterns('target', '__pycache__'))
-            for name in ('scripts', 'lib', 'src'):
-                (copied_repo / name).symlink_to(ROOT / name, target_is_directory=True)
+            link_build_inputs(ROOT, copied_repo)
             changed = replace_once(production, MUTANT_BEFORE, MUTANT_AFTER)
             (copied_rust / PRODUCTION).write_bytes(changed)
             target = work / 'target'

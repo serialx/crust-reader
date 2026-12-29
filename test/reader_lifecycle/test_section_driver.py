@@ -1,6 +1,6 @@
 """Build through the actual reader Section and compare frozen CP2 cache bytes."""
 from evidence_directory import evidence_directory
-from test_part import positive_only
+from test_part import link_build_inputs, positive_only
 from pathlib import Path
 import hashlib
 import json
@@ -102,8 +102,7 @@ def main(output):
     copied_repo = output / 'popup-mutant-source'
     copied_rust = copied_repo / 'rust'
     shutil.copytree(ROOT / 'rust', copied_rust, ignore=shutil.ignore_patterns('target', '__pycache__'))
-    for dependency in ('scripts', 'lib', 'src'):
-        (copied_repo / dependency).symlink_to(ROOT / dependency, target_is_directory=True)
+    link_build_inputs(ROOT, copied_repo)
     anchor = b'            popup,\n            css: None,'
     assert production.count(anchor) == 1
     changed = production.replace(anchor, b'            popup: None,\n            css: None,', 1)

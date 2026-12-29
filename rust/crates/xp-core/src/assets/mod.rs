@@ -102,6 +102,8 @@ pub fn qr_bitmap_plan(text: &[u8]) -> (&[u8], u8, usize) {
     (payload, version, (size * size).div_ceil(8))
 }
 
+// Preserve the owned-qr-encoder-INHERITED-EXCEPTION frame (test/stack_routes/report.py:73-80).
+#[inline(never)]
 pub fn paint_qr(
     surface: &mut crate::glyph::Surface<'_>,
     modules: &[u8],

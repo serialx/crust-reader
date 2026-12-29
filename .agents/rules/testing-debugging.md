@@ -73,6 +73,13 @@ macOS add `-DXP_TEST_NM=` with the path of the Rust toolchain's `llvm-nm`
 to the `cmake` command: the system `nm` cannot read the Rust objects, and
 `reader_lifecycle_abi` then fails on any revision.
 
+The configure Python must have Pillow.
+[The lane page](../../test/host-test-lanes.md) says how to select it.
+Name the `ui_screens` test and the number of tests that it ran in the
+result of the lane. Report a lane configured with
+`-DCRUST_TEST_ALLOW_NO_PILLOW=ON` as `ui_screens discovery not run`.
+It does not count as a passed default lane.
+
 At the batch tier run full static analysis in a clean checkout of the same
 revision. The command is [pio_check.py](../../scripts/pio_check.py), which runs
 `pio check` in parallel. Like the [CI job](../../.github/workflows/ci.yml#L39),

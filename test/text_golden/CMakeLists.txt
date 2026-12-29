@@ -205,9 +205,11 @@ function(add_list_view_fixture archive)
         "${archive}" -o "${object}"
       DEPENDS fixture_list_archive "${archive}" VERBATIM)
   else()
+    # A COMDAT group can discard xp-ffi's unwind reference even after objcopy
+    # makes the fixture's DW.ref.rust_eh_personality local.
     add_custom_command(OUTPUT "${object}"
-      COMMAND ${CMAKE_C_COMPILER} -nostdlib -r -Wl,--whole-archive "${archive}" -Wl,--no-whole-archive
-        -o "${object}"
+      COMMAND ${CMAKE_C_COMPILER} -nostdlib -r -Wl,--force-group-allocation,--whole-archive
+        "${archive}" -Wl,--no-whole-archive -o "${object}"
       COMMAND ${CMAKE_OBJCOPY} --keep-global-symbol fixture_list_view "${object}"
       DEPENDS fixture_list_archive "${archive}" VERBATIM)
   endif()
@@ -216,7 +218,8 @@ function(add_list_view_fixture archive)
   add_dependencies(fixture_list_view fixture_list_object)
   target_link_libraries(fixture_list_view INTERFACE "${object}")
   add_test(NAME fixture_list_view_exports COMMAND ${CMAKE_COMMAND}
-    "-DNM=${CMAKE_NM}" "-DOBJECT=${object}" -P "${REPO_ROOT}/test/ui_settings/view/exports.cmake")
+    "-DNM=${CMAKE_NM}" "-DREADELF=${CMAKE_READELF}" "-DOBJECT=${object}"
+    -P "${REPO_ROOT}/test/ui_settings/view/exports.cmake")
 endfunction()
 add_list_view_fixture("${view_archive}")
 

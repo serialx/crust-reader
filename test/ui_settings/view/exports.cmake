@@ -8,3 +8,13 @@ execute_process(COMMAND "${NM}" -gUj "${OBJECT}"
 if(NOT status EQUAL 0 OR NOT symbols STREQUAL expected)
   message(FATAL_ERROR "Expected only ${expected} in ${OBJECT}, found:\n${symbols}")
 endif()
+
+if(NOT APPLE)
+  set(ENV{LC_ALL} C)
+  execute_process(COMMAND "${READELF}" --section-groups "${OBJECT}"
+    RESULT_VARIABLE status OUTPUT_VARIABLE groups)
+  string(STRIP "${groups}" groups)
+  if(NOT status EQUAL 0 OR NOT groups STREQUAL "There are no section groups in this file.")
+    message(FATAL_ERROR "Expected no section groups in ${OBJECT}, found:\n${groups}")
+  endif()
+endif()

@@ -5,6 +5,41 @@
   "paired": [
     {
       "paths": [
+        "rust/crates/xp-ffi/src/app/epub/children/text*", "rust/crates/xp-ffi/src/settings/table.rs",
+        "rust/crates/crust-settings/src/*"
+      ],
+      "cases": ["exercise/x3-text-spacing-choose"],
+      "reason": "Confirm a new line spacing and check it after reopening Text Settings."
+    },
+    {
+      "paths": [
+        "rust/crates/xp-ffi/src/app/settings/section*", "rust/crates/xp-ffi/src/settings/*",
+        "rust/crates/crust-settings/src/*"
+      ],
+      "cases": ["exercise/x3-dictionary-choose"],
+      "reason": "Save and clear the detected dictionary folder in Reader settings."
+    },
+    {
+      "paths": [
+        "rust/crates/xp-ffi/src/app/transfer*", "rust/crates/xp-ui/src/network/web.rs",
+        "rust/crates/xp-ffi/src/app/settings/section.rs", "rust/crates/xp-ffi/src/settings/table.rs",
+        "rust/crates/xp-ffi/src/web/server/settings.rs", "rust/crates/xp-ffi/src/web/settings_rows.rs",
+        "rust/crates/crust-settings/src/*"
+      ],
+      "cases": ["exercise/x3-transfer-ui-font", "exercise/x3-transfer-dictionary"],
+      "reason": "Return Home with the SD menu font and verify a web dictionary choice on the device."
+    },
+    {
+      "paths": [
+        "rust/crates/xp-ffi/src/app/settings/section.rs", "rust/crates/xp-ffi/src/app/updates/fonts.rs",
+        "rust/crates/xp-ffi/src/settings/table.rs", "rust/crates/crust-settings/src/*",
+        "src/activities/settings/UpdateStorage.cpp"
+      ],
+      "cases": ["exercise/x3-font-download-update"],
+      "reason": "Update the active SD menu family and restore it after installation."
+    },
+    {
+      "paths": [
         "lib/GfxRenderer/GfxRenderer.h", "lib/GfxRenderer/PresentationSource.h",
         "src/components/*Presentation.cpp", "src/util/Screenshot*",
         "rust/crates/xp-ffi/src/app/scene/*", "rust/crates/xp-ffi/src/app/presentation_source.rs",

@@ -229,7 +229,7 @@ def observe(name, root, cli):
     paths = []
     if name in exercise.CASES:
         marks = expected
-        exercise.check(name, root, cli, shots, logs)
+        result.update(exercise.check(name, root, cli, shots, logs) or {})
         if name in exercise.PICTURES:
             result.update(exercise.check_picture(root, name, cli, shots, logs))
         if name == exercise.REPLAY:

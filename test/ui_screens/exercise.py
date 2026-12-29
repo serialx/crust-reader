@@ -10,6 +10,7 @@ import capture
 import fault
 import fixtures
 import opds_download
+import settings_pairs as settings
 
 FONT = 'exercise/x3-font-download-refused'
 OTA = 'exercise/x3-ota-no-asset'
@@ -35,6 +36,7 @@ PICTURES = {
     'exercise/x3-picture-back-general': 'Settings',
 }
 ACTIVITIES = {
+    **{case: [activity for _, activity, _ in stops] for case, stops in settings.STOPS.items()},
     **{name: [activity, activity] for name, activity in PICTURES.items()},
     FONT: ['FontDownload', 'FontDownload'],
     OTA: ['OtaUpdate'],
@@ -50,9 +52,11 @@ CASES = tuple(ACTIVITIES)
 PREVIOUS = b'{"e":"previous"}\n'
 OK = 'press:confirm'
 DOWN = 'press:down'
+FONT_ENDPOINT = (rb'https://github\.com/crosspoint-reader/crosspoint-fonts/releases/download/[^/\0]+/fonts\.json\0',
+                 '/fonts.json')
 ENDPOINTS = {
-    FONT: (rb'https://github\.com/crosspoint-reader/crosspoint-fonts/releases/download/[^/\0]+/fonts\.json\0',
-           '/fonts.json'),
+    FONT: FONT_ENDPOINT,
+    settings.UPDATE: FONT_ENDPOINT,
     OTA: (rb'https://api\.github\.com/repos/serialx/crust-reader/releases/latest\0', '/latest'),
 }
 
@@ -120,17 +124,26 @@ def prepare(case, root, port):
         assets, _ = plugin_service.fixture(root, 'offline', port)
         (root / '2/sample/events.jsonl').write_bytes(b' ' * 4097 if case == ROTATE else PREVIOUS)
         return assets, ['ready', OK, OK, 'wait-log:Rendered page', 'wait-quiet:2', 'shot:first', 'heap:first']
-    assets = fixtures.prepare(root, 'empty+sd-font' if case == WEB else 'empty')
+    fixture = {WEB: 'empty+sd-font', settings.DICTIONARY: 'reader', settings.POST: 'reader'}
+    kind = 'empty+sd-ui-font' if case in settings.UI_FONT else fixture.get(case, 'empty')
+    assets = fixtures.prepare(root, kind)
+    if case == settings.POST:
+        # Keep the dictionary but leave Home on the no-book route to File Transfer.
+        assets = [(path, target) for path, target in assets if target == '/.dictionaries']
     wifi = dict(lastConnectedSsid='PICSimLabWifi', credentials=[
         dict(ssid='PICSimLabWifi', password_len=0, password_crc32=0)])
     config = dict(opds_download.CONFIG)
     if case == WEB:
         config['settings.json'] = dict(config['settings.json'], sdFontFamilyName='NotoSans', fontPointSize=14)
-    if case not in (CANCEL, REPLAY):
+    if case in settings.UI_FONT:
+        config['settings.json'] = dict(config['settings.json'], uiFontFamilyName=settings.FAMILY)
+    if case not in (CANCEL, REPLAY, settings.SPACING, settings.DICTIONARY):
         config['wifi.json'] = wifi
     for path, data in config.items():
         capture.save(root / path, data)
         assets.append((root / path, '/.crosspoint'))
+    if case in settings.STOPS:
+        return assets, settings.steps(case)
     if case in (CANCEL, REPLAY):
         steps = ['ready', 'press:up', OK, OK, 'press:up', 'press:up', OK, OK, 'wait-quiet:2']
         if case == REPLAY:
@@ -200,6 +213,8 @@ def delete_font(port):
 
 def run(args, cmd, build, root, out, err, run_web):
     case, port = args.case, args.port
+    if case in settings.STOPS and case != settings.UPDATE:
+        return settings.run(case, cmd, root, out, err, port)
     if case in PICTURES:
         if fault.run_with_breakpoint(cmd, build, root, out, err, args.gdb, 'displayed-source',
                                      after=(out.name, 'heap:before', 1)):
@@ -216,7 +231,7 @@ def run(args, cmd, build, root, out, err, run_web):
     if case == WEB:
         run_web(cmd, build, root, out, err, args.gdb, port, operation=delete_font)
         return
-    routes = replies(case, port)
+    routes = settings.update_files(root, port) if case == settings.UPDATE else replies(case, port)
     calls = []
 
     class Handler(BaseHTTPRequestHandler):
@@ -238,7 +253,7 @@ def run(args, cmd, build, root, out, err, run_web):
             cmd += ['--wifi']
             code = fault.run_with_breakpoint(cmd, build, root, out, err, args.gdb, 'loopback',
                                              endpoint=endpoint(build, case, port),
-                                             env=opds_download.loopback_env(port, root, stream=False))
+                                             env=opds_download.loopback_env(port, root, stream=case == settings.UPDATE))
         finally:
             server.shutdown()
             thread.join()
@@ -264,6 +279,8 @@ def check_picture(root, case, cli, shots, logs):
 def check(case, root, cli, shots, logs):
     if [shot[2] for shot in shots] != ACTIVITIES[case]:
         raise ValueError(f'Wrong activity sequence in {root}: {shots}')
+    if case in settings.STOPS:
+        return settings.check(case, root, shots, logs)
     if case == XTC and shots[0][1] == shots[1][1]:
         raise ValueError('Expected two different grayscale pages')
     if case == PNG and not any('Generated thumb BMP from PNG cover image, success: yes' in e['line'] for e in logs):

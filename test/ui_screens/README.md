@@ -673,7 +673,7 @@ plugin hub and clock. Build both sides with the same kit.
 
 **Additional X3 pairs.** The selector prints a `[paired]` section outside
 the recorded lane set. The `paired` rows of [coverage.json](coverage.json)
-select the affected cases. A core or full plan includes all 19 on X3.
+select the affected cases. A core or full plan includes all 24 on X3.
 Run each ID with [guard_pair.py](guard_pair.py) and both plain `ui_oracle`
 build folders, including their bootloader and partition files. Use Python
 with pyelftools and give each concurrent pair a separate emulator slot.
@@ -682,6 +682,15 @@ with pyelftools and give each concurrent pair a separate emulator slot.
 python3 test/ui_screens/guard_pair.py exercise/x3-font-download-refused PARENT CANDIDATE \
   --emulator-identity IDENTITY.json --slot 1 --gdb GDB --out NEW_FOLDER --record
 ```
+
+The five [Settings pairs](settings_pairs.py) also compare the final card files.
+`x3-text-spacing-choose` saves +30% and reopens Layout.
+`x3-dictionary-choose` reads the saved Oracle name before clearing it.
+`x3-transfer-dictionary` posts the folder index and opens Reader after Back.
+`x3-transfer-ui-font` compares Home before and after the server restarts
+the board. `x3-font-download-update` uses GDB and a loopback relay
+to add the public 14 pt file to the active NotoSans family. This last case
+runs the font restore routine. Prefix each ID with `exercise/`.
 
 The ten `exercise/x3-picture-*` pairs follow Home into Settings, the Display
 section, its sleep value popup, a changed highlight and each Back step.

@@ -36,7 +36,7 @@ def capture(root, summary, row, contract, traced):
     return parts
 
 
-def records(batch, build, names):
+def records(batch, build, names, definitions=recording.definitions):
     summary = read(batch / "receipts.json")
     recording.check_source(summary, False)
     for file, digest in summary["artifacts"].items():
@@ -47,7 +47,7 @@ def records(batch, build, names):
         raise ValueError("expected distinct cases")
     with guard_pair.trace_build(build) as image:
         traced = sha(image / "firmware.bin")
-    for name, contract in recording.definitions(names):
+    for name, contract in definitions(names):
         if name not in rows:
             raise ValueError(f"missing recording for {name}")
         yield name, capture(batch / name, summary, rows[name], contract, traced)

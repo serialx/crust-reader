@@ -23,6 +23,9 @@ struct Heap;
 unsafe impl Memory for Heap {
     fn allocate(l: Allocation) -> *mut u8 {
         ALLOCATIONS.with(|a| a.borrow_mut().push((true, l.size())));
+        if let Some(interrupt) = admission::ALLOCATING.take() {
+            interrupt();
+        }
         if FAIL.with(|f| f.replace(false)) {
             std::ptr::null_mut()
         } else {
@@ -339,4 +342,193 @@ fn repeated_visits_release_commands_and_reload_per_exit() {
         })
     });
     assert_eq!(balance, 0);
+}
+
+mod admission {
+    //! Run the firmware adapter against the real Root policy and the host above.
+    //! These schedules are synchronous. Stop at get(), before the adapter could
+    //! form a reference to memory still borrowed by the interrupted task.
+    use super::*;
+    use std::cell::UnsafeCell;
+
+    thread_local! {
+        pub(super) static ALLOCATING: Cell<Option<Box<dyn FnOnce()>>> = const { Cell::new(None) };
+        static UNPUBLISHED: Cell<bool> = const { Cell::new(false) };
+        static WITHDRAWALS: Cell<u32> = const { Cell::new(0) };
+    }
+
+    struct Port<T> {
+        value: UnsafeCell<T>,
+        facts: Rc<Facts>,
+        before_log: Cell<bool>,
+    }
+
+    impl<T> Port<T> {
+        fn new(value: T, facts: &Rc<Facts>) -> Self {
+            Self {
+                value: UnsafeCell::new(value),
+                facts: facts.clone(),
+                before_log: Cell::new(false),
+            }
+        }
+
+        fn get(&self) -> *mut T {
+            assert!(!UNPUBLISHED.get(), "projected unpublished picture");
+            // Log::Enter is the first instruction of the Root entry policy.
+            // An earlier projection means commands were passed into that call.
+            if self.facts.logs.borrow().is_empty() {
+                self.before_log.set(true);
+            }
+            self.value.get()
+        }
+    }
+
+    #[cfg(all(
+        feature = "display-uc8253",
+        crust_shipping,
+        not(feature = "simple-band-compare")
+    ))]
+    mod scene {
+        pub mod shown_list {
+            pub fn withdraw<T>(_: *const T) {
+                use super::super::WITHDRAWALS;
+                WITHDRAWALS.set(WITHDRAWALS.get() + 1);
+            }
+        }
+    }
+
+    struct Settings {
+        platform: Platform,
+        model: RefCell<Model>,
+        releases: Cell<u32>,
+        published: RefCell<Option<Box<dyn FnOnce()>>>,
+        frame: Port<Frame>,
+        commands: Port<Commands<Heap>>,
+    }
+
+    mod adapter {
+        use super::*;
+        include!(concat!(env!("OUT_DIR"), "/settings_admission.rs"));
+    }
+
+    impl Root for Settings {
+        type Services = Platform;
+
+        fn host(&self) -> &Platform {
+            &self.platform
+        }
+
+        fn open_section(&self, _: Section) {
+            unreachable!()
+        }
+
+        fn model<R>(&self, f: impl FnOnce(&mut Model) -> R) -> R {
+            let result = {
+                let _guard = self.platform.lock();
+                f(&mut self.model.borrow_mut())
+            };
+            // Entry releases the lock after reset, label installation and
+            // publication, in that order. Interrupt on the third release.
+            self.releases.set(self.releases.get() + 1);
+            if self.releases.get() == 3 {
+                if let Some(callback) = self.published.take() {
+                    callback();
+                }
+            }
+            result
+        }
+    }
+
+    fn owner() -> Rc<Settings> {
+        UNPUBLISHED.set(false);
+        WITHDRAWALS.set(0);
+        FAIL.set(false);
+        let facts = Rc::new(Facts::default());
+        let frame = Frame {
+            snapshot: Default::default(),
+            next: Default::default(),
+            hits: Default::default(),
+            layout: Default::default(),
+            labels: [c""; 6],
+        };
+        Rc::new(Settings {
+            model: RefCell::new(Model::new(0).unwrap()),
+            releases: Cell::new(0),
+            published: RefCell::new(None),
+            frame: Port::new(frame, &facts),
+            commands: Port::new(Commands::new(), &facts),
+            platform: Platform(facts),
+        })
+    }
+
+    fn pending_redraw(root: &Settings) {
+        UNPUBLISHED.set(true);
+        assert!(!adapter::render(root));
+        UNPUBLISHED.set(false);
+        assert_eq!(WITHDRAWALS.get(), 0);
+        assert_eq!(root.platform.0.refreshes.get(), 0);
+    }
+
+    fn first_picture(root: &Settings) {
+        assert!(adapter::render(root));
+        assert_eq!(root.platform.0.refreshes.get(), 1);
+        assert!(root.ready());
+        #[cfg(all(
+            feature = "display-uc8253",
+            crust_shipping,
+            not(feature = "simple-band-compare")
+        ))]
+        assert_eq!(WITHDRAWALS.get(), 1);
+    }
+
+    #[test]
+    #[should_panic(expected = "projected unpublished picture")]
+    fn pending_before_entry() {
+        pending_redraw(&owner());
+    }
+
+    #[test]
+    #[should_panic(expected = "projected unpublished picture")]
+    fn pending_during_reserve() {
+        let root = owner();
+        let interrupted = Rc::clone(&root);
+        ALLOCATING.set(Some(Box::new(move || pending_redraw(&interrupted))));
+        adapter::enter(&root);
+        assert!(ALLOCATING.take().is_none());
+        assert_eq!(root.platform.0.updates.get(), 1);
+        first_picture(&root);
+    }
+
+    #[test]
+    #[should_panic(expected = "entry still owns commands")]
+    fn render_after_publication_before_entry_returns() {
+        let root = owner();
+        let interrupted = Rc::downgrade(&root);
+        root.published.replace(Some(Box::new(move || {
+            let root = interrupted.upgrade().unwrap();
+            assert!(!root.commands.before_log.get(), "entry still owns commands");
+            first_picture(&root);
+        })));
+        adapter::enter(&root);
+        assert!(root.published.borrow().is_none());
+        assert_eq!(root.platform.0.refreshes.get(), 1);
+    }
+
+    #[test]
+    #[should_panic(expected = "projected unpublished picture")]
+    fn failed_entry_returns_home() {
+        let root = owner();
+        FAIL.set(true);
+        adapter::enter(&root);
+        assert_eq!(root.platform.0.home.get(), 1);
+        assert_eq!(root.platform.0.updates.get(), 0);
+        pending_redraw(&root);
+    }
+
+    #[test]
+    fn ordinary_first_render() {
+        let root = owner();
+        adapter::enter(&root);
+        first_picture(&root);
+    }
 }

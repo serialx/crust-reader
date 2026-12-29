@@ -362,8 +362,8 @@ theme and uses the same single-line
 EPUB each sample one mapped frame and run the Rust end-menu update under the
 widget lock. Feedback and path construction follow unlock.
 The [Details session](../../rust/crates/xp-ffi/src/app/catalog/details/page.rs) owns the
-catalog text, preview layout, hit banks and More action. Its [display resources](../../src/activities/util/DetailsSurface.cpp)
-hold the first HTML page, cover and X3 replay receipt.
+catalog text, preview layout, hit banks and More action. Its [native surface](../../src/activities/util/DetailsRaster.cpp)
+holds the first HTML page and cover. Rust keeps the [X3 replay receipt](../../rust/crates/xp-ffi/src/app/catalog/details/page/replay.rs).
 The [frontlight panel](../../rust/crates/xp-ffi/src/app/frontlight.rs)
 owns the sheet, its published hit bank and the order of settings and light changes.
 [Native leaves](../../src/activities/util/FrontlightPanelActivity.cpp) lend settings fields

@@ -197,6 +197,14 @@ empty body. A WebDAV `PUT`, for example `echo x | curl -T -`, then answers
 supported; send a `Content-Length` header instead. A request that has both
 `Transfer-Encoding` and `Content-Length` is refused the same way.
 
+## Interrupted uploads
+
+If a client sends only part of a WebDAV `PUT` and closes its sending side
+early, the reader closes the connection. In the emulator, CrossPoint 2.1.0
+took about 10 seconds of guest time to close it. Crust's Rust HTTP parser
+took about 32 ms. Both readers answered a later `GET` for the file with
+`404 Not Found`.
+
 ## Files behind a leftover long name
 
 A power cut, a reset or a card removal during a delete or rename can leave a

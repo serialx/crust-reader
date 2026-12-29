@@ -43,10 +43,17 @@ the frames and the cause in the hand-back. The limits and ceilings of the
 audit still decide. Report a rise that passes them. Stop and ask if a rise
 fails them.
 
-Once per integration
-step the coordinator judges the border counters and compares each raw
-`gh_release` image with its ceiling. X3/X4 must stay within the
-budget, which is 5,446,960 bytes. See [decision 5](../../docs/decisions/05-budgets.md)
+Once per integration step the coordinator judges the border counters and
+compares the raw `gh_release` image of X3/X4 with its ceiling. X3/X4 must
+stay within the budget, which is 5,446,960 bytes. The ceilings of the other
+nine boards are based on their published release files. A step builds only
+their development profiles. For each of these nine profiles, report its
+size at the previous confirmed step, its size now and the growth. Give the
+running sum of this growth for each board in the step report. Name the
+step where the sum starts. Compare the sum with the room that decision 5
+gives the board. When a release is built, compare each of the ten release
+files with its ceiling before publication.
+See [decision 5](../../docs/decisions/05-budgets.md)
 for all boards and how to report temporary and lasting growth.
 
 Keep shared code small. Move common work out of templates, measure fields

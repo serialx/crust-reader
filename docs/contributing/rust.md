@@ -284,6 +284,16 @@ This runs C3 Clippy too. A violation leaves the lock unchanged. The fast
 source-only `check` also detects stale file records and retired exceptions.
 Use `compare` for revisions with an older lock.
 
+A family that has moved keeps its border in three checked files, as in
+[test/settings_border](../../test/settings_border/check.py) for Settings.
+The scope lists every file of the family and its session adapters. The
+kernel manifest has one row for each shared kernel file with its class,
+duty, callers and counts. The third file sets the limits of each group.
+A unit can only lower the limits. When it changes a count in a kernel
+file, it changes the row in the same commit. A limit rises only at a join
+and only by what committed allowance cards admit. The join's hand-back
+names each card.
+
 Preview a cleanup from the repository root with
 `python3 scripts/idiom_sweep.py safe`, `python3 scripts/idiom_sweep.py forbid`
 or `python3 scripts/idiom_sweep.py clippy`. Each prints a diff. Add

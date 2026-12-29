@@ -136,13 +136,12 @@ def write(work, fault=None):
     (work / "display_source.rs").write_text((ROOT / "rust/crates/xp-ffi/src/display/source.rs").read_text())
     main = FRAME.read_text()
     # P33 paints a themed list. These two callers supply the rectangle themselves.
-    start = main.index("        assert!(theme_rect);")
+    start = main.index("        assert_eq!(theme_rect, !trailing.is_null());")
     stop = main.index("        facts.rect =", start)
     main = main[:start] + '''        assert!(!theme_rect && trailing.is_null());
         event(format_args!("header {} {}", CStr::from_ptr(title).to_str().unwrap(),
                            CStr::from_ptr(percent).to_str().unwrap()));
 ''' + main[stop:]
-    main = replace_once(main, "        facts.trailing_width = 30;\n", "")
     main = replace_once(main, "        assert!(back.w > 0 && search.w == 0);",
                         '        assert_eq!(search.w, 0);\n        event(format_args!("back{}", u8::from(back.w > 0)));')
     listing = main.index("            type Raw = *mut c_void;\n            pub type Use")

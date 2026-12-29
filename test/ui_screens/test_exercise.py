@@ -18,7 +18,7 @@ class ExerciseTests(unittest.TestCase):
     def test_source_reach_and_machines(self):
         data = json.loads((select_cases.HERE / 'coverage.json').read_text())
         paired = select_cases.paired_cases
-        x4 = [settings.X4_SLEEP, settings.FALLBACK_X4, settings.PNG_X4]
+        x4 = [settings.LIBRARY_X4, settings.X4_SLEEP, settings.FALLBACK_X4, settings.PNG_X4]
         cases = set(exercise.CASES) - set(x4)
         self.assertEqual(set(paired(set(), data, 'full', ['x3'])), cases)
         self.assertEqual(set(paired(set(), data, 'core', ['x3'])), cases)
@@ -26,6 +26,7 @@ class ExerciseTests(unittest.TestCase):
         self.assertEqual(set(paired(set(), data, 'core', ['x3', 'x4'])), set(exercise.CASES))
         self.assertFalse(paired({'README.md'}, data, 'cases', ['x3']))
         for path, expected in (
+            ('rust/crates/xp-ffi/src/app/scene/list/leaves.rs', [*exercise.PICTURES, settings.LIBRARY, settings.LIBRARY_ROW]),
             ('rust/crates/xp-ffi/src/app/epub/children/text.rs',
              [settings.SPACING, settings.TEXT_SLEEP, settings.BOOK_SLEEP, settings.MENU_SLEEP,
               settings.PNG_X3, settings.FALLBACK_X3]),
@@ -82,6 +83,23 @@ class ExerciseTests(unittest.TestCase):
                 book = next(path for path, _ in assets if path.name == 'Oracle.epub')
                 with zipfile.ZipFile(book) as epub:
                     self.assertNotIn(b'cover', epub.read('book.opf'))
+
+    def test_library_sleep_uses_the_builtin_font(self):
+        for case in settings.LIBRARY_SLEEP:
+            with self.subTest(case=case), tempfile.TemporaryDirectory() as folder:
+                root = Path(folder)
+                assets, steps = exercise.prepare(case, root, 18080)
+                self.assertEqual({path.name for path, _ in assets},
+                                 {'Oracle.epub', 'sleep-overlay.bmp', 'settings.json', 'state.json'})
+                config = json.loads((root / 'settings.json').read_text())
+                self.assertNotIn('uiFontFamilyName', config)
+                self.assertEqual((config['clockShowInHeader'], config['clockFormat'], config['sleepScreen']), (1, 0, 7))
+                self.assertEqual(steps.count('press:down'), int(case == settings.LIBRARY_ROW))
+                self.assertLess(steps.index('heap:library'), steps.index('press:power:1600'))
+                with patch('presentation_faults.page_kept', return_value=False) as kept:
+                    with self.assertRaisesRegex(ValueError, 'Library page'):
+                        settings.check(case, root, [], [])
+                kept.assert_called_once_with(root / 'run/shots/library.png', root / 'run/shots/sleep.png')
 
     def test_transparent_sleep_rejects_a_missing_page(self):
         with tempfile.TemporaryDirectory() as folder, patch('presentation_faults.page_kept', return_value=False):

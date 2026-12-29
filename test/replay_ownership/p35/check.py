@@ -53,9 +53,9 @@ FAULTS = (
     ("a covered Wi-Fi list", "wifi", "    if !xp_native_simple_current(shown.cast()) {", "    if false {"),
     ("hits that the record destroys", "text", "    publish_hits(raw.cast());\n    // The model",
      "    // The model"),
-    ("a preview of another font", "text", "Labels::new(owner, saved.font,", "Labels::new(owner, 0,"),
+    ("a preview of another font", "text", "let labels = Labels::new(owner, saved.font,", "let labels = Labels::new(owner, 0,"),
     ("a list without its preview page", "text", "                Some(preview?)", "                preview"),
-    ("a layout with closed font files", "text", "    let _files = record::files();\n", ""),
+    ("a layout with closed font files", "text", "    let _files = record::files();\n    let labels =", "    let labels ="),
 )
 
 
@@ -135,6 +135,14 @@ def build(work, target, fault=None):
             ("#[derive(Clone, Copy)]\n", "pub(in crate::app) enum Leaf {"), ("", "impl Leaf {"),
             ("", "pub(super) unsafe fn terminated<")))))
     probe = (HERE / "probe.rs").read_text()
+    # Use the real preview packing and unpacking. Layout and record are the two ends of its loan.
+    preview = (APP / "epub/option_popup/text_settings.rs").read_text()
+    fields = (UI / "text_settings/preview.rs").read_text()
+    records = "\n".join("#[derive(Default)]\n" + definition(fields, "pub struct " + name + " {")
+                        for name in ("Key", "Geometry"))
+    probe = replace_once(probe, "// Preview records", records)
+    pack = preview[preview.index("        pub(in crate::app::epub) fn visible_font"):preview.index("        /// The place of the caption")]
+    probe = replace_once(probe, "// Preview storage", source(pack))
     for name in (*text, "leaves"):
         probe = replace_once(probe, f'"/{name}.rs"', f'"{work / name}.rs"')
     (work / "probe.rs").write_text(probe)

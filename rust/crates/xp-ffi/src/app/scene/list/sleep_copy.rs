@@ -142,6 +142,8 @@ pub(in crate::app) enum First {
     Now,
     /// Freeze now, before the reader releases the SD fonts on exit.
     Reader,
+    /// The visible preview uses a book face from the card that reader exit releases.
+    ReaderPreview,
     /// Sleep asks for the pixels later, when other memory is free again.
     Later,
 }
@@ -222,6 +224,10 @@ unsafe fn adopt(copy: *mut Copy, _first: First, out: Raw) {
         let tables =
             super::record::menu_tables(crate::font_sd::control(fonts), &(*fonts).builtin_ui);
         (*copy).keep_for_artwork = tables != 0;
+    }
+    #[cfg(feature = "sd-font-catalog")]
+    if _first == First::ReaderPreview {
+        (*copy).keep_for_artwork = true;
     }
     // Pixels that the rows below keep cannot be recorded again either.
     let repeat = (*copy)

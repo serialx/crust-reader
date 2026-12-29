@@ -14,6 +14,8 @@ except the bounded cases below. Never release a block and restore it
 later to keep the picture reproducible. Reuse ordinary application state without
 extending its lifetime. The [verification rules](testing-debugging.md)
 distinguish visual checks from transfer comparisons.
+A change of how a screen is drawn or recorded also needs the
+[displayed source checks](testing-debugging.md#displayed-source).
 
 ## Boards and display memory
 

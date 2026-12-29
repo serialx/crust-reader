@@ -87,6 +87,8 @@ For a screen family that runs on the host, a unit may use
 [reference recordings](docs/decisions/04-recordings.md) in place of a
 parent pair. Until that family has recordings, the checks below apply
 unchanged.
+A recording is evidence for output only. Size, memory and speed
+[still need the parent](.agents/rules/testing-debugging.md#firmware-checks).
 
 Pick the row that matches the files you changed. Commands are in
 [verification](.agents/rules/testing-debugging.md).
@@ -112,11 +114,15 @@ The unit tier ends here. A unit with a coordinator does not build
 device_control or the comparison profile and does not run their gates.
 A unit that changes serial control or comparison code runs
 [`cargo check` with that feature set](.agents/rules/testing-debugging.md#feature-checks)
-instead. The task card names the unit checks and no batch check.
+instead. A unit that changes Rust sources also checks that the Rust code
+compiles with [every board's feature set](.agents/rules/testing-debugging.md#feature-checks).
+The task card names the unit checks and no batch check.
 
 **Join.** A join puts several finished units on one branch. It runs the
 builds, formatting, Rust and host tests, the stack audit and the port
-gate. It runs the emulator comparison only for the screen groups that two
+gate. It merges each unit with a merge commit of its own and runs the ratchet
+step check from the previous confirmed step. The tool judges each merge alone.
+It runs the emulator comparison only for the screen groups that two
 or more of its units touch, plus anything a conflict resolution changed. It
 does not repeat the cases each unit already ran. Start the batch tier on
 the join commit at once. The accepted cost: a fault from the combination
@@ -132,6 +138,8 @@ checks plus full static analysis (`pio check`), every board profile in the
 CI matrix, device_control, the comparison port gate and the
 [step cases](.agents/rules/testing-debugging.md#case-selection) with paired
 heap. Run `python3 scripts/check_cached_build.py` once per step.
+Run the mutation lane when a unit of the step changes an owner that it
+tests or a sensitivity harness, and once before each release or RC.
 Compare with the previous confirmed step. If a shared file changed,
 these cases are the coverage core set and not the full matrix. This check
 is weaker, also for the changed files' own groups: name those groups or
@@ -146,6 +154,10 @@ With a coordinator, the unit worker reports each batch check as
 “not run in this unit, run at the batch tier”. If a person gives you a
 task directly without a coordinator, run both tiers against the task
 parent. Nobody else will run the batch tier.
+You then also judge the counters and the image size of your change against
+the task parent and report them to that person. When a host row or a
+recording differs, reproduce the difference with a parent pair on the
+emulator before you attribute it.
 
 Rust tests and host tests may run while a PlatformIO build runs or waits.
 Run emulator comparisons in parallel, including real loopback
@@ -174,6 +186,9 @@ Commit, then report in this form:
 
 The coordinator's digest to the maintainer has the same four parts, in
 short form, and ends with the veto line `revert <task>`.
+Report image growth for a step in two lines, each with its reason. Give
+temporary growth (code that exists twice while a family moves) and lasting
+growth separately ([decision 5](docs/decisions/05-budgets.md)).
 
 ## Find the relevant rules
 

@@ -191,6 +191,35 @@ During the redesign, report the ratchet results for each unit. The
 coordinator [judges the counters once per step](../decisions/05-budgets.md).
 A rise expected by the task card does not hold the unit.
 
+Report these production numbers before and after the unit. Use the names
+that the tool prints. Give the six site counters (`unsafe`, `exports`,
+`imports`, `raw_fields`, `fn_fields`, `extern_c_fns`), `unsafe_statements`,
+`unsafe_lines` and `largest_block`. Give `bare_ops` for each crate, the
+export caller groups (`native`, `rust`, `extern`, `tests`, `none`) and the
+count of each Clippy lint. A site counter may rise only when the task card
+expects the rise and a committed allowance card admits it.
+`unsafe_statements`, `unsafe_lines` and `largest_block` may rise only
+together with sites that an `unsafe` allowance card admits. A replacement
+card (`scripts/rust_ports/replacements/`) never admits a rise of these
+three. `bare_ops` may rise in a crate only with a card for a counter such
+as `bare_ops:xp-ffi`. CI compares it with the lock for equality. A name
+that enters the group `rust`, `extern`, `tests` or `none` needs a card for
+`export_rust`, `export_extern`, `export_tests` or `export_none`, respectively.
+No Clippy lint may rise, and no card admits that.
+[The port gate page](../../scripts/rust_ports/README.md#moving-rust-code-between-crates)
+describes the cards.
+
+Put one unsafe operation into one `unsafe` block, with its own `// SAFETY:`
+line that says why this operation is sound at this place. Do not send
+different unsafe operations through one block by an enum, a flag or a
+function pointer. Keep the explicit inner blocks inside an `unsafe fn` body.
+A task card may give expected counts. Report them as numbers. Treat them
+as budgets only if the card says so. A unit does not reshape code to reach
+one. When it misses one, it reports the difference and the reason.
+Moving an unsafe statement into a shared kernel file is no gain by itself.
+It is a gain when it removes a duplicate, or when a typed loan replaces a
+raw operand so that the caller has no proof duty left.
+
 Use `check` for the worktree. It requires an exact count lock for each file.
 Once the worktree matches HEAD, `check` sees no source changes, so use
 `step BASE HEAD` to review committed changes against the previous step.
@@ -200,10 +229,29 @@ items, they match identical moves first, then edits in the same file,
 then replacements in another file of the same crate. Each deletion counts
 once. Only identical moves can cross crates.
 
+On a branch that holds several merged units, `step BASE HEAD` judges each
+first-parent merge as its own segment and prints one line for each
+([moving Rust code between crates](../../scripts/rust_ports/README.md#moving-rust-code-between-crates)).
+So a join merges each unit with a merge commit of its own. A unit without
+one shares a segment with the next merge. The join gives the printed lines
+in its hand-back.
+
 `check` rejects unmatched additions. For `update`, stage new allowance cards
 covering exactly those additions per counter, even when the total falls.
 `step` reads committed cards. A new port contract pair always counts as new.
 Verify the port inventory on the linked image.
+
+When `check` or `update` refuses a rise that your task card expects, add
+the allowance card. When a changed body replaces a deleted one in the same
+crate, a replacement card under `scripts/rust_ports/replacements/` credits
+that pair only if the totals of the crate and of production do not rise.
+Do not edit the lock by hand, lower a guard or skip the stage. The port
+locks and the ratchet answer different questions. A port lock rejects
+every new root, pair or slot and every stale entry on the linked image.
+An addition needs its policy line and a reviewed lock diff. The ratchet
+counts source sites. An allowance card admits a rise, and the coordinator
+judges the totals once per step. An allowance card never silences a port
+lock. A passing port gate never admits a counter rise.
 
 Both `check` and `update` credit each identical move only to its destination
 file and counter. Otherwise, existing production file counts cannot rise. New
@@ -247,6 +295,16 @@ After a permitted change, run `update` and commit [the lock](../../scripts/idiom
 This runs C3 Clippy too. A violation leaves the lock unchanged. The fast
 source-only `check` also detects stale file records and retired exceptions.
 Use `compare` for revisions with an older lock.
+
+A family that has moved keeps its border in three checked files, as in
+[test/settings_border](../../test/settings_border/check.py) for Settings.
+The scope lists every file of the family and its session adapters. The
+kernel manifest has one row for each shared kernel file with its class,
+duty, callers and counts. The third file sets the limits of each group.
+A unit can only lower the limits. When it changes a count in a kernel
+file, it changes the row in the same commit. A limit rises only at a join
+and only by what committed allowance cards admit. The join's hand-back
+names each card.
 
 Preview a cleanup from the repository root with
 `python3 scripts/idiom_sweep.py safe`, `python3 scripts/idiom_sweep.py forbid`

@@ -19,11 +19,18 @@ For unit comparisons below, a screen family that runs on the host may use
 a parent pair. Until that family has recordings, all present checks apply.
 Keep parent pairs for bisection.
 
+A recording or a host row is evidence for output only. It covers panel
+bytes and their order, refresh kinds and counts, card files and network
+bytes. It gives no evidence for heap, stack, image size, static RAM, speed
+or binary identity. Compare image size, static RAM and stack with the
+parent's build. Compare heap and speed with a parent pair. Reproduce a
+failure on the parent before you call it inherited.
+
 | Tier | Who and when | Checks |
 | --- | --- | --- |
-| Unit | The worker on every unit, against the task parent | Formatting, Rust tests, the default host test lane, the `default` build with image size and static RAM, the [port gate](../../scripts/rust_ports/README.md), the stack audit with no ceiling raised, a focused X3 emulator comparison and heap numbers on affected screens. For a change specific to one board family, also build one profile of that family. |
-| Join | The worker that puts several finished units on one branch | Builds, formatting, Rust and host tests, the stack audit, the port gate, and an emulator comparison only of the screen groups that two or more of its units touch, plus anything a conflict resolution changed |
-| Batch | The coordinator's preparation and integration workers once per integration step, on the stacked commits | All unit checks plus [full static analysis](#code-quality), every board profile in the CI matrix, device_control, the [comparison image](#comparison-image) with its port gate and its stack audit, and [step cases](#case-selection) with paired heap. Run `python3 scripts/check_cached_build.py` once per step. Qualify the full set before release or RC. |
+| Unit | The worker on every unit, against the task parent | Formatting, Rust tests, the default host test lane, the `default` build with image size and static RAM, the [port gate](../../scripts/rust_ports/README.md), the stack audit with no ceiling raised, a focused X3 emulator comparison and heap numbers on affected screens. For a change specific to one board family, also build one profile of that family. A unit that changes Rust sources also runs the [feature checks](#feature-checks) of every board. |
+| Join | The worker that puts several finished units on one branch | Builds, formatting, Rust and host tests, the stack audit, the port gate, the strict ratchet check on the join tip (`python3 scripts/idiom_ratchet.py check`), the [ratchet step check](../../scripts/rust_ports/README.md#moving-rust-code-between-crates) from the previous confirmed step (`python3 scripts/idiom_ratchet.py step BASE HEAD`), which judges each first-parent merge as its own segment, and an emulator comparison only of the screen groups that two or more of its units touch, plus anything a conflict resolution changed |
+| Batch | The coordinator's preparation and integration workers once per integration step, on the stacked commits | All unit checks plus [full static analysis](#code-quality), every board profile in the CI matrix, device_control, the [comparison image](#comparison-image) with its port gate and its stack audit, and [step cases](#case-selection) with paired heap. Run `python3 scripts/check_cached_build.py` once per step. Qualify the full set before release or RC. Run the [mutation lane](#code-quality) when a unit of the step changes an owner that it tests or a sensitivity harness, and once before a release or RC. |
 
 A join does not repeat the cases each unit already ran. Start the batch
 tier on the join commit at once. The accepted cost: a fault from the
@@ -41,6 +48,8 @@ the worker runs both tiers against the task parent.
 and its stack audit belong to the batch tier only. A task card names the
 unit checks and no more. For a unit that changes serial control or
 comparison code, use the [feature checks](#feature-checks).
+A unit that renames, moves or removes a function follows the
+[name review](../../test/stack_routes/README.md#names-that-the-audit-pins).
 
 For the exception to the emulator and heap checks at either tier, see
 [firmware-identical builds](#firmware-identical-builds).
@@ -73,6 +82,24 @@ macOS add `-DXP_TEST_NM=` with the path of the Rust toolchain's `llvm-nm`
 to the `cmake` command: the system `nm` cannot read the Rust objects, and
 `reader_lifecycle_abi` then fails on any revision.
 
+The configure Python must have Pillow.
+[The lane page](../../test/host-test-lanes.md) says how to select it.
+Name the `ui_screens` test and the number of tests that it ran in the
+result of the lane. Report a lane configured with
+`-DCRUST_TEST_ALLOW_NO_PILLOW=ON` as `ui_screens discovery not run`.
+It does not count as a passed default lane.
+
+Run the whole default lane once on the last commit of the unit. Name
+that commit and the number of tests in the hand-back. A test that also
+fails on the parent is inherited. Show it on the parent, report it and
+repair it only if the task card says so.
+
+The default lane excludes the mutation lane
+(`test/run_host_tests.sh mutation build/test`). Run the mutation lane at
+the batch tier when a unit of the step changes an owner tested by a test
+with the label `mutation`, or a sensitivity harness. Run the whole lane
+once before a release or RC. Report the number of its tests.
+
 At the batch tier run full static analysis in a clean checkout of the same
 revision. The command is [pio_check.py](../../scripts/pio_check.py), which runs
 `pio check` in parallel. Like the [CI job](../../.github/workflows/ci.yml#L39),
@@ -102,7 +129,7 @@ in a changed file; report the counts.
 
 A unit that changes code behind `serial-control` or `simple-band-compare`
 runs `cargo check` with that feature on the C3 target. The other features
-are those of the `default` profile (`scripts/build_rust.py:53`). Run the
+are those of the `default` profile (`scripts/build_rust.py:113`). Run the
 line for the code that changed. Each one stands for a build that only the
 batch tier makes.
 
@@ -119,6 +146,15 @@ check simple-band-compare
 
 This checks the Rust code only. It does not find a C++ error, a link error
 or a missing port edge in these profiles. The batch tier finds those.
+
+**Every board.** A unit that changes Rust sources also shows that the
+Rust code compiles with the feature set of every board profile in the
+[CI matrix](../../.github/workflows/ci.yml#L103). Run one `cargo check`
+for each distinct set, on the target of that board. The feature set of a
+profile is the one that [the build hook](../../scripts/build_rust.py)
+passes to Cargo. The task card gives the commands until the tree has one.
+The hand-back names each command and its result. Like the checks above,
+this checks the Rust code only.
 
 ### Build, size and stack
 
@@ -232,6 +268,20 @@ the return to the starting screen. Record board, settings, revisions,
 workload and inputs. These numbers come from the emulator run or from a
 device pass; without either, report them as not measured.
 
+On a device, attribute a heap difference between two images to code only
+when the version text cannot explain it. Release images of one version
+number carry the same version text. A development image carries its branch
+and short commit in the version text. The firmware stores and draws the
+text. Measurements showed that different text lengths change free heap.
+With a menu font from the SD card, even texts of the same length changed
+free heap. Compare two development images only when their version texts
+are equal, or when the texts have the same length and the menu font is
+the built-in one. In every other case confirm a difference on images that
+meet this condition before you attribute it to code. Give both version
+texts and the menu font in the hand-back. Measure parent and candidate
+in one sitting and alternate the images. Record the battery text of the
+frame at every heap stop.
+
 ### Emulator comparison
 
 Install the latest eink-qemu release using the prerequisites in the
@@ -303,6 +353,16 @@ or replay. Use all relevant orientations and remaps for input and drawing,
 all affected styles for layout, metrics, fonts and installation. Include
 real transfers for changed service flows and ordered effects for persistence.
 Keep explicit card cases. Report a source line for every reduced dimension.
+For a drawing change on a C3 board also run the
+[displayed source checks](#displayed-source).
+
+**Before a move.** A unit that moves code into another function, file,
+crate or language first shows which cases execute the lines that it will
+move. Do this on the parent image, before the move. List the functions
+that hold those lines. For each one name a case that executes it, or a
+host test. For a function that nothing executes, add a case or a test in
+a first commit of the unit, or name it in the hand-back with the reason.
+Then move the code. The list after the change stays required at both tiers.
 
 **Step.** Recompute that union on the stack, including joins. Repeat its
 cases, or the core plan below, against the previous confirmed step. Always include the fixed
@@ -353,7 +413,7 @@ at least once, and each group at least once on each board.
 - **This is weaker than the full matrix.** A fault that needs a rare
   combination of state and no new code can pass the step and appear only at
   the release. The supplement families (launch, update, sleep, wake, web and
-  the others) have only 51 lane cases, which reach each recorded function once.
+  the others) have only the cases of the lane set, which reach each recorded function once.
   If you do not name a family, only its guards, lane cases and slice run. The
   selector prints the runner of each case. Do not skip the lane cases. The rules above for service, session,
   timing, sleep, power and storage changes still apply: name those families.
@@ -455,6 +515,12 @@ This is the whole procedure for a disputed mark. Any other group is judged
 on the first pair. Report the table of the script. Stop and report to the
 coordinator if a rise remains.
 
+At the batch tier this stop holds the step. Continue the run even when a
+picture, a refresh, a stored file or a heap mark differs. Record the row,
+repeat it as the rules above say, send the question to the coordinator and
+go on with the other rows. Confirm the step only when every row is equal
+or the coordinator has accepted each difference.
+
 Before a release or RC trace all runs and take three runs per build for
 every network case, also when the first pair is equal (`--release`).
 
@@ -489,6 +555,26 @@ affected controller on the hardware list. A pass on one controller never
 qualifies another. Report hardware as pending until checked. The visual
 check covers ghosting, gray levels, borders and inversion.
 
+### Displayed source
+
+An emulator panel capture cannot tell whether a screen can be drawn again
+from its displayed source. The firmware screenshot, a sleep picture over
+the screen and a popup above the screen all need that source. For a change
+to how a page, a list or a popup is drawn or recorded on a C3 board, run
+these checks in the emulator. Use X3 where supported.
+
+1. A firmware screenshot (the BMP on the card) equals the panel picture.
+2. A transparent sleep picture over the screen shows the screen underneath.
+3. For a list or a popup, start cold with a menu font from the SD card.
+   Check both upright and in landscape. The firmware screenshot works
+   right after the first entry, and a popup above the screen draws.
+
+The pairs `exercise/x3-picture-*`
+([lane cases](../../test/ui_screens/README.md#lane-cases)), the host test
+`replay_ownership_picture` and [sd_list_replay.py](../../test/ui_screens/sd_list_replay.py)
+show how. Report each of the three as run, or as not applicable with the
+reason.
+
 ## Devices and privacy
 
 Hardware runs on the maintainer's schedule and is not a gate before the
@@ -499,6 +585,14 @@ and no deep sleep unless the maintainer agrees. Follow the
 [privacy rules](../../AGENTS.md#rules-that-always-apply) for every log
 and fixture. Use all orientations and relevant remappings for changed
 input or drawing. Back up progress before testing cache regeneration.
+
+Before a device or emulator run that saves anything, take a snapshot of
+the card files that a save can append to or rewrite. Keep the snapshot
+outside the repository, with the size and SHA-256 of each file. Never
+copy it into a log or a report. At the end of a device pass, restore
+these files, verify size and SHA-256 and delete the snapshot. Do not read
+or print content that the pass did not write. Report records that an
+older pass left. Remove them only on the maintainer's word.
 
 ## Compact build output
 
@@ -552,6 +646,20 @@ harnesses supply the observations for specific workloads.
 Preserve ordinary screen behaviour and pixels. Keep native reference sources as test-only
 text outside include paths and remove unused copies.
 See `test/simple_screen_wire/verify.py:151`.
+
+Where a screen family has recordings, they are its output reference.
+Timing comparisons, paced inputs, release bursts, hardware sessions and
+diagnostic builds stay live comparisons with the parent. Remove a family's
+frozen C++ comparison base and its test features only in the unit that
+moves the family, after its cases pass against the recordings
+([decision 4](../../docs/decisions/04-recordings.md)). Shared clients of
+a reference, the paragraph goldens, the text shaping references and the UI
+comparisons stay until reference data exists for them. A recording never
+replaces a physical check.
+
+When a change moves frozen results on purpose, update them in the same
+unit, in a commit of their own. This includes pictures, digests and golden
+files under `test/`. Show in the hand-back that only the intended part moved.
 
 Accept only a known timestamp field inside each run’s own save interval, inclusive after
 rounding both endpoints down to whole seconds. Keep the raw difference and require every

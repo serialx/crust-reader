@@ -2496,6 +2496,7 @@
       "rust/test/xp-ffi/src/card.rs": {"exports": 6, "extern_c_fns": 9, "fn_fields": 2, "largest_block": 110, "raw_fields": 2, "reason": "The file and the save buffers belong to this test thread.", "unsafe": 8, "unsafe_blocks": 1, "unsafe_fn_types": 2, "unsafe_functions": 5, "unsafe_lines": 18, "unsafe_statements": 7},
       "rust/test/xp-ffi/src/font_sd.rs": {},
       "rust/test/xp-ffi/src/lib.rs": {"reason": "The span points into the caller's temporary save string.", "unsafe": 2, "unsafe_fn_types": 1, "unsafe_functions": 1},
+      "rust/test/xp-ffi/tests/model_cell.rs": {"extern_c_fns": 2, "fn_fields": 2, "largest_block": 28, "reason": "single-threaded fixture uses static callbacks and initializes its own stack slot.", "unsafe": 4, "unsafe_blocks": 2, "unsafe_fn_types": 2, "unsafe_lines": 2, "unsafe_statements": 1},
       "rust/test/xp-ffi/tests/settings_codec.rs": {"forbid": 1},
       "rust/test/xp-ffi/tests/settings_geometry.rs": {"forbid": 1},
       "rust/test/xp-ffi/tests/settings_lists.rs": {"extern_c_fns": 4, "largest_block": 34, "reason": "The host callbacks borrow the test scene and write only to its supplied row and hit slots.", "unsafe": 12, "unsafe_blocks": 8, "unsafe_functions": 4, "unsafe_lines": 43, "unsafe_statements": 1},

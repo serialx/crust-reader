@@ -140,7 +140,8 @@ keyboard_oracle opds_client ota_policy plugin_catalog plugin_event_budget reader
 reader_document_id reader_protection replay_ownership settings_store stack_routes text_golden
 text_settings theme_oracle transfer_host ui_catalog ui_network ui_runtime ui_settings
 ui_updates ui_utility web_wire""".split())
-HOST_FILES = set("""test/CMakeLists.txt test/host-test-lanes.md test/popup_ports.py test/test_gate.py
+HOST_FILES = set("""rust/test/xp-ffi/tests/model_cell.rs
+test/CMakeLists.txt test/host-test-lanes.md test/popup_ports.py test/test_gate.py
 test/test_board_features.py test/test_firmware_size.py
 test/test_plugin_browse_list_index.py test/test_rust_display_features.py test/theme_ports.py
 scripts/board_sizes.py scripts/board_sizes.tsv scripts/check_board_features.py

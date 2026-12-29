@@ -1,17 +1,47 @@
 use super::abi;
-use core::cell::UnsafeCell;
+use core::cell::{Cell, UnsafeCell};
+
+struct Control {
+    borrowed: Cell<bool>,
+    #[cfg(not(crust_shipping))]
+    runtime: &'static abi::Runtime,
+}
+
+impl Control {
+    fn new(_runtime: &'static abi::Runtime) -> Self {
+        Self {
+            borrowed: Cell::new(false),
+            #[cfg(not(crust_shipping))]
+            runtime: _runtime,
+        }
+    }
+
+    #[inline(always)]
+    fn claim(&self) -> Reset<'_> {
+        assert!(!self.borrowed.replace(true), "nested model borrow");
+        Reset(&self.borrowed)
+    }
+}
+
+struct Reset<'a>(&'a Cell<bool>);
+
+impl Drop for Reset<'_> {
+    fn drop(&mut self) {
+        self.0.set(false);
+    }
+}
 
 /// Only fixed state copies and arithmetic run inside this model critical section.
 pub struct ModelCell<T> {
     value: UnsafeCell<T>,
-    runtime: &'static abi::Runtime,
+    control: Control,
 }
 
 impl<T> ModelCell<T> {
     pub fn new(value: T, runtime: &'static abi::Runtime) -> Self {
         Self {
             value: UnsafeCell::new(value),
-            runtime,
+            control: Control::new(runtime),
         }
     }
 
@@ -24,9 +54,10 @@ impl<T> ModelCell<T> {
         initialize: impl FnOnce(*mut T),
     ) {
         initialize(core::ptr::addr_of_mut!((*out).value).cast::<T>());
-        core::ptr::addr_of_mut!((*out).runtime).write(runtime);
+        core::ptr::addr_of_mut!((*out).control).write(Control::new(runtime));
     }
 
+    /// Panics if this cell is already borrowed by the current task.
     pub fn with<R>(&self, apply: impl FnOnce(&mut T) -> R) -> R {
         #[cfg(crust_shipping)]
         let _guard = crust_platform::model_lock();
@@ -35,12 +66,18 @@ impl<T> ModelCell<T> {
             struct Guard(&'static abi::Runtime);
             impl Drop for Guard {
                 fn drop(&mut self) {
+                    // SAFETY: this guard owns the matching lock on this runtime.
                     unsafe { (self.0.model_unlock)() };
                 }
             }
-            unsafe { (self.runtime.model_lock)() };
-            Guard(self.runtime)
+            let runtime = self.control.runtime;
+            // SAFETY: the runtime supplies the paired model callbacks for its lifetime.
+            unsafe { (runtime.model_lock)() };
+            Guard(runtime)
         };
+        let _reset = self.control.claim();
+        // SAFETY: the lock serializes tasks. Nested calls stop at claim before forming
+        // a reference. Reset drops after apply (including on unwind) and before unlock.
         apply(unsafe { &mut *self.value.get() })
     }
 }

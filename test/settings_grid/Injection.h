@@ -1,5 +1,9 @@
 #pragma once
 
+#include <cstdio>
+
+#include "../../rust/crates/crust-sim/native/boot.h"
+
 // Mirror test/ui_screens/fault.py at the entry to UITheme::reload.
 // The normal X3 load and any resave must already have finished.
 inline void injectGridBeforeReload() {

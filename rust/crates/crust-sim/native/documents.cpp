@@ -10,9 +10,8 @@
 #include <mutex>
 #include <utility>
 
-#include "boot.h"
-
 #include "../../../../test/settings_grid/Injection.h"
+#include "boot.h"
 
 struct HostStore {
   std::mutex mutex;

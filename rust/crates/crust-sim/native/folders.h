@@ -10,6 +10,8 @@ size_t directoryName(XpSdFileSlot*, char*, size_t);
 size_t cardPosition(XpSdFileSlot*);
 bool cardReadError(XpSdFileSlot*);
 bool cardSeek(XpSdFileSlot*, size_t);
+uint64_t cardFileSize(XpSdFileSlot*);
+uint32_t cardModified(XpSdFileSlot*);
 bool cardClose(XpSdFileSlot*);
 bool cardExists(const char*);
 bool cardRemove(const char*);

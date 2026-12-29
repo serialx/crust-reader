@@ -34,6 +34,8 @@ SERVED = {
     "detection.ctx", "detection.read", "detection.diagnostic",
     "imu.ctx", "imu.operation", "imu.millis", "imu.diagnostic",
     "resources.font_owner", "resources.language",
+    "epub.file_close", "epub.native_path_hash", "epub.path_remove_tree", "resources.path_exists",
+    "clipping.open", "clipping.identity",
     "epub.clipping_physical", "radio.compiledIn", "radio.running", "radio.stopping", "radio.hold",
     "resources.buffer_allocate", "resources.buffer_release", "resources.settings_snapshot", "resources.popup_facts", "resources.theme_snapshot", "resources.refresh",
     "epub.log_enabled", "epub.log", "epub.display_source", "epub.render_physical_query", "epub.input_snapshot", "epub.input_screen_point",

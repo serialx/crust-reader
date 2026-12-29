@@ -28,6 +28,8 @@ void HalFile::rewindDirectory() { directoryRewind(&impl->slot); }
 size_t HalFile::position() const { return cardPosition(&impl->slot); }
 bool HalFile::hasReadError() const { return impl && cardReadError(&impl->slot); }
 bool HalFile::seekSet(size_t offset) { return cardSeek(&impl->slot, offset); }
+uint64_t HalFile::fileSize64() { return impl ? cardFileSize(&impl->slot) : 0; }
+uint32_t HalFile::modificationTime() { return impl ? cardModified(&impl->slot) : 0; }
 bool HalFile::close() {
   const bool closed = cardClose(&impl->slot);
   impl.reset();

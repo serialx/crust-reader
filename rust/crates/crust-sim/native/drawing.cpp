@@ -241,6 +241,9 @@ void startDrawing(XpAppResources& resources, XpAppRuntime& runtime, XpEpubLeaves
   BIND(resources, app, refresh);
   BIND(resources, app, buffer_allocate);
   BIND(resources, app, buffer_release);
+  BIND(resources, app, path_exists);
+  BIND(epub, leaves, path_remove_tree);
+  BIND(epub, leaves, file_close);
   BIND(epub, leaves, log_enabled);
   BIND(epub, leaves, log);
   BIND(epub, leaves, display_source);

@@ -27,6 +27,8 @@ lib/GfxRenderer/GfxRenderer.cpp
 lib/hal/HalDisplay.cpp
 src/components/ListLeaves.cpp
 src/activities/home/FilesPhysical.cpp
+src/ClippingStore.cpp
+rust/crates/crust-sim/native/files.cpp
 src/activities/settings/RustSettingsDrawing.cpp
 src/components/PopupPresentation.cpp
 src/activities/settings/SettingsActivity.cpp

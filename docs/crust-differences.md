@@ -360,8 +360,9 @@ The limits depend on free memory and where the comment starts.
 rel-comment65439-small, pub-comment32670-small and pub-comment32671-small.
 See also {ui,cp}-{attr,pi}100000-small and {rel,pub}-original-steps. -->
 
-Releases after `2.1.0-crust.9` show the **Back** hint again on the X3 and X4 on this error page and
-on “Bluetooth still busy. Reopen the book”. It was missing from 2.1.0-crust.1 to 2.1.0-crust.9.
+On the X3 and X4, 2.1.0-crust.10 now shows the **Back** hint on this
+error page and on “Bluetooth still busy. Reopen the book”. It was missing
+from 2.1.0-crust.1 to 2.1.0-crust.9.
 
 <!-- Crust book_render.rs lines 466, 539, 721–748 and 957, scene/overlay.rs
 lines 428–439 and 499–530. In 2.1.0-crust.1 see book_render.rs lines 650–662 and GfxRenderer.cpp
@@ -373,6 +374,38 @@ the X3 emulator, Crust returned to the file list. CrossPoint 2.1.0 restarted.
 
 <!-- CMT56, cmt56-proof.tar.gz, rel-word100000-extended/run/console.jsonl
 lines 52–55 and pub-word100000-extended/run/console.jsonl line 97. -->
+
+## Fixes in 2.1.0-crust.10
+
+2.1.0-crust.9 had the following faults. We did not check earlier releases
+for them. In each case, 2.1.0-crust.10 now follows CrossPoint 2.1.0.
+
+- **Landscape.** Button labels could disappear when you turned the reader
+  sideways. They now stay visible.
+- **Home.** With no recent books, the RoundedRaff theme could leave out
+  the battery and clock. Home now shows both when enabled.
+- **Dialogs and keys.** Confirmation boxes, the options in Plugin Hub
+  and updates, and the **Go to %** keys could sit too low or off centre.
+  They now fit the available space in each orientation.
+- **Status preview.** The letters in “AM” and “PM” could look too small
+  with a menu font from the SD card. The preview now uses those letters
+  from the selected font when it has them.
+- **Saved chapters.** Crust left out the shaping table of an SD-card
+  font when checking which font a saved chapter used. It now includes
+  that table, so it may lay out an old chapter once more and then reuse
+  the new layout.
+- **Font downloads.** Crust asked for a refresh after each block of data.
+  It now redraws the progress bar at most once every five seconds.
+- **Bookmarks and Clippings.** With a menu font from the SD card, the
+  first long press on **Confirm** could open nothing on either list.
+  It now opens the pop-up.
+- **Transparent sleep.** With a menu font from the SD card, going to
+  sleep from the reader menu, a reader list or **Text Settings** could
+  bring up the default sleep screen. The picture now appears over the
+  screen you were reading.
+- **Dictionary.** After you returned to the book from a lookup, the
+  words stayed selected and the hint still said **Look Up**. The cursor
+  now rests on one word and the hint says **Select**.
 
 ## Rust and C++
 
@@ -425,9 +458,11 @@ keep a full framebuffer in external RAM.
   Crust refreshes the whole screen on these boards
   (`xp-ffi/src/app/transfer/paint.rs:493–526`). A change here awaits a
   check on hardware.
-- **Calibre status on the X4 with UC8279.** If anything outside the status
-  area has changed since the last paint of the same visit, Crust refreshes
-  the whole screen once. This can happen when the clock shows a new minute,
+- **Calibre status on the X4 with UC8279.** In 2.1.0-crust.10, Crust
+  refreshes just the status area during a transfer if the rest of the
+  screen is unchanged. If anything outside that area has changed since
+  the last refresh of the same visit, Crust refreshes the whole screen once.
+  This can happen when the clock shows a new minute,
   the battery indicator changes or a memory error message covers the page
   while Crust copies a file name (`xp-ffi/src/app/transfer.rs:157–161,455–501`,
   `xp-ffi/src/app/transfer/paint/bands.rs:144–156,181–187`).
@@ -685,6 +720,87 @@ matched at all 2,416 checks. All 1,009 offline peaks also matched. We
 recorded memory use in the 105 network cases separately because it can
 vary between runs. The X3 has no touchscreen and does not load TTF files.
 
+### 2.1.0-crust.10 against 2.1.0-crust.9 in the X3 emulator
+
+We compared test builds of 2.1.0-crust.9 and the 2.1.0-crust.10 candidate.
+The figures for pictures and display records use the first run of each
+case on each build.
+
+On the X3, both the pictures and the entire sequence sent to the display
+matched in **1,824 of 2,544 cases**. Of 6,650 pictures, 5,994 matched
+exactly. We counted 702,097 display records in 2.1.0-crust.9 and 701,863
+in the candidate. Of these, 694,577 matched at the same position. A change
+to one refresh can shift all the records that follow it. The number of
+refreshes fell from 40,170 to 40,143.
+
+In the X4 emulator, both the pictures and the display sequence matched
+in 85 of 122 cases, and 668 of 720 pictures matched exactly.
+
+Together, the two emulators showed differences in 757 cases (720 on the
+X3 and 37 on the X4). The changes below account for all of them. Some
+cases showed more than one change.
+
+| Change | Cases |
+|---|---:|
+| Button labels in landscape | 356 |
+| Battery and clock on the empty RoundedRaff Home screen | 255 |
+| Confirmation boxes and option lists | 181 |
+| Keys in **Go to %** | 35 |
+| **Select** after a dictionary lookup | 16 |
+| **Transparent** sleep in the Library | 11 |
+| “AM” and “PM” in the status preview with a menu font from the SD card | 8 |
+| **Transparent** sleep in **Text Settings** | 5 |
+| **Back** on the two reader error pages | 3 |
+| First long press in Bookmarks and Clippings with a menu font from the SD card | 2 |
+| Reader menu behind the sleep picture with a menu font from the SD card | 2 |
+| Font download progress | 1 |
+
+In eight other cases with Indic text, only the saved chapter layout
+on the SD card changed. The pictures and display records matched.
+
+Some files also differed between runs of the same build. Plugin events
+include a random ID and a time. Once we left those values out, the plugin
+messages matched in all 184 cases. Other differences came from the times
+in reading sessions, clippings and the vocabulary list, the time since
+startup in screenshot names and the position of files on the card.
+
+**Memory.** We measured free memory at the same screens in portrait
+orientation and light mode. These figures are in bytes.
+
+| Screen | 2.1.0-crust.9 | 2.1.0-crust.10 candidate |
+|---|---:|---:|
+| Home | 203,316 | 203,332 |
+| Library | 200,044 | 200,060 |
+| Reader page | 200,316 | 200,332 |
+| Settings | 203,408 | 203,424 |
+| File Transfer with Wi-Fi | 148,440 | 148,456 |
+
+Some changes used more memory while they ran. Peak use is the most
+memory in use at any time during a test. Free memory is what was left
+at a screen where we took a reading. The table gives the changes from
+2.1.0-crust.9 in bytes. A dash means we report no figure for that column.
+
+| Change | Cases | Increase in peak use | Decrease in free memory |
+|---|---:|---:|---:|
+| **Transparent** sleep in the Library | 11 | 7,104 to 17,880 (19,836 with RoundedRaff) | — |
+| **Transparent** sleep in **Text Settings** | 5 | 23,404 to 87,648 | — |
+| Button labels in landscape | 36 | 436 to 1,028 | 288 to 1,004 |
+| “AM” and “PM” in the status preview | 8 | 512 (628 with RoundedRaff) | — |
+| First long press in Bookmarks and Clippings with a menu font from the SD card | 2 (one per model) | 444 to 512 | 396 to 3,000 |
+| Reader menu behind the sleep picture | 2 | — | 360 to 392 |
+
+The largest increase came with a full-screen PNG when we put the reader
+to sleep from **Text Settings**. Peak use rose from 96,764 to 184,412
+bytes. The lowest free memory reading fell from 152,824 to 62,908 bytes.
+When we put the reader to sleep from a book page with the same kind of
+picture, peak use was already 209,052 bytes on both builds.
+
+We ran 483 cases three times on each build, including every network case.
+In five network cases, one of the three runs on the candidate still held
+a received packet at the time of the reading (412 to 5,864 bytes). We
+also found the packet at other times in 2.1.0-crust.9. None of the 9,540
+memory checks on each build reported a corrupt memory pool.
+
 ### Step 53 in the X3 emulator
 
 On 27 December 2026 we compared the step 53 release build
@@ -742,6 +858,22 @@ The X3/X4 release image for 2.1.0-crust.9 is **5,147,696 bytes** on a Mac,
 down from 5,744,624 bytes for 2.1.0-crust.8. The published CrossPoint
 2.1.0 image is 5,446,960 bytes.
 
+### X3 and X4 image size for 2.1.0-crust.10
+
+Built on a Mac, the X3/X4 release image for 2.1.0-crust.10 takes
+**5,158,656 bytes**, up 10,960 bytes from 5,147,696 for 2.1.0-crust.9.
+Both use 65,652 bytes of static RAM. The published CrossPoint 2.1.0
+image takes 5,446,960 bytes.
+
+An internal check accounts for 7,648 bytes of the increase. The release
+image grew from 5,151,360 to 5,159,008 bytes when we added it. The other
+changes together added 3,312 bytes.
+
+If a task asks to change the same part of the application’s state twice
+before it finishes the first change, the firmware now stops and restarts.
+It normally shows **System Crash**. Before, the result was undefined.
+We know of no way for a person to trigger this.
+
 ### First layout and drawing
 
 These tests counted instructions in the X3 emulator during development of
@@ -759,11 +891,22 @@ do not measure how long a page takes to appear on a reader.
   saved layouts took 5.43% and 11.92% fewer instructions. These counts
   exclude instructions spent waiting for the timer and the display bus.
 
-### Opening pictures on the X3 after 2.1.0-crust.9
+### Opening pictures on the X3 in 2.1.0-crust.10
 
 The picture viewer draws the button guides in strips. It now skips rounded
 corners outside the strip it is drawing. Crust still redraws the Files list
-behind the loading message. The measurements below predate this change.
+behind the loading message.
+
+On one X3, opening a 128 × 96 BMP took 4,171 ms, down from 4,223 ms.
+A PNG of the same size took 1,540 ms, down from 1,558 ms. CrossPoint
+2.1.0 was still faster in the same test, at 4,013 ms for the BMP and
+1,422 ms for the PNG. The pictures looked the same in all three builds.
+
+These are medians of three rounds with serial control enabled on
+CrossPoint and on Crust development builds before and after the change.
+We opened each picture from Files in a folder with eight entries and
+timed it from when the reader accepted the button press to the last
+refresh. The table below is from an earlier test, before this change.
 
 ### X3 memory and speed, 2026-12-28
 
@@ -1046,11 +1189,15 @@ of how many different characters the page contains.
 If Crust cannot keep the page, it shows the default sleep screen.
 Previously it could put the sleep picture over a white background.
 
-With **Transparent** sleep, Crust now keeps the Library visible behind
-the picture, as CrossPoint 2.1.0 does. This works with the built-in menu
+With **Transparent** sleep, 2.1.0-crust.10 keeps the Library visible
+behind the picture, as CrossPoint 2.1.0 does. This works with the built-in menu
 font and with a font from the SD card. Crust still shows the default
 sleep screen and logs the reason if it runs out of memory, the available
 fonts change during the copy, or the copy cannot reproduce the page.
+
+In 2.1.0-crust.10, the first time you use a PNG for **Transparent** sleep
+from the Library or **Text Settings**, Crust saves the same `.ovl` copy
+described above if it does not already have one.
 
 All eight X3 tests below show the Library behind a 96 × 128 BMP with
 NotoSans from the SD card. They previously showed the default sleep screen.
@@ -1061,6 +1208,13 @@ NotoSans from the SD card. They previously showed the default sleep screen.
 | Lyra | `x3-o0-d0-draw-sd-library-sleep` | `x3-o0-d1-draw-sd-library-sleep` |
 | Three Covers | `x3-o0-d0-draw-sd-library-sleep-t2` | `x3-o0-d1-draw-sd-library-sleep-t2` |
 | RoundedRaff | `x3-o0-d0-draw-sd-library-sleep-t3` | `x3-o0-d1-draw-sd-library-sleep-t3` |
+
+Keeping the Library visible took more memory for a moment. In the
+eight X3 emulator tests above, peak heap use since startup rose from
+121,144 to 137,292 bytes in Classic, from 120,744 to 138,624 in Lyra
+and Three Covers, and from 119,468 to 139,188 in RoundedRaff. We compared
+the development builds just before and after the fix. The numbers were
+the same in light and dark mode.
 
 In the X3 tests `custom/x3-o0-d0-crash-7` and `custom/x3-o0-d1-crash-7`,
 CrossPoint 2.1.0 kept the System Crash page visible behind a 96 × 128

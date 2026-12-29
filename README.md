@@ -46,71 +46,62 @@ Crust lacks the release key for LCP-protected books. If you need LCP, use an off
 
 See the [list of differences](docs/crust-differences.md) for details, measurements and known gaps.
 
-## What changes in 2.1.0-crust.9
+## What changes in 2.1.0-crust.10
 
-- **Transparent sleep on the X3.** A full-screen PNG can now show the
-  page underneath it on Home, in an EPUB book and in Settings, even with
-  fonts from the SD card. With an SD-card UI font and two or three
-  recent books, Home also stays visible behind “Loading” while the
-  covers load.
-- **Sleep pictures on the X3 and X4.** Crust saves one
-  [copy of each PNG](docs/crust-differences.md#transparent-sleep-with-wi-fi-on)
-  in `/.crosspoint/sleep_<number>.ovl` on your SD card. Each copy takes
-  156,852 bytes on the X3 or 144,036 bytes on the X4. Going to sleep
-  takes longer the first time you use a picture. If memory is tight
-  while Crust saves the copy, you may see the default sleep screen once.
-- **When the reader cannot keep the page**, you now see the default
-  sleep screen. Previously the sleep picture could appear over a white
-  background. This also affects the Library with some SD-card fonts.
-- **Illustrations in dark mode.** On the X3 in landscape, illustrations
-  on an EPUB page keep their light and dark shades under the sleep picture.
-- **Home in dark mode.** Since 2.1.0-crust.1rc, book covers on the X3
-  and X4 could appear with black and white reversed. They now look
-  the same as in light mode, as in CrossPoint 2.1.0.
-- **The Library on touchscreen readers.** From 2.1.0-crust.1rc through
-  2.1.0-crust.8, [opening the Library](docs/crust-differences.md#opening-the-library)
-  could leave Home or the rebuilding message on the screen. The list
-  now appears with Back, Search and Refresh.
-- **TTF fonts from the SD card on readers with extra memory (PSRAM).**
-  Crust could load a whole font file of up to 6 MiB into memory. It now
-  [reads the file in parts](docs/crust-differences.md#truetype-fonts-on-the-sd-card),
-  as CrossPoint 2.1.0 does. In a host test with two files of the reported
-  sizes, the memory held when opening the font fell from 6,040,576 to
-  548,864 bytes. Kerning now follows CrossPoint 2.1.0 for every file.
-  Fonts that Crust already read in parts can show different letter spacing.
-- **Saved OPDS credentials.** If memory runs out while decoding a saved
-  password, request header or LCP device identity, Crust shows “Memory error”.
-  It keeps the original file and blocks saves to it until it can read it again.
-- **Charging on the X3.** The charging symbol could disappear from the
-  Library when two parts of the reader checked the battery at once.
-  Crust now reads the current in one operation.
-  On X3 readers with the second panel type (UC8279), we also fixed a brief
-  jump to 100% while the battery was discharging. CrossPoint 2.1.0 has
-  the same fault.
-- **OPDS downloads.** Crust draws the title before sending the request.
-  A quick reply no longer hides the [“Signing in…” message](docs/crust-differences.md#starting-an-opds-download).
-- **The X3/X4 release image is smaller.** On a Mac it takes 5,147,696 bytes,
-  down from 5,744,624 bytes in 2.1.0-crust.8. CrossPoint 2.1.0 takes
-  5,446,960 bytes.
-- **Show page as QR** and plugin sign-in now use a larger QR code when the
-  text would not fit. Codes that already worked look the same.
-- **When memory runs out** during the first check for EPUB protection,
-  the reader shows "Memory error" and stops before opening a saved chapter.
-- **Built-in Noto fonts** can now draw some pages that used to fail when
-  memory was short.
-- **EPUB books** can open with less memory when they contain
-  [small compressed files](docs/crust-differences.md#small-files-inside-an-epub).
-- **The smaller hyphenation and font tables** can take more work on the
-  first visit to a page. In [two X3 emulator tests](docs/crust-differences.md#first-layout-and-drawing)
-  on dense pages, layout took 1.8% more instructions in one test and
-  drawing took 1.28% more in the other.
+- **Transparent sleep in the Library.** You can now see the Library
+  behind the picture, even with a menu font from the SD card. For a new
+  PNG, Crust saves the same
+  [copy on the SD card](docs/crust-differences.md#transparent-sleep-with-wi-fi-on)
+  as on other screens, in `/.crosspoint/sleep_<number>.ovl`.
+- **Transparent sleep in a book.** With a menu font from the SD card,
+  the reader menu and lists now stay visible behind the picture.
+  You can also see **Text Settings** through the picture in
+  **Transparent** mode and, for a book without a cover, in
+  **Cover + Transparent** mode.
+  For a new PNG in **Transparent** mode,
+  **Text Settings** now saves the same copy as the Library.
+- [**Bookmarks and Clippings**](docs/crust-differences.md#fixes-in-210-crust10).
+  With a menu font from the SD card, the first long press on **Confirm**
+  could open nothing in 2.1.0-crust.9. It now opens the pop-up. In our
+  tests, **Power + Down** also saved a screenshot on the first visit to
+  either list.
+- **Dictionary.** When you go back to the book after looking up words,
+  the cursor rests on one word and the button says **Select** again.
+- **Reader errors.** The X3 and X4 now show **Back** on “Failed to
+  index - invalid book” and “Bluetooth still busy. Reopen the book”,
+  as in CrossPoint 2.1.0.
+- [**Button labels**](docs/crust-differences.md#fixes-in-210-crust10)
+  stay visible in landscape. On an empty Home screen in the RoundedRaff
+  theme, the battery and clock now appear when enabled. Both follow
+  CrossPoint 2.1.0.
+- **Confirmation boxes**, the options in Plugin Hub and updates, and the
+  keys in **Go to %** fit inside the screen in all four orientations.
+- **Fonts from the SD card.** The status preview now shows the letters
+  in “AM” and “PM” when the menu font has them. If your reading font
+  has a table for shaping letters, Crust may lay out a saved
+  chapter once more when you open it. It then reuses the new layout.
+- **Font downloads.** During a download, Crust redraws the progress bar
+  at most once every five seconds.
+- **Calibre on the X4 with a UC8279 panel.** During a transfer, Crust
+  refreshes only the status area when the rest of the screen is unchanged.
+  The X4 Pro and X4 Classic still refresh the whole screen.
+- **Opening pictures on the X3.** The [picture viewer](docs/crust-differences.md#opening-pictures-on-the-x3-in-210-crust10)
+  opened a 128 × 96 BMP 52 ms faster and a PNG of the same size 18 ms
+  faster in a test on one X3 during development. CrossPoint 2.1.0 was
+  still faster in that test.
+- **X3/X4 release image.** [Built on a Mac](docs/crust-differences.md#x3-and-x4-image-size-for-210-crust10),
+  it takes 5,158,656 bytes, up from 5,147,696 in 2.1.0-crust.9.
+  CrossPoint 2.1.0 takes 5,446,960 bytes. Static RAM use is unchanged
+  from 2.1.0-crust.9.
 
 ## Measurements so far
 
-In the [X3 emulator comparison with 2.1.0-crust.8](docs/crust-differences.md#210-crust9-against-210-crust8-in-the-x3-emulator),
-the 2.1.0-crust.9 candidate matched both the pictures and the entire
-sequence sent to the display in 2,365 of 2,437 cases. Of the 6,444
-pictures, 6,363 matched exactly. We tested the two later repairs separately.
+In the [X3 emulator comparison with 2.1.0-crust.9](docs/crust-differences.md#210-crust10-against-210-crust9-in-the-x3-emulator),
+the 2.1.0-crust.10 candidate matched both the pictures and the entire
+sequence sent to the display in 1,824 cases out of 2,544 compared.
+In the other 720 cases, every difference in the pictures or display
+sequence came from a change listed above. Of the 6,650 pictures taken,
+5,994 matched exactly.
 
 In the [step 53 X3 emulator tests](docs/crust-differences.md#step-53-in-the-x3-emulator),
 a gray XTC page that needed resizing took longer to turn in Crust than
@@ -154,6 +145,39 @@ and the medians differed by at least 10 ms.
   **Opening the EPUB without a cache** took 25 ms longer.
 - **Opening the orientation picker** took 32 ms longer. Moving to
   **Landscape CW** took 15 ms longer.
+
+### X3 device tests with 2.1.0-crust.10
+
+On 30 December 2026 we tried 2.1.0-crust.10 on the same Xteink X3.
+We did not repeat the comparison with CrossPoint 2.1.0 for this release.
+
+We used the same key presses on two development builds with serial
+control, one from the step before the version change and one from the
+release commit. We visited Home, the Library, Files, an EPUB book with
+page turns and the reader menu, six sections of Settings, About and
+the **Check for Updates** row. At 20 of 36 stops the screens matched
+pixel for pixel. At the other 16, only the version text, the title
+next to it, the version row in About or the charging mark differed.
+
+On the development build of 2.1.0-crust.10 we tried **Transparent**
+sleep with a 49,206-byte BMP from the Library with a book selected
+and from an EPUB page. The log shows that both times the reader kept
+the page and drew the picture over it without an error. We did not
+inspect the panel. The reader restarted in place of powering off, so
+we did not test deep sleep or a real wake. With Wi-Fi on, **Check for
+Updates** found 2.1.0-crust.9 and correctly showed “No update available”.
+We installed no update.
+
+We measured free memory offline with the release image built on a Mac.
+The readings were the same on all three starts at each screen.
+
+| Screen at startup | Free (bytes) | Lowest free since startup (bytes) |
+|---|---:|---:|
+| Home | 186,268 | 160,228 |
+| EPUB page | 188,208 | 143,496 |
+
+In both cases the heap held 259,560 bytes and the largest free block
+was 114,676 bytes. We did not test the X4 on hardware.
 
 ### Earlier X3 device tests
 

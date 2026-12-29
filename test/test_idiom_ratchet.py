@@ -156,7 +156,9 @@ class SourceTests(unittest.TestCase):
         self.assertEqual(list(ratchet.violations(before, after)), ["a: new dependency on b"])
 
 
-class CommandTests(unittest.TestCase):
+class CommandFixture(unittest.TestCase):
+    reason = "// SAFETY(unsafe_code): The host-only driver lends its input bytes for the call.\n"
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -196,6 +198,89 @@ class CommandTests(unittest.TestCase):
         self.assertEqual(result.returncode, status, result.stderr)
         return result
 
+
+class ReplacementTests(CommandFixture):
+    def replacement(self, *, amount=1, counter="extern_c_fns", path="leaf.rs"):
+        card = self.root / ratchet.budget.REPLACEMENTS / "P1.json"
+        card.parent.mkdir(parents=True, exist_ok=True)
+        card.write_text(json.dumps(dict(unit="P1", reason="share typed painter", amount=amount,
+                                        counter=counter, path="rust/crates/x/src/" + path)))
+        self.git("add", str(card))
+        return card
+
+    def change_painter(self, original='extern "C" fn old() {}', new='extern "C" fn new() {}'):
+        self.source.write_text(original)
+        self.commit()
+        self.source.write_text("mod leaf;")
+        self.source.with_name("leaf.rs").write_text(self.reason + new)
+
+    def test_replacement_pays_only_for_the_named_destination(self):
+        self.change_painter()
+        self.assertIn("extern_c_fns 0 -> 1", self.run_tool("update", "--clippy", self.report, status=1).stderr)
+        card = self.replacement()
+        self.run_tool("update", "--clippy", self.report)
+        self.commit()
+        self.run_tool("check")
+        result = json.loads(self.run_tool("step", "HEAD^", "--json").stdout)
+        self.assertEqual(result["replacement_cards"], [json.loads(card.read_text())])
+        self.assertEqual(result["allowances"], [])
+        self.source.write_text('mod leaf; extern "C" fn again() {}')
+        self.source.with_name("leaf.rs").write_text(self.reason)
+        self.assertIn("extern_c_fns 0 -> 1", self.run_tool("update", "--clippy", self.report, status=1).stderr)
+
+    def test_replacement_cannot_pay_for_a_copy_or_an_addition(self):
+        self.change_painter()
+        self.replacement()
+        self.source.write_text('mod leaf; extern "C" fn old() {}')
+        leaf = self.source.with_name("leaf.rs")
+        for name in ("old", "different"):
+            leaf.write_text(self.reason + f'extern "C" fn {name}() {{}}')
+            failure = self.run_tool("update", "--clippy", self.report, status=1)
+            self.assertIn("new extern_c_fns", failure.stderr)
+            self.assertIn("unused replacement", failure.stderr)
+
+    def test_replacement_requires_a_live_pair_and_exact_amount(self):
+        self.change_painter()
+        self.replacement(amount=2)
+        self.assertIn("exceeds pairs", self.run_tool("update", "--clippy", self.report, status=1).stderr)
+        self.replacement(path="absent.rs")
+        self.assertIn("unused replacement", self.run_tool("update", "--clippy", self.report, status=1).stderr)
+        self.replacement(counter="unsafe_lines")
+        self.assertIn("cannot replace", self.run_tool("update", "--clippy", self.report, status=1).stderr)
+
+    def test_replacement_with_rising_totals_even_with_allowance(self):
+        self.change_painter(new='extern "C" fn new() {} extern "C" fn extra() {}')
+        self.replacement()
+        path = self.root / ratchet.budget.ALLOWANCES / "extra.json"
+        path.parent.mkdir(parents=True)
+        path.write_text(json.dumps(dict(unit="P1", reason="extra", counter="extern_c_fns", amount=1)))
+        self.git("add", str(path))
+        errors = self.run_tool("update", "--clippy", self.report, status=1).stderr
+        self.assertIn("when production extern_c_fns rises", errors)
+        self.assertIn("when x extern_c_fns rises", errors)
+
+    def test_replacement_never_grants_derived_budget(self):
+        self.change_painter(original="fn old() { unsafe { a() } }",
+                            new="fn new() { unsafe { b();\n c(); } }")
+        self.replacement(counter="unsafe")
+        errors = self.run_tool("update", "--clippy", self.report, status=1).stderr
+        for key in ("unsafe_lines", "unsafe_statements", "largest_block"):
+            self.assertIn("total " + key, errors)
+
+    def test_prior_replacement_cannot_be_reused(self):
+        self.change_painter()
+        self.replacement()
+        self.commit()
+        self.source.write_text('mod leaf; extern "C" fn second() {}')
+        self.commit()
+        self.source.write_text('mod leaf;')
+        self.source.with_name("leaf.rs").write_text(
+            self.reason + 'extern "C" fn new() {} extern "C" fn moved() {}')
+        failure = self.run_tool("update", "--clippy", self.report, status=1)
+        self.assertIn("extern_c_fns 1 -> 2", failure.stderr)
+
+
+class CommandTests(CommandFixture):
     def move_leaf(self):
         leaf = self.source.with_name("leaf.rs")
         leaf.write_text('''extern "C" { fn read(); }
@@ -652,7 +737,6 @@ struct Row { callback: fn(), data: *const u8 }
         self.assertNotIn("unsafe", data["after"]["total"])
         self.assertFalse(self.lock.exists())
 
-    reason = "// SAFETY(unsafe_code): The host-only driver lends its input bytes for the call.\n"
     unsafe = 'unsafe fn read() {}\n'
     export = '#[no_mangle] pub extern "C" fn callback() {}\n'
 

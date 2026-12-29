@@ -172,6 +172,7 @@ pub unsafe extern "C" fn xp_book_section_visible(
     1
 }
 
+#[cfg(not(crust_shipping))]
 #[repr(C)]
 pub struct TextSpan {
     pub(crate) data: *const u8,

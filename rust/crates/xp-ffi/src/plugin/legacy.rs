@@ -1,8 +1,7 @@
 //! Only the released token writer and outbox variable fields emitted raw string bytes.
-use crate::{
-    json::{Select, Value},
-    json_slice::View,
-};
+use crate::json::{Select, Value};
+#[cfg(not(crust_shipping))]
+use crate::json_slice::View;
 use xp_core::json::reader::{self, Error, Kind, StringPolicy, Visitor, MAX_DEPTH};
 
 struct Released {

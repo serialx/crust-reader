@@ -1,5 +1,7 @@
 //! Shared reader-family exports. Policy and wire layouts live in xp-ui.
-use xp_ui::reader::{self, Progress, Session};
+#[cfg(not(crust_shipping))]
+use xp_ui::reader::Progress;
+use xp_ui::reader::{self, Session};
 
 /// # Safety
 /// Non-null pointers must be aligned, valid for the declared reader-family wire
@@ -175,6 +177,7 @@ pub unsafe extern "C" fn xp_ui_reader_links_decode(
 
 #[cfg(feature = "app-test")]
 use xp_ui::model::ListState;
+#[cfg(not(crust_shipping))]
 use xp_ui::reader::input;
 /// # Safety
 /// Reader-family input callbacks and pointers obey xp_ui_reader.h and remain valid for the call.

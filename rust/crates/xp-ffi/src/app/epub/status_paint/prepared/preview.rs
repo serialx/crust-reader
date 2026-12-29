@@ -1,8 +1,12 @@
 //! Settings uses the same prepared text and battery as a reading page, above its button hints.
+#[cfg(not(crust_shipping))]
 use super::*;
+#[cfg(not(crust_shipping))]
 use crate::app::stable_owner;
+#[cfg(not(crust_shipping))]
 use alloc::{boxed::Box, vec::Vec};
 
+#[cfg(not(crust_shipping))]
 struct Preview {
     status: Prepared,
     target: GlyphTarget,
@@ -10,6 +14,7 @@ struct Preview {
     black: Vec<u8>,
 }
 
+#[cfg(not(crust_shipping))]
 impl Preview {
     unsafe fn create(facts: &Facts, title: Text, native: &Target) -> Option<Box<Self>> {
         let width = usize::try_from(facts.screen_width).ok()?;

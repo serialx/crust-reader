@@ -1,9 +1,8 @@
 //! Borrowed platform services for asset conversion. No callback retains a row or reenters this module.
 use core::{ffi::c_void, slice};
-use xp_core::assets::{
-    self,
-    jpeg::{Block as JpegBlock, Config, Converter, Output},
-};
+#[cfg(not(crust_shipping))]
+use xp_core::assets;
+use xp_core::assets::jpeg::{Block as JpegBlock, Config, Converter, Output};
 
 type Block = unsafe extern "C" fn(*mut c_void, i32, i32, i32, i32, i32, *const u8) -> bool;
 #[repr(C)]

@@ -1,6 +1,8 @@
 //! Host differential-test adapter. Firmware integration uses the native trait.
 use core::ffi::c_void;
-use xp_core::textm::{self, FontFace, FontRegistry, Glyph, MeasureMode};
+#[cfg(not(crust_shipping))]
+use xp_core::textm::FontRegistry;
+use xp_core::textm::{self, FontFace, Glyph, MeasureMode};
 
 #[repr(C)]
 pub struct Face {
@@ -47,6 +49,7 @@ impl FontFace for CallbackFace<'_> {
         unsafe { (self.0.line_height)(self.0.context) }
     }
 }
+#[cfg(not(crust_shipping))]
 unsafe fn stream<'a>(p: *const u32, len: u32) -> &'a [u32] {
     if len == 0 {
         &[]
@@ -189,6 +192,7 @@ pub unsafe extern "C" fn xp_textm_line_height(face: *const Face, compression: f3
     })
 }
 
+#[cfg(not(crust_shipping))]
 #[repr(C)]
 pub struct Registry {
     context: *mut c_void,
@@ -196,6 +200,7 @@ pub struct Registry {
     contains: unsafe extern "C" fn(*mut c_void, i32) -> u8,
     coverage: unsafe extern "C" fn(*mut c_void, i32, u32, u8) -> u8,
 }
+#[cfg(not(crust_shipping))]
 impl FontRegistry for Registry {
     fn fallback_id(&self, id: i32) -> Option<i32> {
         let mut result = 0;

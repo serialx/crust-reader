@@ -1,9 +1,11 @@
 //! Synchronous font-table queries; C++ owns bitmap storage and dynamic callbacks.
 
 use core::ffi::c_void;
+#[cfg(not(crust_shipping))]
+use xp_core::font::GlyphResult;
 use xp_core::font::{
     raw::{FontData, Glyph},
-    Font, GlyphResult,
+    Font,
 };
 
 #[cfg(any(test, feature = "app-test"))]
@@ -13,6 +15,7 @@ unsafe fn font<'a>(data: *const c_void) -> Font<'a> {
     unsafe { Font::new(&*data.cast::<FontData>()) }
 }
 
+#[cfg(not(crust_shipping))]
 unsafe fn result(value: GlyphResult, out: *mut Glyph) -> u32 {
     match value {
         GlyphResult::Missing => 0,

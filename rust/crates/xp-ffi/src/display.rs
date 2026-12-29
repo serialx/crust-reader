@@ -1,6 +1,8 @@
 use core::ffi::c_void;
 use core::mem::{align_of, size_of};
-use core::sync::atomic::{AtomicU32, Ordering};
+use core::sync::atomic::AtomicU32;
+#[cfg(any(not(crust_shipping), target_has_atomic = "32"))]
+use core::sync::atomic::Ordering;
 use xp_display::constants::*;
 #[cfg(feature = "display-uc8253")]
 use xp_display::X3Config;

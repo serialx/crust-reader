@@ -59,6 +59,7 @@ impl Span {
         }
     }
 }
+#[cfg(not(crust_shipping))]
 #[repr(C)]
 pub struct Text {
     ctx: *mut c_void,
@@ -567,6 +568,7 @@ fn resolve<'a>(mut node: Value<'a>, path: &[u8]) -> Value<'a> {
 pub unsafe extern "C" fn xp_plugin_resolve(view: View, path: Span) -> View {
     View::new(resolve(view.value(), path.bytes()))
 }
+#[cfg(not(crust_shipping))]
 #[repr(C)]
 pub struct Request {
     ctx: *mut c_void,
@@ -574,6 +576,7 @@ pub struct Request {
     header: unsafe extern "C" fn(*mut c_void, Span, Span),
     reserve: unsafe extern "C" fn(*mut c_void, usize),
 }
+#[cfg(not(crust_shipping))]
 unsafe fn read_headers(obj: Value<'_>, out: &Request) -> Result<(), Error> {
     let mut count = 0;
     obj.unique_members(|_, _| {
@@ -593,6 +596,7 @@ unsafe fn read_headers(obj: Value<'_>, out: &Request) -> Result<(), Error> {
     })
 }
 
+#[cfg(not(crust_shipping))]
 unsafe fn read_request(node: Value<'_>, default: &[u8], out: &Request) -> Result<(), Error> {
     let Some(text) = out.text else { return Ok(()) };
     for (i, key) in [b"url".as_slice(), b"method", b"body"]

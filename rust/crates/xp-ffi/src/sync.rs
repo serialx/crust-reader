@@ -1,9 +1,13 @@
 extern crate alloc;
+#[cfg(not(crust_shipping))]
 use alloc::alloc::{alloc, dealloc};
+#[cfg(not(crust_shipping))]
 use core::{alloc::Layout, ffi::c_void, ptr};
+use xp_core::sync::mapping::Span;
+#[cfg(not(crust_shipping))]
 use xp_core::sync::{
     document,
-    mapping::{self, Position, Rich, SaveServices, Services, Span},
+    mapping::{self, Position, Rich, SaveServices, Services},
     reverse::Reverse,
     xpath::{Mode, XPath},
 };

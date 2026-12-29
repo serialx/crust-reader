@@ -1,3 +1,4 @@
+#[cfg(not(crust_shipping))]
 use xp_ui::{
     ffi::{Buffer, SceneView},
     model::Input,
@@ -35,6 +36,7 @@ pub unsafe extern "C" fn xp_ui_network_usb_view(
     unsafe { ffi::usb_view(state, layout, texts, buffer, out) }
 }
 
+#[cfg(not(crust_shipping))]
 use xp_ui::network::{calibre, calibre_view};
 /// # Safety
 /// Descriptors live and disjoint; callbacks do not reenter state.
@@ -65,6 +67,7 @@ pub unsafe extern "C" fn xp_ui_network_calibre_view(
     unsafe { ffi::calibre_view(state, layout, now, buffer, out) }
 }
 
+#[cfg(not(crust_shipping))]
 use xp_ui::network::{web, web_view};
 /// # Safety
 /// Descriptors aligned, live and disjoint; callbacks do not reenter run.

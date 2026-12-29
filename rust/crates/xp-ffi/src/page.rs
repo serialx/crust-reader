@@ -5,8 +5,10 @@ use xp_core::{
     page::{self, Error},
     section::{Diagnostic, Kind, Record},
 };
+#[cfg(not(crust_shipping))]
+use xp_layout::page::builder;
 use xp_layout::{
-    page::builder::{self, Builder, Content, PackedLine, Rubies},
+    page::builder::{Builder, Content, PackedLine, Rubies},
     para::{paragraph::Span as ParaSpan, paragraph_extract::Output},
 };
 
@@ -43,6 +45,7 @@ impl From<&[u8]> for Span {
         }
     }
 }
+#[cfg(not(crust_shipping))]
 #[repr(C)]
 pub struct Element {
     tag: u32,
@@ -68,6 +71,7 @@ pub struct Line {
     ruby_offsets: Span,
     style_data: Span,
 }
+#[cfg(not(crust_shipping))]
 #[repr(C)]
 pub struct Word {
     text: Span,
@@ -83,6 +87,7 @@ pub struct Word {
     discretionary_hyphen: u8,
     small_caps: u8,
 }
+#[cfg(not(crust_shipping))]
 #[repr(C)]
 pub struct Link {
     href: Span,
@@ -351,6 +356,7 @@ pub unsafe extern "C" fn xp_page_info(
         store(visible, p.visible_offset())
     })())
 }
+#[cfg(not(crust_shipping))]
 #[repr(C)]
 #[derive(Default)]
 pub struct Position {

@@ -1,10 +1,7 @@
-use xp_ui::catalog::{
-    driver::Facts,
-    ffi,
-    hits::Hits,
-    presentation::{self, Work},
-    state::State,
-};
+#[cfg(not(crust_shipping))]
+use xp_ui::catalog::{driver::Facts, hits::Hits, presentation::Work};
+use xp_ui::catalog::{ffi, state::State};
+#[cfg(not(crust_shipping))]
 use xp_ui::{
     model::{Effect, Input, Interest, ListState},
     runtime::SceneGate,

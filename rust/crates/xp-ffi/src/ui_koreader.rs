@@ -1,7 +1,9 @@
+#[cfg(not(crust_shipping))]
 use xp_ui::{
     koreader::{abi, Services, State},
     model::{Effect, Input, Interest},
 };
+#[cfg(not(crust_shipping))]
 macro_rules! export {
     ($name:ident($($arg:ident:$ty:ty),*) -> $result:ty = $call:ident) => {
         /// # Safety

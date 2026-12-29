@@ -2,14 +2,15 @@
 extern crate alloc;
 use crate::css::Css;
 use alloc::alloc::{alloc, dealloc};
-use core::{alloc::Layout, ffi::c_void, ptr, ptr::NonNull};
+#[cfg(not(crust_shipping))]
+use core::ffi::c_void;
+use core::{alloc::Layout, ptr, ptr::NonNull};
 use xp_core::xml::{Kind, Parser};
+#[cfg(not(crust_shipping))]
+use xp_layout::chapter::assembly::runtime::Callbacks;
 use xp_layout::chapter::{
     self,
-    assembly::{
-        self,
-        runtime::{Callbacks, Storage},
-    },
+    assembly::{self, runtime::Storage},
     feedback::Query,
     State,
 };

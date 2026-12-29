@@ -1,8 +1,11 @@
+#[cfg(not(crust_shipping))]
 use core::slice;
+#[cfg(not(crust_shipping))]
 use xp_core::zip::{self, Details, ReadAt};
 #[cfg(not(crust_shipping))]
 use xp_core::zip::{Entry, Step, Walker};
 
+#[cfg(not(crust_shipping))]
 unsafe fn input<'a>(data: *const u8, len: usize) -> Option<&'a [u8]> {
     if len > isize::MAX as usize || (len != 0 && data.is_null()) {
         return None;
@@ -14,6 +17,7 @@ unsafe fn input<'a>(data: *const u8, len: usize) -> Option<&'a [u8]> {
     })
 }
 
+#[cfg(not(crust_shipping))]
 fn writable<T>(ptr: *mut T) -> bool {
     !ptr.is_null() && ptr.is_aligned()
 }

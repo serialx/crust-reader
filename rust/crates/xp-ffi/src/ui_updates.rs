@@ -1,5 +1,7 @@
 pub(crate) mod firmware;
 
+#[cfg(not(crust_shipping))]
+use xp_ui::model::Interest;
 use xp_ui::updates::{
     ffi,
     state::{Effect, State},
@@ -7,7 +9,7 @@ use xp_ui::updates::{
 };
 use xp_ui::{
     ffi::{Buffer, SceneView},
-    model::{Input, Interest},
+    model::Input,
 };
 macro_rules! export {
  ($name:ident($($arg:ident:$ty:ty),*) -> $result:ty = $call:ident) => {

@@ -2,7 +2,9 @@
 extern crate alloc;
 use alloc::alloc::{alloc, dealloc};
 use core::{alloc::Layout, ptr};
-use xp_core::epub::diagnostic::{Diagnostics, Error, SILENT};
+#[cfg(not(crust_shipping))]
+use xp_core::epub::diagnostic::Error;
+use xp_core::epub::diagnostic::{Diagnostics, SILENT};
 use xp_core::epub::{opf, Parser, ParserKind};
 
 #[repr(C)]
@@ -25,6 +27,7 @@ pub struct XpPkgSpan {
     data: *const u8,
     len: usize,
 }
+#[cfg(not(crust_shipping))]
 #[repr(C)]
 pub struct XpPkgRecord {
     kind: u32,
@@ -37,6 +40,7 @@ pub struct XpPkgRecord {
     number: f32,
     number_present: u8,
 }
+#[cfg(not(crust_shipping))]
 unsafe fn create(kind: ParserKind, base: *const u8, len: usize, out: *mut *mut XpPkg) -> i32 {
     if out.is_null() || (base.is_null() && len != 0) || len > isize::MAX as usize {
         return -1;

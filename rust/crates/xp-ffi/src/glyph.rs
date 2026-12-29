@@ -1,3 +1,4 @@
+#[cfg(not(crust_shipping))]
 use xp_core::{
     font::raw::Glyph,
     glyph::{Bitmap, BitmapSource, Draw, GlyphTarget, Surface},

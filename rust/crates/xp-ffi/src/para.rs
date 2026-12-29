@@ -1,5 +1,9 @@
-use core::{mem, ptr, slice};
-use xp_layout::para::{Allocator, Word, WordStore};
+#[cfg(not(crust_shipping))]
+use core::slice;
+use core::{mem, ptr};
+use xp_layout::para::WordStore;
+#[cfg(not(crust_shipping))]
+use xp_layout::para::{Allocator, Word};
 
 // The caller owns pointer-aligned state storage and serializes all access. Callbacks
 // and their allocator record outlive the store; they must not reenter it.
@@ -115,9 +119,12 @@ pub unsafe extern "C" fn xp_tokens_source_after(
 
 // Paragraph layout: synchronous metrics and token mutation remain with the caller.
 
+#[cfg(not(crust_shipping))]
 use xp_layout::chapter::style::Block;
+use xp_layout::para::paragraph::{Paragraph, Span};
+#[cfg(not(crust_shipping))]
 use xp_layout::para::{
-    paragraph::{Metrics, Paragraph, Span},
+    paragraph::Metrics,
     paragraph_extract::{self, Options},
 };
 const _: () = {
@@ -130,6 +137,7 @@ const _: () = {
     assert!(mem::size_of::<Paragraph>() <= base + families);
 };
 const _: () = assert!(mem::align_of::<Paragraph>() <= mem::align_of::<usize>());
+#[cfg(not(crust_shipping))]
 unsafe fn para_span<'a>(span: Span) -> &'a [u8] {
     if span.len == 0 {
         &[]

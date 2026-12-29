@@ -1,6 +1,10 @@
 use xp_ui::{
-    boot::{self, ffi::Metrics, view::Layout, ImageState, Placement, SleepPlan, XtcState},
+    boot::{self, ffi::Metrics, view::Layout},
     ffi::{Buffer, SceneView},
+};
+#[cfg(not(crust_shipping))]
+use xp_ui::{
+    boot::{ImageState, Placement, SleepPlan, XtcState},
     model::{Effect, Input, Interest},
 };
 #[cfg(not(crust_shipping))]

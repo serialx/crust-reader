@@ -5,6 +5,7 @@ use core::ptr;
 use core::slice;
 #[cfg(feature = "section-test")]
 use xp_core::section::Kind;
+#[cfg(not(crust_shipping))]
 use xp_core::section::{self};
 #[cfg(feature = "section-test")]
 use xp_core::section::{Error, Record};

@@ -396,7 +396,6 @@ pub(in crate::app) unsafe fn header(
         let reading = &mut frame.sample;
         *reading = status(sample);
     }
-    let style = command.style;
     frame.is_some_and(
         #[inline(never)]
         move |frame| {
@@ -425,10 +424,18 @@ pub(in crate::app) unsafe fn header(
                         title: !h.title.is_null(),
                         trailing: !h.trailing.is_null(),
                         clock: !clock.is_empty(),
-                        back: if library { style & 1 != 0 } else { h.back },
-                        search: if library { style & 2 != 0 } else { h.search },
+                        back: if library {
+                            command.style & 1 != 0
+                        } else {
+                            h.back
+                        },
+                        search: if library {
+                            command.style & 2 != 0
+                        } else {
+                            h.search
+                        },
                         library,
-                        refresh: library && style & 4 != 0,
+                        refresh: library && command.style & 4 != 0,
                     },
                     layout,
                 );

@@ -106,14 +106,17 @@ impl Preview {
     }
 }
 
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 unsafe extern "C" fn xp_ui_status_preview(f: &Facts, title: Text, target: &Target) -> *mut Preview {
     Preview::create(f, title, target).map_or(ptr::null_mut(), Box::into_raw)
 }
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 unsafe extern "C" fn xp_ui_status_preview_commit(p: &mut Preview, f: &Facts, layout_percent: u16) {
     p.compose(f, layout_percent)
 }
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 unsafe extern "C" fn xp_ui_status_preview_paint(p: &Preview, target: &GlyphTarget) {
     let stride = p.target.stride as usize;
@@ -132,6 +135,7 @@ unsafe extern "C" fn xp_ui_status_preview_paint(p: &Preview, target: &GlyphTarge
         }
     });
 }
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 unsafe extern "C" fn xp_ui_status_preview_drop(p: *mut Preview) {
     if !p.is_null() {

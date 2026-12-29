@@ -3,6 +3,7 @@ use xp_ui::{
     ffi::{Buffer, SceneView},
     model::{Effect, Input, Interest},
 };
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 #[inline(never)]
 pub extern "C" fn xp_ui_sleep_plan(
@@ -26,6 +27,7 @@ pub unsafe extern "C" fn xp_ui_boot_view(
 ) -> u8 {
     unsafe { boot::ffi::view(l, m, b, o) }
 }
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 #[inline(never)]
 pub extern "C" fn xp_ui_boot_interest(now: u32, long_press: bool) -> Interest {
@@ -33,6 +35,7 @@ pub extern "C" fn xp_ui_boot_interest(now: u32, long_press: bool) -> Interest {
 }
 /// # Safety
 /// State and optional retry snapshot are exclusively borrowed and disjoint from input.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 #[inline(never)]
 pub unsafe extern "C" fn xp_ui_image_update(
@@ -48,6 +51,7 @@ pub unsafe extern "C" fn xp_ui_image_update(
 }
 /// # Safety
 /// State is live, aligned and exclusively borrowed.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 #[inline(never)]
 pub unsafe extern "C" fn xp_ui_xtc_turn(s: *mut XtcState, n: u32, a: i32, skip: u8) -> u8 {
@@ -55,6 +59,7 @@ pub unsafe extern "C" fn xp_ui_xtc_turn(s: *mut XtcState, n: u32, a: i32, skip: 
 }
 /// # Safety
 /// State is live, aligned and exclusively borrowed.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 #[inline(never)]
 pub unsafe extern "C" fn xp_ui_xtc_restore(s: *mut XtcState, n: u32, end: u8) {
@@ -62,6 +67,7 @@ pub unsafe extern "C" fn xp_ui_xtc_restore(s: *mut XtcState, n: u32, end: u8) {
         s.restore(n, end != 0)
     }
 }
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 #[inline(never)]
 pub extern "C" fn xp_ui_image_place(w: i32, h: i32, sw: i32, sh: i32, crop: u8) -> Placement {
@@ -101,11 +107,13 @@ pub unsafe extern "C" fn xp_ui_xtc_pixels(
 
 /// # Safety
 /// State is live and aligned for the call.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 #[inline(never)]
 pub unsafe extern "C" fn xp_ui_image_hints(s: *const ImageState) -> u8 {
     unsafe { s.as_ref() }.map_or(0, boot::image_hints)
 }
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 #[inline(never)]
 pub extern "C" fn xp_ui_xtc_overlay(

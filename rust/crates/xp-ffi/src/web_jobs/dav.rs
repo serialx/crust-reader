@@ -593,6 +593,7 @@ pub unsafe extern "C" fn xp_dav_raw(
         _ => {}
     }
 }
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_dav_normalize(data: *const u8, len: usize, out: *mut u8) -> usize {
     let input = slice::from_raw_parts(data, len);
@@ -620,6 +621,7 @@ pub(crate) fn normalize(input: &[u8], output: &mut [u8]) -> usize {
     output[n] = 0;
     n
 }
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_dav_destination_offset(data: *const u8, len: usize) -> usize {
     destination_offset(slice::from_raw_parts(data, len))
@@ -636,6 +638,7 @@ pub(crate) fn destination_offset(s: &[u8]) -> usize {
     }
 }
 
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_dav_headers(
     depth: *const u8,

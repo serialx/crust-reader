@@ -10,6 +10,7 @@ use xp_layout::{
     para::{paragraph::Span as ParaSpan, paragraph_extract::Output},
 };
 
+#[cfg(not(crust_shipping))]
 #[unsafe(no_mangle)]
 pub extern "C" fn xp_page_line_capacity(
     lines: usize,
@@ -22,6 +23,7 @@ pub extern "C" fn xp_page_line_capacity(
     builder::line_capacity(lines, words, text_bytes, focus != 0, fonts != 0, ruby_bytes)
 }
 
+#[cfg(not(crust_shipping))]
 #[unsafe(no_mangle)]
 pub extern "C" fn xp_page_plain_line_arena_capacity(encoded_bytes: usize, lines: usize) -> usize {
     page::plain_line_arena_capacity(encoded_bytes, lines)
@@ -317,6 +319,7 @@ pub unsafe extern "C" fn xp_page_decode_diagnostic(
 /// # Safety
 /// Arena is a successful decode, unchanged; output and required are writable,
 /// disjoint from it and each other. All scalar outputs are aligned.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_page_encode(
     arena: *const u8,
@@ -334,6 +337,7 @@ pub unsafe extern "C" fn xp_page_encode(
 }
 /// # Safety
 /// Arena is immutable; all output objects are aligned, writable and disjoint.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_page_info(
     arena: *const u8,
@@ -356,6 +360,7 @@ pub struct Position {
 }
 /// # Safety
 /// Arena is a successful immutable decode. Invalid input returns tag zero.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_page_position(arena: *const u8, len: usize, index: u16) -> Position {
     page(arena, len)
@@ -366,6 +371,7 @@ pub unsafe extern "C" fn xp_page_position(arena: *const u8, len: usize, index: u
 /// # Safety
 /// Arena is immutable; out is aligned, writable and disjoint. Returned spans
 /// borrow the arena until it is mutated or released.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_page_element(
     arena: *const u8,
@@ -434,6 +440,7 @@ pub unsafe extern "C" fn xp_page_line(
 /// # Safety
 /// Same arena/output contract as xp_page_element. Word text has a trailing NUL
 /// at data[len]. Ruby on has_ruby lines also has a trailing NUL; otherwise it is empty.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_page_word(
     arena: *const u8,
@@ -467,6 +474,7 @@ pub unsafe extern "C" fn xp_page_word(
 }
 /// # Safety
 /// Same arena/output contract as xp_page_element; both spans are disjoint outputs.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_page_footnote(
     arena: *const u8,
@@ -483,6 +491,7 @@ pub unsafe extern "C" fn xp_page_footnote(
 }
 /// # Safety
 /// Same arena/output contract as xp_page_element.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_page_link(
     arena: *const u8,
@@ -620,6 +629,7 @@ pub unsafe extern "C" fn xp_page_builder_line(
 /// # Safety
 /// Initialized exclusive state. record and spans are readable, disjoint inputs.
 /// record.kind is IMAGE_SIZE, RULE, DROP_CAP or BORDER; positions are x/y.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_page_builder_element(
     state: *mut BuilderStorage,
@@ -676,6 +686,7 @@ pub unsafe extern "C" fn xp_page_builder_element(
 }
 /// # Safety
 /// Initialized exclusive state. number/href point to 32/256 readable bytes.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_page_builder_footnote(
     state: *mut BuilderStorage,
@@ -691,6 +702,7 @@ pub unsafe extern "C" fn xp_page_builder_footnote(
 }
 /// # Safety
 /// Initialized exclusive state. link and its href span are readable/disjoint.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_page_builder_link(
     state: *mut BuilderStorage,
@@ -729,6 +741,7 @@ pub unsafe extern "C" fn xp_page_builder_finish(
 /// # Safety
 /// Same arena contract as xp_page_element; bounds points to four writable i16
 /// values, found to one writable byte. All buffers are disjoint.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_page_image_bounds(
     arena: *const u8,

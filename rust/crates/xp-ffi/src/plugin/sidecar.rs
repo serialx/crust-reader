@@ -58,6 +58,7 @@ pub(crate) fn parse(bytes: &mut [u8]) -> Result<Value<'_>, xp_core::json::reader
 
 /// # Safety
 /// The buffer is exclusively owned and writable until the call returns.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_plugin_sidecar_document(data: *mut u8, len: usize) -> bool {
     if data.is_null() {

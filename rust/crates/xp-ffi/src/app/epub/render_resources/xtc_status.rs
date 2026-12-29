@@ -111,6 +111,7 @@ pub unsafe extern "C" fn xp_xtc_frozen_status_overlay(status: &FrozenStatus, t: 
         .overlay(bytes, t.origin_y as usize, t.rows as usize);
 }
 
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_xtc_frozen_status_drop(status: *mut FrozenStatus) {
     drop(Box::from_raw(status));
@@ -170,6 +171,7 @@ pub unsafe extern "C" fn xp_xtc_status_overlay(status: &XtcStatus, t: &GlyphTarg
         .overlay(band, t.origin_y as usize, t.rows as usize);
 }
 
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_xtc_status_drop(status: *mut XtcStatus) {
     drop(Box::from_raw(status));

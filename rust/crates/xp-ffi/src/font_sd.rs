@@ -502,6 +502,7 @@ pub(crate) unsafe fn unload(owner: *const Owner, id: Option<i32>) {
 /// # Safety
 /// Context lends an initialized owner; request and fallback are synchronous and
 /// serialized. Fallback handles builtin/vector fonts only and cannot reenter SD.
+#[cfg(not(crust_shipping))]
 #[cfg(any(test, feature = "sd-font-catalog"))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_sd_font_chapter(

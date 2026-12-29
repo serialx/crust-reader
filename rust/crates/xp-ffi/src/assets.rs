@@ -109,6 +109,7 @@ pub(crate) fn jpeg_bmp(
     state.converter.finish(&mut state.services)
 }
 
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_assets_screenshot(
     frame: *const u8,
@@ -131,6 +132,7 @@ pub unsafe extern "C" fn xp_assets_screenshot(
     )
 }
 
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_assets_qr_plan(
     text: *const u8,
@@ -149,6 +151,7 @@ pub unsafe extern "C" fn xp_assets_qr_plan(
     bytes
 }
 
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_assets_qr_bitmap(
     text: *const u8,
@@ -179,6 +182,7 @@ pub unsafe extern "C" fn xp_assets_qr_bitmap(
     true
 }
 
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_assets_qr_draw(
     modules: *const u8,
@@ -203,6 +207,7 @@ pub unsafe extern "C" fn xp_assets_qr_draw(
 }
 
 /// Paint borrowed modules into the live framebuffer or a detached sleep band.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_assets_qr_band(
     target: *const xp_core::glyph::GlyphTarget,

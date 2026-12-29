@@ -169,6 +169,7 @@ pub extern "C" fn xp_plugin_subtitle(
 /// # Safety
 /// Text callbacks must remain valid and replace must not retain spans.
 /// key must not alias the string; self_value indicates that value is the whole string.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_plugin_substitute(
     t: *const Text,
@@ -207,6 +208,7 @@ pub unsafe extern "C" fn xp_plugin_substitute(
 }
 /// # Safety
 /// Input span is readable; append consumes borrowed spans synchronously.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_plugin_encode(
     s: Span,
@@ -233,6 +235,7 @@ pub unsafe extern "C" fn xp_plugin_relative(s: Span) -> bool {
 }
 /// # Safety
 /// Input span is readable for its length.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_plugin_event(s: Span) -> i32 {
     event_id(s.bytes())
@@ -559,6 +562,7 @@ fn resolve<'a>(mut node: Value<'a>, path: &[u8]) -> Value<'a> {
     node
 }
 
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_plugin_resolve(view: View, path: Span) -> View {
     View::new(resolve(view.value(), path.bytes()))
@@ -601,6 +605,7 @@ unsafe fn read_request(node: Value<'_>, default: &[u8], out: &Request) -> Result
     read_headers(node.member(b"headers"), out)
 }
 
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_plugin_read_request(
     view: View,

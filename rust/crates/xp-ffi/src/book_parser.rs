@@ -267,6 +267,7 @@ impl Services {
 }
 /// # Safety
 /// Services exclusively own the temporary probes/file/renderer loans until return.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_book_probe_image(
     services: *const Services,

@@ -20,6 +20,7 @@ fn writable<T>(ptr: *mut T) -> bool {
 
 /// # Safety
 /// out points to one aligned writable ReadAt. No pointer is retained.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_zip_eocd_request(size: u32, out: *mut ReadAt) -> i32 {
     if !writable(out) {
@@ -34,6 +35,7 @@ pub unsafe extern "C" fn xp_zip_eocd_request(size: u32, out: *mut ReadAt) -> i32
 
 /// # Safety
 /// data borrows len readable bytes; out is aligned writable and disjoint.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_zip_eocd(data: *const u8, len: usize, out: *mut Details) -> i32 {
     if !writable(out) {
@@ -144,6 +146,7 @@ pub unsafe extern "C" fn xp_zip_data_offset(
 /// # Safety
 /// Each input borrows its length in readable unchanged bytes; NULL only at zero
 /// length. Neither pointer is retained. Names are compared as raw bytes.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_zip_name_matches(
     name: *const u8,

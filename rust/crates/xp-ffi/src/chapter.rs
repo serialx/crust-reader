@@ -103,6 +103,7 @@ impl Chapter {
 /// out is writable; callbacks/context and css (if non-null) outlive the handle.
 /// All callbacks are populated and synchronous. No callback may destroy/feed this
 /// handle. Only table_file may pass its state reborrow to the supplied Rust visitor.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_chapter_create(
     out: *mut *mut Chapter,
@@ -175,6 +176,7 @@ pub unsafe extern "C" fn xp_chapter_state(handle: *mut Chapter) -> *mut State {
 /// # Safety
 /// Live exclusive handle; input is readable for len bytes and len <= 1024.
 /// Returns More=0, Done=1, Error=2; callbacks cannot feed/destroy the handle.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_chapter_feed(
     handle: *mut Chapter,

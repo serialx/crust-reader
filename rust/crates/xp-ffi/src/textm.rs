@@ -57,6 +57,7 @@ unsafe fn stream<'a>(p: *const u32, len: u32) -> &'a [u32] {
 
 /// # Safety
 /// See the shared xp_textm_* pointer/callback contract in xp_ffi.h.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_textm_advance(
     face: *const Face,
@@ -86,6 +87,7 @@ pub unsafe extern "C" fn xp_textm_advance(
 }
 /// # Safety
 /// See xp_textm_advance.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_textm_width(
     face: *const Face,
@@ -101,6 +103,7 @@ pub unsafe extern "C" fn xp_textm_width(
 }
 /// # Safety
 /// See xp_textm_advance.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_textm_space_width(face: *const Face, style: u8) -> i32 {
     #[cfg(feature = "app-test")]
@@ -110,6 +113,7 @@ pub unsafe extern "C" fn xp_textm_space_width(face: *const Face, style: u8) -> i
 }
 /// # Safety
 /// See xp_textm_advance.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_textm_space_advance(
     face: *const Face,
@@ -125,6 +129,7 @@ pub unsafe extern "C" fn xp_textm_space_advance(
 }
 /// # Safety
 /// See xp_textm_advance.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_textm_kerning(
     face: *const Face,
@@ -141,6 +146,7 @@ pub unsafe extern "C" fn xp_textm_kerning(
 }
 /// # Safety
 /// See xp_textm_advance. Outputs must be writable and distinct; unchanged on miss.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_textm_codepoint(
     face: *const Face,
@@ -163,6 +169,7 @@ pub unsafe extern "C" fn xp_textm_codepoint(
 }
 /// # Safety
 /// See xp_textm_advance.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_textm_ascender(face: *const Face) -> i32 {
     #[cfg(feature = "app-test")]
@@ -172,6 +179,7 @@ pub unsafe extern "C" fn xp_textm_ascender(face: *const Face) -> i32 {
 }
 /// # Safety
 /// See xp_textm_advance. Compression must be finite with an i32-representable result.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_textm_line_height(face: *const Face, compression: f32) -> i32 {
     #[cfg(feature = "app-test")]
@@ -202,6 +210,7 @@ impl FontRegistry for Registry {
 }
 /// # Safety
 /// Same borrowing/callback contract as xp_textm_advance; p is logical text.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_textm_resolve_font(
     registry: *const Registry,
@@ -418,6 +427,7 @@ pub unsafe extern "C" fn xp_native_test_advance(
 /// # Safety
 /// Provider and text obey xp_native_*; callbacks are synchronous and cannot reenter
 /// bidi or font registration. They must not retain any supplied pointers.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_native_draw(
     provider: *const Provider,

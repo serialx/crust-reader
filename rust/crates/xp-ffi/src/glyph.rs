@@ -7,6 +7,7 @@ use xp_core::{
 /// Descriptors are live/aligned; target owns buffer_len writable bytes and bitmap
 /// owns bitmap_len readable bytes. The two ranges and descriptors do not alias.
 /// No owner mutation or callback may run during this synchronous call.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_glyph_draw(
     target: *const GlyphTarget,
@@ -34,6 +35,7 @@ pub unsafe extern "C" fn xp_glyph_draw(
 }
 /// # Safety
 /// target is live/aligned. No framebuffer bytes are accessed.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_glyph_intersects_strip(
     target: *const GlyphTarget,
@@ -58,6 +60,7 @@ pub unsafe extern "C" fn xp_glyph_intersects_strip(
 /// # Safety
 /// source satisfies BitmapSource::resolve's loan contract; out is writable and
 /// disjoint. Returned bytes must be consumed before any font owner callback.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_glyph_bitmap(
     source: *const BitmapSource,

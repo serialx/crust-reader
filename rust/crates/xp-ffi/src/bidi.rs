@@ -25,16 +25,19 @@ fn valid_workspace(work: *mut c_void, size: usize) -> bool {
         && (work as usize).is_multiple_of(mem::align_of::<Workspace>())
         && size >= mem::size_of::<Workspace>()
 }
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub extern "C" fn xp_bidi_workspace_size() -> usize {
     mem::size_of::<Workspace>()
 }
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub extern "C" fn xp_bidi_workspace_align() -> usize {
     mem::align_of::<Workspace>()
 }
 /// # Safety
 /// work is exclusive storage of size bytes. No references survive this call.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_bidi_workspace_init(work: *mut c_void, size: usize) -> i32 {
     if !valid_workspace(work, size) {
@@ -44,10 +47,12 @@ pub unsafe extern "C" fn xp_bidi_workspace_init(work: *mut c_void, size: usize) 
         .write_bytes(0, mem::size_of::<Workspace>());
     Status::Applied as i32
 }
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub extern "C" fn xp_bidi_class(cp: u32) -> u8 {
     bidi::class(cp)
 }
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub extern "C" fn xp_bidi_mirror(cp: u32) -> u32 {
     bidi::mirror(cp)
@@ -83,6 +88,7 @@ pub unsafe extern "C" fn xp_bidi_paragraph_level(
 /// All spans are valid, disjoint allocations, borrowed only for this call.
 /// work was initialized by xp_bidi_workspace_init and is exclusively borrowed.
 /// out and written are writable; written is aligned. Null spans require zero length.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_bidi_apply_visual(
     data: *const u8,

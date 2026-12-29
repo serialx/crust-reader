@@ -100,6 +100,7 @@ unsafe fn write(b: &Binding, prepare: Prepare<ImageWrite>) -> u32 {
 /// A null binding requires an exclusively borrowed model. Otherwise the
 /// loop owns the activity through return. Its lock protects the model and
 /// prepare fills one job borrowing only the supplied storage and activity.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 #[inline(never)]
 pub unsafe extern "C" fn xp_ui_updates_result(

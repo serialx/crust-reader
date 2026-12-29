@@ -16,6 +16,7 @@ pub extern "C" fn xp_i18n_language_name(language: u8) -> *const c_char {
     i18n::language_name(language)
 }
 
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub extern "C" fn xp_i18n_character_set(language: u8) -> *const c_char {
     i18n::character_set(language)

@@ -105,6 +105,7 @@ pub(super) fn parse(bytes: &[u8], token: bool) -> Result<Value<'_>, Error> {
 
 /// # Safety
 /// The returned view borrows the caller's token or outbox buffer.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_plugin_saved_document(
     data: *const u8,

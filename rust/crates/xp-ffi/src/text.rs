@@ -36,6 +36,7 @@ pub extern "C" fn xp_text_opportunity(left: u32, right: u32) -> u8 {
 /// # Safety
 /// data borrows len readable bytes (len <= isize::MAX), or null for zero len.
 /// consumed is aligned writable storage disjoint from data.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_utf8_next(data: *const u8, len: usize, consumed: *mut usize) -> u32 {
     let bytes = if len == 0 {

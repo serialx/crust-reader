@@ -64,6 +64,7 @@ unsafe fn create(kind: ParserKind, base: *const u8, len: usize, out: *mut *mut X
 }
 /// # Safety
 /// out is writable and becomes the sole owner; base has len readable bytes.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_pkg_container_create(
     base: *const u8,
@@ -74,6 +75,7 @@ pub unsafe extern "C" fn xp_pkg_container_create(
 }
 /// # Safety
 /// out is writable and becomes the sole owner; base has len readable bytes.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_pkg_ncx_create(
     base: *const u8,
@@ -84,6 +86,7 @@ pub unsafe extern "C" fn xp_pkg_ncx_create(
 }
 /// # Safety
 /// out is writable and becomes the sole owner; base has len readable bytes.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_pkg_nav_create(
     base: *const u8,
@@ -94,6 +97,7 @@ pub unsafe extern "C" fn xp_pkg_nav_create(
 }
 /// # Safety
 /// out is writable and becomes the sole owner; base has len readable bytes.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_pkg_encryption_create(
     base: *const u8,
@@ -144,6 +148,7 @@ pub unsafe extern "C" fn xp_pkg_opf_create(
 /// # Safety
 /// handle is live and exclusive, data has len readable bytes, consumed is writable.
 /// Drain next to NEED_INPUT before feeding; null data is valid only for zero len.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_pkg_feed(
     handle: *mut XpPkg,
@@ -179,6 +184,7 @@ pub unsafe extern "C" fn xp_pkg_feed(
 /// # Safety
 /// handle is live and exclusive; out is writable. Spans expire on the next call
 /// to feed, next or destroy for this handle.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_pkg_next(handle: *mut XpPkg, out: *mut XpPkgRecord) -> i32 {
     if handle.is_null() || out.is_null() {
@@ -397,6 +403,7 @@ pub unsafe extern "C" fn xp_pkg_pass_destroy(p: *mut XpPkgPass) {
 }
 /// # Safety
 /// p is live and exclusive; input is readable for this call. No callback reentry.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_pkg_pass_write(
     p: *mut XpPkgPass,
@@ -424,6 +431,7 @@ pub unsafe extern "C" fn xp_pkg_pass_write(
 }
 /// # Safety
 /// p is live and exclusive; callbacks cannot reenter it.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_pkg_pass_finish(
     p: *mut XpPkgPass,
@@ -442,6 +450,7 @@ pub unsafe extern "C" fn xp_pkg_pass_finish(
 }
 /// # Safety
 /// p is live. Returned storage expires on write/finish/destroy. CSS fields start at 32.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_pkg_pass_value(p: *const XpPkgPass, field: u32) -> XpPkgSpan {
     let value = if p.is_null() {
@@ -466,6 +475,7 @@ pub unsafe extern "C" fn xp_pkg_pass_value(p: *const XpPkgPass, field: u32) -> X
 }
 /// # Safety
 /// p is live; index is writable when nonnull. Returns whether a series index exists.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_pkg_pass_index(p: *const XpPkgPass, index: *mut f32) -> u8 {
     if p.is_null() || !(*p).opf || index.is_null() {

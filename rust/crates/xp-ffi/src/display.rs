@@ -374,6 +374,7 @@ pub extern "C" fn xp_display_state_align(controller: u32) -> u32 {
 /// # Safety
 /// Storage is exclusive writable memory of size bytes. Config and all retained
 /// controller resources remain valid until drop. No concurrent init/drop calls.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_display_init(
     storage: *mut c_void,
@@ -490,6 +491,7 @@ pub unsafe extern "C" fn xp_display_abort(storage: *mut c_void) -> u32 {
 }
 /// # Safety
 /// Same lifetime and concurrency contract as xp_display_abort.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_display_generation(storage: *const c_void) -> u32 {
     if storage.is_null() {

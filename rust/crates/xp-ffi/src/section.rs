@@ -104,6 +104,7 @@ pub unsafe extern "C" fn xp_sec_decode_next(decoder: *mut Decoder, record: *mut 
     }
 }
 
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub extern "C" fn xp_sec_arena_size(words: u16, focus: u8, text_bytes: u16) -> usize {
     section::arena_size(words, focus != 0, text_bytes)

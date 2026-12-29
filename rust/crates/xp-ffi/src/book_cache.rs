@@ -242,6 +242,7 @@ fn load_records(s: &Services) -> bool {
 
 /// # Safety
 /// Services exclusively own the metadata object until this call returns.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_book_metadata_load(services: *const Services) -> u8 {
     use Op::*;
@@ -271,6 +272,7 @@ pub unsafe extern "C" fn xp_book_metadata_load(services: *const Services) -> u8 
 }
 /// # Safety
 /// Services are borrowed; Lock establishes the existing window mutex until context destruction.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_book_metadata_cumulative(services: *const Services, index: i32) -> u32 {
     use Op::*;
@@ -296,6 +298,7 @@ pub unsafe extern "C" fn xp_book_metadata_cumulative(services: *const Services, 
 }
 /// # Safety
 /// Services and window storage remain valid; Lock establishes the existing window mutex.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_book_metadata_spine(services: *const Services, size: u32) -> i32 {
     use Op::*;
@@ -336,6 +339,7 @@ pub unsafe extern "C" fn xp_book_metadata_spine(services: *const Services, size:
 
 /// # Safety
 /// Services exclusively borrow the cache's shared read cursor until return.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_book_metadata_entry(
     services: *const Services,
@@ -383,6 +387,7 @@ pub unsafe extern "C" fn xp_book_metadata_entry(
 }
 /// # Safety
 /// Services and temporary path storage remain exclusively borrowed until return.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_book_metadata_cleanup(services: *const Services) -> u8 {
     let Some(s) = services.as_ref().copied().filter(|s| s.operation.is_some()) else {
@@ -461,6 +466,7 @@ fn progress_sizes(s: &Services, spine: u32) -> Option<[u32; 4]> {
 
 /// # Safety
 /// The caller lends an open book.bin and four writable output words for this call.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_book_metadata_progress(
     services: *const Services,

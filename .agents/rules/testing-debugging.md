@@ -455,6 +455,12 @@ This is the whole procedure for a disputed mark. Any other group is judged
 on the first pair. Report the table of the script. Stop and report to the
 coordinator if a rise remains.
 
+At the batch tier this stop holds the step. Continue the run even when a
+picture, a refresh, a stored file or a heap mark differs. Record the row,
+repeat it as the rules above say, send the question to the coordinator and
+go on with the other rows. Confirm the step only when every row is equal
+or the coordinator has accepted each difference.
+
 Before a release or RC trace all runs and take three runs per build for
 every network case, also when the first pair is equal (`--release`).
 

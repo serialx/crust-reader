@@ -87,3 +87,24 @@ rejects that input. Use the emulator for it.
 The native theme guard detects overlap with painting, and the dialog
 callbacks check balanced model access on the single host thread.
 These checks do not simulate scheduling or prove cross-task exclusion.
+
+## Files recordings
+
+Use a fresh stock X3 recording of empty-files and files-sort at orientation
+0 in both polarities. Set FILES to the directory with the receipt batch
+in `slice-p`, each case's `.busy` file, and `cards/CASE/input.img` and
+`cards/CASE/card.img` copied before and after the guest run. Use the same
+probe and verified oracle directory as for Settings.
+
+```sh
+python3 rust/crates/crust-sim/files_run.py --tools "$SIM" --heap 259144 \
+  --build "$ORACLE" --recordings "$FILES"
+```
+
+The runner starts each case twice from the same saved input. It compares
+the panel and card with the guest as for Settings, then checks that both
+native runs have identical panel events and replay files. Each table row
+reports the case, run number, pictures, chip-select intervals, refreshes,
+ordered requests, file count, free clusters and final card SHA-256.
+Use `--runs 1` for a single comparison and append case names to select a
+subset. These rows test reading and navigation only.

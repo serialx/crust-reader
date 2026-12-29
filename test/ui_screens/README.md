@@ -1544,6 +1544,15 @@ the fixture uses the first `Activity::onExit()`. Use this same harness for both
 sides of a comparison. It waits for the X3 Boot band log
 or the X4 SSD1677 refresh log before taking the shot with zero settle and
 panel-idle delays. The initial blank display event cannot establish readiness.
+The CLI holds the session after the last Boot mark. For a receipt, steps.txt
+keeps all seven steps. The CLI runs the first six from boot-prefix.txt.
+The session sends the seventh, heap:boot, only after GDB confirms the exit
+breakpoint. The runner checks the order and success of the steps in
+run.jsonl before accepting the recording. The heap command resumes
+the guest. On X4 the breakpoint stays inserted until the command finishes,
+so the receipt ends with the one Boot paint. On X3 the debugger disconnects
+before sampling. The receipt includes the first complete Home plane and
+refresh after the Boot marks. A plain capture ends at Boot on both boards.
 SD error ejects only that case's emulated `sd-card` before mount. It waits for
 the FullScreenMessage band log and holds the guest at the start of `loop()`
 (`src/main.cpp:1195`). The SD failure return at `src/main.cpp:1002` skips

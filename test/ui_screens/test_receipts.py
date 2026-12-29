@@ -8,7 +8,7 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import receipts
 from receipt_store import Receipts, digest, inventory, key_digest
@@ -29,6 +29,68 @@ class BootTransferTest(unittest.TestCase):
         (run / 'run.jsonl').write_text(''.join(json.dumps(row) + '\n' for row in events))
         self.trace = self.case / 'panel.trace'
         self.trace.write_text('uc8279_refresh frames\n' * 2)
+
+    def test_boot_heap_stays_in_the_contract_but_runs_as_a_session_command(self):
+        groups = {g['id']: g for g in receipts.core_set.suite()['groups']}
+        for board in ('x3', 'x4'):
+            steps = list(receipts.marked_steps(groups['boot'], board))
+            self.assertEqual(steps[-3:], ['shot:boot', 'mark:after-boot', 'heap:boot'])
+            script = self.case / 'steps.txt'
+            script.write_text('\n'.join(steps) + '\n')
+            cmd = ['--script', str(script)]
+            self.assertEqual(receipts.fault.boot_script(cmd, self.case), steps)
+            self.assertEqual(script.read_text().splitlines(), steps)
+            self.assertEqual(Path(cmd[1]).read_text().splitlines(), steps[:-1])
+            self.assertIn('heap:sd-error', receipts.marked_steps(groups['sd-error'], board))
+
+    def test_boot_refuses_missing_misplaced_or_extra_heap_command(self):
+        group = next(g for g in receipts.core_set.suite()['groups'] if g['id'] == 'boot')
+        steps = list(receipts.marked_steps(group, 'x3'))
+        script = self.case / 'steps.txt'
+        for bad in (steps[:-1], steps[:-2] + steps[-2:][::-1], ['heap:early'] + steps[1:]):
+            script.write_text('\n'.join(bad) + '\n')
+            with self.assertRaisesRegex(ValueError, 'single heap:boot'):
+                receipts.fault.boot_script(['--script', str(script)], self.case)
+
+    def test_boot_needs_seventh_step_after_the_mark(self):
+        group = next(g for g in receipts.core_set.suite()['groups'] if g['id'] == 'boot')
+        steps = list(receipts.marked_steps(group, 'x4'))
+        run = self.case / 'run'
+        events = [dict(type='step', text=step, ok=True) for step in steps]
+        for rows in (events[:-1], events[:-2] + events[-2:][::-1], events[:-1] + [dict(events[-1], ok=False)]):
+            (run / 'run.jsonl').write_text('\n'.join(map(json.dumps, rows)))
+            with self.assertRaisesRegex(RuntimeError, 'Boot step'):
+                receipts.fault.check_boot_steps(run, steps)
+
+    def test_x4_boot_wire_refuses_a_second_refresh(self):
+        name = 'x4-o0-d1-boot'
+        case = self.root / name
+        self.case.rename(case)
+        row = '20 1 ' + 'a' * 64
+        (case / 'wire').write_text(f'RESET 0\n{row}\n{row}\nEND\n')
+        args = Namespace(staged=self.root, emulator_identity=None, gdb=None)
+        identity = dict(cli='cli', qemu=self.root, heap_plugin=self.root)
+        with patch('receipts.core_set.capture_cases'), self.assertRaisesRegex(ValueError, 'expected one X4 Boot'):
+            receipts.capture_one(args, name, self.root, identity, 1)
+
+    def test_boot_requires_a_hit_even_on_gdb_success(self):
+        log = self.case / 'gdb.log'
+        log.write_text('Hardware assisted breakpoint 1\n')
+        with log.open() as output, self.assertRaisesRegex(RuntimeError, 'Boot exit not confirmed'):
+            receipts.fault.wait_for_boot(self.case, Mock(), Mock(**{'poll.return_value': 0}), output, False)
+
+    def test_boot_rejects_a_failed_or_premature_debugger_exit(self):
+        log = self.case / 'gdb.log'
+        log.write_text(receipts.fault.BOOT_HIT + '\n')
+        for code, held in [(-13, False), (0, True)]:
+            with self.subTest(code=code), log.open() as output, self.assertRaisesRegex(RuntimeError, 'GDB failed'):
+                receipts.fault.wait_for_boot(self.case, Mock(), Mock(**{'poll.return_value': code}), output, held)
+
+    def test_boot_needs_the_final_mark_before_sampling(self):
+        log = self.case / 'gdb.log'
+        log.write_text(receipts.fault.BOOT_HIT + '\n')
+        with log.open() as output, self.assertRaisesRegex(RuntimeError, 'missing final Boot mark'):
+            receipts.fault.wait_for_boot(self.case, Mock(), Mock(**{'poll.return_value': None}), output, True)
 
     def test_wait_for_the_first_refresh_after_the_heap_probe(self):
         def plane_arrives(_):

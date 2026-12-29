@@ -4,7 +4,7 @@ import argparse
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from contextlib import contextmanager
 import fcntl
-from functools import lru_cache
+from functools import lru_cache, partial
 import hashlib
 import json
 import os
@@ -20,6 +20,7 @@ import capture
 import compare
 import contracts
 import core_set
+import fault
 import guard_pair
 import network_heap
 import opds_download
@@ -85,7 +86,11 @@ def finish_boot(cli, case, worker):
     """heap:boot resumes the guest at Boot exit. Stop at Home's first refresh."""
     run = case / 'run'
     deadline = time.monotonic() + 90
-    while not (run / 'session.json').exists():
+    while True:
+        if (run / 'session.json').exists():
+            lines = (run / 'run.jsonl').read_bytes().splitlines(keepends=True)
+            if lines and lines[-1].endswith(b'\n') and json.loads(lines[-1]).get('text') == 'heap:boot':
+                break
         if worker.done():
             worker.result()
             raise RuntimeError(f'{case}: boot session ended early')
@@ -128,6 +133,7 @@ def instrument(identity):
         return list(marked_steps(*args))
 
     capture.steps_for = contracts.steps_for = steps
+    fault.run_with_breakpoint = partial(fault.run_with_breakpoint, boot_heap=True)
     themes.resolve = lru_cache(maxsize=1)(themes.resolve)
 
     class Trace(subprocess.Popen):
@@ -135,8 +141,6 @@ def instrument(identity):
             if isinstance(args, list) and args[:2] == [identity['cli'], 'run']:
                 case = Path(args[args.index('--out') + 1]).parent
                 args.extend(['--trace', '--qemu-arg=-plugin', f"--qemu-arg={identity['wire_plugin']},out={case}/wire"])
-                if X3_BOOT.fullmatch(case.name):
-                    args.extend(['--hold', '--hold-timeout', '100'])
             super().__init__(args, *rest, **kwargs)
 
     subprocess.Popen = Trace
@@ -191,6 +195,8 @@ def capture_one(args, name, root, identity, number):
             raise ValueError(f'{name}: boot transfer still open')
         if refreshes != expected_refreshes:
             raise ValueError(f'{name}: expected {expected_refreshes} boot refreshes, got {refreshes}')
+    if re.fullmatch(r'x4-o0-d[01]-boot(?:-t[0-4])?', name) and refreshes != 1:
+        raise ValueError(f'{name}: expected one X4 Boot refresh, got {refreshes}')
     heap = network_heap.read(case, args.staged / 'firmware.elf')
     shots = {e['name']: capture.sha(case / 'run' / e['file']) for e in events if e.get('step') == 'shot'}
     if not heap.peaks or list(shots) != [mark[0] for mark in heap.marks]:

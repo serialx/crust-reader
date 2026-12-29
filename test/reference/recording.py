@@ -21,6 +21,14 @@ from wire_identity import WIRE, stamp, wire_dependencies
 IMAGE = '245a295525d7291141590cb58b373b936e7483d4470aea2f4cb2f425b6414c27'
 EMULATOR = 'a8e44c639dc89820a0b0bf196e883451be9b78d4ea08190b905d463409f2e905'
 TRACED = 'a0dacf4fd9b1985b0ffe43a3e21d10b11f0a674e906b1a6f263a27c596aa280f'
+# Plain BIN, whole ELF, traced BIN. trace_build embeds the whole ELF digest.
+STEP57_IMAGES = (
+    (IMAGE, '36205a73ed1bd8762e397ca35d49de5d2f623ff36c1a44e9db959372e5880e6e', TRACED),
+    # Step 57 check build (f42fdfbb4) on the mini, same loaded digest:
+    # /tmp/crust/keep/base-f42fdfbb4/ui_oracle
+    (IMAGE, 'b7c4e6bf4b69cfaff6c9e963f0a7f4e2cf02f71a045c72ec02f018de5dee71ea',
+     '25df64a9317eef66b8eb62046cb5d015563fbfeb752bc709d364d2999adf3afc'),
+)
 PARTS = {'panel', 'refresh', 'shots', 'frames', 'card', 'heap', 'manifest', 'steps', 'seed', 'inputs'}
 # Keep producer code. Exclude planning, command-line wrappers, reporting,
 # comparison and cache policy even when they share a module with producers.
@@ -160,6 +168,11 @@ def check_source(summary, reference, *, migrating=False):
     return identity
 
 
+def check_image(plain, artifacts):
+    if (plain, artifacts['firmware.elf'], artifacts['firmware.bin']) not in STEP57_IMAGES:
+        raise ValueError('step 57 plain image, ELF and traced image mismatch')
+
+
 def collect(root, summary, row, contract, reference):
     name = row['case']
     case = root / name
@@ -171,8 +184,8 @@ def collect(root, summary, row, contract, reference):
         raise ValueError('manifest case mismatch')
     if emulator(meta['emulator']) != emulator(summary['environment']['emulator']):
         raise ValueError('emulator mismatch')
-    if reference and meta['artifacts']['firmware.bin'] != TRACED:
-        raise ValueError('traced image mismatch')
+    if reference:
+        check_image(summary['artifacts']['firmware.bin'], meta['artifacts'])
     for k in ('firmware.elf', 'partitions.bin', 'bootloader.bin'):
         if meta['artifacts'][k] != summary['artifacts'][k]:
             raise ValueError(f'image mismatch {k}')

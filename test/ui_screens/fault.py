@@ -1,4 +1,5 @@
 """Emulator-only fixture breakpoints; never connects to hardware."""
+import json
 import mmap
 import subprocess
 import tempfile
@@ -47,8 +48,126 @@ echo Denied {name}\\n
 ''' for name in functions)
 
 
+BOOT_HIT = 'Confirmed Boot exit'
+
+
+def boot_commands(target, hold_breakpoint):
+    # A heap walk sends QMP cont. On X4 the breakpoint must still be there
+    # when that happens, so execution stops again before the first exit instruction.
+    wait = """python
+import os
+if os.read(0, 1) != b'1':
+    raise gdb.GdbError("Boot heap command was not acknowledged")
+end
+""" if hold_breakpoint else ''
+    return f"""set breakpoint always-inserted {'on' if hold_breakpoint else 'off'}
+hbreak {target}
+commands
+silent
+python print("{BOOT_HIT}", flush=True)
+{wait}disconnect
+quit
+end
+continue
+quit 1"""
+
+
+def wait_for_boot(case, process, debugger, log, held):
+    """Require the breakpoint and the final picture mark, in either order."""
+    run = case / 'run'
+    deadline = time.monotonic() + 60
+    while True:
+        status = debugger.poll()
+        hit = BOOT_HIT in Path(log.name).read_text().splitlines()
+        if status is not None and (status or not hit or held):
+            raise RuntimeError(f'{case}: Boot exit not confirmed or GDB failed ({status}), see {log.name}')
+        if hit and (held or status == 0) and (run / 'session.json').exists():
+            break
+        if time.monotonic() >= deadline or process.poll() is not None:
+            missing = 'session'
+            if not hit:
+                missing = 'exit breakpoint'
+            elif not held and status is None:
+                missing = 'GDB exit'
+            raise RuntimeError(f'{case}: Boot {missing} not confirmed')
+        # Watch for early CLI death while polling the two independent producers.
+        try:
+            process.wait(timeout=0.01)
+        except subprocess.TimeoutExpired:
+            pass
+    rows = (run / 'run.jsonl').read_text().splitlines()
+    last = json.loads(rows[-1]) if rows else {}
+    if last.get('text') != 'mark:after-boot' or not last.get('ok'):
+        raise RuntimeError(f'{case}: missing final Boot mark')
+
+
+def boot_script(cmd, case):
+    """Keep the full contract in steps.txt. Send only its prefix at startup."""
+    index = cmd.index('--script') + 1
+    steps = Path(cmd[index]).read_text().splitlines()
+    if (len(steps) != 7 or steps[-1] != 'heap:boot' or
+            any(step.startswith('heap:') for step in steps[:-1])):
+        raise ValueError(f'{case}: expected seven Boot steps ending in a single heap:boot')
+    prefix = case / 'boot-prefix.txt'
+    prefix.write_text('\n'.join(steps[:-1]) + '\n')
+    cmd[index] = str(prefix)
+    return steps
+
+
+def check_boot_steps(run, expected):
+    rows = (json.loads(line) for line in (run / 'run.jsonl').read_text().splitlines())
+    steps = [row for row in rows if row.get('type') == 'step']
+    if ([row.get('text') for row in steps] != expected or
+            any(row.get('ok') is not True for row in steps)):
+        raise RuntimeError(f'{run}: missing, failed or out-of-order Boot step')
+
+
+def boot_session(cmd, case, process, debug, log, steps, x4):
+    run = case / 'run'
+    held = bool(steps) and x4
+    with subprocess.Popen(debug, stdin=subprocess.PIPE, stdout=log, stderr=log) as debugger:
+        try:
+            wait_for_boot(case, process, debugger, log, held)
+            if steps:
+                check_boot_steps(run, steps[:-1])
+                subprocess.run([cmd[0], 'do', '--session', run, steps[-1]], timeout=10, check=True,
+                               stdout=subprocess.DEVNULL)
+            if held:
+                debugger.stdin.write(b'1')
+                debugger.stdin.flush()
+                if debugger.wait(timeout=10):
+                    raise RuntimeError(f'{case}: Boot debugger failed, see {log.name}')
+        except BaseException:
+            if debugger.poll() is None:
+                debugger.kill()
+            raise
+
+    if steps and not x4:
+        # receipts.finish_boot owns the X3 session through the first Home refresh.
+        code = process.wait(timeout=120)
+    else:
+        # "stop" waits for the run process to be reaped.
+        with subprocess.Popen([cmd[0], 'stop', '--session', run], stdout=subprocess.DEVNULL) as stop:
+            try:
+                code = process.wait(timeout=10)
+                if stop.wait(timeout=10):
+                    raise RuntimeError(f'{case}: Boot session stop failed')
+            except BaseException:
+                if stop.poll() is None:
+                    stop.kill()
+                raise
+    if code:
+        raise RuntimeError(f'{case}: Boot session failed ({code})')
+    if steps:
+        # X3's controller also stops the CPU after the first Home transfer.
+        check_boot_steps(run, steps if x4 else steps + ['hmp:stop'])
+    if (x4 or not steps) and 'Exiting activity: Boot' in (run / 'console.jsonl').read_text():
+        raise RuntimeError(f'{case}: guest ran past Boot exit')
+    return code
+
+
 def run_with_breakpoint(cmd, build, case, stdout, stderr, gdb, fault, *,
-                        env=None, grid=False, denied=(), after=None, endpoint=None):
+                        env=None, grid=False, denied=(), after=None, endpoint=None, boot_heap=False):
     """denied names C functions or mangled symbols that return false from this breakpoint on.
 
     A restart of the guest reads the program from flash again and drops them. after=(file, text, count)
@@ -58,16 +177,20 @@ def run_with_breakpoint(cmd, build, case, stdout, stderr, gdb, fault, *,
         socket = Path(temporary) / 'qemu.sock'
         cmd += ['--qemu-arg=-gdb', '--qemu-arg=unix:' + str(socket) + ',server=on,wait=off']
         before_attach = ''
-        if fault in ('boot-exit', 'sd-error'):
-            # Stop before Home replaces Boot or the first loop handles held Power.
-            target = 'src/main.cpp:loop()'
-            if fault == 'boot-exit':
-                # Paired captures also cover the pre-migration C++ owner.
-                with (build / 'firmware.elf').open('rb') as elf, mmap.mmap(elf.fileno(), 0, access=mmap.ACCESS_READ) as image:
-                    rust_boot = image.find(b'logStartupActivity\0') >= 0
-                target = '*logStartupActivity if $a1 == 0' if rust_boot else 'Activity::onExit()'
-            script = case / (fault + '.gdb')
-            commands = f'''hbreak {target}
+        if fault == 'boot-exit':
+            script = case / 'boot-exit.gdb'
+            # Paired captures also cover the pre-migration C++ owner.
+            with (build / 'firmware.elf').open('rb') as elf, mmap.mmap(elf.fileno(), 0, access=mmap.ACCESS_READ) as image:
+                rust_boot = image.find(b'logStartupActivity\0') >= 0
+            target = '*logStartupActivity if $a1 == 0' if rust_boot else 'Activity::onExit()'
+            x4 = cmd[cmd.index('--machine') + 1] == 'x4'
+            steps = boot_script(cmd, case) if boot_heap else None
+            cmd.extend(['--hold', '--hold-timeout', '100'])
+            commands = boot_commands(target, boot_heap and x4)
+        elif fault == 'sd-error':
+            # Stop before the first loop handles held Power.
+            script = case / 'sd-error.gdb'
+            commands = '''hbreak src/main.cpp:loop()
 commands
 silent
 disconnect
@@ -297,8 +420,13 @@ file {build / 'firmware.elf'}
                         raise RuntimeError('Emulator GDB socket did not become ready')
                     time.sleep(0.05)
                 with (case / 'gdb.log').open('w') as log:
-                    subprocess.run([str(gdb), '--batch', '-x', str(script)], stdout=log, stderr=log,
-                                   timeout=120 if after else 60, check=True)
+                    debug = [str(gdb), '--batch', '-x', str(script)]
+                    if fault == 'boot-exit':
+                        try:
+                            return boot_session(cmd, case, process, debug, log, steps, x4)
+                        except (OSError, subprocess.SubprocessError, ValueError) as error:
+                            raise RuntimeError(f'{case}: Boot exit session or GDB failed: {error}') from error
+                    subprocess.run(debug, stdout=log, stderr=log, timeout=120 if after else 60, check=True)
                 return process.wait(timeout=120)
             except BaseException:
                 process.terminate()

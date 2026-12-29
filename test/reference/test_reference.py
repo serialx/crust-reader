@@ -57,7 +57,7 @@ def fixture(folder):
     data = dict(name=NAME, artifact_dir=NAME, machine='x3', group='empty-files', exit_code=0,
                 screens=[screen], card_files=seed, seed=seed, contract=contract, command=command,
                 script_sha256=rec.capture.sha(steps), input_sha256=contract['inputs'])
-    artifacts = dict.fromkeys(['firmware.elf', 'partitions.bin', 'bootloader.bin'], '0' * 64)
+    artifacts = {'firmware.elf': rec.STEP57_IMAGES[0][1], 'partitions.bin': '0' * 64, 'bootloader.bin': '0' * 64}
     meta = dict(schema=2, status='passed', emulator=EMU, runs=[data], rtc=rec.capture.RTC,
                 artifacts={**artifacts, 'firmware.bin': rec.TRACED})
     save(root / 'manifest.json', meta)
@@ -68,6 +68,42 @@ def fixture(folder):
          artifacts={**artifacts, 'firmware.bin': rec.IMAGE}, cases=[dict(
              case=NAME, source='capture', files_sha256=rec.receipts.key_digest(rec.receipts.inventory(root)))]))
     return root
+
+
+class BootRestamp(unittest.TestCase):
+    def setUp(self):
+        self.old = {key: pair[0] for key, pair in tool.TOOLS66.items()}
+        self.new = {key: pair[1] for key, pair in tool.TOOLS66.items()}
+        self.index = dict(producers=self.old, cases=['x3-o0-d0-boot', 'x3-o0-d1-boot',
+                                                    NAME, NAME.replace('d0', 'd1')])
+        self.proof = set(self.index['cases'][:3])
+
+    def test_reviewed_change_requires_both_boot_cases_and_all_groups(self):
+        with patch.object(rec, 'producers', return_value=self.new):
+            with self.assertRaisesRegex(ValueError, 'at least 60'):
+                tool.restamp(self.index, self.proof)
+            with patch.object(tool, 'MIN_PROOF', 1):
+                tool.restamp(self.index, self.proof)
+                with self.assertRaisesRegex(ValueError, 'missing required cases.*d1-boot'):
+                    tool.restamp(self.index, self.proof - {'x3-o0-d1-boot'})
+                with self.assertRaisesRegex(ValueError, 'every group'):
+                    tool.restamp(self.index, self.proof - {NAME})
+
+    def test_other_producer_change_requires_every_case(self):
+        for change in ({'fault.py': '0' * 64}, {'capture.py': '1' * 64}):
+            with patch.object(rec, 'producers', return_value=self.new | change), patch.object(tool, 'MIN_PROOF', 1):
+                with self.assertRaisesRegex(ValueError, 'missing required cases.*d1-empty-files'):
+                    tool.restamp(self.index, self.proof)
+                tool.restamp(self.index, set(self.index['cases']))
+
+    def test_boot_reach_follows_the_fault_in_the_suite(self):
+        suite = copy.deepcopy(rec.core_set.suite())
+        group = next(g for g in suite['groups'] if g['id'] == 'empty-files')
+        group['fault'] = 'boot-exit'
+        with (patch.object(rec.core_set, 'suite', return_value=suite),
+              patch.object(rec, 'producers', return_value=self.new)):
+            with self.assertRaisesRegex(ValueError, 'missing required cases.*d1-empty-files'):
+                tool.restamp(self.index, self.proof)
 
 
 class Reference(unittest.TestCase):
@@ -146,6 +182,35 @@ class Reference(unittest.TestCase):
         save(path, summary)
         with self.assertRaisesRegex(ValueError, 'not step 57'):
             self.cli('restamp', self.source)
+
+    @patch.object(tool, 'MIN_PROOF', 1)
+    def test_restamp_requires_a_whole_image_tuple(self):
+        self.stale()
+        path = self.root / 'manifest.json'
+        meta = rec.receipts.read(path)
+        batch = self.source / 'receipts.json'
+        summary = rec.receipts.read(batch)
+        (_, original, traced), (_, mini, other) = rec.STEP57_IMAGES
+        for elf, image in [(original, other), (mini, traced), ('0' * 64, traced), (mini, '0' * 64), (mini, other)]:
+            with self.subTest(elf=elf, image=image):
+                summary['artifacts']['firmware.elf'] = elf
+                meta['artifacts'].update({'firmware.elf': elf, 'firmware.bin': image})
+                save(path, meta)
+                summary['cases'][0]['files_sha256'] = rec.receipts.key_digest(rec.receipts.inventory(self.root))
+                save(batch, summary)
+                if (elf, image) == (mini, other):
+                    self.cli('restamp', self.source)
+                else:
+                    self.refuse('traced image mismatch', 'restamp', self.source)
+
+    @patch.object(tool, 'MIN_PROOF', 1)
+    def test_restamp_checks_other_artifacts_across_batches(self):
+        self.stale()
+        for path in (self.root / 'manifest.json', self.source / 'receipts.json'):
+            data = rec.receipts.read(path)
+            data['artifacts']['partitions.bin'] = '1' * 64
+            save(path, data)
+        self.refuse('other manifest artifacts changed', 'restamp', self.source)
 
     @patch.object(tool, 'MIN_PROOF', 1)
     def test_restamp_changed_panel(self):

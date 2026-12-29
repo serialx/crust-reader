@@ -356,6 +356,27 @@ class OracleTests(unittest.TestCase):
                          'controller_refreshes': ['uc8279_refresh first', 'uc8279_refresh second'],
                          'panel_refreshes': 2})
 
+    def test_x4_boot_receipt_stops_at_the_single_refresh(self):
+        run = self.root / 'case/run'
+        run.mkdir(parents=True)
+        Image.new('RGB', (3, 2), 'white').save(run / 'boot.png')
+        rows = [
+            dict(step='mark', name='before-boot', t=0, guest_ms=0, panel_refreshes=0, panel_refresh_ms=0),
+            dict(step='shot', name='boot', t=1, file='boot.png', pixels_sha256='pixels', size=[3, 2]),
+            dict(step='mark', name='after-boot', t=1.01, guest_ms=1411, panel_refreshes=1, panel_refresh_ms=299),
+            dict(step='heap', name='boot', t=1.1, ok=True),
+            dict(type='hold', ended='stopped'),
+        ]
+        logs = [dict(t=.2, line='Entering activity: Boot'),
+                dict(t=.9, line='[SSD1677] HALF refresh 299ms (ctrl2=0xd7, seq)')]
+        (run / 'run.jsonl').write_text('\n'.join(map(json.dumps, rows)))
+        (run / 'console.jsonl').write_text('\n'.join(map(json.dumps, logs)))
+        group = {'id': 'boot', 'screens': [{'id': 'boot', 'activity': 'Boot'}]}
+        result, = summarize(run, group, 'x4')
+        self.assertEqual(result['activity_observed'], 'Boot')
+        self.assertEqual(result['panel_refreshes'], 1)
+        self.assertEqual(result['controller_refreshes'], ['half (ctrl2=0xd7, seq)'])
+
     def test_boot_completion_log_after_marker(self):
         run = self.root / 'case/run'
         run.mkdir(parents=True)

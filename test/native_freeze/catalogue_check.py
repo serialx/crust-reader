@@ -63,8 +63,8 @@ def stage(work):
     code = read('manifest')
     (work / 'manifest.rs').write_text(replace_once(code, 'data.allocate(', 'data.observed_allocate('))
     methods = [definition(read('fonts'), 'fn ' + name + '(') for name in ('change', 'filter', 'status', 'clear_rows')]
-    (work / 'methods.rs').write_text('impl Screen {\n' + '\n'.join(methods) + '\n}\n' +
-                                    definition(read('paint'), 'unsafe extern "C" fn row('))
+    (work / 'methods.rs').write_text('impl Screen {\n' + '\n'.join(methods) + '\n}\n')
+    (work / 'row_bank.rs').write_bytes((FFI / 'app/scene/list_host/bank.rs').read_bytes())
     (work / 'live.rs').write_bytes((FIXTURE / 'live.rs').read_bytes())
 
 

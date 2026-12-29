@@ -34,8 +34,8 @@ struct Screen {
 impl Screen {
     fn frame(&self) {
         use xp_ui::{
-            scene::{Arena, Rect},
-            settings::hits,
+            ffi::{Buffer, SceneView},
+            scene::Rect,
             updates::{view, Layout, Services},
         };
         let s = self.model.with(|m| m.state);
@@ -71,19 +71,37 @@ impl Screen {
         unsafe extern "C" fn height(_: *mut c_void, _: u32, _: i32, _: i16, _: u8, _: u8) -> i16 {
             24
         }
-        let mut io: Services = unsafe { std::mem::zeroed() };
-        io.rows.width = Some(width);
-        io.rows.line = Some(line);
-        io.text = Some(text);
-        io.text_height = Some(height);
+        let io = Services {
+            rows: xp_ui::settings::settings_ffi::Services {
+                context: std::ptr::null_mut(),
+                row: None,
+                width: Some(width),
+                height: None,
+                line: Some(line),
+                count: 0,
+                reserved: 0,
+            },
+            context: std::ptr::null_mut(),
+            text: Some(text),
+            text_height: Some(height),
+        };
         let mut f = Feedback::default();
-        let mut cmd = unsafe { std::mem::zeroed::<[xp_ui::scene::Command; 20]>() };
-        let mut rows = hits::Layout::default();
-        let mut arena = Arena::with_hit_sink(&mut cmd, &mut rows).unwrap();
-        let refresh = view::view(&mut arena, &s, &l, &io, &mut f).unwrap();
-        let scene = arena.finish(refresh, 1).unwrap();
-        let handle = scene
-            .commands
+        let mut cmd = [xp_ui::scene::Command::default(); 20];
+        let buffer = Buffer {
+            commands: cmd.as_mut_ptr(),
+            command_capacity: cmd.len() as u16,
+            hits: std::ptr::null_mut(),
+            hit_capacity: 0,
+        };
+        // SAFETY: SceneView contains only raw pointers and integers.
+        let mut scene: SceneView = unsafe { std::mem::zeroed() };
+        // SAFETY: The callbacks above need no context. All outputs are
+        // disjoint and live through this synchronous foreign call.
+        let status =
+            unsafe { xp_ui::updates::ffi::build(&s, &l, &io, &buffer, &mut f, &mut scene) };
+        assert_eq!(status, 1);
+        assert_eq!(scene.commands, cmd.as_ptr());
+        let handle = cmd[..usize::from(scene.command_count)]
             .iter()
             .find(|c| c.resource >= 0x40000000 && c.resource < 0x80000000)
             .map_or(0, |c| c.resource);
@@ -94,7 +112,7 @@ impl Screen {
             "frame {handle:x} {} {} {} {} {}",
             s.processed,
             s.total,
-            refresh as u8,
+            scene.refresh,
             s.sleep() as u8,
             s.delay() as u8
         )

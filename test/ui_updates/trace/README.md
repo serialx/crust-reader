@@ -19,6 +19,11 @@ stream. The allocation counter is global to the process.
   For the 528 × 792 fixture the card moved from (66, 342) to (67, 327)
   for OTA and from (66, 331) to (67, 316) for cache. Its width went
   from 396 to 393. The inner measurement went from 376 to 373.
+  MODEL65 adds a borrow flag beside the runtime pointer on the 64-bit host.
+  Across 503 raw traces, only two events changed. The `owner-size` event
+  grew from 448 to 456 bytes in all 503. The second allocation
+  (`alloc 2 rust`) grew by the same eight bytes in the 450 traces that
+  reached it. The shipping cell replaces the pointer with the flag.
   The columns give the case, SHA-256
   of the ordered normal events, and SHA-256 over the ordered hex digests
   of all checked refusals. Compare the raw events before changing a test.

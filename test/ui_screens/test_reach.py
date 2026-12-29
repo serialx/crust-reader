@@ -21,6 +21,7 @@ class ReachTests(unittest.TestCase):
 
     def test_excluded_inputs_still_get_guards_and_rotation(self):
         paths = {'AGENTS.md', '.agents/rules/testing-debugging.md', 'docs/crust-differences.md',
+                 'rust/test/xp-ffi/tests/model_cell.rs',
                  'test/stack_routes/linked.py', 'test/replay_ownership/h10/probe.rs',
                  'test/ui_network/usb_effects.rs', 'scripts/rust_ports/policy.txt',
                  'scripts/rust_ports/ports.lock', 'scripts/rust_size.py', 'scripts/gate.py',

@@ -20,7 +20,10 @@ def samples(run, busy, inputs):
         raise ValueError("expected a completed cold start")
     fields = dict(line.split(" ", 1) for line in BOOT.read_text().splitlines())
     # Preserve guest intervals relative to the first loop after power release.
-    release = steps[0].get("fw_ms", steps[0].get("home_fw_ms"))
+    # A wait-log start is anchored at the firmware time of its log line. A ready start
+    # ends at the first memory report, seconds after the Home line in home_fw_ms, so
+    # its presses keep the guest clock of the recording.
+    release = steps[0].get("fw_ms", steps[0]["guest_ms"])
     zero = steps[0]["guest_ms"]
     contacts = []
     for previous, event in zip(steps, steps[1:]):
@@ -28,7 +31,7 @@ def samples(run, busy, inputs):
             tick = release + previous["guest_ms"] - zero
             mask = 1 << CONTACTS.index(event["key"])
             contacts.extend((tick, mask, tick + event["hold_ms"], 0))
-        elif event["step"] not in ("wait-quiet", "shot", "heap", "mark", "hmp", "wait-log"):
+        elif event["step"] not in ("wait-quiet", "wait", "shot", "heap", "mark", "hmp", "wait-log"):
             raise ValueError(f"unserved input {event['step']}")
     if contacts:
         fields["buttons"] += " " + " ".join(map(str, contacts))

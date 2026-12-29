@@ -194,6 +194,12 @@ size_t cardPosition(XpSdFileSlot* slot) { return handle(slot)->curPosition(); }
 // Same latched read bit as HalFile::hasReadError, including after seek.
 bool cardReadError(XpSdFileSlot* slot) { return (handle(slot)->getError() & 0x02) != 0; }
 bool cardSeek(XpSdFileSlot* slot, size_t offset) { return handle(slot)->seekSet(offset); }
+uint64_t cardFileSize(XpSdFileSlot* slot) { return handle(slot)->fileSize(); }
+uint32_t cardModified(XpSdFileSlot* slot) {
+  uint16_t date = 0, time = 0;
+  if (!handle(slot)->getModifyDateTime(&date, &time) || !date) return 0;
+  return (uint32_t(date) << 16) | time;
+}
 bool cardClose(XpSdFileSlot* slot) { return handle(slot)->close(); }
 bool cardRemove(const char* path) { return volume.remove(path); }
 bool cardRename(const char* from, const char* to) { return volume.rename(from, to); }

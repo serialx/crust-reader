@@ -1,4 +1,4 @@
-"""Check the four stock X3 Files cases against a fresh, independent chip recording."""
+"""Check stock X3 Files cases against a fresh, independent chip recording."""
 import argparse
 import hashlib
 from pathlib import Path
@@ -7,8 +7,42 @@ import tempfile
 
 import ledger
 import settings_run
+from ledger import recording
 
-CASES = [f"x3-o0-d{dark}-{group}" for dark in (0, 1) for group in ("empty-files", "files-sort")]
+STOCK = [f"x3-o0-d{dark}-{group}" for dark in (0, 1) for group in ("empty-files", "files-sort")]
+CASES = STOCK + [f"x3-o0-d{dark}-{group}" for dark in (0, 1) for group in (
+    "files-folder", "files-delete", "files", "files-t0", "files-t2", "files-t3",
+)]
+RENAME = [f"x3-o0-d{dark}-files-t{theme}" for dark in (0, 1) for theme in range(4)]
+CANCEL = [f"x3-o0-d{dark}-file-cancel" for dark in (0, 1)]
+
+
+def rename_contracts(names):
+    # lane_kit/rename.py samples the heap before the mark after each shot.
+    suite = recording.core_set.suite()
+    for name, selection in recording.receipts.selections(names):
+        contract = recording.contracts.expected_contract(suite, *selection)
+        steps = []
+        for step in contract["steps"]:
+            steps.append(step)
+            if step.startswith("shot:"):
+                steps.append("heap:" + step[5:])
+        contract["steps"] = steps
+        yield name, contract
+
+
+def cancel_contracts(names):
+    # lane_kit/launch.py:spec adds one Back and uses the ordinary short start.
+    suite = recording.core_set.suite()
+    files = next(g for g in suite["groups"] if g["id"] == "files")
+    screen = dict(id="return", activity="FileBrowser", steps=["press:back"])
+    group = dict(files, id="file-cancel", screens=files["screens"] + [screen])
+    for name in names:
+        contract = recording.contracts.expected_contract(suite, group, "x3", 0, CANCEL.index(name))
+        contract["steps"] = list(recording.receipts.marked_steps(group, "x3"))
+        # The launch script puts assets on the card before the two configs.
+        contract["staged"].sort(key=lambda f: f["source"].startswith("config/"))
+        yield name, contract
 
 
 def digest(path):
@@ -68,16 +102,22 @@ def main():
         parser.add_argument("--" + key, type=Path, required=True)
     parser.add_argument("--heap", type=int, required=True, help="measured chip DRAM budget in bytes")
     parser.add_argument("--runs", type=int, choices=(1, 2), default=2)
+    parser.add_argument("--lane", choices=("stock", "launch", "rename"), default="stock")
     parser.add_argument("cases", nargs="*")
     args = parser.parse_args()
-    names = args.cases or CASES
-    if not set(names) <= set(CASES):
-        parser.error("only the four read-only X3 Files rows are supported")
+    defaults, allowed, definitions = {
+        "stock": (STOCK, CASES, recording.definitions),
+        "rename": (RENAME, RENAME, rename_contracts),
+        "launch": (CANCEL, CANCEL, cancel_contracts),
+    }[args.lane]
+    names = args.cases or defaults
+    if not set(names) <= set(allowed):
+        parser.error(f"expected X3 Files rows for {args.lane}")
     args.batch = args.recordings / "slice-p"
     args.cards = args.recordings / "cards"
     args.samples = args.recordings
     args.replay = True
-    for name, parts in ledger.records(args.batch, args.build, names):
+    for name, parts in ledger.records(args.batch, args.build, names, definitions):
         check(args, name, parts)
 
 

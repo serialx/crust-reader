@@ -107,4 +107,14 @@ native runs have identical panel events and replay files. Each table row
 reports the case, run number, pictures, chip-select intervals, refreshes,
 ordered requests, file count, free clusters and final card SHA-256.
 Use `--runs 1` for a single comparison and append case names to select a
-subset. These rows test reading and navigation only.
+subset. With no case names the stock batch runs the four rows above.
+For other stock batches, pass the recorded names explicitly, for example
+`x3-o0-d0-files-folder`, `x3-o0-d0-files-delete` or `x3-o0-d1-files-t2`.
+
+Use a separate recording directory per lane. Add `--lane launch` for the
+two file-cancel rows, or `--lane rename` for the eight Files rows in themes
+0 to 3. Use names without a lane prefix. The rename lane samples the heap
+immediately after each picture, before its closing mark. Those rows stop
+on the keyboard. The launch rows press Back to cancel. Neither submits a
+new name. The delete rows do write to the card. The comparison checks all
+sectors against the recorded final image on every run.

@@ -17,6 +17,8 @@ extern "C" [[noreturn]] void unserved(const char* name) {
   std::_Exit(86);
 }
 
+void keyboardSlotTest();
+void bindFiles(XpEpubLeaves&, XpClippingPhysical&);
 extern "C" void crust_sim_turn(uint32_t, uint32_t, void (*)(bool), void (*)(uint32_t));
 void renderPower(bool);
 void startDrawing(XpAppResources&, XpAppRuntime&, XpEpubLeaves&);
@@ -96,6 +98,7 @@ void boot(const char* samples, const char* image, const char* events, bool refus
     std::puts("call resources.language");
     return language;
   };
+  bindFiles(epub, clipping);
   epub.clipping_physical = &clipping;
   startDrawing(resources, runtime, epub);
   XpAppEvent event{};
@@ -123,6 +126,7 @@ int main(int argc, char** argv) {
   protect_data();
 #include "callbacks.inc"
   check(argc == 2 || argc == 5, "boot case, image and events");
+  if (!std::strcmp(argv[1], "keyboard-slot-test")) keyboardSlotTest();
   if (std::strcmp(argv[1], "settings-slot-test") == 0) crust_sim_settings_slot();
   if (!std::strcmp(argv[1], "declined")) sourceTest = SourceTest::Refuse;
   if (!std::strcmp(argv[1], "stale")) sourceTest = SourceTest::Stale;

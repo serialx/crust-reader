@@ -13,6 +13,7 @@ import time
 
 import card
 import kit
+import keyboard
 import wire
 
 HERE = Path(__file__).resolve().parent
@@ -34,6 +35,8 @@ SERVED = {
     "detection.ctx", "detection.read", "detection.diagnostic",
     "imu.ctx", "imu.operation", "imu.millis", "imu.diagnostic",
     "resources.font_owner", "resources.language",
+    "epub.file_close", "epub.native_path_hash", "epub.path_remove_tree", "resources.path_exists",
+    "clipping.open", "clipping.identity",
     "epub.clipping_physical", "radio.compiledIn", "radio.running", "radio.stopping", "radio.hold",
     "resources.buffer_allocate", "resources.buffer_release", "resources.settings_snapshot", "resources.popup_facts", "resources.theme_snapshot", "resources.refresh",
     "epub.log_enabled", "epub.log", "epub.display_source", "epub.render_physical_query", "epub.input_snapshot", "epub.input_screen_point",
@@ -136,7 +139,7 @@ def main():
     build_archive = cargo
     if os.environ.get("CRUST_SIM_QUICK") == "1":
         env.update(CARGO_PROFILE_RELEASE_LTO="off", CARGO_PROFILE_RELEASE_INCREMENTAL="true",
-                   CARGO_PROFILE_RELEASE_DEBUG="0", CARGO_PROFILE_RELEASE_OPT_LEVEL="0")
+                   CARGO_PROFILE_RELEASE_DEBUG="2", CARGO_PROFILE_RELEASE_OPT_LEVEL="0")
         build_archive = ["cargo", "--config", "profile.release.package.xp-ffi.opt-level=0", *cargo[1:]]
     output = subprocess.check_output([*build_archive, "--target", host, "-p", "xp-ffi", "--features", FEATURES,
                                       "--message-format=json-render-diagnostics"], cwd=RUST, env=env, text=True)
@@ -144,7 +147,11 @@ def main():
              if msg["reason"] == "build-script-executed" and "/xp-core-" in msg["out_dir"])
     build = ROOT / "build/test"
     libraries = sys.argv[2:] or [build / "libshipping_card.a", build / "sdfat_names/libshipping_sdfat.a"]
-    binary = link(out, out / host / "release/libxp_ffi.a", libraries, kit.build(out, keys))
+    archive = out / host / "release/libxp_ffi.a"
+    objects = kit.build(out, keys)
+    objects.append(keyboard.build(kit, kit.board_flags(out / "packed", keys), out, archive))
+    binary = link(out, archive, libraries, objects)
+    keyboard.check(binary)
     subprocess.run([*cargo, "-p", "crust-sim"], cwd=RUST, check=True)
     runner = out / "release/crust-sim"
     recorder = wire.build(out)

@@ -94,7 +94,7 @@ unsafe extern "C" fn visitor(raw: Raw, rows: *mut Rows) {
     });
 }
 
-unsafe fn counted<R>(f: impl FnOnce() -> R) -> R {
+fn counted<R>(f: impl FnOnce() -> R) -> R {
     COUNTING.set(true);
     let out = f();
     COUNTING.set(false);

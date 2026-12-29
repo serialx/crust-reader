@@ -241,6 +241,20 @@ the return to the starting screen. Record board, settings, revisions,
 workload and inputs. These numbers come from the emulator run or from a
 device pass; without either, report them as not measured.
 
+On a device, attribute a heap difference between two images to code only
+when the version text cannot explain it. Release images of one version
+number carry the same version text. A development image carries its branch
+and short commit in the version text. The firmware stores and draws the
+text. Measurements showed that different text lengths change free heap.
+With a menu font from the SD card, even texts of the same length changed
+free heap. Compare two development images only when their version texts
+are equal, or when the texts have the same length and the menu font is
+the built-in one. In every other case confirm a difference on images that
+meet this condition before you attribute it to code. Give both version
+texts and the menu font in the hand-back. Measure parent and candidate
+in one sitting and alternate the images. Record the battery text of the
+frame at every heap stop.
+
 ### Emulator comparison
 
 Install the latest eink-qemu release using the prerequisites in the

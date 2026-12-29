@@ -13,7 +13,23 @@ TEXT_SLEEP = 'exercise/x3-text-sleep'
 MENU_SLEEP = 'exercise/x3-text-sleep-menu-font'
 BOOK_SLEEP = 'exercise/x3-text-sleep-book-font'
 X4_SLEEP = 'exercise/x4-text-sleep'
-SLEEP = (TEXT_SLEEP, MENU_SLEEP, BOOK_SLEEP, X4_SLEEP)
+PNG_X3 = 'exercise/x3-text-sleep-png'
+PNG_X4 = 'exercise/x4-text-sleep-png'
+SLEEP = (TEXT_SLEEP, MENU_SLEEP, BOOK_SLEEP, X4_SLEEP, PNG_X3, PNG_X4)
+
+# CrossPoint 2.1.0 has no Crust cache. The old Text Settings fallback stopped
+# before conversion. Successful PNG sleep must add exactly the copy made by
+# Display on this board. Keep it in the full inventory for every later pair.
+CACHE = '/.crosspoint/sleep_3898301152.ovl'
+# Panel, cache length, Display cache SHA-256, published CrossPoint sleep pixels.
+PNG_SLEEP = {
+    PNG_X3: ('528x792', 156852,
+             'ed23adffe48da919df7c1bdf4dbc1de42fe9eed18bc6568a6aa99a49341673ca',
+             '04b94857d26ff6782c29c56c544dbb19a95c35e8b0024239cdca12aea9c01c6b'),
+    PNG_X4: ('480x800', 144036,
+             '4b3edb51e2f27e2583b6f03db9a6ab0a6bf5464307d768a828782c8fa8860d8b',
+             'bb5126d46b5085345bc540e79fb7709f684769c398dce270d73d1ed522d2a021'),
+}
 SPACING = 'exercise/x3-text-spacing-choose'
 DICTIONARY = 'exercise/x3-dictionary-choose'
 TRANSFER = 'exercise/x3-transfer-ui-font'
@@ -155,8 +171,13 @@ def run(case, cmd, root, out, err, port):
 def sleep_card(case, root):
     import fixtures
     kind = {MENU_SLEEP: '+sd-ui-font', BOOK_SLEEP: '+sd-font'}.get(case, '')
+    if case in PNG_SLEEP:
+        kind = '-png:rgba-' + PNG_SLEEP[case][0]
     assets = fixtures.prepare(root, 'reader+overlay' + kind)
     config = dict(sleepScreen=7, readerMenuStyle=0, orientation=0, dictionaryName='Oracle')
+    if case in PNG_SLEEP:
+        suite = json.loads((capture.HERE / 'screens.json').read_text())
+        config = dict(suite['settings'], screenInverted=0, **config)
     if case == MENU_SLEEP:
         config.update(uiFontFamilyName=FAMILY)
     if case == BOOK_SLEEP:
@@ -173,6 +194,17 @@ def check(case, root, shots, logs):
             capture.check_ui_font(logs, FAMILY)
         if any('left out:' in e['line'] for e in logs):
             raise ValueError('Sleep picture refused')
+        if case in PNG_SLEEP:
+            _, size, digest, picture = PNG_SLEEP[case]
+            if {name: pixels for name, pixels, _ in shots}.get('sleep') != picture:
+                raise ValueError('Transparent PNG differs from the published Text Settings picture')
+            files = stored_card.record(root)
+            caches = {path: value for path, value in files.items() if path.endswith('.ovl')}
+            if caches != {CACHE: digest}:
+                raise ValueError('Expected the Display overlay cache for this PNG')
+            if next(len(data) for path, data, _ in stored_card.files35(root) if path == CACHE) != size:
+                raise ValueError('Unexpected overlay cache length')
+            return dict(files=files)
         folder = root / 'run/shots'
         if not page_kept(folder / 'text.png', folder / 'sleep.png'):
             raise ValueError('Expected the Text Settings page behind the sleep picture')

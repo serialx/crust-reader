@@ -9,7 +9,8 @@
         "rust/crates/xp-ffi/src/app/epub/option_popup/text_settings.rs",
         "rust/crates/xp-ffi/src/app/scene/list/sleep_copy.rs"
       ],
-      "cases": ["exercise/x3-text-sleep", "exercise/x3-text-sleep-menu-font", "exercise/x3-text-sleep-book-font", "exercise/x4-text-sleep"],
+      "cases": ["exercise/x3-text-sleep", "exercise/x3-text-sleep-menu-font", "exercise/x3-text-sleep-book-font", "exercise/x4-text-sleep",
+                "exercise/x3-text-sleep-png", "exercise/x4-text-sleep-png"],
       "reason": "Transparent sleep keeps the reader’s Text Settings page after the reader and its SD font leave."
     },
     {

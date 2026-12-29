@@ -29,13 +29,16 @@ pub(in crate::app) struct Frame {
     layout: view::Layout,
 }
 
-pub(in crate::app) struct Prepared {
+pub(in crate::app) type Arena = Commands<NativeMemory>;
+
+pub(in crate::app) struct Prepared<'a> {
+    arena: core::marker::PhantomData<&'a mut Arena>,
     #[cfg(all(feature = "display-uc8253", crust_shipping))]
-    bands: Option<recorded::Upload>,
+    bands: Option<recorded::Upload<'a>>,
     refresh: u8,
 }
 
-impl Prepared {
+impl Prepared<'_> {
     pub unsafe fn finish(self, app: &App, refresh: bool) {
         if refresh && self.refresh != 0 {
             (app.resources.refresh)(self.refresh)
@@ -91,15 +94,15 @@ impl Frame {
     pub unsafe fn prepare<'a>(
         &mut self,
         app: &'static App,
-        mut bank: Sealed<'a, &'a mut PaintedList>,
-        arena: &mut Commands<NativeMemory>,
+        bank: Sealed<'a, &'a mut PaintedList>,
+        arena: &'a mut Arena,
         kind: u8,
         select: u16,
-    ) -> Option<Prepared> {
+    ) -> Option<Prepared<'a>> {
         let frame = self;
-        let list = &mut *bank.descriptor_ptr();
+        let (rows, list) = bank.into_parts();
         let n = list.count;
-        let entries = bank.freeze().prefix(n)?;
+        let entries = rows.prefix(n)?;
         list.rows = entries.pointer();
         let host = NativeHost { app };
         // The band host maps hints in place, so restore logical order every time.
@@ -119,11 +122,7 @@ impl Frame {
         frame.layout.flags |= list.remap_error;
         let scene = frame.layout_rows(&mut Rows::borrow(app, entries), n, arena)?;
         #[cfg(all(feature = "display-uc8253", crust_shipping))]
-        let bands = {
-            list.commands = arena.pointer();
-            list.capacity = arena.capacity();
-            recorded::prepare(app, list, &scene)
-        };
+        let bands = recorded::prepare(app, list, &scene, arena);
         #[cfg(all(feature = "display-uc8253", crust_shipping))]
         let shown = bands.is_some();
         #[cfg(not(all(feature = "display-uc8253", crust_shipping)))]
@@ -135,7 +134,8 @@ impl Frame {
             {
                 let mut loan = Buffered {
                     host,
-                    bank: &bank,
+                    entries,
+                    list,
                     layout: &frame.layout,
                 };
                 // SAFETY: The table, this exact loan and all scene commands
@@ -157,6 +157,7 @@ impl Frame {
             }
         }
         Some(Prepared {
+            arena: core::marker::PhantomData,
             #[cfg(all(feature = "display-uc8253", crust_shipping))]
             bands,
             refresh: scene.refresh,
@@ -166,9 +167,10 @@ impl Frame {
 
 #[cfg(not(feature = "band-only"))]
 
-struct Buffered<'a, 'b> {
+struct Buffered<'a> {
     host: NativeHost,
-    bank: &'a Sealed<'b, &'b mut PaintedList>,
+    entries: scene::list_host::bank::Frozen<'a>,
+    list: &'a PaintedList,
     layout: &'a view::Layout,
 }
 
@@ -189,7 +191,7 @@ unsafe extern "C" fn draw(
     // and calls it synchronously on a command in the initialized prefix.
     let c = &*command;
     let loan = &*raw.cast::<Buffered>();
-    let list = loan.bank.descriptor();
+    let list = loan.list;
     let host = &loan.host;
     // SAFETY: Seal covers the terminated title, remap captions and four
     // translated hints. RenderLock covers the target through submission.
@@ -217,10 +219,8 @@ unsafe extern "C" fn draw(
         }
 
         handle => {
-            if let Some(rows) = loan.bank.freeze().prefix(list.count) {
-                if let Ok(text) = rows.text(handle) {
-                    host.text(c, clip, text);
-                }
+            if let Ok(text) = loan.entries.text(handle) {
+                host.text(c, clip, text);
             }
         }
     }

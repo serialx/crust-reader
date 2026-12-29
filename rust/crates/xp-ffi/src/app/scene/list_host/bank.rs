@@ -32,17 +32,10 @@ impl<'a, T: 'a> Sealed<'a, T> {
     pub fn freeze(&self) -> Frozen<'_> {
         Frozen(self.entries)
     }
-    pub fn descriptor(&self) -> &T {
-        &self.descriptor
-    }
-}
-
-// Never expose an &mut descriptor to safe clients. A replacement could
-// substitute unrelated, unsealed strings. The recording kernel alone may
-// update the command range and the four mapped hints.
-impl<T> Sealed<'_, &mut T> {
-    pub fn descriptor_ptr(&mut self) -> *mut T {
-        core::ptr::from_mut(self.descriptor)
+    /// Consume the seal to split the two original loans. No mutable
+    /// descriptor can be substituted while this seal is in use.
+    pub fn into_parts(self) -> (Frozen<'a>, T) {
+        (Frozen(self.entries), self.descriptor)
     }
 }
 

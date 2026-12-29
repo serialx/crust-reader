@@ -664,6 +664,22 @@ static OPEN: Operations = Operations { all_prepared: false, ..PREPARED }
 static VIEWER: Operations = Operations { band: xp_viewer_recorded_band, release: xp_viewer_release_rows, ..PREPARED }
 [rust/crates/xp-ffi/src/app/scene/list/memo.rs]
 xp_native_source_publish(source)
+[rust/crates/xp-ffi/src/app/scene/list/publication.rs]
+Memo::finish(memo, self.installed, source, self.name)
+replay: Some(xp_recorded_list_replay),
+layered::prepare( app, &painted(slice::from_raw_parts(view.commands, used)), &labels.recorder(), labels.style(), window, ptr::null_mut(), )
+loan<'a>(source: *const Source, owner: Raw)
+ptr::fn_addr_eq((*source).replay?, xp_recorded_list_replay as Replay)
+loan(source, (*source).owner)
+copy(app: &'static App, picture: &Published, out: Raw)
+sleep_copy::described( app, slice::from_raw_parts(record.commands, record.count.into()), &record.memo.receipt, record.memo.sample, underlay, sleep_copy::First::Now, out, &mut |command| labels.leaf(command), )
+fn capture(source: *const c_void, out: Raw)
+loan(source, (*source).owner)
+copy(app, record, out)
+fn xp_recorded_list_replay( owner: Raw, visit: Use, context: Raw, out: Raw, repeat: bool, )
+loan(xp_native_recorded_source().cast(), owner)
+copy(app, record, out)
+layered::reproduce( app, &painted(commands), &labels.recorder(), labels.style(), &memo.receipt, memo.signature, )
 [rust/crates/xp-ffi/src/app/scene/list/sleep_copy.rs]
 static REPEAT: Operations = Operations { band: xp_list_copy_band, release: xp_list_copy_release, prepare: Some(xp_list_copy_prepare), release_pixels: Some(xp_list_copy_drop_pixels), scratch: Some(xp_list_copy_scratch), bytes: Some(xp_list_copy_bytes), all_prepared: false, }
 static ONCE: Operations = Operations { prepare: None, release_pixels: None, ..REPEAT }
@@ -771,24 +787,8 @@ sleep_copy::destroy::<Commands>(copy)
 xp_native_simple_current(slot.cast())
 sleep_copy::capture(app, &COPY, receipt, below, First::Now, rows, || { commands(scene, status, describe) })
 kept_list::deliver(rows, visit, context, out)
-[rust/crates/xp-ffi/src/app/settings/painted/recorded.rs]
-Memo::finish(memo, self.installed, source, self.name)
-replay: Some(xp_recorded_list_replay),
-layered::prepare( app, &painted(slice::from_raw_parts(view.commands, used)), &labels.recorder(), labels.style(), window, ptr::null_mut(), )
-loan(source: *const Source, owner: Raw)
-ptr::fn_addr_eq((*source).replay?, xp_recorded_list_replay as Replay)
-loan(source, (*source).owner)
-copy(app: &'static App, record: *const Recorded, out: Raw)
-sleep_copy::described( app, slice::from_raw_parts(record.commands, record.count.into()), &record.memo.receipt, record.memo.sample, underlay, sleep_copy::First::Now, out, &mut |command| labels.leaf(command), )
-fn capture(source: *const c_void, out: Raw)
-loan(source, (*source).owner)
-copy(app, record, out)
-fn xp_recorded_list_replay( owner: Raw, visit: Use, context: Raw, out: Raw, repeat: bool, )
-loan(xp_native_recorded_source().cast(), owner)
-copy(app, record, out)
-layered::reproduce( app, &painted(commands), &labels.recorder(), labels.style(), &memo.receipt, memo.signature, )
 [rust/crates/xp-ffi/src/app/settings/painted.rs]
-recorded::prepare(app, list, &scene)
+recorded::prepare(app, list, &scene, arena)
 [rust/crates/xp-ffi/src/app/settings/section/buttons.rs]
 withdraw(self.commands.get())
 [rust/crates/xp-ffi/src/app/settings/section/clock/paint.rs]

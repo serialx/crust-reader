@@ -401,11 +401,7 @@ mod assets {
 
 // These entry points keep the shared application dispatch linkable.
 // Settings itself runs in the downstream visit tests and the shipping probe.
-#[no_mangle]
-extern "C" fn xp_settings_shell_metrics(
-    _: *mut xp_ui::utility::Facts,
-    _: *mut xp_ui::settings::view::Layout,
-) {
+unsafe fn settings_metrics(_: &mut xp_ui::utility::Facts, _: &mut xp_ui::settings::view::Layout) {
     panic!("unexpected Settings layout in Home")
 }
 #[no_mangle]

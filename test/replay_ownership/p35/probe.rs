@@ -253,7 +253,13 @@ mod app {
             note("buffered");
             1
         }
+        pub mod list_host {
+            #[path = "/bank.rs"]
+            pub mod bank;
+        }
         pub mod list {
+            #[path = "/publication.rs"]
+            pub mod publication;
             use super::*;
             pub use crate::app::presentation_source::{Replay, Use};
             pub struct Glyphs {
@@ -528,8 +534,24 @@ mod app {
             pub remap_captions: *const RemapCaptions,
             pub preview: *mut status_preview::Preview,
         }
-        #[path = "/painted.rs"]
-        pub mod recorded;
+        pub mod painted {
+            use super::*;
+            pub struct Arena {
+                pub start: *mut Command,
+                pub capacity: u16,
+                pub bytes: usize,
+            }
+            impl Arena {
+                pub fn pointer(&self) -> *mut Command { self.start }
+                pub fn capacity(&self) -> u16 { self.capacity }
+                pub fn allocation(&self) -> std::alloc::Layout {
+                    std::alloc::Layout::from_size_align(self.bytes, align_of::<Command>()).unwrap()
+                }
+            }
+            #[path = "/painted.rs"]
+            pub mod recorded;
+        }
+        pub use painted::recorded;
     }
 
     pub mod wifi {
@@ -891,7 +913,20 @@ unsafe fn painted() {
             };
             let view = SceneView { commands: arena.as_ptr(), command_count: 8, ..std::mem::zeroed() };
             world(|w| (w.source, w.battery) = (ptr::null(), 70));
-            let upload = recorded::prepare(app, &mut list, &view).unwrap();
+            let mut owner = app::settings::painted::Arena {
+                start: arena.as_mut_ptr(), capacity, bytes: size_of_val(&arena),
+            };
+            // A foreign prefix or a short native extension is refused before a draw or write.
+            let mut wrong = std::ptr::read(&view);
+            wrong.commands = arena.as_ptr().wrapping_add(1);
+            assert!(recorded::prepare(app, &mut list, &wrong, &mut owner).is_none());
+            if capacity >= 10 {
+                owner.bytes = usize::from(capacity) * size_of::<Command>();
+                assert!(recorded::prepare(app, &mut list, &view, &mut owner).is_none());
+                owner.bytes = size_of_val(&arena);
+            }
+            assert!(log().is_empty());
+            let upload = recorded::prepare(app, &mut list, &view, &mut owner).unwrap();
             let kept = capacity >= 10;
             let underlay = if kind == "Settings" { "Settings" } else { "Standard" };
             let window = if kept && !preview { "Popups" } else { "None" };

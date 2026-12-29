@@ -5,6 +5,8 @@ use core::alloc::{GlobalAlloc, Layout};
 use core::ffi::c_void;
 
 unsafe extern "C" {
+    /// The caller lends XpUiUtilityFacts and XpUiSettingsLayout while the renderer is live.
+    pub fn xp_settings_shell_metrics(facts: *mut c_void, layout: *mut c_void);
     fn heap_caps_malloc(size: usize, caps: u32) -> *mut c_void;
     fn heap_caps_aligned_alloc(alignment: usize, size: usize, caps: u32) -> *mut c_void;
     fn heap_caps_free(ptr: *mut c_void);

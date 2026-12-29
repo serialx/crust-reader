@@ -7,11 +7,7 @@ pub(super) mod painted;
 pub(super) mod section;
 
 use super::{abi, app, App, Owner, StableOwner, Transition};
-use core::{
-    alloc::Layout as Allocation,
-    ffi::{c_void, CStr},
-    fmt::Write,
-};
+use core::{alloc::Layout as Allocation, ffi::CStr, fmt::Write};
 use xp_core::i18n::ids::*;
 use xp_ui::{
     model::Input,
@@ -22,7 +18,6 @@ use xp_ui::{
     },
 };
 extern "C" {
-    fn xp_settings_shell_metrics(facts: *mut xp_ui::utility::Facts, layout: *mut Layout);
     fn xp_settings_shell_theme_reload(change: bool);
 }
 // Band replay borrows the four labels at offset zero. Only the buffered
@@ -52,7 +47,7 @@ pub(in crate::app) struct PaintedList {
     #[cfg(feature = "display-uc8253")]
     pub(super) preview: *mut super::status_preview::Preview,
     #[cfg(not(feature = "display-uc8253"))]
-    preview: *mut c_void,
+    preview: *mut core::ffi::c_void,
 }
 #[cfg(target_pointer_width = "32")]
 const _: () = assert!(size_of::<PaintedList>() == 48);
@@ -132,12 +127,11 @@ fn text(value: &CStr) -> abi::Text {
 /// The settings root and File Transfer share the oriented list style.
 #[inline(never)]
 pub(super) fn sample_layout(out: &mut Layout) {
-    let mut facts = core::mem::MaybeUninit::uninit();
-    // SAFETY: The synchronous sampler initializes both outputs and retains neither.
-    unsafe {
-        xp_settings_shell_metrics(facts.as_mut_ptr(), out);
-        out.compose_root(facts.assume_init_ref());
-    }
+    let mut facts = xp_ui::utility::Facts::default();
+    // SAFETY: Both repr(C) outputs are exclusive during this synchronous
+    // sample. The app keeps the renderer and active theme stable for layout.
+    unsafe { crust_platform::settings_metrics(&mut facts, out) };
+    out.compose_root(&facts);
 }
 
 unsafe impl Host for NativeHost {
@@ -317,7 +311,12 @@ pub(super) fn create(app: &'static App, section: u8) -> Option<Owner> {
 pub(super) fn facts() -> abi::LegacyFacts {
     abi::LegacyFacts {
         kind: abi::SETTINGS,
-        ..unsafe { core::mem::zeroed() }
+        reader: 0,
+        remote_input: 0,
+        prevent_sleep: 0,
+        exclusive_storage: 0,
+        skip_delay: 0,
+        input_over_page: 0,
     }
 }
 #[inline(never)]

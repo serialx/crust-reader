@@ -13,6 +13,10 @@ pub mod host;
 use host as body;
 
 pub mod display_storage;
+// The native simulator uses the same renderer and the same two C output layouts.
+#[path = "device/settings.rs"]
+mod settings;
+pub use settings::sample as settings_metrics;
 
 pub use body::{free_bytes, largest_block, InternalHeap};
 

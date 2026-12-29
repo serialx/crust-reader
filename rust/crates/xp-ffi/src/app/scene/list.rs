@@ -540,6 +540,7 @@ pub(in crate::app) mod leaves;
 pub(in crate::app) mod memo;
 #[allow(dead_code)]
 mod progress;
+pub(in crate::app) mod publication;
 #[allow(dead_code)]
 pub(in crate::app) mod record;
 #[allow(dead_code)]

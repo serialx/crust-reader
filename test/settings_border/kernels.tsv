@@ -1,10 +1,13 @@
 path	class	unsafe	exports	imports	gates	duty	callers
 rust/crates/xp-ui/src/settings/settings_ffi.rs	borrowed operations	0	0	0	0	Exclusive command scratch and live synchronous callbacks	Settings, BLE, KO, network modes, Updates, host fixtures
-rust/crates/xp-ffi/src/app/settings.rs	native host	31	0	2	12	Model and render locks exclude mutation while sampling layout and presenting the root	Settings, network modes, File Transfer
+rust/crates/xp-ffi/src/app/settings.rs	native host	30	0	1	12	Model and render locks exclude mutation while sampling layout and presenting the root	Settings, network modes, File Transfer
 rust/crates/xp-ffi/src/app/settings/painted.rs	frame loan	6	0	0	0	Buffered callbacks borrow a sealed descriptor only through submission. Layout loans expire before recording.	Sections, BLE
-rust/crates/xp-ffi/src/app/settings/painted/recorded.rs	publication	15	5	0	0	Only a live arena and its recorded owner can rebuild the displayed source	Sections, BLE, dialog, sleep
+rust/crates/xp-ffi/src/app/settings/painted/recorded.rs	picture operands	3	1	0	0	Only a live or suspended bank can supply labels, hints, captions and preview	Sections, BLE, dialog, sleep
 rust/crates/xp-ui/src/updates/wire.rs	foreign ABI kept for host tests, no product caller	5	0	0	0	Retire when ui_updates tests get their adapter on the test side. Keep context live and callbacks synchronous.	Updates, Settings, Wi-Fi and network modes host fixtures
 rust/crates/xp-ui/src/updates/wire/loan.rs	foreign ABI kept for host tests, no product caller	7	0	0	0	Retire alongside the table. Each synchronous callback sees its own context and only live strings.	Updates, Settings, Wi-Fi and network modes host fixtures
 rust/crates/xp-ffi/src/app/scene/list_host.rs	render loan	0	0	0	0	Only checked entries reach the synchronous host metrics.	Settings root and sections, BLE, KO, Updates
 rust/crates/xp-ffi/src/app/scene/list_host/bank.rs	sealed storage	2	0	0	0	Seal borrows backing fields through freeze. Resolve only present cells within the loan.	Settings sections, BLE, KO, Updates
 rust/crates/xp-ffi/src/app/scene/painter.rs	painter binding	6	0	0	2	Only submit a matching resource and command pair while the exclusive painter is borrowed.	Settings root
+rust/crates/xp-ffi/src/app/scene/list/publication.rs	publication	11	4	0	0	Only the checked prefix and disjoint spare stay borrowed through refresh. Revalidate the source and owner before replay.	Settings sections, BLE and dialog
+rust/crates/crust-platform/src/device/settings.rs	metrics	2	0	0	0	Opaque output pointers replace the typed import. Assertions check size and alignment, not field order, field types or initialization. The renderer stays stable.	Settings, BLE, KO and File Transfer
+rust/crates/crust-sys/src/lib.rs	system imports	14	0	23	0	One Settings import samples the live renderer and retains no output. Counts cover the whole file.	Device and Mac renderer

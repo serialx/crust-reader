@@ -1,10 +1,10 @@
 33c7f379da8877a2ad0407ad3f14ded36def86a7a237c72015ec3e285542d3d5  rust/crates/xp-ffi/src/app/keyboard/replay.rs
 e20f30423c6e480005683e2ed7eb7a56ca1f6ba82733d5d666e5721fb18592e8  rust/crates/xp-ffi/src/app/keyboard.rs
-9e9eaf5621d0627e41fdd0f7db02313753692e6f5e525d22427bbb8144bb281f  rust/crates/xp-ffi/src/app/scene/list.rs
+ce23589f7fc771721471922cc3aa00ae897a53a40b4970048ee5b9e5597cc610  rust/crates/xp-ffi/src/app/scene/list.rs
 fbd45d5b703734908cacf41de968c08be2590f1e5f7976d2e2f37a7ce8c24802  rust/crates/xp-ffi/src/app/presentation_source.rs
-d9b59e87a5899a5f874a9ad6f5d9ba855232437f098470d8956384e2cf989053  rust/crates/xp-ffi/src/app/settings.rs
-31eaec7d2707c1b36dbc57f4e10dc97f295ed10f28f9dc422daf0269db6a70e9  rust/crates/xp-ffi/src/app/settings/painted.rs
-a2838cb092c7339438395f78a7b9df184b5084d70b73ccd45655e1c790859a4b  rust/crates/xp-ffi/src/app/settings/painted/recorded.rs
+cb42c68dbedc2db4825d97b033e67d33d95c8908733b259b1ca8805f2fa09b18  rust/crates/xp-ffi/src/app/settings.rs
+4c57fa19c29ef1617ec2304184f53ec94f2441610d9cdd063dbc2286a9c5c2c9  rust/crates/xp-ffi/src/app/settings/painted.rs
+8cb0e17ad205c65b26f617a92a74d8a66326939a19cb34c328b9e633b61176cc  rust/crates/xp-ffi/src/app/settings/painted/recorded.rs
 6ba21a7436c823aa0319b87c61204ae109094ed2bbec4d0dcce7e2c2bed413d5  rust/crates/xp-ffi/src/app/settings/section.rs
 c59719438ac7ed51a4da0a0702593de04d3ff1cc5ddb6550d46a5cb6ef67dadb  rust/crates/xp-ffi/src/app/settings/section/buttons.rs
 71e98a95e3b86a9a021224343f6bd995ac026d1cfa1f1a8e375de7fc5126c6ec  rust/crates/xp-ffi/src/app/settings/section/paint.rs
@@ -115,5 +115,7 @@ ff82ca1a29b3697a7e345722d7938033fa0db4bd87bcf69bea8a4dff2067a02d  rust/crates/cr
 f9c0026d973e8b620879b8a94a942ad75ecb3fad1c7a17957d0c3e61909d8072  rust/crates/crust-settings/src/buttons.rs
 03bc3dea9192bf8959894c80c90c72d76f1caff50ef00bce9acbbc5e351bddc0  rust/crates/crust-settings/src/clock.rs
 21c534f686c1320cf7e2ce18c8d3ee7e357eae2d42ed433b96fa688c2f84a9b8  rust/crates/xp-ffi/src/app/scene/list_host.rs
-05623f7c7e84b06e6e64db5f1d0bd273b8284bc36fd4c5dedd91cc280f5d1818  rust/crates/xp-ffi/src/app/scene/list_host/bank.rs
+e0ecab5699390dd8d6dc51052eac98e2858287824596aca9bfd076773958487e  rust/crates/xp-ffi/src/app/scene/list_host/bank.rs
 de04f1da39251ce2db4209b5780e4d93ea79b63d376acd584be227dd556e1c55  rust/crates/xp-ffi/src/app/scene/painter.rs
+cb1fb49d9a6c1b0873cd24c3c8ffbb3fe6d8f561839631812f347843b82a42e1  rust/crates/xp-ffi/src/app/scene/list/publication.rs
+74d74a27dd42a8b05b3a03740dbe519e46266339888d48dadeba3d6c4d45e23c  rust/crates/crust-platform/src/device/settings.rs

@@ -6,7 +6,7 @@ import struct
 
 EDITOR = "<xp_ffi::app::settings::section::Editor"
 CLOCK = "<xp_ffi::app::settings::section::clock::Clock"
-SHOW = "xp_ffi::app::settings::painted::recorded::prepare"  # Installs the Rust list.
+SHOW = "xp_ffi::app::scene::list::publication::prepare"  # Installs the Rust list.
 ROWS = "<xp_ffi::app::settings::painted::Frame>::layout_rows"
 VIEW = "xp_ui::settings::view::prepare"
 WRAP = "<xp_ffi::app::abi::Resources>::wrapped_height"

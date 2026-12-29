@@ -220,9 +220,9 @@ EXTRA = {
         r"^.*replay: xp_qr_replay,|fn xp_qr_replay\(|shown_list::(?:show|replay|copy_above)\(|xp_native_simple_current\(",
     ),
     "app/settings/painted.rs": (r"recorded::prepare\(",),
-    "app/settings/painted/recorded.rs": (
+    "app/scene/list/publication.rs": (
         r"replay: Some\(xp_recorded_list_replay\),|fn xp_recorded_list_replay\(|fn capture\(|ptr::fn_addr_eq\(",
-        r"xp_native_recorded_source\(|\bloan\((?=source|xp_native)",
+        r"xp_native_recorded_source\(|\bloan(?:<'\w+>)?\((?=source|xp_native)",
         LIST_FRAME,
     ),
     "app/dialog.rs": (r"super::settings::painted::recorded::parent\(|dialog::(?:begin::<|show\()",),
@@ -454,7 +454,7 @@ def probes():
         ("wrong KO replay", FFI / "app/ko_settings/paint.rs", "                xp_ko_settings_replay,", "                other,"),
         ("wrong catalog replay", FFI / "app/catalog/opds.rs", "= xp_opds_replay;", "= xp_hub_replay;"),
         ("wrong KO receipt", FFI / "app/koreader_view/replay.rs", "source: Source { owner, replay },", "source: Source { owner, replay: other },"),
-        ("wrong recorded replay", FFI / "app/settings/painted/recorded.rs",
+        ("wrong recorded replay", FFI / "app/scene/list/publication.rs",
          "replay: Some(xp_recorded_list_replay),", "replay: other,"),
         ("wrong XTC chapter replay", FFI / "app/epub/xtc/chapters/replay.rs",
          "replay: xp_xtc_chapters_replay,", "replay: other,"),

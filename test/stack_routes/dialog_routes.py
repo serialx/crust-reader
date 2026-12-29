@@ -10,7 +10,7 @@ from linked import require
 import replay_reader as reader
 
 CAPTURE = "xp_ffi::app::startup::replay::dialog::capture_parent"
-LIST = "xp_ffi::app::settings::painted::recorded::capture"  # It takes the same copy as the replay.
+LIST = "xp_ffi::app::scene::list::publication::capture"  # It takes the same copy as the replay.
 PERCENT = "<xp_ffi::app::epub::children::owned::Percent>::"  # The only dialog over a page.
 
 

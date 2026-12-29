@@ -28,7 +28,7 @@ def samples(run, busy, inputs):
             tick = release + previous["guest_ms"] - zero
             mask = 1 << CONTACTS.index(event["key"])
             contacts.extend((tick, mask, tick + event["hold_ms"], 0))
-        elif event["step"] not in ("wait-quiet", "shot", "heap", "mark", "hmp", "wait-log"):
+        elif event["step"] not in ("wait-quiet", "wait", "shot", "heap", "mark", "hmp", "wait-log"):
             raise ValueError(f"unserved input {event['step']}")
     if contacts:
         fields["buttons"] += " " + " ".join(map(str, contacts))

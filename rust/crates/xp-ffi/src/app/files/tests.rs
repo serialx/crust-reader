@@ -1163,3 +1163,78 @@ impl Visit {
     }
 }
 mod presenter;
+
+#[test]
+fn clipping_refusal_stops_the_walk_before_next_child_or_rmdir() {
+    let card = Card::new(&["/s/", "/s/a.txt", "/s/b.txt"]);
+    card.fail("clip epub /s/a.txt");
+    assert!(storage::delete(&card, Text::copy(b"/s").unwrap(), &mut [0; LIMIT]).is_none());
+    assert_eq!(
+        card.take(),
+        [
+            "open /s",
+            "close /s/",
+            "open /s",
+            "rewind /s/",
+            "next 0",
+            "close /s/a.txt",
+            "lookup /s/a.txt",
+            "remove /s/a.txt",
+            "sleep /s/a.txt",
+            "exists /s/a.txt.cache",
+            "clip epub /s/a.txt",
+            "close /s/",
+        ]
+    );
+    assert_eq!(
+        *card.tree.borrow(),
+        BTreeSet::from(["/".into(), "/s/".into(), "/s/b.txt".into()])
+    );
+}
+
+#[test]
+fn stale_prepared_source_is_withdrawn_before_one_retry() {
+    use crate::app::row_presenter::{present, Prepared};
+
+    struct Trace(Vec<String>);
+    impl Surface<u32> for Trace {
+        fn source(&self) -> Option<u32> {
+            Some(7)
+        }
+        fn uses_bands(&self) -> bool {
+            true
+        }
+        fn wait_for_input(&self) -> bool {
+            false
+        }
+        fn transfer(&mut self) {
+            panic!("stale")
+        }
+        fn forget(&mut self, source: u32) {
+            assert_eq!(source, 7);
+            self.0.push("withdraw".into());
+        }
+        fn requeue(&mut self) {
+            self.0.push("retry".into());
+        }
+    }
+    let mut model = Model::<_, u32, u32>::new(State::new(0, false));
+    let mut trace = Trace(Vec::new());
+    let result = present(
+        &mut model,
+        &mut trace,
+        |_, target| {
+            target.0.push("prepare".into());
+            Ok(Prepared {
+                source: 7,
+                hits: &3,
+                feedback: (),
+            })
+        },
+        |_, gate, _, _| gate.publish(false),
+        |_, _, _| panic!("no layout failure"),
+    );
+    assert_eq!(result, Err(Failure::Stale));
+    assert_eq!(trace.0, ["prepare", "withdraw", "retry"]);
+    assert!(model.hits().is_none());
+}

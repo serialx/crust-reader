@@ -3,10 +3,9 @@
 #![allow(dead_code, unused_imports)]
 mod library {
     // Only the Library summary declaration takes a pointer to this opaque type.
-    pub mod builder {
-        pub enum Stats {}
-    }
+    pub mod builder;
     pub mod card;
+    pub mod next;
 }
 mod app {
     pub mod stable_owner;
@@ -15,6 +14,12 @@ mod app {
         pub mod device;
         pub mod storage;
         use storage::{File, Storage};
+
+        pub fn invalid_open() {
+            let card = &device::Card::default();
+            assert!(card.open(b"/invalid\0").is_none());
+            assert!(card.open(b"/").is_some());
+        }
 
         pub fn scan(i: i32) {
             let card = &device::Card::default();
@@ -43,7 +48,43 @@ mod app {
     }
 }
 
+fn contracts() {
+    use library::{card::Card, next};
+    scenario(0);
+    for i in [9, 10] {
+        scenario(i);
+        let mut labels: next::Names = Default::default();
+        let count = next::read_labels(c"/books", c"!", &mut labels);
+        let actual: Vec<_> = labels.iter().flatten().map(|l| l.text()).collect();
+        let mut expected = vec![c"02", c"10"];
+        if i == 10 {
+            expected.insert(0, c".hidden");
+        }
+        assert_eq!(actual, expected);
+        assert_eq!(count as usize, actual.len());
+    }
+    scenario(11);
+    app::files::invalid_open();
+    scenario(12);
+    let ten = Card::<10>::new();
+    assert!(!ten.open(c"/invalid").valid());
+    assert!(!ten.read_open(b"/invalid\0").valid());
+    assert!(!ten.write_open(b"/invalid\0").valid());
+    assert!(ten.open(c"/books").valid());
+    scenario(13);
+    let two = Card::<2>::new();
+    assert!(!two.open(c"/invalid").valid());
+    assert!(two.open(c"/books").valid());
+    scenario(14);
+    library::builder::mark_dirty();
+    assert!(library::builder::dirty());
+    scenario(15);
+}
+
 fn main() {
+    if std::env::args().nth(1).as_deref() == Some("contracts") {
+        return contracts();
+    }
     use std::io::BufRead;
     for i in 0..8 {
         scenario(i);

@@ -19,6 +19,8 @@ FILES = SRC / "app/files"
 def cases():
     # Both paths borrow terminated strings. Viewer supplies no directory rows.
     rng = random.Random(274)
+    # Require a permutation change for equal numeric keys among both kinds.
+    yield ["2.txt", "02/", "002.txt", "2/", "02.txt", "002/"] * 5
     yield []
     for n in (1, 2, 15, 16, 17, 31, 32, 65, 127, 512):
         yield ["A" + "0" * (i % 12) + "1.jpg" if i % 2 else "a1.JPG" for i in range(n)]
@@ -50,7 +52,8 @@ def native(work):
     code += (HERE / "directory.inc").read_text() + "}\n"
     code += part(header, "struct XpFilesPhysical", "  void (*init)") + "};\n"
     code += 'extern "C" {\n' + part(lc, "bool xp_card_open(", "bool xp_card_exists(")
-    code += part(lc, "bool xp_card_remove(", "bool xp_card_mkdir(")
+    code += part(lc, "bool xp_card_exists(", "bool xp_card_rename(")
+    code += part(lc, "uint8_t* xp_card_zeroed(", "void xp_card_error(")
     app = (ROOT / "src/activities/RustAppResources.cpp").read_text()
     code += part(app, "bool xp_book_show_hidden(", "const XpAppResources& rustAppResources(")
     code += part(book, "bool xp_book_less(", "bool xp_book_remove_dir(")
@@ -65,6 +68,15 @@ def harness(work):
     # shipping storage code up to the listing predicate, plus Viewer's order.
     (work / "library").mkdir()
     shutil.copy(SRC / "library/card.rs", work / "library")
+    shutil.copy(SRC / "library/next.rs", work / "library")
+    builder = (SRC / "library/builder.rs").read_text()
+    (work / "library/builder.rs").write_text(
+        "use super::card; use core::sync::atomic::{AtomicBool, Ordering}; pub enum Stats {}\n"
+        "mod log {pub fn error(s: &core::ffi::CStr) {println!(\"error {s:?}\");}}\n"
+        + part(builder, "const DIRTY:", "#[cfg")
+        + part(builder, "fn ext(name:", "fn hidden(")
+        + part(builder, "pub(crate) fn supported", "struct Index")
+        + part(builder, "static DIRTY_IN_MEMORY:", "fn clear_dirty("))
     out = work / "app/files"
     out.mkdir(parents=True)
     shutil.copy(SRC / "app/stable_owner.rs", out.parent)
@@ -120,6 +132,10 @@ if __name__ == "__main__":
         path = Path(tmp)
         native(path)
         harness(path)
+        contracts = subprocess.check_output([path / "probe", "contracts"])
+        expected = (HERE / "contracts.txt").read_bytes()
+        if contracts != expected:
+            raise AssertionError("label or slot transcript changed:\\n" + contracts.decode())
         inputs = list(cases())
         data = "".join(" ".join(s) + "\n" for s in inputs).encode()
         trace = subprocess.check_output([path / "probe"], input=data)
@@ -129,4 +145,4 @@ if __name__ == "__main__":
         for event, fault in ((b"drop -1\n", b""), (b"seek 4\n", b"seek 0\n"),
                              (b"close 1\n", b"close 1\nclose 1\n")):
             assert trace.replace(event, fault, 1) != expected
-        print(len(inputs), "permutations including heap fallback and 8 paired card traces")
+        print(len(inputs), "permutations including heap fallback and 8 paired card traces, labels and invalid-slot reuse")

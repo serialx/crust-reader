@@ -32,6 +32,35 @@ For a comparison-enabled ELF, use the same entry point with its path and a new o
 
 The audit also runs its own negative controls. `test_settings_rows.py` removes eleven linked instructions of the Settings section from every audited image. `test_screen_edges.py` removes fourteen from a comparison image. Each omission must be rejected. To repeat one of them, give it `--audit` with the output directory of an audit. Run `python3 test/stack_routes/test_screen_reference.py` to check that a changed reference allowance is rejected.
 
+## Compare two completed audits
+
+Run the same audit tools on both images first. Use the audit output
+directories for two default audits or two comparison audits. For two
+release gates give the gate output directories containing
+`stack-gh-release/release/physical.tsv`.
+
+```sh
+python3 test/stack_routes/compare_audits.py BEFORE AFTER --spare 256
+```
+
+The command compares default bounds by stable replay prefix, physical
+release bounds by task and key, and comparison bounds by ordinary route,
+screen, theme guard and sleep continuation. Individual frame sizes are
+not route bounds. It reports the task maxima, the number of bounds that moved
+by each delta and the keys below the reporting line on either side that
+changed. Spare is ceiling minus bound in bytes.
+
+The 256 B line controls reporting. The audit alone judges stack limits
+and ceilings. A changed bound that was already below the
+line is reported. A key that crosses from at least that much spare to less
+fails unless `--accept-crossings FILE` gives its exact key, a tab and a
+reason on one line. The report prints each accepted crossing and reason.
+A changed ceiling always fails. A missing key fails unless
+`--removed-functions FILE` lists a removed function in that key, one
+name per line matching a complete slash-separated component. An opaque
+key with no function name still needs investigation. Both lists allow
+blank lines and comments starting with `#`.
+
 ## Qualifying the shipped X3 image
 
 For current `gh_release` images, add the explicit profile flag. Changing

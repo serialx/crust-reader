@@ -1,5 +1,9 @@
 #[cfg(not(crust_shipping))]
-use xp_ui::catalog::{driver::Facts, hits::Hits, presentation::Work};
+use xp_ui::catalog::{
+    driver::Facts,
+    hits::Hits,
+    presentation::{self, Work},
+};
 use xp_ui::catalog::{ffi, state::State};
 #[cfg(not(crust_shipping))]
 use xp_ui::{

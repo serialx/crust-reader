@@ -145,6 +145,7 @@ pub unsafe extern "C" fn xp_book_zip_close(cursor: *mut u32, valid: *mut bool, l
     last.write(false);
 }
 
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_book_find_spine(
     target: Span,
@@ -190,6 +191,7 @@ pub unsafe extern "C" fn xp_book_txt_metadata(
     policy::txt_metadata(ctx, operation)
 }
 
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub extern "C" fn xp_book_lookup(
     loaded: bool,
@@ -208,11 +210,13 @@ pub unsafe extern "C" fn xp_book_reclaim_content(
 ) {
     policy::reclaim_content(before, clear, diagnostic)
 }
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub extern "C" fn xp_book_toc_spine(index: i32) -> policy::Lookup {
     policy::toc_spine(index)
 }
 
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_book_href_path(path: Span) -> Span {
     let bytes = path.bytes();

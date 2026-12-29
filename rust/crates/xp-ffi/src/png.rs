@@ -455,6 +455,7 @@ pub(crate) fn to_bmp(
 
 /// # Safety
 /// Header lends len readable bytes for this call.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_png_sleep_header(header: *const u8, len: usize) -> bool {
     if header.is_null() || len < 29 || len > isize::MAX as usize {

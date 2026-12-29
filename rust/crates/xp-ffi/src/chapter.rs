@@ -2,14 +2,15 @@
 extern crate alloc;
 use crate::css::Css;
 use alloc::alloc::{alloc, dealloc};
-use core::{alloc::Layout, ffi::c_void, ptr, ptr::NonNull};
+#[cfg(not(crust_shipping))]
+use core::ffi::c_void;
+use core::{alloc::Layout, ptr, ptr::NonNull};
 use xp_core::xml::{Kind, Parser};
+#[cfg(not(crust_shipping))]
+use xp_layout::chapter::assembly::runtime::Callbacks;
 use xp_layout::chapter::{
     self,
-    assembly::{
-        self,
-        runtime::{Callbacks, Storage},
-    },
+    assembly::{self, runtime::Storage},
     feedback::Query,
     State,
 };
@@ -103,6 +104,7 @@ impl Chapter {
 /// out is writable; callbacks/context and css (if non-null) outlive the handle.
 /// All callbacks are populated and synchronous. No callback may destroy/feed this
 /// handle. Only table_file may pass its state reborrow to the supplied Rust visitor.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_chapter_create(
     out: *mut *mut Chapter,
@@ -175,6 +177,7 @@ pub unsafe extern "C" fn xp_chapter_state(handle: *mut Chapter) -> *mut State {
 /// # Safety
 /// Live exclusive handle; input is readable for len bytes and len <= 1024.
 /// Returns More=0, Done=1, Error=2; callbacks cannot feed/destroy the handle.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_chapter_feed(
     handle: *mut Chapter,

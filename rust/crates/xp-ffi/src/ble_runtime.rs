@@ -999,6 +999,7 @@ pub unsafe extern "C" fn xp_ble_poll_event(out: *mut Event) -> bool {
 /// # Safety
 /// The runtime must be initialized and this call must obey the main/render/start
 /// task ownership contract in BlePageTurner.h. Callbacks and Config must remain live.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_ble_probe_table() {
     if !connected() {
@@ -1010,6 +1011,7 @@ pub unsafe extern "C" fn xp_ble_probe_table() {
 }
 /// # Safety
 /// All runtime tasks must be stopped; only the test main thread may reset the state.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_ble_reset() {
     for a in [

@@ -149,6 +149,7 @@ pub unsafe extern "C" fn xp_json_license_document(
 
 /// # Safety
 /// The input is readable for len bytes. The synchronous sink copies each span.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_json_write_string(
     data: *const u8,

@@ -201,9 +201,6 @@ typedef struct {
 
 uint8_t xp_ui_render(const XpUiScene* scene, const XpGlyphTarget* target, const XpUiPaint* paint,
                      const XpUiPaint* resources);
-// Borrow the scene and bindings validated for this presentation while painting a new band.
-uint8_t xp_ui_replay_band(const XpUiScene* scene, const XpGlyphTarget* target, const XpUiPaint* paint,
-                          const XpUiPaint* resources);
 // Layers may reuse local handles; each binds its own borrowed owner/services.
 typedef struct {
   const XpUiScene* scene;

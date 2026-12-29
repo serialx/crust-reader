@@ -1,9 +1,8 @@
 //! Borrowed platform services for asset conversion. No callback retains a row or reenters this module.
 use core::{ffi::c_void, slice};
-use xp_core::assets::{
-    self,
-    jpeg::{Block as JpegBlock, Config, Converter, Output},
-};
+#[cfg(not(crust_shipping))]
+use xp_core::assets;
+use xp_core::assets::jpeg::{Block as JpegBlock, Config, Converter, Output};
 
 type Block = unsafe extern "C" fn(*mut c_void, i32, i32, i32, i32, i32, *const u8) -> bool;
 #[repr(C)]
@@ -109,6 +108,7 @@ pub(crate) fn jpeg_bmp(
     state.converter.finish(&mut state.services)
 }
 
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_assets_screenshot(
     frame: *const u8,
@@ -131,6 +131,7 @@ pub unsafe extern "C" fn xp_assets_screenshot(
     )
 }
 
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_assets_qr_plan(
     text: *const u8,
@@ -149,6 +150,7 @@ pub unsafe extern "C" fn xp_assets_qr_plan(
     bytes
 }
 
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_assets_qr_bitmap(
     text: *const u8,
@@ -179,6 +181,7 @@ pub unsafe extern "C" fn xp_assets_qr_bitmap(
     true
 }
 
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_assets_qr_draw(
     modules: *const u8,
@@ -203,6 +206,7 @@ pub unsafe extern "C" fn xp_assets_qr_draw(
 }
 
 /// Paint borrowed modules into the live framebuffer or a detached sleep band.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_assets_qr_band(
     target: *const xp_core::glyph::GlyphTarget,

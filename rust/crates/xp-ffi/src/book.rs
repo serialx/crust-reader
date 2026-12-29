@@ -27,6 +27,7 @@ pub unsafe extern "C" fn xp_book_load(
     book::load(services, build_if_missing != 0, skip_css != 0) as u8
 }
 
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub extern "C" fn xp_book_progress(
     book_size: usize,
@@ -67,6 +68,7 @@ pub unsafe extern "C" fn xp_book_css_observe(
     );
 }
 
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_book_read_bytes(
     services: *const book::io::Services,
@@ -79,6 +81,7 @@ pub unsafe extern "C" fn xp_book_read_bytes(
     };
     book::io::bytes(services, empty != 0, size, trailing != 0)
 }
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_book_read_stream(
     services: *const book::io::Services,
@@ -91,6 +94,7 @@ pub unsafe extern "C" fn xp_book_read_stream(
     };
     book::io::stream(services, empty != 0, chunk, early != 0) as u8
 }
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_book_item_size(
     services: *const book::io::Services,
@@ -101,6 +105,7 @@ pub unsafe extern "C" fn xp_book_item_size(
     };
     book::io::size(services, size) as u8
 }
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_book_extract(services: *const book::io::Services) -> u8 {
     let Some(services) = services.as_ref() else {
@@ -108,6 +113,7 @@ pub unsafe extern "C" fn xp_book_extract(services: *const book::io::Services) ->
     };
     book::io::extract(services) as u8
 }
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_book_cover(
     services: *const book::cover::Services,
@@ -119,6 +125,7 @@ pub unsafe extern "C" fn xp_book_cover(
     };
     book::cover::generate(services, mode, height) as u8
 }
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_book_gif_extract(
     services: *const book::cover::GifExtractServices,
@@ -147,6 +154,7 @@ pub unsafe extern "C" fn xp_book_read_metadata(
     }
 }
 
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_book_sync_metadata(services: *const book::metadata::Services) -> u8 {
     let Some(services) = services.as_ref() else {
@@ -163,6 +171,7 @@ pub unsafe extern "C" fn xp_book_clear_cache(services: *const book::metadata::Se
     book::metadata::clear_cache(services) as u8
 }
 
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_book_setup_cache(services: *const book::metadata::Services) {
     if let Some(services) = services.as_ref() {

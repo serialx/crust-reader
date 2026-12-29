@@ -1556,6 +1556,7 @@ pub unsafe extern "C" fn xp_web_ws(
 
 /// # Safety
 /// Slot zero must lend an open file; callbacks preserve its ownership and the descriptor.
+#[cfg(not(crust_shipping))]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn xp_web_stream(ctx: *mut c_void, services: *const Services) {
     let Some(services) = (unsafe { services.as_ref() }) else {

@@ -1,4 +1,5 @@
 //! Metadata cache reads and cumulative-size windows over borrowed owners.
+#[cfg(not(crust_shipping))]
 use crate::book_limits::METADATA_WINDOW;
 use core::ffi::c_void;
 #[repr(C)]
@@ -13,28 +14,46 @@ pub struct Services {
 #[repr(u32)]
 #[derive(Clone, Copy)]
 pub(crate) enum Op {
+    #[cfg(not(crust_shipping))]
     ResetWriter = 0,
+    #[cfg(not(crust_shipping))]
     Open = 1,
     Size = 2,
     Position = 4,
+    #[cfg(not(crust_shipping))]
     Close = 3,
+    #[cfg(not(crust_shipping))]
     ResetWindow = 8,
+    #[cfg(not(crust_shipping))]
     ReserveWindow = 9,
     Seek = 10,
+    #[cfg(not(crust_shipping))]
     AddWindowStart = 12,
+    #[cfg(not(crust_shipping))]
     WindowStart = 20,
+    #[cfg(not(crust_shipping))]
     WindowCount = 22,
+    #[cfg(not(crust_shipping))]
     Lock = 23,
+    #[cfg(not(crust_shipping))]
     FillFile = 24,
+    #[cfg(not(crust_shipping))]
     FillSeek = 25,
+    #[cfg(not(crust_shipping))]
     FillPosition = 29,
+    #[cfg(not(crust_shipping))]
     PrepareTemporary = 35,
+    #[cfg(not(crust_shipping))]
     TemporaryExists = 36,
+    #[cfg(not(crust_shipping))]
     TemporaryRemove = 37,
+    #[cfg(not(crust_shipping))]
     DropTemporary = 38,
+    #[cfg(not(crust_shipping))]
     SpineRecord = 39,
 }
 
+#[cfg(not(crust_shipping))]
 #[repr(u32)]
 #[derive(Clone, Copy)]
 enum Field {
@@ -59,6 +78,7 @@ enum Field {
     WindowFirst,
     Window,
 }
+#[cfg(not(crust_shipping))]
 impl Field {
     fn width(self) -> usize {
         match self {
@@ -68,6 +88,7 @@ impl Field {
         }
     }
 }
+#[cfg(not(crust_shipping))]
 impl Services {
     fn window(&self, index: u32) -> u32 {
         unsafe {
@@ -105,6 +126,7 @@ impl Services {
     fn get(&self, op: Op) -> u32 {
         self.call(op, 0)
     }
+    #[cfg(not(crust_shipping))]
     fn log(&self, event: u32, arg: u32) {
         if let Some(log) = self.diagnostic {
             unsafe { log(self.ctx, event, arg) };
@@ -115,6 +137,7 @@ impl Services {
     fn read(&self, file: u32, bytes: &mut [u8]) -> bool {
         unsafe { (self.read)(self.ctx, file, bytes.as_mut_ptr(), bytes.len()) == bytes.len() }
     }
+    #[cfg(not(crust_shipping))]
     fn pod(&self, file: u32, field: u32, width: usize) -> bool {
         // Native POD destinations are initialized and little endian on supported targets.
         unsafe { (self.read)(self.ctx, file, (self.field)(self.ctx, field, width), width) == width }
@@ -127,6 +150,7 @@ impl Services {
         let length = u32::from_le_bytes(bytes);
         (length <= end.checked_sub(self.get(Op::Position))?).then_some(length)
     }
+    #[cfg(not(crust_shipping))]
     fn string(&self, field: Field, end: u32) -> bool {
         let Some(length) = self.length(end) else {
             return false;
@@ -140,6 +164,7 @@ impl Services {
         };
         self.call(Op::Seek, self.get(Op::Position) + length) != 0
     }
+    #[cfg(not(crust_shipping))]
     fn spine(&self, end: u32) -> bool {
         self.call(Op::SpineRecord, 1);
         self.string(Field::Href, end)
@@ -147,6 +172,7 @@ impl Services {
             && self.pod(0, Field::TocIndex as u32, 2)
     }
 }
+#[cfg(not(crust_shipping))]
 fn fill(s: &Services, first: u32) -> bool {
     use Op::*;
     s.set(Field::WindowFirst, u32::MAX);
@@ -176,6 +202,7 @@ fn fill(s: &Services, first: u32) -> bool {
     s.call(FillFile, 0);
     ok
 }
+#[cfg(not(crust_shipping))]
 fn load_records(s: &Services) -> bool {
     use Op::*;
     if !s.pod(0, Field::Lut as u32, 4)
@@ -242,6 +269,7 @@ fn load_records(s: &Services) -> bool {
 
 /// # Safety
 /// Services exclusively own the metadata object until this call returns.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_book_metadata_load(services: *const Services) -> u8 {
     use Op::*;
@@ -271,6 +299,7 @@ pub unsafe extern "C" fn xp_book_metadata_load(services: *const Services) -> u8 
 }
 /// # Safety
 /// Services are borrowed; Lock establishes the existing window mutex until context destruction.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_book_metadata_cumulative(services: *const Services, index: i32) -> u32 {
     use Op::*;
@@ -296,6 +325,7 @@ pub unsafe extern "C" fn xp_book_metadata_cumulative(services: *const Services, 
 }
 /// # Safety
 /// Services and window storage remain valid; Lock establishes the existing window mutex.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_book_metadata_spine(services: *const Services, size: u32) -> i32 {
     use Op::*;
@@ -336,6 +366,7 @@ pub unsafe extern "C" fn xp_book_metadata_spine(services: *const Services, size:
 
 /// # Safety
 /// Services exclusively borrow the cache's shared read cursor until return.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_book_metadata_entry(
     services: *const Services,
@@ -383,6 +414,7 @@ pub unsafe extern "C" fn xp_book_metadata_entry(
 }
 /// # Safety
 /// Services and temporary path storage remain exclusively borrowed until return.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_book_metadata_cleanup(services: *const Services) -> u8 {
     let Some(s) = services.as_ref().copied().filter(|s| s.operation.is_some()) else {
@@ -461,6 +493,7 @@ fn progress_sizes(s: &Services, spine: u32) -> Option<[u32; 4]> {
 
 /// # Safety
 /// The caller lends an open book.bin and four writable output words for this call.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_book_metadata_progress(
     services: *const Services,

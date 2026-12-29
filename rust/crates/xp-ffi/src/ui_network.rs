@@ -1,3 +1,4 @@
+#[cfg(not(crust_shipping))]
 use xp_ui::{
     ffi::{Buffer, SceneView},
     model::Input,
@@ -7,6 +8,7 @@ use xp_ui::{
 /// # Safety
 /// State and services are aligned, live and disjoint. Callbacks must not reenter
 /// with the working state; publishing a separate model copy is permitted.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 #[inline(never)]
 pub unsafe extern "C" fn xp_ui_network_usb_run(
@@ -19,15 +21,9 @@ pub unsafe extern "C" fn xp_ui_network_usb_run(
     unsafe { ffi::usb_run(state, services, event, input, home) }
 }
 /// # Safety
-/// State is aligned and live for the call.
-#[no_mangle]
-#[inline(never)]
-pub unsafe extern "C" fn xp_ui_network_usb_prevent_sleep(state: *const usb::State) -> u8 {
-    unsafe { ffi::usb_prevent_sleep(state) }
-}
-/// # Safety
 /// All descriptors are aligned and disjoint; commands are exclusively writable.
 /// Text callbacks borrow resources for this call without retaining pointers.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 #[inline(never)]
 pub unsafe extern "C" fn xp_ui_network_usb_view(
@@ -40,9 +36,11 @@ pub unsafe extern "C" fn xp_ui_network_usb_view(
     unsafe { ffi::usb_view(state, layout, texts, buffer, out) }
 }
 
+#[cfg(not(crust_shipping))]
 use xp_ui::network::{calibre, calibre_view};
 /// # Safety
 /// Descriptors live and disjoint; callbacks do not reenter state.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 #[inline(never)]
 pub unsafe extern "C" fn xp_ui_network_calibre_run(
@@ -56,6 +54,7 @@ pub unsafe extern "C" fn xp_ui_network_calibre_run(
 }
 /// # Safety
 /// Descriptors live and disjoint; command storage exclusively borrowed.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 #[inline(never)]
 pub unsafe extern "C" fn xp_ui_network_calibre_view(
@@ -68,9 +67,11 @@ pub unsafe extern "C" fn xp_ui_network_calibre_view(
     unsafe { ffi::calibre_view(state, layout, now, buffer, out) }
 }
 
+#[cfg(not(crust_shipping))]
 use xp_ui::network::{web, web_view};
 /// # Safety
 /// Descriptors aligned, live and disjoint; callbacks do not reenter run.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 #[inline(never)]
 pub unsafe extern "C" fn xp_ui_network_web_run(
@@ -83,6 +84,7 @@ pub unsafe extern "C" fn xp_ui_network_web_run(
 }
 /// # Safety
 /// Descriptors aligned, live and disjoint; latch exclusively borrowed.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 #[inline(never)]
 pub unsafe extern "C" fn xp_ui_network_web_cancel(
@@ -94,6 +96,7 @@ pub unsafe extern "C" fn xp_ui_network_web_cancel(
 }
 /// # Safety
 /// Descriptors aligned, live and disjoint; commands exclusively borrowed.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 #[inline(never)]
 pub unsafe extern "C" fn xp_ui_network_web_view(

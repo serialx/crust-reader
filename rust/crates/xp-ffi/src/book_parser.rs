@@ -223,6 +223,7 @@ pub unsafe extern "C" fn xp_book_parse(
     }
 }
 
+#[cfg(not(crust_shipping))]
 #[repr(u32)]
 #[derive(Clone, Copy)]
 enum ProbeOp {
@@ -246,6 +247,7 @@ enum ProbeOp {
     Accept,
     Remove,
 }
+#[cfg(not(crust_shipping))]
 #[repr(u32)]
 #[derive(Clone, Copy)]
 enum ProbeEvent {
@@ -254,6 +256,7 @@ enum ProbeEvent {
     Dimensions,
     DimensionsFailed,
 }
+#[cfg(not(crust_shipping))]
 impl Services {
     fn probe(&self, op: ProbeOp, arg: u32) -> u32 {
         self.operation
@@ -267,6 +270,7 @@ impl Services {
 }
 /// # Safety
 /// Services exclusively own the temporary probes/file/renderer loans until return.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_book_probe_image(
     services: *const Services,

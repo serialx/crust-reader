@@ -40,7 +40,6 @@ typedef struct {
   void (*replace)(void*, size_t, size_t, XpPluginSpan);
 } XpPluginString;
 extern const char* const xp_plugin_roots[3];
-bool xp_plugin_root(XpPluginSpan);
 bool xp_plugin_reuse_dir(XpPluginSpan, XpPluginSpan);
 bool xp_plugin_newer(XpPluginSpan, XpPluginSpan);
 uint32_t xp_plugin_classify(bool browse, bool events);

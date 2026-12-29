@@ -5,6 +5,7 @@ pub(crate) fn hidden_name(name: &[u8]) -> bool {
 
 /// # Safety
 /// `data` borrows `len` readable bytes; null is allowed only for zero length.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_system_item_name(data: *const u8, len: usize) -> bool {
     hidden_name(if len == 0 {

@@ -1,5 +1,7 @@
 //! Shared reader-family exports. Policy and wire layouts live in xp-ui.
-use xp_ui::reader::{self, Progress, Session};
+#[cfg(not(crust_shipping))]
+use xp_ui::reader::Progress;
+use xp_ui::reader::{self, Session};
 
 /// # Safety
 /// Non-null pointers must be aligned, valid for the declared reader-family wire
@@ -59,6 +61,7 @@ pub unsafe extern "C" fn xp_ui_reader_progress_encode(
 /// # Safety
 /// Non-null pointers must be aligned, valid for the declared reader-family wire
 /// value or buffer, and exclusively borrowed for mutations during this call.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 #[inline(never)]
 pub unsafe extern "C" fn xp_ui_reader_progress_decode(
@@ -96,6 +99,7 @@ pub extern "C" fn xp_ui_reader_remote_allowed(shown: u8, rendering: u8, input_ov
 /// # Safety
 /// Non-null pointers must be aligned, valid for the declared reader-family wire
 /// value or buffer, and exclusively borrowed for mutations during this call.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 #[inline(never)]
 pub unsafe extern "C" fn xp_ui_reader_refresh(remaining: *mut i32, frequency: i32) -> u8 {
@@ -130,6 +134,7 @@ pub unsafe extern "C" fn xp_ui_reader_write_progress(
 /// # Safety
 /// positions points to three readable records; out points to thirteen writable
 /// bytes. The ranges must not overlap and are borrowed only for this call.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 #[inline(never)]
 pub unsafe extern "C" fn xp_ui_reader_links_encode(
@@ -148,6 +153,7 @@ pub unsafe extern "C" fn xp_ui_reader_links_encode(
 /// # Safety
 /// data points to len readable bytes and positions to three writable records;
 /// ranges must not overlap and remain borrowed for this call only.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 #[inline(never)]
 pub unsafe extern "C" fn xp_ui_reader_links_decode(
@@ -171,9 +177,11 @@ pub unsafe extern "C" fn xp_ui_reader_links_decode(
 
 #[cfg(feature = "app-test")]
 use xp_ui::model::ListState;
+#[cfg(not(crust_shipping))]
 use xp_ui::reader::input;
 /// # Safety
 /// Reader-family input callbacks and pointers obey xp_ui_reader.h and remain valid for the call.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 #[inline(never)]
 pub unsafe extern "C" fn xp_ui_reader_buttons(
@@ -187,6 +195,7 @@ pub unsafe extern "C" fn xp_ui_reader_buttons(
 }
 /// # Safety
 /// Reader-family input callbacks and pointers obey xp_ui_reader.h and remain valid for the call.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 #[inline(never)]
 pub unsafe extern "C" fn xp_ui_reader_touch(
@@ -219,6 +228,7 @@ pub unsafe extern "C" fn xp_ui_reader_menu_gesture(
 }
 /// # Safety
 /// Reader-family input callbacks and pointers obey xp_ui_reader.h and remain valid for the call.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 #[inline(never)]
 pub unsafe extern "C" fn xp_ui_reader_back(

@@ -1,8 +1,7 @@
 //! Only the released token writer and outbox variable fields emitted raw string bytes.
-use crate::{
-    json::{Select, Value},
-    json_slice::View,
-};
+use crate::json::{Select, Value};
+#[cfg(not(crust_shipping))]
+use crate::json_slice::View;
 use xp_core::json::reader::{self, Error, Kind, StringPolicy, Visitor, MAX_DEPTH};
 
 struct Released {
@@ -105,6 +104,7 @@ pub(super) fn parse(bytes: &[u8], token: bool) -> Result<Value<'_>, Error> {
 
 /// # Safety
 /// The returned view borrows the caller's token or outbox buffer.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_plugin_saved_document(
     data: *const u8,

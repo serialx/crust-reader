@@ -1,5 +1,9 @@
-use core::{mem, ptr, slice};
-use xp_layout::para::{Allocator, Word, WordStore};
+#[cfg(not(crust_shipping))]
+use core::slice;
+use core::{mem, ptr};
+use xp_layout::para::WordStore;
+#[cfg(not(crust_shipping))]
+use xp_layout::para::{Allocator, Word};
 
 // The caller owns pointer-aligned state storage and serializes all access. Callbacks
 // and their allocator record outlive the store; they must not reenter it.
@@ -8,6 +12,7 @@ const _: () = assert!(mem::size_of::<WordStore>() <= 4 * mem::size_of::<usize>()
 /// # Safety
 /// state points to at least four pointer-sized, pointer-aligned writable words.
 /// allocator satisfies WordStore::new; state is uninitialized and disjoint from it.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_word_store_init(state: *mut WordStore, allocator: *const Allocator) {
     state.write(WordStore::new(allocator));
@@ -15,6 +20,7 @@ pub unsafe extern "C" fn xp_word_store_init(state: *mut WordStore, allocator: *c
 
 /// # Safety
 /// state is a live store initialized by xp_word_store_init, destroyed exactly once.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_word_store_destroy(state: *mut WordStore) {
     ptr::drop_in_place(state);
@@ -23,6 +29,7 @@ pub unsafe extern "C" fn xp_word_store_destroy(state: *mut WordStore) {
 /// # Safety
 /// state is live. text borrows len bytes, null only for zero length; len <= isize::MAX.
 /// out is one writable aligned Word, disjoint from state and text. Inputs stay valid.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_word_store_append(
     state: *mut WordStore,
@@ -49,6 +56,7 @@ pub unsafe extern "C" fn xp_word_store_append(
 
 /// # Safety
 /// state is live.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_word_store_chunk_count(state: *const WordStore) -> usize {
     (*state).chunk_count()
@@ -59,24 +67,28 @@ const _: () = assert!(mem::size_of::<Tokens>() <= 26 * mem::size_of::<usize>());
 
 /// # Safety
 /// state is 26 writable pointer-sized words, pointer-aligned; allocator outlives it.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_tokens_init(state: *mut Tokens, allocator: *const Allocator) {
     state.write(Tokens::new(allocator));
 }
 /// # Safety
 /// state is live and destroyed exactly once, with no simultaneous access.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_tokens_destroy(state: *mut Tokens) {
     ptr::drop_in_place(state);
 }
 /// # Safety
 /// state is live and externally serialized for every token operation below.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_tokens_size(state: *const Tokens) -> usize {
     (*state).len()
 }
 /// # Safety
 /// state is live; token is an initialized Token disjoint from state.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_tokens_insert(
     state: *mut Tokens,
@@ -88,12 +100,14 @@ pub unsafe extern "C" fn xp_tokens_insert(
 }
 /// # Safety
 /// state is live. Absorbed positions are supplied in source order, as by NFC composition.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_tokens_record_absorbed(state: *mut Tokens, offset: u32) -> u8 {
     (*state).record_absorbed(offset) as u8
 }
 /// # Safety
 /// state is live; this updates a cursor so even lookups need exclusive access.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_tokens_source_after(
     state: *mut Tokens,
@@ -105,9 +119,12 @@ pub unsafe extern "C" fn xp_tokens_source_after(
 
 // Paragraph layout: synchronous metrics and token mutation remain with the caller.
 
+#[cfg(not(crust_shipping))]
 use xp_layout::chapter::style::Block;
+use xp_layout::para::paragraph::{Paragraph, Span};
+#[cfg(not(crust_shipping))]
 use xp_layout::para::{
-    paragraph::{Metrics, Paragraph, Span},
+    paragraph::Metrics,
     paragraph_extract::{self, Options},
 };
 const _: () = {
@@ -120,6 +137,7 @@ const _: () = {
     assert!(mem::size_of::<Paragraph>() <= base + families);
 };
 const _: () = assert!(mem::align_of::<Paragraph>() <= mem::align_of::<usize>());
+#[cfg(not(crust_shipping))]
 unsafe fn para_span<'a>(span: Span) -> &'a [u8] {
     if span.len == 0 {
         &[]
@@ -132,6 +150,7 @@ unsafe fn para_span<'a>(span: Span) -> &'a [u8] {
 /// Paragraph storage is aligned and live (uninitialized for init), exclusively
 /// accessed. Spans/pointers borrow valid disjoint storage for the call; callbacks
 /// follow the paragraph metrics/sink contract in xp_ffi.h.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_para_init(
     p: *mut Paragraph,
@@ -166,6 +185,7 @@ pub unsafe extern "C" fn xp_para_destroy(p: *mut Paragraph) {
 /// Paragraph storage is aligned and live (uninitialized for init), exclusively
 /// accessed. Spans/pointers borrow valid disjoint storage for the call; callbacks
 /// follow the paragraph metrics/sink contract in xp_ffi.h.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_para_add_word(
     p: *mut Paragraph,
@@ -194,6 +214,7 @@ pub unsafe extern "C" fn xp_para_add_word(
 /// Paragraph storage is aligned and live (uninitialized for init), exclusively
 /// accessed. Spans/pointers borrow valid disjoint storage for the call; callbacks
 /// follow the paragraph metrics/sink contract in xp_ffi.h.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_para_add_link(p: *mut Paragraph, href: Span) -> u8 {
     (*p).add_link(para_span(href))
@@ -203,6 +224,7 @@ pub unsafe extern "C" fn xp_para_add_link(p: *mut Paragraph, href: Span) -> u8 {
 /// Paragraph storage is aligned and live (uninitialized for init), exclusively
 /// accessed. Spans/pointers borrow valid disjoint storage for the call; callbacks
 /// follow the paragraph metrics/sink contract in xp_ffi.h.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_para_link_matches(p: *const Paragraph, id: u8, href: Span) -> u8 {
     (*p).link_matches(id, para_span(href)) as u8
@@ -212,6 +234,7 @@ pub unsafe extern "C" fn xp_para_link_matches(p: *const Paragraph, id: u8, href:
 /// Paragraph storage is aligned and live (uninitialized for init), exclusively
 /// accessed. Spans/pointers borrow valid disjoint storage for the call; callbacks
 /// follow the paragraph metrics/sink contract in xp_ffi.h.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_para_ruby(p: *const Paragraph, index: u32) -> Span {
     Span::from_bytes((*p).ruby_text(index as usize))
@@ -221,6 +244,7 @@ pub unsafe extern "C" fn xp_para_ruby(p: *const Paragraph, index: u32) -> Span {
 /// Paragraph storage is aligned and live (uninitialized for init), exclusively
 /// accessed. Spans/pointers borrow valid disjoint storage for the call; callbacks
 /// follow the paragraph metrics/sink contract in xp_ffi.h.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_para_set_ruby(p: *mut Paragraph, index: u32, text: Span) {
     (*p).set_ruby(index as usize, para_span(text));
@@ -230,6 +254,7 @@ pub unsafe extern "C" fn xp_para_set_ruby(p: *mut Paragraph, index: u32, text: S
 /// Paragraph storage is aligned and live (uninitialized for init), exclusively
 /// accessed. Spans/pointers borrow valid disjoint storage for the call; callbacks
 /// follow the paragraph metrics/sink contract in xp_ffi.h.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_para_set_ruby_group(
     p: *mut Paragraph,
@@ -289,6 +314,7 @@ pub unsafe extern "C" fn xp_para_token(p: *const Paragraph, index: u32, out: *mu
 /// Paragraph storage is aligned and live (uninitialized for init), exclusively
 /// accessed. Spans/pointers borrow valid disjoint storage for the call; callbacks
 /// follow the paragraph metrics/sink contract in xp_ffi.h.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_para_get_style(p: *const Paragraph, out: *mut Block) {
     out.write((*p).block);
@@ -298,6 +324,7 @@ pub unsafe extern "C" fn xp_para_get_style(p: *const Paragraph, out: *mut Block)
 /// Paragraph storage is aligned and live (uninitialized for init), exclusively
 /// accessed. Spans/pointers borrow valid disjoint storage for the call; callbacks
 /// follow the paragraph metrics/sink contract in xp_ffi.h.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_para_set_style(p: *mut Paragraph, block: *const Block) {
     (*p).block = *block;
@@ -327,6 +354,7 @@ pub unsafe extern "C" fn xp_para_slot_font(p: *mut Paragraph, slot: u8, font: i3
 /// Paragraph storage is aligned and live (uninitialized for init), exclusively
 /// accessed. Spans/pointers borrow valid disjoint storage for the call; callbacks
 /// follow the paragraph metrics/sink contract in xp_ffi.h.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_para_layout(
     p: *mut Paragraph,
@@ -344,6 +372,7 @@ pub unsafe extern "C" fn xp_para_word(p: *const Paragraph, index: u32) -> Span {
 }
 /// # Safety
 /// p is live and serialized.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_para_indent(p: *const Paragraph) -> u8 {
     (*p).indent
@@ -351,6 +380,7 @@ pub unsafe extern "C" fn xp_para_indent(p: *const Paragraph) -> u8 {
 
 /// # Safety
 /// Allocator callbacks obey the paragraph allocation/release contract.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_para_allocate(
     allocator: *const Allocator,

@@ -363,15 +363,6 @@ impl Recorded {
         }
     }
 }
-#[no_mangle]
-unsafe extern "C" fn xp_ui_plan_status(
-    plan: &mut Plan,
-    f: &Facts,
-    v: &XpEpubStatus,
-    target: &Target,
-) -> *mut Recorded {
-    record(plan, f, v, target, None)
-}
 // The native list host supplies the display geometry while preparing the
 // caption. The sample is the prefix of the live Rust owner. Only that prefix
 // is copied into a detached replay, never the plan's temporary binding.

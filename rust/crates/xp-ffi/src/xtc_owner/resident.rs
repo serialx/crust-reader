@@ -160,6 +160,7 @@ pub unsafe extern "C" fn xp_xtc_resident_paint(page: &Resident, t: &GlyphTarget,
 
 /// # Safety
 /// The caller returns one successful load after detaching its display source.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_xtc_resident_drop(page: *mut Resident) {
     drop(Box::from_raw(page));

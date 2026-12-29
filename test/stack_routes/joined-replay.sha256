@@ -42,7 +42,7 @@ e7483fa06b7cd3da66cc856caa6ea8bdf2ca85cd0a708fd53c89e5f5285254c7  rust/crates/xp
 1be5b365fbf2919da62ad6b6a25abe8b6a1e7a92eba93b0d4d81d0b22ebd4296  rust/crates/xp-ui/src/network/calibre.rs
 211eed914a586f81fb0b27d7b208c9b09591488952955b7921f239520354a6d6  src/components/TransferPresentation.cpp
 59822dd828a470b7e0f4278d1c40057f9a4239777e39a005e610b8c06fb27d4a  rust/crates/xp-ffi/src/app/qr.rs
-43905c7b62b30adfdcf3a427265421402661c54c004ce3b98a9bc2988bfd59a9  rust/crates/xp-ffi/src/assets.rs
+ecb3751c5688faf6094281d491aa5239a92dbf17f638f1163272cd222f56c2a6  rust/crates/xp-ffi/src/assets.rs
 2b78a7301548ac5d0ef8d625a2fcd686cceddfe449f8d942cb054e7e987b5ff3  rust/crates/xp-ffi/src/app/koreader_view.rs
 c01c49966723f0087b47d3c9c07aefd588623a674c454be3415147d179316f82  rust/crates/xp-ffi/src/app/koreader_view/replay.rs
 17914738fc62b6f3110999a76f032bd03426dbcdf3a8c05b6083f02ff3deecb3  rust/crates/xp-ffi/src/app/ko_settings/paint.rs
@@ -85,7 +85,7 @@ f21d6f320c19d071c24238adbdae5a646f6fb441443f28a63fc3f280af482c8e  rust/crates/xp
 6792cee101062eb0f502c8ffbd1bc28b9d2f39e0fb676af6de3c64b35d07f09e  rust/crates/xp-ffi/src/app/epub/children/list.rs
 27b7748fc8d501f9531db97307c65a6cdb2f11d96217af393ffa2bd72bfd3523  rust/crates/xp-ffi/src/app/epub/children/end.rs
 4546beab4b255e48efe0776424b4896682d9d9d55e501f7a091329f13e14ca06  rust/crates/xp-ffi/src/app/epub/children/menu_underlay.rs
-9371cd462225dd2ca705e54c9ce37cacda42fc2e236975a304906c2110cb3b84  rust/crates/xp-ffi/include/xp_simple_screen.h
+a9d62d8dadeb3ab325c4e9c0d6e15db242f8508b2a2f1f8aa21c9adb7fbcc708  rust/crates/xp-ffi/include/xp_simple_screen.h
 5df1fc9edb7ca8696b00d2e0daa94c76228a76438fa587c9eb392e5edc8b5893  rust/crates/xp-ffi/src/app/epub/base.rs
 ea73c7caecff8adb5a1abd32f8922cd47047707e9da6bfa9a10549cc4e4b5b02  rust/crates/xp-ffi/src/app/epub/loop_owner.rs
 29f957bde2e7a59a78384fdd8f990dcd0b6089a38bca7b988006cc800c023e34  rust/crates/xp-ffi/src/app/epub/children/percent.rs

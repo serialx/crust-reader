@@ -251,6 +251,7 @@ impl CatalogAuth {
 /// # Safety
 /// All native strings, session and request storage live through this call.
 /// The response backs the token view until release. Only adopt moves the token.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_plugin_catalog_credentials(
     input: &Inputs,

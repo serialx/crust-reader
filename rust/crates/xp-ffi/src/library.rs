@@ -207,6 +207,7 @@ pub unsafe extern "C" fn xp_library_join(
 }
 /// # Safety
 /// Path borrows length bytes (without NUL), or is null for zero length.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_library_book(path: *const u8, len: usize) -> u8 {
     u8::from(builder::book(bytes(path, len)))

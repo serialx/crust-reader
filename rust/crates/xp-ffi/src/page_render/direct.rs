@@ -325,6 +325,7 @@ pub(crate) fn screen_text_ready(arena: &[u8], fonts: &Owner, section: i32) -> pa
 
 /// # Safety
 /// The caller lends a decoded page and its loaded-font owner for this check.
+#[cfg(not(crust_shipping))]
 #[cfg(any(feature = "display-uc8253", feature = "app-test"))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_page_screen_text_ready(

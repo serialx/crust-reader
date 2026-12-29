@@ -1,9 +1,11 @@
 //! Synchronous font-table queries; C++ owns bitmap storage and dynamic callbacks.
 
 use core::ffi::c_void;
+#[cfg(not(crust_shipping))]
+use xp_core::font::GlyphResult;
 use xp_core::font::{
     raw::{FontData, Glyph},
-    Font, GlyphResult,
+    Font,
 };
 
 #[cfg(any(test, feature = "app-test"))]
@@ -13,6 +15,7 @@ unsafe fn font<'a>(data: *const c_void) -> Font<'a> {
     unsafe { Font::new(&*data.cast::<FontData>()) }
 }
 
+#[cfg(not(crust_shipping))]
 unsafe fn result(value: GlyphResult, out: *mut Glyph) -> u32 {
     match value {
         GlyphResult::Missing => 0,
@@ -29,6 +32,7 @@ unsafe fn result(value: GlyphResult, out: *mut Glyph) -> u32 {
 }
 
 // All entry points borrow immutable C++ tables for one call; see xp_ffi.h.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_font_glyph(
     data: *const c_void,
@@ -52,6 +56,7 @@ pub unsafe extern "C" fn xp_font_sd_glyph(
     unsafe { result(if metrics { f.metrics(cp) } else { f.glyph(cp) }, out) }
 }
 
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_font_has_codepoint(data: *const c_void, cp: u32) -> i32 {
     unsafe { font(data) }
@@ -78,6 +83,7 @@ pub unsafe extern "C" fn xp_font_sd_advance(view: *const SdView, cp: u32, out: *
     }
 }
 
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_font_kerning(
     data: *const c_void,

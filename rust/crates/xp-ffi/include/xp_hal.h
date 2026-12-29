@@ -23,7 +23,6 @@ typedef struct {
   int64_t (*raise_floor)(int64_t);
   void (*set_time)(int64_t);
 } XpHalTimeServices;
-int64_t xp_hal_time_raise(int64_t* floor, int64_t value);
 bool xp_hal_time_init(const XpHalTimeServices*);
 void xp_hal_time_note(const XpHalTimeServices*);
 void xp_hal_time_adopt(const XpHalTimeServices*, int64_t epoch);

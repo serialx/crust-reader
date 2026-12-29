@@ -1,9 +1,13 @@
 extern crate alloc;
+#[cfg(not(crust_shipping))]
 use alloc::alloc::{alloc, dealloc};
+#[cfg(not(crust_shipping))]
 use core::{alloc::Layout, ffi::c_void, ptr};
+use xp_core::sync::mapping::Span;
+#[cfg(not(crust_shipping))]
 use xp_core::sync::{
     document,
-    mapping::{self, Position, Rich, SaveServices, Services, Span},
+    mapping::{self, Position, Rich, SaveServices, Services},
     reverse::Reverse,
     xpath::{Mode, XPath},
 };
@@ -16,13 +20,15 @@ unsafe fn bytes<'a>(s: Span) -> &'a [u8] {
 }
 /// # Safety
 /// All spans have `len` readable bytes. Returned spans borrow their inputs.
-#[cfg_attr(not(crust_shipping), no_mangle)]
+#[cfg(not(crust_shipping))]
+#[no_mangle]
 pub unsafe extern "C" fn xp_sync_filename(path: Span) -> Span {
     Span::new(document::filename(bytes(path)))
 }
 /// # Safety
 /// The callback accepts ctx and returns the number of bytes hashed for each sample.
-#[cfg_attr(not(crust_shipping), no_mangle)]
+#[cfg(not(crust_shipping))]
+#[no_mangle]
 pub unsafe extern "C" fn xp_sync_samples(
     ctx: *mut c_void,
     size: usize,
@@ -32,7 +38,8 @@ pub unsafe extern "C" fn xp_sync_samples(
 }
 /// # Safety
 /// The two position pointers are readable for this synchronous call.
-#[cfg_attr(not(crust_shipping), no_mangle)]
+#[cfg(not(crust_shipping))]
+#[no_mangle]
 pub unsafe extern "C" fn xp_sync_compare(
     l: *const Position,
     lp: f32,
@@ -43,7 +50,8 @@ pub unsafe extern "C" fn xp_sync_compare(
 }
 /// # Safety
 /// Services and spans are valid for this synchronous call; out is writable.
-#[cfg_attr(not(crust_shipping), no_mangle)]
+#[cfg(not(crust_shipping))]
+#[no_mangle]
 pub unsafe extern "C" fn xp_sync_map(
     s: *const Services,
     path: Span,
@@ -64,7 +72,8 @@ pub unsafe extern "C" fn xp_sync_map(
 }
 /// # Safety
 /// Same contract as xp_sync_map. Returns zero without writing out on missing layout.
-#[cfg_attr(not(crust_shipping), no_mangle)]
+#[cfg(not(crust_shipping))]
+#[no_mangle]
 pub unsafe extern "C" fn xp_sync_rich(
     s: *const Services,
     r: *const Rich,
@@ -82,13 +91,15 @@ pub unsafe extern "C" fn xp_sync_rich(
 }
 /// # Safety
 /// Services and position are valid for this call. Callbacks do not retain borrowed spans.
-#[cfg_attr(not(crust_shipping), no_mangle)]
+#[cfg(not(crust_shipping))]
+#[no_mangle]
 pub unsafe extern "C" fn xp_sync_save(s: *const SaveServices, p: *const Position) -> f32 {
     mapping::save(&*s, &*p)
 }
 /// # Safety
 /// The reverse pointer is exclusively borrowed during its stream callback.
-#[cfg_attr(not(crust_shipping), no_mangle)]
+#[cfg(not(crust_shipping))]
+#[no_mangle]
 pub unsafe extern "C" fn xp_sync_reverse_feed(
     r: *mut Reverse,
     data: Span,
@@ -98,7 +109,8 @@ pub unsafe extern "C" fn xp_sync_reverse_feed(
 }
 /// # Safety
 /// out is writable. The returned handle has one owner and must be destroyed once.
-#[cfg_attr(not(crust_shipping), no_mangle)]
+#[cfg(not(crust_shipping))]
+#[no_mangle]
 pub unsafe extern "C" fn xp_sync_xpath_create(
     mode: u32,
     spine: i32,
@@ -132,32 +144,37 @@ pub unsafe extern "C" fn xp_sync_xpath_create(
 }
 /// # Safety
 /// Handle is live and exclusively borrowed, data is readable for its length.
-#[cfg_attr(not(crust_shipping), no_mangle)]
+#[cfg(not(crust_shipping))]
+#[no_mangle]
 pub unsafe extern "C" fn xp_sync_xpath_feed(p: *mut XPath, data: Span, final_input: u8) -> u32 {
     (*p).feed(bytes(data), final_input != 0)
 }
 /// # Safety
 /// Handle is live. The output span expires at the next feed or destroy call.
-#[cfg_attr(not(crust_shipping), no_mangle)]
+#[cfg(not(crust_shipping))]
+#[no_mangle]
 pub unsafe extern "C" fn xp_sync_xpath_output(p: *const XPath) -> Span {
     Span::new((*p).output())
 }
 /// # Safety
 /// Handle is live.
-#[cfg_attr(not(crust_shipping), no_mangle)]
+#[cfg(not(crust_shipping))]
+#[no_mangle]
 pub unsafe extern "C" fn xp_sync_xpath_count(p: *const XPath) -> usize {
     (*p).count()
 }
 /// # Safety
 /// Handle is null or the sole live owner; no borrows survive destruction.
-#[cfg_attr(not(crust_shipping), no_mangle)]
+#[cfg(not(crust_shipping))]
+#[no_mangle]
 pub unsafe extern "C" fn xp_sync_xpath_destroy(p: *mut XPath) {
     if !p.is_null() {
         ptr::drop_in_place(p);
         dealloc(p.cast(), Layout::new::<XPath>());
     }
 }
-#[cfg_attr(not(crust_shipping), no_mangle)]
+#[cfg(not(crust_shipping))]
+#[no_mangle]
 pub extern "C" fn xp_sync_xpath_target(total: usize, progress: f32) -> usize {
     let product = progress.clamp(0.0, 1.0) * total as f32;
     let n = product as usize;

@@ -59,6 +59,7 @@ impl Span {
         }
     }
 }
+#[cfg(not(crust_shipping))]
 #[repr(C)]
 pub struct Text {
     ctx: *mut c_void,
@@ -100,12 +101,6 @@ fn version(v: &[u8], out: &mut [u32; 3]) -> bool {
         *slot = n;
     }
     p == v.len()
-}
-/// # Safety
-/// Input spans are readable for their lengths.
-#[no_mangle]
-pub unsafe extern "C" fn xp_plugin_root(s: Span) -> bool {
-    root_path(s.bytes())
 }
 fn root_path(path: &[u8]) -> bool {
     ROOTS.iter().any(|root| root.to_bytes() == path)
@@ -175,6 +170,7 @@ pub extern "C" fn xp_plugin_subtitle(
 /// # Safety
 /// Text callbacks must remain valid and replace must not retain spans.
 /// key must not alias the string; self_value indicates that value is the whole string.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_plugin_substitute(
     t: *const Text,
@@ -213,6 +209,7 @@ pub unsafe extern "C" fn xp_plugin_substitute(
 }
 /// # Safety
 /// Input span is readable; append consumes borrowed spans synchronously.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_plugin_encode(
     s: Span,
@@ -239,6 +236,7 @@ pub unsafe extern "C" fn xp_plugin_relative(s: Span) -> bool {
 }
 /// # Safety
 /// Input span is readable for its length.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_plugin_event(s: Span) -> i32 {
     event_id(s.bytes())
@@ -565,10 +563,12 @@ fn resolve<'a>(mut node: Value<'a>, path: &[u8]) -> Value<'a> {
     node
 }
 
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_plugin_resolve(view: View, path: Span) -> View {
     View::new(resolve(view.value(), path.bytes()))
 }
+#[cfg(not(crust_shipping))]
 #[repr(C)]
 pub struct Request {
     ctx: *mut c_void,
@@ -576,6 +576,7 @@ pub struct Request {
     header: unsafe extern "C" fn(*mut c_void, Span, Span),
     reserve: unsafe extern "C" fn(*mut c_void, usize),
 }
+#[cfg(not(crust_shipping))]
 unsafe fn read_headers(obj: Value<'_>, out: &Request) -> Result<(), Error> {
     let mut count = 0;
     obj.unique_members(|_, _| {
@@ -595,6 +596,7 @@ unsafe fn read_headers(obj: Value<'_>, out: &Request) -> Result<(), Error> {
     })
 }
 
+#[cfg(not(crust_shipping))]
 unsafe fn read_request(node: Value<'_>, default: &[u8], out: &Request) -> Result<(), Error> {
     let Some(text) = out.text else { return Ok(()) };
     for (i, key) in [b"url".as_slice(), b"method", b"body"]
@@ -607,6 +609,7 @@ unsafe fn read_request(node: Value<'_>, default: &[u8], out: &Request) -> Result
     read_headers(node.member(b"headers"), out)
 }
 
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_plugin_read_request(
     view: View,

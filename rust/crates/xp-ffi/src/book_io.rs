@@ -17,6 +17,7 @@ unsafe fn bytes<'a>(data: *const u8, len: usize) -> Option<&'a [u8]> {
 
 /// # Safety
 /// Nonempty text is readable for len bytes and unchanged during the call.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_book_txt_escaped_size(text: *const u8, len: usize) -> usize {
     bytes(text, len).map_or(0, txt::escaped_size)

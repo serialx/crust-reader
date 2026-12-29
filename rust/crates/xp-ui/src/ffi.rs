@@ -202,20 +202,6 @@ pub unsafe fn render(
 ) -> u8 {
     unsafe { render_scene::<false>(view, target, paint, resources) }
 }
-
-/// # Safety
-/// A successful xp_ui_render has validated the same immutable scene, viewport and bindings.
-/// The target band and services obey the same synchronous storage contract as xp_ui_render.
-#[no_mangle]
-pub unsafe extern "C" fn xp_ui_replay_band(
-    view: *const SceneView,
-    target: *const GlyphTarget,
-    paint: *const Paint,
-    resources: *const Paint,
-) -> u8 {
-    unsafe { render_scene::<true>(view, target, paint, resources) }
-}
-
 #[inline(always)]
 unsafe fn render_scene<const REPLAY: bool>(
     view: *const SceneView,

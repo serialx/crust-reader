@@ -1,6 +1,8 @@
 use core::ffi::c_void;
 use core::mem::{align_of, size_of};
-use core::sync::atomic::{AtomicU32, Ordering};
+use core::sync::atomic::AtomicU32;
+#[cfg(any(not(crust_shipping), target_has_atomic = "32"))]
+use core::sync::atomic::Ordering;
 use xp_display::constants::*;
 #[cfg(feature = "display-uc8253")]
 use xp_display::X3Config;
@@ -374,6 +376,7 @@ pub extern "C" fn xp_display_state_align(controller: u32) -> u32 {
 /// # Safety
 /// Storage is exclusive writable memory of size bytes. Config and all retained
 /// controller resources remain valid until drop. No concurrent init/drop calls.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_display_init(
     storage: *mut c_void,
@@ -490,6 +493,7 @@ pub unsafe extern "C" fn xp_display_abort(storage: *mut c_void) -> u32 {
 }
 /// # Safety
 /// Same lifetime and concurrency contract as xp_display_abort.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_display_generation(storage: *const c_void) -> u32 {
     if storage.is_null() {

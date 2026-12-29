@@ -2,13 +2,10 @@
 extern crate alloc;
 use crate::{app::stable_owner, font_registry::Owner};
 use alloc::boxed::Box;
-use core::{
-    ffi::{c_char, CStr},
-    ptr, slice,
-};
+use core::{ptr, slice};
 use xp_core::{
     font::{raw::FontData, Font},
-    glyph::{GlyphTarget, Surface},
+    glyph::Surface,
     textm::to_pixel,
 };
 
@@ -303,56 +300,16 @@ impl Alphabet {
     }
 }
 
-#[no_mangle]
-unsafe extern "C" fn xp_ui_status_glyphs(fonts: *const Owner, font: i32) -> *mut Alphabet {
-    Alphabet::from_fonts(fonts, font).map_or(ptr::null_mut(), Box::into_raw)
-}
-
-#[no_mangle]
-unsafe extern "C" fn xp_ui_status_glyphs_drop(alphabet: *mut Alphabet) {
-    if !alphabet.is_null() {
-        drop(Box::from_raw(alphabet));
-    }
-}
-
-#[repr(C)]
-struct InkBounds {
-    width: i16,
-    top: i16,
-    height: i16,
-}
-
-#[no_mangle]
-unsafe extern "C" fn xp_ui_status_ink(alphabet: &Alphabet, value: *const c_char) -> InkBounds {
-    let (width, top, bottom) = alphabet.ink_bounds(CStr::from_ptr(value).to_bytes());
-    InkBounds {
-        width: width as i16,
-        top: top as i16,
-        height: bottom.saturating_sub(top).max(0) as i16,
-    }
-}
-
-#[no_mangle]
-unsafe extern "C" fn xp_ui_status_draw(
-    alphabet: &Alphabet,
-    value: *const c_char,
-    target: &GlyphTarget,
-    x: i32,
-    y: i32,
-) {
-    let pixels = slice::from_raw_parts_mut(target.buffer, target.buffer_len as usize);
-    if let Some(mut surface) = Surface::new(target, pixels) {
-        alphabet.draw(&mut surface, x, y, CStr::from_ptr(value).to_bytes());
-    }
-}
-
 // The SDK's icon-style header emits a box, nub, fill, optional flash bolt and two sensor labels.
 #[cfg(feature = "display-uc8253")]
 mod header {
     use super::*;
     use crate::ui_plan::{Image, Plan, Signature};
     use core::mem::size_of;
-    use xp_core::{glyph::Clip, strip::Strip};
+    use xp_core::{
+        glyph::{Clip, GlyphTarget},
+        strip::Strip,
+    };
     use xp_ui::scene::{Command, Rect};
 
     #[derive(Clone, Copy)]
@@ -473,49 +430,7 @@ mod header {
             .unwrap_or(u16::MAX)
     }
     #[no_mangle]
-    unsafe extern "C" fn xp_ui_header_end(plan: &mut Plan, start: u16) -> bool {
-        plan.end_group(start).is_some()
-    }
-    #[no_mangle]
     unsafe extern "C" fn xp_ui_header_finish(plan: &mut Plan, slots: &Slots) -> bool {
         plan.move_to_end(slots.header).is_some()
-    }
-    #[no_mangle]
-    unsafe extern "C" fn xp_ui_header_select(slots: &mut Slots, key: u32) {
-        slots.selected = key;
-    }
-    #[no_mangle]
-    unsafe extern "C" fn xp_ui_header_shape(slots: &mut Slots, c: &Command) {
-        slots.shapes[slots.shapes_used] = *c;
-        slots.shapes_used += 1;
-    }
-    #[no_mangle]
-    unsafe extern "C" fn xp_ui_header_image(slots: &mut Slots, image: &Image) {
-        slots.image = Some(*image);
-    }
-    #[no_mangle]
-    unsafe extern "C" fn xp_ui_header_label(
-        slots: &mut Slots,
-        a: &Alphabet,
-        x: i32,
-        y: i32,
-        value: *const c_char,
-    ) {
-        a.placements(
-            x,
-            y,
-            CStr::from_ptr(value).to_bytes(),
-            |x, y, bits, width, height, two_bit| {
-                slots.digits[slots.digits_used] = Placement {
-                    x: x as i16,
-                    y: y as i16,
-                    bits,
-                    width,
-                    height,
-                    two_bit,
-                };
-                slots.digits_used += 1;
-            },
-        );
     }
 }

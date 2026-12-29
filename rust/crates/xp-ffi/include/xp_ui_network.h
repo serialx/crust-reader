@@ -69,7 +69,6 @@ typedef struct {
 } XpUiUsbServices;
 // Home is supplied separately because global gesture ownership stays in C++.
 void xp_ui_network_usb_run(XpUiUsbState*, const XpUiUsbServices*, uint8_t event, const XpUiInput*, uint8_t home);
-uint8_t xp_ui_network_usb_prevent_sleep(const XpUiUsbState*);
 
 // Every text/bitmap handle stays valid through painting. Header/footer are
 // shared chrome resources; all text placement and body geometry live in Rust.

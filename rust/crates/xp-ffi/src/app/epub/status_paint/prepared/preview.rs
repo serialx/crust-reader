@@ -1,8 +1,12 @@
 //! Settings uses the same prepared text and battery as a reading page, above its button hints.
+#[cfg(not(crust_shipping))]
 use super::*;
+#[cfg(not(crust_shipping))]
 use crate::app::stable_owner;
+#[cfg(not(crust_shipping))]
 use alloc::{boxed::Box, vec::Vec};
 
+#[cfg(not(crust_shipping))]
 struct Preview {
     status: Prepared,
     target: GlyphTarget,
@@ -10,6 +14,7 @@ struct Preview {
     black: Vec<u8>,
 }
 
+#[cfg(not(crust_shipping))]
 impl Preview {
     unsafe fn create(facts: &Facts, title: Text, native: &Target) -> Option<Box<Self>> {
         let width = usize::try_from(facts.screen_width).ok()?;
@@ -106,14 +111,17 @@ impl Preview {
     }
 }
 
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 unsafe extern "C" fn xp_ui_status_preview(f: &Facts, title: Text, target: &Target) -> *mut Preview {
     Preview::create(f, title, target).map_or(ptr::null_mut(), Box::into_raw)
 }
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 unsafe extern "C" fn xp_ui_status_preview_commit(p: &mut Preview, f: &Facts, layout_percent: u16) {
     p.compose(f, layout_percent)
 }
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 unsafe extern "C" fn xp_ui_status_preview_paint(p: &Preview, target: &GlyphTarget) {
     let stride = p.target.stride as usize;
@@ -132,6 +140,7 @@ unsafe extern "C" fn xp_ui_status_preview_paint(p: &Preview, target: &GlyphTarge
         }
     });
 }
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 unsafe extern "C" fn xp_ui_status_preview_drop(p: *mut Preview) {
     if !p.is_null() {

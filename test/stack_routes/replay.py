@@ -12,6 +12,7 @@ from graph_inventory import graph, reachable
 from linked import ConfigError, _elf_words, aliases, digest, require
 import platform_names
 import dialog_routes
+import display_routes
 import kept_routes
 import list_frame
 import replay_dictionary as dictionary
@@ -498,16 +499,26 @@ def longest_direct(direct, size):
         for child in children:
             reverse[child].add(n)
 
-    def to(a, b):
+    def to(a, b, *via):
+        # A second, shorter route must not mask a lost linked branch.
+        frontier = {a}
+        for prefix in via:
+            frontier = {child for n in frontier for child in direct.get(n, ()) if child.startswith(prefix)}
+            require(frontier, f"Missing direct hop {prefix} on {a} -> {b}")
+        if via:
+            require(any(b in direct[n] for n in frontier), f"Missing final hop on {a} -> {b}")
+
         def walk(n, path):
             if n == b:
                 yield path
                 return
-            for child in sorted(direct[n] - set(path)):
+            for child in sorted(direct.get(n, set()) - set(path)):
                 if child in ancestors:
                     yield from walk(child, (*path, child))
         ancestors = reachable(reverse, [b])
-        return max(walk(a, (a,)), key=size)
+        best = max(walk(a, (a,)), key=size, default=None)
+        require(best, f"Missing direct path {a} -> {b}")
+        return best
     return to
 
 
@@ -707,8 +718,12 @@ def qualify(out, prefix, native=False, in_memory=False, locations=None):
     restored = {(r["caller"], r["callee"]) for r in data["restored"]}
     size = costs(frames, restored)
 
-    def bind(caller, target, source):
-        pcs = [pc for pc, _, loc in traces[caller] if any(source in l for l in loc)]
+    def bind(caller, target, source, verified=None):
+        if verified is None:
+            pcs = [pc for pc, _, loc in traces[caller] if any(source in l for l in loc)]
+        else:
+            pcs = verified
+            require(set(pcs) <= {pc for pc, _, _ in traces[caller]}, f"Missing verified call in {caller} at {source}")
         require(pcs and target in frames, f"Missing {source}: {caller} -> {target}")
         proof.append(dict(caller=caller, target=target, source=source, pcs=pcs))
         return target
@@ -827,12 +842,16 @@ def qualify(out, prefix, native=False, in_memory=False, locations=None):
 
     # Join the checked display HAL chain at refresh. The gray base can also fall
     # back to displayBuffer. Retain both X3 controllers and all caller frames.
-    upload = "xp_display_execute_source"
+    upload = display_routes.UPLOAD
     refresh = next(r["chain"] for r in rows.values() if upload in r["chain"])
     start = next(i for i, n in enumerate(refresh) if n.startswith("rustAppResources("))
     refresh = refresh[start:refresh.index(upload)+1]
     to = longest_direct(direct, size)
-    display = to(upload, feed)[1:]
+    deepest, controllers = display_routes.controllers(
+        direct, blocks, traces, functions, (work / "firmware.elf").read_bytes(), feed, bind, to, size)
+    display = deepest[1:]
+    gray_via = ("GfxRenderer::displayGrayscaleBase(", "HalDisplay::displayGrayscaleBase(")
+    release = data.get("gh_release", False)
     if not native:
         bind(present, refresh[0], "list.rs:328" if joined else "list.rs:389")
         bind(transfer, refresh[0], "sleep_device.rs:243")
@@ -860,7 +879,7 @@ def qualify(out, prefix, native=False, in_memory=False, locations=None):
             require(gray_base in direct[dispatch] and buffer in direct[gray_base], "Changed gray base fallback")
             bind(gray_base, gray_driver, "FreeInkDisplay.cpp:")
             via = [dispatch, gray_base]
-        gray_refresh = [*to(gray, "xp_hal_display_refresh")[1:], *via, *refresh[refresh.index(buffer):]]
+        gray_refresh = [*to(gray, "xp_hal_display_refresh", *gray_via)[1:], *via, *refresh[refresh.index(buffer):]]
         require(refresh[-2] in direct[gray_driver], "Changed grayscale driver")
         gray_direct = [*gray_refresh[:gray_refresh.index(gray_base)+1], gray_driver, *refresh[-2:]]
         if page:
@@ -907,19 +926,25 @@ def qualify(out, prefix, native=False, in_memory=False, locations=None):
             require(len(unlinked) == 3, f"Review unlinked display calls: {unlinked}")
             drawing -= unlinked
             above = prefixes(rows, callers, drawing | {finish, toolbar.SESSION + "prepare_toolbar"})
-            settle = to(operation, finish)
+            strip = ("GfxRenderer::writeGrayscalePlaneStrip(", "HalDisplay::writeGrayscalePlaneStrip(")
+            if not release:
+                strip += ("freeink::FreeInkDisplay::writeGrayscalePlaneStrip(",)
+            sync = "freeink::FreeInkDisplay::syncPendingAsync("
+            settle = to(operation, finish, *strip, sync)
             hal = "xp_hal_display_refresh"
-            redraw = (*to(operation, hal), *refresh[refresh.index(hal) + 1:], *display)
+            redraw = (*to(operation, hal, *gray_via), *refresh[refresh.index(hal) + 1:], *display)
             paths[finish] = above[finish] + [(task, path + settle) for n in drawing for task, path in above[n]]
+            finish_upload = to(driver, upload, "freeink::RustPanelDriver::invoke(")
             for task, path in paths[finish]:
-                paths[feed].append((task, (*path, *to(driver, upload), *display)))
+                paths[feed].append((task, (*path, *finish_upload, *display)))
             for n in sorted(ends):
                 draws = drawing & set(reachable(direct, [n])) - {n}
                 require(draws, f"Missing the display operation of {n}")
                 for ask in [to(n, target)[1:] for target in sorted(draws)]:
                     paths[feed] += [(task, (*path, *ask, *redraw)) for task, path in paths[n]]
             # A new toolbar installs its feed, then the reader asks for the refresh.
-            ask = to(toolbar.SESSION + "prepare_toolbar", toolbar.SESSION + "render_operation")[1:]
+            ask = to(toolbar.SESSION + "prepare_toolbar", toolbar.SESSION + "render_operation",
+                     toolbar.SESSION + "push_overlay_refresh")[1:]
             for task, path in above[toolbar.SESSION + "prepare_toolbar"]:
                 paths[feed].append((task, (*path, *ask, *redraw)))
 
@@ -949,7 +974,7 @@ def qualify(out, prefix, native=False, in_memory=False, locations=None):
             "prepare": [(operation["prepare"], snapshot), (operation["prepare"], snapshot, popups.RECORD),
                         (operation["prepare"], snapshot, popups.RECORD, popups.LABELS)],
             "releasePixels": [(operation["releasePixels"],)],
-            "release": [to(operation["release"], reset)],
+            "release": [to(operation["release"], reset, "core::ptr::drop_glue::")],
             "band": [(operation["band"], underlay)],
         }
         for tails in popup_ops.values():
@@ -1188,7 +1213,7 @@ def qualify(out, prefix, native=False, in_memory=False, locations=None):
     # Its value 1 never asks the shown source again (RustEpubResources.cpp: XP_EPUB_RENDER_CLEANUP).
     require("cleanup.value = 1;" in (ROOT / "rust/crates/xp-ffi/src/app/scene/shown.rs").read_text(),
             "Changed cleanup of the screenshot border")
-    clean = to(render_operation, cleanup)
+    clean = to(render_operation, cleanup, "GfxRenderer::setRenderMode(")
     clean = dict(zip(clean, clean[1:]))
     for visitor in visitors.values():
         bind(list_delivery, visitor, "composed.rs:" if composed else "ListBandPresentation.cpp:119" if not native else "ListBandPresentation.cpp:419")
@@ -1235,6 +1260,12 @@ def qualify(out, prefix, native=False, in_memory=False, locations=None):
     # The callback that copies one strip for a visitor of frozen rows. A popup layer has its own.
     adapter = one("PresentationSource::deliver(", "::_FUN(void*, unsigned char*, int, int)") if native else popups.LEND_PAINT
     if rust_lists:
+        # Both the popup and live chapter refresh use the list's geometry
+        # path. A shorter direct child of feed is insufficient evidence.
+        to(list_frame.FEED, "<xp_core::glyph::Surface>::shade", "<xp_ffi::app::scene::list::layers::Frame<",
+           "xp_ffi::app::scene::list::layered::replay_plan", "xp_ui_plan_replay", "xp_ui::draw::replay_geometry",
+           "xp_ui::draw::geometry_impl::<true>", "xp_ui::draw::band::<true>", "xp_ui::draw::fill::<true>",
+           "xp_ui::draw::native_span")
         rows_again = descend(list_frame.FEED)
         list_uploads[list_frame.SUBMIT, popups.FAST] = (
             (popups.FAST, *refresh, *display, *rows_again[0]), rows_again[1])
@@ -1474,13 +1505,20 @@ def qualify(out, prefix, native=False, in_memory=False, locations=None):
         given, extra = behind(toolbar.PENDING + "." + toolbar.RELEASED, None)[None]
         require(size(settle + given) + extra <= size(redraw), "Charge the toolbar release")
         # A visit of the pending rows can itself settle the baseline (pending.rs: borrow).
+        installed = ("freeink::FreeInkDisplay::setResidentTextSource(", sync)
+        if not release:
+            installed = ("ResidentImageFrame::installPrepared(", "HalDisplay::setResidentTextSource(", *installed)
+        require(any(v.startswith(anon + "physicalRenderOperation(") for v in visitors.values()),
+                "Missing pending toolbar visitor")
         for caller, visitor in sorted(visitors.items()):
-            if finish not in reachable(direct, {visitor}):
+            installs = visitor.startswith(anon + "physicalRenderOperation(")
+            if not installs and finish not in reachable(direct, {visitor}):
                 continue
+            visit_finish = to(visitor, finish, *installed) if installs else to(visitor, finish)
             for root in toolbar.ROOTS:
                 for task, path in sorted(set(paths[caller])):
                     if not owners.exclusion(path, "visit", root):
-                        paths[finish].append((task, (*path, root, *to(visitor, finish))))
+                        paths[finish].append((task, (*path, root, *visit_finish)))
 
     if joined:
         chapters.update(dialogs.entries())
@@ -1603,8 +1641,9 @@ def qualify(out, prefix, native=False, in_memory=False, locations=None):
     # Filtering can expose a different deepest nested callback. Include
     # its frames even if the unfiltered winner used a different tail.
     used = {v for row in raw["routes"] for v in row["prefix"]}
+    used.update(v for route in controllers.values() for v in route["chain"])
     used.update(v for result in (raw, report) for tail in result["tails"] for v in tail["chain"])
-    report.update(elf=data["elf"], slots=slots, sites=sites, bindings=proof,
+    report.update(elf=data["elf"], slots=slots, sites=sites, bindings=proof, controllers=controllers,
                   restored=[[r["caller"], r["callee"]] for r in data["restored"]],
                   matched=matched_totals(rows, report["routes"]),
                   frames={n: frames[n] for n in sorted(used)})

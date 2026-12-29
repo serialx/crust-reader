@@ -127,8 +127,9 @@ def load(index, name, store, keys=None):
         if 'wire_plugin_sha256' in meta['emulator']:
             meta['wire_plugin_sha256'] = meta['emulator']['wire_plugin_sha256']
         meta['emulator'] = rec.stored_emulator(meta['emulator'], index['emulator'])
-        if meta['artifacts']['firmware.bin'] != rec.TRACED or meta['emulator'] != index['emulator']:
-            raise ValueError('image or emulator mismatch')
+        rec.check_image(row['image'], meta['artifacts'])
+        if meta['emulator'] != index['emulator']:
+            raise ValueError('emulator mismatch')
         if rec.contracts.contract_hash(run['contract'], 'x3') != row['contract']:
             raise ValueError('wrong contract')
         if run['contract']['steps'] != parts['steps'] or run['seed'] != {
@@ -282,6 +283,12 @@ def ingest(args, index, store):
                 add(index, name, root, parts, store)
             else:
                 left = load(index, name, store)
+                if stamping:
+                    # Both image tuples were checked independently by load and collect.
+                    old = left['manifest']['artifacts']
+                    new = parts['manifest']['artifacts']
+                    if old | {'firmware.elf': new['firmware.elf'], 'firmware.bin': new['firmware.bin']} != new:
+                        raise ValueError('other manifest artifacts changed')
                 with tempfile.TemporaryDirectory() as tmp:
                     count = rec.compare_parts(name, left, parts, store, root, Path(tmp))
                 rec.check_wire(parts['panel'], rec.receipts.read(root / 'receipt.json'))

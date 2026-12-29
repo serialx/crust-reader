@@ -149,8 +149,13 @@ Supply every indexed case unless the exact change has a reviewed caller analysis
 For PIC58, supply one case per group in the group list and every indexed
 `reader-index-failed` case. For TOOLS66, supply one case per group and every
 indexed case whose group has the `boot-exit` fault. The minimum is always 60.
-A successful proof records
-the old and new keys, count and SHA-256 of the sorted JSON array of case names.
+A successful proof records the old and new keys, count and SHA-256 of the
+sorted JSON array of case names.
+
+For fresh step 57 recordings and restamps, use one of the two complete
+builds pinned in `recording.STEP57_IMAGES`. Both have the same check BIN.
+The trace copy embeds the digest of the whole ELF, so its BIN must match
+that ELF. A machine without either build needs a copy of a pinned build.
 
 The wire observer key covers `wire.c` and all headers it uses from the
 emulator’s own `include` directory, including transitive dependencies.

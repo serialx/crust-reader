@@ -57,7 +57,7 @@ def fixture(folder):
     data = dict(name=NAME, artifact_dir=NAME, machine='x3', group='empty-files', exit_code=0,
                 screens=[screen], card_files=seed, seed=seed, contract=contract, command=command,
                 script_sha256=rec.capture.sha(steps), input_sha256=contract['inputs'])
-    artifacts = dict.fromkeys(['firmware.elf', 'partitions.bin', 'bootloader.bin'], '0' * 64)
+    artifacts = {'firmware.elf': rec.STEP57_IMAGES[0][1], 'partitions.bin': '0' * 64, 'bootloader.bin': '0' * 64}
     meta = dict(schema=2, status='passed', emulator=EMU, runs=[data], rtc=rec.capture.RTC,
                 artifacts={**artifacts, 'firmware.bin': rec.TRACED})
     save(root / 'manifest.json', meta)
@@ -182,6 +182,35 @@ class Reference(unittest.TestCase):
         save(path, summary)
         with self.assertRaisesRegex(ValueError, 'not step 57'):
             self.cli('restamp', self.source)
+
+    @patch.object(tool, 'MIN_PROOF', 1)
+    def test_restamp_requires_a_whole_image_tuple(self):
+        self.stale()
+        path = self.root / 'manifest.json'
+        meta = rec.receipts.read(path)
+        batch = self.source / 'receipts.json'
+        summary = rec.receipts.read(batch)
+        (_, original, traced), (_, mini, other) = rec.STEP57_IMAGES
+        for elf, image in [(original, other), (mini, traced), ('0' * 64, traced), (mini, '0' * 64), (mini, other)]:
+            with self.subTest(elf=elf, image=image):
+                summary['artifacts']['firmware.elf'] = elf
+                meta['artifacts'].update({'firmware.elf': elf, 'firmware.bin': image})
+                save(path, meta)
+                summary['cases'][0]['files_sha256'] = rec.receipts.key_digest(rec.receipts.inventory(self.root))
+                save(batch, summary)
+                if (elf, image) == (mini, other):
+                    self.cli('restamp', self.source)
+                else:
+                    self.refuse('traced image mismatch', 'restamp', self.source)
+
+    @patch.object(tool, 'MIN_PROOF', 1)
+    def test_restamp_checks_other_artifacts_across_batches(self):
+        self.stale()
+        for path in (self.root / 'manifest.json', self.source / 'receipts.json'):
+            data = rec.receipts.read(path)
+            data['artifacts']['partitions.bin'] = '1' * 64
+            save(path, data)
+        self.refuse('other manifest artifacts changed', 'restamp', self.source)
 
     @patch.object(tool, 'MIN_PROOF', 1)
     def test_restamp_changed_panel(self):

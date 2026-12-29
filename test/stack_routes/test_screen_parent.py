@@ -53,6 +53,20 @@ class ParentBudget(unittest.TestCase):
 
 
 class ComparisonCallbacks(unittest.TestCase):
+    def test_default_checks_the_comparison_callback_names(self):
+        owner = "<xp_ffi::app::settings::NativeHost as xp_ui::settings::root::Host>::paint::<Rows>"
+        linked = {"<xp_ffi::app::scene::painter::Binding>::new::" + op + "::<Rows>" for op in ("paint", "valid")}
+        stack.check_owner_callbacks({owner: tuple(linked)}, linked)
+        stale = owner.split("::<Rows>")[0] + "::paint::<Rows>"
+        with self.assertRaisesRegex(ValueError, "paint::paint::<Rows>"):
+            stack.check_owner_callbacks({owner: (stale, None)}, linked)
+
+    def test_comparison_only_callback_must_exist_in_its_module(self):
+        owner = "xp_ffi::app::transfer::paint::prepare"
+        stack.check_owner_callbacks({owner: (None, "xp_ffi::app::transfer::paint::valid")}, set())
+        with self.assertRaisesRegex(ValueError, "transfer::paint::removed"):
+            stack.check_owner_callbacks({owner: (None, "xp_ffi::app::transfer::paint::removed")}, set())
+
     def test_settings_binds_both_callbacks_for_its_own_view(self):
         host = "<xp_ffi::app::settings::NativeHost as xp_ui::settings::root::Host>"
         view = "::<crust_app::settings_widgets::root::rows::Rows<xp_ffi::app::settings::NativeHost>>"

@@ -14,6 +14,7 @@ import wifi_suffix
 from epub_book import book_drops
 import popup_layer as popups
 import replay
+import rust_sleep
 from graph_inventory import png_read_thunk
 from current import CHILD_RESULT, DELIVER, POP_RESULT, bind_reader_record, result_path, slot_call
 from overlay_rebind import DIALOG_CREATE, DIALOG_OWNER, dialog_lifetimes, inline_binding
@@ -21,6 +22,45 @@ from budgets import check, KEYBOARD, OVERRUN, replay_alias, replay_budgets
 import replay_owners as owners
 import resident_decode
 from replay_paths import TOAST_CAPTURE
+
+
+class SleepGlue(unittest.TestCase):
+    def test_nested_glue_keeps_live_frames_and_stable_name(self):
+        outer, inner = ("core::ptr::drop_glue::<" + t + ">" for t in ("Option<Item>", "Item"))
+        graph = {"caller": {outer}, outer: {inner}, inner: {outer, "end", "unrelated"}}
+        costs = {("caller", outer): 48, (outer, inner): 0, (inner, "end"): 16}
+        def paths():
+            return list(rust_sleep.steps(["caller"], graph, {}, lambda n: n == "end",
+                                         lambda a, b: costs[a, b]))
+        path = ["caller", outer, inner, "end"]
+        self.assertEqual(paths(), [path])
+        self.assertEqual(rust_sleep.branch(path), "caller/end")
+        graph["caller"].add("end")
+        costs["caller", "end"] = 48
+        self.assertEqual(paths(), [path])
+        # A restored caller can make the direct call the more expensive one.
+        costs["caller", outer] = 0
+        self.assertEqual(paths(), [["caller", "end"]])
+
+    def test_dead_glue_does_not_open_unrelated_subtrees(self):
+        glue = "core::ptr::drop_glue::<Other>"
+        graph = {"caller": {glue}, glue: {"helper"}, "helper": {"end"}}
+        self.assertEqual(list(rust_sleep.steps(["caller"], graph, {}, lambda n: n == "end", None)), [])
+
+    def test_cached_close_requires_both_labels_and_all_endings(self):
+        rows = {}
+        for prefix in ("overlay", "cover fails -> overlay"):
+            start = prefix + "/a/<bands::Artwork>::cached/<card::File>::finish/"
+            rows[start + "callback"] = {"entry": {}}
+            rows[start + "callback/HalFile::close()"] = {"returning": {}, "fatal": {}}
+            rows[start + "xp_native_sleep_png_drop/HalFile::operator=(HalFile&&)"] = {"returning": {}, "fatal": {}}
+            rows[start + "xp_native_sleep_png_drop/operator delete(void*, unsigned int)"] = {"returning": {}}
+        rust_sleep.check_cached_close(rows, "callback")
+        with self.assertRaisesRegex(AssertionError, "cover fails -> overlay"):
+            rust_sleep.check_cached_close({k: v for k, v in rows.items() if k.startswith("overlay/")}, "callback")
+        del rows[start + "callback/HalFile::close()"]["fatal"]
+        with self.assertRaisesRegex(AssertionError, "fatal"):
+            rust_sleep.check_cached_close(rows, "callback")
 
 
 class DisplayRoutes(unittest.TestCase):

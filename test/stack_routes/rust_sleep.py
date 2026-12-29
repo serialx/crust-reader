@@ -16,7 +16,64 @@ READER = "<xp_core::image::bmp::Reader>::"
 BMP = ("xp_core::image::bmp::", "<xp_core::image::bmp::", "xp_ffi::bitmap::", "<xp_ffi::bitmap::", "xp_native_bitmap_")
 
 
-def measure(work, f, g, body, indirect, phys, entry, binding, filters, ptr, report, rows, edges, out, *, gh_release=False):
+def is_glue(name):
+    return name.startswith("core::ptr::drop_glue::")
+
+
+def steps(path, graph, dynamic, follow, witness):
+    """Keep the costliest linked step to each next sleep function.
+
+    A direct call and a call through one or more drop helpers can coexist.
+    Price the actual edges, including any restored tail, before choosing.
+    Glue itself is never an endpoint.
+    """
+    best = {}
+
+    def cost(chain):
+        step = chain[len(path) - 1:]
+        return sum(witness(a, b) for a, b in zip(step, step[1:]))
+
+    def visit(chain):
+        last = chain[-1]
+        for child in sorted(graph[last] | dynamic.get(last, set())):
+            if child in chain:
+                continue
+            if is_glue(child):
+                visit(chain + [child])
+            elif follow(child):
+                candidate = chain + [child]
+                if child not in best or cost(candidate) > cost(best[child]):
+                    best[child] = candidate
+
+    visit(path)
+    yield from best.values()
+
+
+def branch(parts):
+    # Glue is an inlining choice. Only the witness and its charge depend on it.
+    return "/".join(shorten(n) for n in parts if not is_glue(n))
+
+
+def check_cached_close(rows, close):
+    """Global file-close coverage can be satisfied by a different caller."""
+    endings = {
+        close + "/entry",
+        close + "/HalFile::close()/returning",
+        close + "/HalFile::close()/fatal",
+        "xp_native_sleep_png_drop/HalFile::operator=(HalFile&&)/returning",
+        "xp_native_sleep_png_drop/HalFile::operator=(HalFile&&)/fatal",
+        "xp_native_sleep_png_drop/operator delete(void*, unsigned int)/returning",
+    }
+    marker = "/<bands::Artwork>::cached/<card::File>::finish/"
+    for family in ("overlay", "cover fails -> overlay"):
+        found = {name.split(marker)[1] + "/" + kind
+                 for name, kinds in rows.items() if name.startswith(family + "/") and marker in name
+                 for kind in kinds}
+        assert endings <= found, (family, marker, sorted(endings - found))
+
+
+def measure(work, f, g, body, indirect, phys, entry, binding, filters, ptr, report, rows, edges, out, *,
+            witness, gh_release=False):
     def one(part):
         if part in f:
             return part
@@ -67,7 +124,8 @@ def measure(work, f, g, body, indirect, phys, entry, binding, filters, ptr, repo
     file(alpha[0], "file_read")
     paper, = [n for n in f if n.startswith("xp_ffi::app::sleep_art::artwork::wallpaper::<")]
     layer, = [n for n in f if n.endswith(">>::layer") and "sleep_device" in n]
-    if any("bands::overlay::identify" in n for n in f):
+    cached_overlay = any("bands::overlay::identify" in n for n in f)
+    if cached_overlay:
         # The shared identity leaf receives file_size in a0, then moves
         # it into the jalr register. Verify the load in *every* caller.
         identity = one("card::File as xp_ffi::app::sleep_art::artwork::Picture>::identity")
@@ -152,7 +210,7 @@ def measure(work, f, g, body, indirect, phys, entry, binding, filters, ptr, repo
             "xp_ui::boot::sleep::", "xp_native_sleep_", *BMP, "xp_core::png::info::",
             "<xp_core::png::Decoder>::", "xp_ffi::app::sleep_art::", "xp_ffi::app::sleep_device::",
             "xp_ffi::app::epub::book_owner::sleep::lookup::",
-        )) or ("xp_ffi::app::sleep_device::" in n and "drop_glue" not in n)
+        )) or "xp_ffi::app::sleep_device::" in n
 
     def walk(path):
         last = path[-1]
@@ -161,9 +219,8 @@ def measure(work, f, g, body, indirect, phys, entry, binding, filters, ptr, repo
             return
         if last in special or last.startswith("xp_ui::boot::sleep::"):
             yield path
-        for child in sorted(g[last] | dynamic.get(last, set())):
-            if follow(child) and child not in path:
-                yield from walk(path + [child])
+        for chain in steps(path, g, dynamic, follow, witness):
+            yield from walk(chain)
 
     # Use the same proof and charge for a state save during file selection
     # as for the pre-dispatch save. Retain the serialisation and I/O branches.
@@ -191,9 +248,7 @@ def measure(work, f, g, body, indirect, phys, entry, binding, filters, ptr, repo
             continue
         # Keep a separate measurement for every link path. Use function
         # names rather than instruction addresses as the stable identifiers.
-        parts = chain[len(entry):]
-        branch = "/".join(shorten(n) for n in parts)
-        label = key + "/" + branch
+        label = key + "/" + branch(chain[len(entry):])
         assert label not in selected or selected[label] == chain, (label, chain)
         selected[label] = chain
         if key == "custom" and target.startswith("HalStorage::openFileForRead") and paper in chain:
@@ -217,6 +272,8 @@ def measure(work, f, g, body, indirect, phys, entry, binding, filters, ptr, repo
         for first, second in (("custom/", "cover -> custom/"), ("overlay/", "cover fails -> overlay/")):
             if label.startswith(first):
                 rows[second + label[len(first):]] = row
+    if cached_overlay:
+        check_cached_close(rows, fields["file_close"]["function"])
     slots = {n: dict(frame=f[n]["frame"], address=f[n]["address"]) for n in (
         "xp_sleep_replay", "xp_sleep_paint", "xp_sleep_scene_feed", "xp_sleep_moon_feed",
         "xp_sleep_image_feed", "xp_sleep_image_plane")}

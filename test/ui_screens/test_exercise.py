@@ -11,6 +11,7 @@ from unittest.mock import patch
 import exercise
 import network_heap
 import select_cases
+import settings_pairs as settings
 
 
 class ExerciseTests(unittest.TestCase):
@@ -23,6 +24,13 @@ class ExerciseTests(unittest.TestCase):
         self.assertFalse(paired(set(), data, 'full', ['x4']))
         self.assertFalse(paired({'README.md'}, data, 'cases', ['x3']))
         for path, expected in (
+            ('rust/crates/xp-ffi/src/app/epub/children/text.rs', [settings.SPACING]),
+            ('rust/crates/xp-ffi/src/app/settings/section.rs',
+             [*exercise.PICTURES, settings.DICTIONARY, settings.POST, settings.TRANSFER, settings.UPDATE]),
+            ('rust/crates/xp-ffi/src/app/settings/section/edits.rs', [*exercise.PICTURES, settings.DICTIONARY]),
+            ('rust/crates/xp-ffi/src/settings/table.rs', settings.STOPS),
+            ('rust/crates/xp-ffi/src/app/updates/fonts.rs',
+             [exercise.OTA, exercise.FONT, exercise.CANCEL, exercise.REPLAY, settings.UPDATE]),
             ('rust/crates/xp-ffi/src/app/updates/manifest.rs',
              [exercise.OTA, exercise.FONT, exercise.CANCEL, exercise.REPLAY]),
             ('rust/crates/xp-ffi/src/plugin/outbox.rs', [exercise.ROTATE, exercise.SHORT]),
@@ -41,7 +49,83 @@ class ExerciseTests(unittest.TestCase):
             paired(set(), {'paired': [{'cases': ['missing']}]}, 'full', ['x3'])
         self.assertTrue(all(select_cases.runner(case) == 'guard_pair.py' for case in cases))
         self.assertEqual({case for case in cases if network_heap.is_network(case)},
-                         {exercise.OTA, exercise.FONT, exercise.WEB})
+                         {exercise.OTA, exercise.FONT, exercise.WEB, settings.TRANSFER, settings.POST, settings.UPDATE})
+
+    def test_settings_samples_follow_each_settled_picture(self):
+        for case, stops in settings.STOPS.items():
+            with self.subTest(case=case), tempfile.TemporaryDirectory() as folder:
+                root = Path(folder)
+                assets, steps = exercise.prepare(case, root, 18080)
+                self.assertEqual((root / 'wifi.json').exists(), network_heap.is_network(case))
+                for name, _, _ in stops:
+                    i = steps.index('shot:' + name)
+                    self.assertEqual(steps.count('heap:' + name), 1)
+                    self.assertEqual(steps[i - 1:i + 2], ['wait-quiet:2', 'shot:' + name, 'heap:' + name])
+                if case == settings.POST:
+                    self.assertIn('/.dictionaries', [target for _, target in assets])
+                    self.assertNotIn('/', [target for _, target in assets])
+                if case == settings.SPACING:
+                    self.assertEqual(steps[steps.index('heap:popup') + 1:steps.index('shot:selected')],
+                                     ['press:down', 'press:confirm', 'wait-quiet:2'])
+                    self.assertIn('press:back', steps[steps.index('heap:selected'):steps.index('shot:again')])
+
+    def test_dictionary_needs_the_intermediate_write_and_clear(self):
+        shots = [('dictionary', 'none', 'Settings'), ('chosen', 'name', 'Settings'), ('cleared', 'none', 'Settings')]
+        with tempfile.TemporaryDirectory() as folder, patch('settings_pairs.settings', return_value=b'{}') as saved, \
+                patch('stored_card.record', return_value={}):
+            root = Path(folder)
+            chosen = root / 'chosen.json'
+            chosen.write_text('{}')
+            with self.assertRaisesRegex(ValueError, 'Oracle'):
+                settings.check(settings.DICTIONARY, root, shots, [])
+            chosen.write_text('{"dictionaryName":"Oracle"}')
+            result = settings.check(settings.DICTIONARY, root, shots, [])
+            self.assertEqual(result['chosen'], exercise.capture.sha(chosen))
+            saved.return_value = chosen.read_bytes()
+            with self.assertRaisesRegex(ValueError, 'cleared'):
+                settings.check(settings.DICTIONARY, root, shots, [])
+
+    def test_dictionary_post_needs_the_field_on_the_card(self):
+        with tempfile.TemporaryDirectory() as folder, patch('settings_pairs.http.client.HTTPConnection') as client:
+            root = Path(folder)
+            response = client.return_value.getresponse.return_value
+            response.status = 200
+            response.read.return_value = b'Applied 1 setting(s)'
+            settings.post_dictionary(root, 18080)
+            client.return_value.request.assert_called_once_with(
+                'POST', '/api/settings', '{"dictionaryName":1}', {'Content-Type': 'application/json'})
+            with patch('stored_card.files35', return_value=[(settings.SETTINGS, b'{}', {})]):
+                with self.assertRaisesRegex(ValueError, 'POST did not save'):
+                    settings.check(settings.POST, root, [], [])
+            response.read.return_value = b'Applied 0 setting(s)'
+            with self.assertRaisesRegex(ValueError, 'Dictionary POST'):
+                settings.post_dictionary(root, 18080)
+
+    def test_transfer_needs_sd_font_after_restart(self):
+        shots = [('home', 'initial', 'Home'), ('exit', 'initial', 'Home')]
+        font = dict(line='Found family: NotoSans (3 files)')
+        logs = [font, dict(line='Silent restart (target=home)')]
+        with patch('settings_pairs.settings', return_value=b'{"uiFontFamilyName":"NotoSans"}'), \
+                patch('stored_card.record', return_value={}):
+            with self.assertRaisesRegex(ValueError, 'unavailable'):
+                settings.check(settings.TRANSFER, None, shots, logs)
+            settings.check(settings.TRANSFER, None, shots, [*logs, font])
+
+    def test_active_font_update_installs_the_missing_size(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            exercise.prepare(settings.UPDATE, root, 18080)
+            replies = settings.update_files(root, 18080)
+            family, = json.loads(replies['/fonts.json'])['families']
+            file, = family['files']
+            body = replies['/' + file['name']]
+            self.assertEqual(family['name'], json.loads((root / 'settings.json').read_text())['uiFontFamilyName'])
+            self.assertEqual((file['size'], file['crc32']), (len(body), zlib.crc32(body)))
+            self.assertFalse((root / 'assets' / family['name'] / file['name']).exists())
+            card = [(settings.SETTINGS, (root / 'settings.json').read_bytes(), {})]
+            with patch('stored_card.files35', return_value=card):
+                with self.assertRaisesRegex(ValueError, 'installed font'):
+                    settings.check(settings.UPDATE, root, [], [])
 
     def test_picture_stops_capture_once_after_navigation(self):
         from presentation_faults import CHORD

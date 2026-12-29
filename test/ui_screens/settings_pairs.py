@@ -1,0 +1,178 @@
+"""Settings edits and active SD menu fonts on X3. Each stop has a picture and a fresh heap sample."""
+import http.client
+import json
+import os
+import subprocess
+import time
+import zlib
+
+import capture
+import stored_card
+
+SPACING = 'exercise/x3-text-spacing-choose'
+DICTIONARY = 'exercise/x3-dictionary-choose'
+TRANSFER = 'exercise/x3-transfer-ui-font'
+POST = 'exercise/x3-transfer-dictionary'
+UPDATE = 'exercise/x3-font-download-update'
+UI_FONT = (TRANSFER, UPDATE)
+SETTINGS = '/.crosspoint/settings.json'
+FAMILY = 'NotoSans'
+FONT = 'NotoSans_14.cpfont'
+UP, DOWN, OK, BACK = 'press:up', 'press:down', 'press:confirm', 'press:back'
+READER = [UP, OK, DOWN, DOWN, OK]
+SERVER = [DOWN, DOWN, OK, OK, 'wait-log:Web server started']
+
+# Each navigation starts at Home. Never open the book on the dictionary card.
+STOPS = {
+    SPACING: [
+        ('popup', 'TextSettings', [*READER, OK, OK, OK, DOWN, OK]),
+        ('selected', 'TextSettings', [DOWN, OK]),
+        ('left', 'Settings', [BACK]),
+        ('again', 'TextSettings', [OK, OK, OK]),
+    ],
+    DICTIONARY: [
+        ('reader', 'Settings', READER),
+        ('dictionary', 'Settings', [UP] * 4),
+        ('chosen', 'Settings', [OK]),
+        ('cleared', 'Settings', [OK]),
+    ],
+    TRANSFER: [
+        ('home', 'Home', []),
+        ('server', 'CrossPointWebServer', SERVER),
+        ('exit', 'Home', [BACK, 'wait:6']),
+        ('settings', 'SettingsList', [UP, OK]),
+        ('returned', 'Home', [BACK]),
+    ],
+    POST: [
+        ('server', 'CrossPointWebServer', SERVER),
+        ('posted', 'CrossPointWebServer', []),
+        ('exit', 'Home', [BACK, 'wait:6']),
+        ('dictionary', 'Settings', [*READER, UP, UP, UP, UP]),
+    ],
+    UPDATE: [
+        ('home', 'Home', []),
+        ('fonts', 'FontDownload', [*READER, DOWN, OK, 'wait-log:Downloaded .* bytes',
+                                   'wait-log:FontDownload bands=', 'wait:6']),
+        ('finished', 'FontDownload', [OK, 'wait-log:Downloaded .* bytes', 'wait:6']),
+        ('back', 'FontDownload', [BACK, 'wait:6']),
+    ],
+}
+
+
+def steps(case):
+    sequence = ['ready']
+    for name, _, buttons in STOPS[case]:
+        sequence.extend([*buttons, 'wait-quiet:2', 'shot:' + name, 'heap:' + name])
+    return sequence
+
+
+def update_files(root, port):
+    # sd-ui-font stages the public 14 pt file under the three UI size names.
+    # The missing original name makes this an update of the active family.
+    data = (root / 'assets' / FAMILY / 'NotoSans_8.cpfont').read_bytes()
+    family = dict(name=FAMILY, description='Public fixture', scripts=[],
+                  files=[dict(name=FONT, size=len(data), crc32=zlib.crc32(data))])
+    manifest = dict(version=1, baseUrl=f'http://10.0.2.2:{port}/', scriptGroups=[], families=[family])
+    return {'/fonts.json': json.dumps(manifest).encode(), '/' + FONT: data}
+
+
+def post_dictionary(root, port):
+    conn = http.client.HTTPConnection('127.0.0.1', port, timeout=12)
+    try:
+        body = '{"dictionaryName":1}'
+        conn.request('POST', '/api/settings', body, {'Content-Type': 'application/json'})
+        response = conn.getresponse()
+        result = response.read().decode()
+        capture.save(root / 'post.json', dict(request=body, status=response.status, body=result))
+        if response.status != 200 or result != 'Applied 1 setting(s)':
+            raise ValueError(f'Dictionary POST: {response.status} {result}')
+    finally:
+        conn.close()
+
+
+def settings(root):
+    for path, data, _ in stored_card.files35(root):
+        if path == SETTINGS:
+            return data
+    raise ValueError(f'Missing {SETTINGS} in {root}')
+
+
+def run(case, cmd, root, out, err, port):
+    env = os.environ.copy()
+    if case in (TRANSFER, POST):
+        cmd += ['--wifi', '--qemu-arg=-global', '--qemu-arg=esp32_wifi.access-points=on']
+        env['X4NET'] = '-nic user,model=esp32_wifi,restrict=on'
+        if case == POST:
+            env['X4NET'] += f',hostfwd=tcp:127.0.0.1:{port}-:80'
+    if case in (SPACING, TRANSFER):
+        subprocess.run(cmd, stdout=out, stderr=err, env=env, check=True)
+        return
+
+    # Hold after the relevant heap sample. Save the chosen name before the
+    # next Confirm clears it, or make the HTTP request before leaving Wi-Fi.
+    sequence = steps(case)
+    split = sequence.index('heap:chosen' if case == DICTIONARY else 'heap:server') + 1
+    prefix = root / 'before-hold'
+    prefix.write_text('\n'.join(sequence[:split]) + '\n')
+    cmd[cmd.index('--script') + 1] = prefix
+    cmd += ['--hold', '--hold-timeout', '85']
+    session = root / 'run'
+    with subprocess.Popen(cmd, stdout=out, stderr=err, env=env) as proc:
+        try:
+            deadline = time.monotonic() + 60
+            while not (session / 'session.json').exists():
+                if proc.poll() is not None or time.monotonic() >= deadline:
+                    raise RuntimeError(f'Did not reach {sequence[split - 1]} in {root}')
+                time.sleep(.1)
+            if case == DICTIONARY:
+                (root / 'chosen.json').write_bytes(settings(root))
+            else:
+                post_dictionary(root, port)
+            subprocess.run([cmd[0], 'do', '--session', session, *sequence[split:]],
+                           timeout=45, check=True, stdout=subprocess.DEVNULL)
+        finally:
+            if proc.poll() is None:
+                # stop waits for the session PID to disappear. Reap it concurrently.
+                with subprocess.Popen([cmd[0], 'stop', '--session', session]) as stop:
+                    proc.wait(timeout=20)
+                    if stop.wait(timeout=20):
+                        raise RuntimeError(f'Could not stop {session}')
+        if proc.returncode:
+            raise RuntimeError(f'Capture failed in {root}')
+
+
+def check(case, root, shots, logs):
+    saved = json.loads(settings(root))
+    result = dict(files=stored_card.record(root))
+    pixels = {name: digest for name, digest, _ in shots}
+    if case == SPACING:
+        if saved.get('lineHeight') != 3:
+            raise ValueError('Line spacing was not saved as +30%')
+    if case == DICTIONARY:
+        chosen = (root / 'chosen.json').read_bytes()
+        if json.loads(chosen).get('dictionaryName') != 'Oracle' or 'dictionaryName' in saved:
+            raise ValueError('Expected Oracle followed by a cleared dictionary')
+        if pixels['chosen'] == pixels['dictionary'] or pixels['cleared'] != pixels['dictionary']:
+            raise ValueError('Dictionary row did not change and return to None')
+        result['chosen'] = stored_card.digest(chosen)
+    if case == POST:
+        if saved.get('dictionaryName') != 'Oracle':
+            raise ValueError('POST did not save the Oracle folder')
+        result['post'] = capture.sha(root / 'post.json')
+    if case in UI_FONT:
+        if saved.get('uiFontFamilyName') != FAMILY:
+            raise ValueError('Lost the active SD UI font')
+        if case == TRANSFER:
+            # Back restarts the board. Check the new boot, not discovery on entry.
+            restart = next((i for i, row in enumerate(logs) if 'Silent restart (target=home)' in row['line']), None)
+            if restart is None:
+                raise ValueError('Missing restart on leaving File Transfer')
+            logs = logs[restart:]
+            if pixels['home'] != pixels['exit']:
+                raise ValueError('Home changed after leaving File Transfer')
+        else:
+            path = f'/.fonts/{FAMILY}/{FONT}'
+            if result['files'].get(path) != capture.sha(root / 'assets' / FAMILY / 'NotoSans_8.cpfont'):
+                raise ValueError(f'Missing or incorrect installed font at {path}')
+        capture.check_ui_font(logs, FAMILY)
+    return result

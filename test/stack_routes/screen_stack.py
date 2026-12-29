@@ -1210,6 +1210,9 @@ def simple_owners(im):
         host, sep, view = owner.partition(">::paint")
         if owner.startswith("<xp_ffi::app::dialog::NativeHost as "):
             pair = ("xp_ffi::app::dialog::paint" + view, "xp_ffi::app::dialog::valid" + view)
+        elif sep and host == "<xp_ffi::app::settings::NativeHost as xp_ui::settings::root::Host":
+            binding = "<xp_ffi::app::scene::painter::Binding>::new"
+            pair = (binding + "::paint" + view, binding + "::valid" + view)
         elif sep:
             pair = (host + ">::paint::paint" + view, host + ">::paint::valid" + view)
         else:

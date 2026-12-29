@@ -52,6 +52,31 @@ class ParentBudget(unittest.TestCase):
             stack.check_parent(self.tip, self.parent)
 
 
+class ComparisonCallbacks(unittest.TestCase):
+    def test_settings_binds_both_callbacks_for_its_own_view(self):
+        host = "<xp_ffi::app::settings::NativeHost as xp_ui::settings::root::Host>"
+        view = "::<crust_app::settings_widgets::root::rows::Rows<xp_ffi::app::settings::NativeHost>>"
+        owner = host + "::paint" + view
+        binding = "<xp_ffi::app::scene::painter::Binding>::new"
+        callers = [owner, stack.KO_PRESENT, "xp_ffi::app::startup::present", "xp_ffi::app::transfer::paint::prepare",
+                   "<xp_ffi::app::dialog::NativeHost as Host>::paint::<View>",
+                   "<xp_ffi::app::dialog::NativeHost as Host>::paint::<Empty>",
+                   "<xp_ffi::app::keyboard::NativeHost as Host>::paint::<Keys>",
+                   "<xp_ffi::app::network_modes::NativeHost as Host>::paint"]
+        image = stack.Image.__new__(stack.Image)
+        image.blocks = dict.fromkeys(callers, f"entry:\n  jal 80 <{stack.SIMPLE}>")
+        image.frame = {stack.SIMPLE: 0}
+        paint, valid = stack.simple_owners(image)[owner]
+        for callback, name in ((paint, "paint"), (valid, "valid")):
+            with self.subTest(name=name):
+                load = "entry:\n  addi a5,a5,-12 # 80 "
+                image.blocks[owner] = load + f"<{binding}::{name}{view}>"
+                self.assertTrue(image.initializer(owner, callback))
+                image.blocks[owner] = load + f"<{host}::paint::{name}{view}>"
+                with self.assertRaises(AssertionError):
+                    image.initializer(owner, callback)
+
+
 class PreparedCalls(unittest.TestCase):
     def prove(self, block=False, cursor=False):
         def body(*ops):

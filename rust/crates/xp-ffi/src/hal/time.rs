@@ -11,14 +11,6 @@ pub struct Services {
     set_time: unsafe extern "C" fn(i64),
 }
 #[no_mangle]
-pub unsafe extern "C" fn xp_hal_time_raise(floor: *mut i64, value: i64) -> i64 {
-    let Some(floor) = floor.as_mut() else {
-        return 0;
-    };
-    *floor = (*floor).max(value);
-    *floor
-}
-#[no_mangle]
 pub unsafe extern "C" fn xp_hal_time_init(services: *const Services) -> bool {
     let Some(s) = services.as_ref() else {
         return false;

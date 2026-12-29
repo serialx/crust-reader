@@ -35,11 +35,6 @@ pub unsafe fn usb_run(
     );
 }
 /// # Safety
-/// State is aligned and live for this call.
-pub unsafe fn usb_prevent_sleep(state: *const usb::State) -> u8 {
-    unsafe { state.as_ref() }.map_or(0, |s| u8::from(s.prevent_sleep()))
-}
-/// # Safety
 /// Commands are exclusively writable and disjoint from descriptors. Text
 /// callbacks retain no pointers and perform no mutation of the descriptors.
 pub unsafe fn usb_view(

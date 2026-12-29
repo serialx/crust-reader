@@ -19,13 +19,6 @@ pub unsafe extern "C" fn xp_ui_network_usb_run(
     unsafe { ffi::usb_run(state, services, event, input, home) }
 }
 /// # Safety
-/// State is aligned and live for the call.
-#[no_mangle]
-#[inline(never)]
-pub unsafe extern "C" fn xp_ui_network_usb_prevent_sleep(state: *const usb::State) -> u8 {
-    unsafe { ffi::usb_prevent_sleep(state) }
-}
-/// # Safety
 /// All descriptors are aligned and disjoint; commands are exclusively writable.
 /// Text callbacks borrow resources for this call without retaining pointers.
 #[no_mangle]

@@ -101,12 +101,6 @@ fn version(v: &[u8], out: &mut [u32; 3]) -> bool {
     }
     p == v.len()
 }
-/// # Safety
-/// Input spans are readable for their lengths.
-#[no_mangle]
-pub unsafe extern "C" fn xp_plugin_root(s: Span) -> bool {
-    root_path(s.bytes())
-}
 fn root_path(path: &[u8]) -> bool {
     ROOTS.iter().any(|root| root.to_bytes() == path)
 }

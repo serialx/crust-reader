@@ -19,6 +19,13 @@ For unit comparisons below, a screen family that runs on the host may use
 a parent pair. Until that family has recordings, all present checks apply.
 Keep parent pairs for bisection.
 
+A recording or a host row is evidence for output only. It covers panel
+bytes and their order, refresh kinds and counts, card files and network
+bytes. It gives no evidence for heap, stack, image size, static RAM, speed
+or binary identity. Compare image size, static RAM and stack with the
+parent's build. Compare heap and speed with a parent pair. Reproduce a
+failure on the parent before you call it inherited.
+
 | Tier | Who and when | Checks |
 | --- | --- | --- |
 | Unit | The worker on every unit, against the task parent | Formatting, Rust tests, the default host test lane, the `default` build with image size and static RAM, the [port gate](../../scripts/rust_ports/README.md), the stack audit with no ceiling raised, a focused X3 emulator comparison and heap numbers on affected screens. For a change specific to one board family, also build one profile of that family. A unit that changes Rust sources also runs the [feature checks](#feature-checks) of every board. |
@@ -406,7 +413,7 @@ at least once, and each group at least once on each board.
 - **This is weaker than the full matrix.** A fault that needs a rare
   combination of state and no new code can pass the step and appear only at
   the release. The supplement families (launch, update, sleep, wake, web and
-  the others) have only 51 lane cases, which reach each recorded function once.
+  the others) have only the cases of the lane set, which reach each recorded function once.
   If you do not name a family, only its guards, lane cases and slice run. The
   selector prints the runner of each case. Do not skip the lane cases. The rules above for service, session,
   timing, sleep, power and storage changes still apply: name those families.
@@ -639,6 +646,16 @@ harnesses supply the observations for specific workloads.
 Preserve ordinary screen behaviour and pixels. Keep native reference sources as test-only
 text outside include paths and remove unused copies.
 See `test/simple_screen_wire/verify.py:151`.
+
+Where a screen family has recordings, they are its output reference.
+Timing comparisons, paced inputs, release bursts, hardware sessions and
+diagnostic builds stay live comparisons with the parent. Remove a family's
+frozen C++ comparison base and its test features only in the unit that
+moves the family, after its cases pass against the recordings
+([decision 4](../../docs/decisions/04-recordings.md)). Shared clients of
+a reference, the paragraph goldens, the text shaping references and the UI
+comparisons stay until reference data exists for them. A recording never
+replaces a physical check.
 
 When a change moves frozen results on purpose, update them in the same
 unit, in a commit of their own. This includes pictures, digests and golden

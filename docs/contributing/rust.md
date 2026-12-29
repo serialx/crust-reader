@@ -241,6 +241,18 @@ covering exactly those additions per counter, even when the total falls.
 `step` reads committed cards. A new port contract pair always counts as new.
 Verify the port inventory on the linked image.
 
+When `check` or `update` refuses a rise that your task card expects, add
+the allowance card. When a changed body replaces a deleted one in the same
+crate, a replacement card under `scripts/rust_ports/replacements/` credits
+that pair only if the totals of the crate and of production do not rise.
+Do not edit the lock by hand, lower a guard or skip the stage. The port
+locks and the ratchet answer different questions. A port lock rejects
+every new root, pair or slot and every stale entry on the linked image.
+An addition needs its policy line and a reviewed lock diff. The ratchet
+counts source sites. An allowance card admits a rise, and the coordinator
+judges the totals once per step. An allowance card never silences a port
+lock. A passing port gate never admits a counter rise.
+
 Both `check` and `update` credit each identical move only to its destination
 file and counter. Otherwise, existing production file counts cannot rise. New
 production files start at zero exports, named C functions and function-pointer

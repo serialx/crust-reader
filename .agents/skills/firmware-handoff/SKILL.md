@@ -25,6 +25,8 @@ description: Check a change that can affect the firmware or its build against it
 3. **Numbers.** Build the parent the same way and give before and after:
    image size, static RAM, stack routes that changed, and heap numbers on
    the affected screens. Give a one-line reason for each increase.
+   Recordings cover output only. Size, memory and speed
+   [still need the parent](../../rules/testing-debugging.md#firmware-checks).
 4. **Hardware list.** Write a short checklist for the maintainer: the
    steps, the expected result and what a failure looks like. Mark it as
    not yet run unless the task included a device pass.

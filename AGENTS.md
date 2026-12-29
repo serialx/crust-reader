@@ -87,6 +87,8 @@ For a screen family that runs on the host, a unit may use
 [reference recordings](docs/decisions/04-recordings.md) in place of a
 parent pair. Until that family has recordings, the checks below apply
 unchanged.
+A recording is evidence for output only. Size, memory and speed
+[still need the parent](.agents/rules/testing-debugging.md#firmware-checks).
 
 Pick the row that matches the files you changed. Commands are in
 [verification](.agents/rules/testing-debugging.md).
@@ -152,6 +154,10 @@ With a coordinator, the unit worker reports each batch check as
 “not run in this unit, run at the batch tier”. If a person gives you a
 task directly without a coordinator, run both tiers against the task
 parent. Nobody else will run the batch tier.
+You then also judge the counters and the image size of your change against
+the task parent and report them to that person. When a host row or a
+recording differs, reproduce the difference with a parent pair on the
+emulator before you attribute it.
 
 Rust tests and host tests may run while a PlatformIO build runs or waits.
 Run emulator comparisons in parallel, including real loopback
@@ -180,6 +186,9 @@ Commit, then report in this form:
 
 The coordinator's digest to the maintainer has the same four parts, in
 short form, and ends with the veto line `revert <task>`.
+Report image growth for a step in two lines, each with its reason. Give
+temporary growth (code that exists twice while a family moves) and lasting
+growth separately ([decision 5](docs/decisions/05-budgets.md)).
 
 ## Find the relevant rules
 

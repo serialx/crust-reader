@@ -601,6 +601,10 @@ Preserve ordinary screen behaviour and pixels. Keep native reference sources as 
 text outside include paths and remove unused copies.
 See `test/simple_screen_wire/verify.py:151`.
 
+When a change moves frozen results on purpose, update them in the same
+unit, in a commit of their own. This includes pictures, digests and golden
+files under `test/`. Show in the hand-back that only the intended part moved.
+
 Accept only a known timestamp field inside each run’s own save interval, inclusive after
 rounding both endpoints down to whole seconds. Keep the raw difference and require every
 other byte, name and screenshot to match.

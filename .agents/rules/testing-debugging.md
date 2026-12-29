@@ -327,6 +327,14 @@ all affected styles for layout, metrics, fonts and installation. Include
 real transfers for changed service flows and ordered effects for persistence.
 Keep explicit card cases. Report a source line for every reduced dimension.
 
+**Before a move.** A unit that moves code into another function, file,
+crate or language first shows which cases execute the lines that it will
+move. Do this on the parent image, before the move. List the functions
+that hold those lines. For each one name a case that executes it, or a
+host test. For a function that nothing executes, add a case or a test in
+a first commit of the unit, or name it in the hand-back with the reason.
+Then move the code. The list after the change stays required at both tiers.
+
 **Step.** Recompute that union on the stack, including joins. Repeat its
 cases, or the core plan below, against the previous confirmed step. Always include the fixed
 [guard actions](../../test/ui_screens/guards.json) and the rotating slice.

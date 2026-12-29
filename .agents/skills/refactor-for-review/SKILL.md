@@ -36,6 +36,8 @@ Keep each change small enough to verify against its parent. Follow [scope](../..
   topological pass, and land it separately, not as a rider on a feature.
 - Match the surrounding code: comment density, naming, idiom. The diff should
   read like the file, not like a different author.
+- Before you move code, follow
+  [coverage before a move](../../rules/testing-debugging.md#case-selection).
 
 ## Decompose oversized units
 

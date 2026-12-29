@@ -299,7 +299,7 @@ for op in ["HalStorage::mkdir(char const*, bool)", "HalStorage::writeFile(char c
 if rust_sleep:
     from rust_sleep import measure
     measure(work, f, g, body, indirect, phys, entry, binding, site_filter, ptr, report, rows, ev, out,
-            gh_release=gh_release)
+            witness=witness, gh_release=gh_release)
     sys.exit(0)
 
 

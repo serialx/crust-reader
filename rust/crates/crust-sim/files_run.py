@@ -9,7 +9,9 @@ import ledger
 import settings_run
 
 STOCK = [f"x3-o0-d{dark}-{group}" for dark in (0, 1) for group in ("empty-files", "files-sort")]
-CASES = STOCK + [f"x3-o0-d{dark}-{group}" for dark in (0, 1) for group in ("files-folder", "files-delete")]
+CASES = STOCK + [f"x3-o0-d{dark}-{group}" for dark in (0, 1) for group in (
+    "files-folder", "files-delete", "files", "files-t0", "files-t2", "files-t3",
+)]
 
 
 def digest(path):

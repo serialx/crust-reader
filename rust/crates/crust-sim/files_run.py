@@ -1,4 +1,4 @@
-"""Check the four stock X3 Files cases against a fresh, independent chip recording."""
+"""Check stock X3 Files cases against a fresh, independent chip recording."""
 import argparse
 import hashlib
 from pathlib import Path
@@ -8,7 +8,8 @@ import tempfile
 import ledger
 import settings_run
 
-CASES = [f"x3-o0-d{dark}-{group}" for dark in (0, 1) for group in ("empty-files", "files-sort")]
+STOCK = [f"x3-o0-d{dark}-{group}" for dark in (0, 1) for group in ("empty-files", "files-sort")]
+CASES = STOCK + [f"x3-o0-d{dark}-files-folder" for dark in (0, 1)]
 
 
 def digest(path):
@@ -70,9 +71,9 @@ def main():
     parser.add_argument("--runs", type=int, choices=(1, 2), default=2)
     parser.add_argument("cases", nargs="*")
     args = parser.parse_args()
-    names = args.cases or CASES
+    names = args.cases or STOCK
     if not set(names) <= set(CASES):
-        parser.error("only the four read-only X3 Files rows are supported")
+        parser.error("expected stock X3 Files rows")
     args.batch = args.recordings / "slice-p"
     args.cards = args.recordings / "cards"
     args.samples = args.recordings

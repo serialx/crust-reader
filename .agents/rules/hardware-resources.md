@@ -35,7 +35,15 @@ Inspect the map and compare symbols with `nm -S --size-sort` and `size`
 
 Report each unit's own code: the functions and data that it adds, changes
 or removes. The raw image also moves by 1 to 3 KB in code that a unit did not
-touch, because call lengths and inlining choices change. Once per integration
+touch, because call lengths and inlining choices change. A stack bound can
+move in the same way, in source that the unit did not change. The unit
+does not steer the compiler on its own to win such bytes back. Do not shape
+the source, add attributes or reorder code for this purpose. Name the keys,
+the frames and the cause in the hand-back. The limits and ceilings of the
+audit still decide. Report a rise that passes them. Stop and ask if a rise
+fails them.
+
+Once per integration
 step the coordinator judges the border counters and compares each raw
 `gh_release` image with its ceiling. X3/X4 must stay within the
 budget, which is 5,446,960 bytes. See [decision 5](../../docs/decisions/05-budgets.md)

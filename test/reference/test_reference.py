@@ -70,6 +70,42 @@ def fixture(folder):
     return root
 
 
+class BootRestamp(unittest.TestCase):
+    def setUp(self):
+        self.old = {key: pair[0] for key, pair in tool.TOOLS66.items()}
+        self.new = {key: pair[1] for key, pair in tool.TOOLS66.items()}
+        self.index = dict(producers=self.old, cases=['x3-o0-d0-boot', 'x3-o0-d1-boot',
+                                                    NAME, NAME.replace('d0', 'd1')])
+        self.proof = set(self.index['cases'][:3])
+
+    def test_reviewed_change_requires_both_boot_cases_and_all_groups(self):
+        with patch.object(rec, 'producers', return_value=self.new):
+            with self.assertRaisesRegex(ValueError, 'at least 60'):
+                tool.restamp(self.index, self.proof)
+            with patch.object(tool, 'MIN_PROOF', 1):
+                tool.restamp(self.index, self.proof)
+                with self.assertRaisesRegex(ValueError, 'missing required cases.*d1-boot'):
+                    tool.restamp(self.index, self.proof - {'x3-o0-d1-boot'})
+                with self.assertRaisesRegex(ValueError, 'every group'):
+                    tool.restamp(self.index, self.proof - {NAME})
+
+    def test_other_producer_change_requires_every_case(self):
+        for change in ({'fault.py': '0' * 64}, {'capture.py': '1' * 64}):
+            with patch.object(rec, 'producers', return_value=self.new | change), patch.object(tool, 'MIN_PROOF', 1):
+                with self.assertRaisesRegex(ValueError, 'missing required cases.*d1-empty-files'):
+                    tool.restamp(self.index, self.proof)
+                tool.restamp(self.index, set(self.index['cases']))
+
+    def test_boot_reach_follows_the_fault_in_the_suite(self):
+        suite = copy.deepcopy(rec.core_set.suite())
+        group = next(g for g in suite['groups'] if g['id'] == 'empty-files')
+        group['fault'] = 'boot-exit'
+        with (patch.object(rec.core_set, 'suite', return_value=suite),
+              patch.object(rec, 'producers', return_value=self.new)):
+            with self.assertRaisesRegex(ValueError, 'missing required cases.*d1-empty-files'):
+                tool.restamp(self.index, self.proof)
+
+
 class Reference(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()

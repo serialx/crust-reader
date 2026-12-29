@@ -163,14 +163,23 @@ def add(index, name, root, parts, store):
                                 contract=rec.contracts.contract_hash(contract, 'x3'), parts=keys)
 
 
-# Only this reviewed transition has bounded reach. In capture.py the chapter
-# check only runs for reader-index-failed. The stock run_with_breakpoint
-# caller never supplies "after", so it cannot enter fault.py's changed arm.
+# The chapter check in capture.py only runs for reader-index-failed.
+# The stock run_with_breakpoint caller never supplies "after", so it
+# cannot enter fault.py's changed arm.
 PIC58 = {
     'capture.py': ('3dbc80ac281eef97b2227b22429973cf8f82c54916dd05752c80400a9fde1841',
                    '75ec043a6903d3c646e6602f7c57dea67a41a558ab318d79ab8a1c50869412b6'),
     'fault.py': ('4a508cb5df859d643b75425afef61463574ae1e69614229e988b3a33c8784ca6',
                  'f34ce6786377ffee745cb5c5cce04db1a714e066246c4855504eeacf143042a4'),
+}
+# Only boot-exit splits the last heap command from the CLI script. The
+# receipt worker binds boot_heap for every fault, but only Boot uses it.
+# The extra X4 refresh check cannot run in this X3 index.
+TOOLS66 = {
+    'fault.py': ('f34ce6786377ffee745cb5c5cce04db1a714e066246c4855504eeacf143042a4',
+                 '1b120ecc39b9f54ec93ab1c4eb80e228f87b567324f785bde997dfa26fa91b9c'),
+    'receipts.py': ('ceac7c9de3aa74647f0825565676bbada1c0dfcabe64b82e86360a9ccdae09ab',
+                    'c4c190e8d19a8124f2132a9e1e322aa09d3b0f195208ef36d27bf0d4081d5a5f'),
 }
 MIN_PROOF = 60
 
@@ -220,6 +229,9 @@ def restamp(index, names, migration=None):
     required = set(index['cases'])
     if changes == PIC58 or not changes:
         required = {n for n in required if group(n) == 'reader-index-failed'}
+    elif changes == TOOLS66:
+        required = {name for name, selection in rec.receipts.selections(required)
+                    if selection[0].get('fault') == 'boot-exit'}
     missing = required - names
     if missing:
         raise ValueError(f'missing required cases: {sorted(missing)}')

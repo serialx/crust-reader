@@ -147,7 +147,9 @@ run `python3 test/reference/reference.py restamp DIR` with fresh step 57 receipt
 directories (one or more, without case filters). The comparison rules above still apply.
 Supply every indexed case unless the exact change has a reviewed caller analysis.
 For PIC58, supply one case per group in the group list and every indexed
-`reader-index-failed` case. The minimum is always 60. A successful proof records
+`reader-index-failed` case. For TOOLS66, supply one case per group and every
+indexed case whose group has the `boot-exit` fault. The minimum is always 60.
+A successful proof records
 the old and new keys, count and SHA-256 of the sorted JSON array of case names.
 
 The wire observer key covers `wire.c` and all headers it uses from the

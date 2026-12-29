@@ -18,15 +18,17 @@ class ExerciseTests(unittest.TestCase):
     def test_source_reach_and_machines(self):
         data = json.loads((select_cases.HERE / 'coverage.json').read_text())
         paired = select_cases.paired_cases
-        cases = set(exercise.CASES) - {settings.X4_SLEEP, settings.PNG_X4}
+        x4 = [settings.X4_SLEEP, settings.FALLBACK_X4, settings.PNG_X4]
+        cases = set(exercise.CASES) - set(x4)
         self.assertEqual(set(paired(set(), data, 'full', ['x3'])), cases)
         self.assertEqual(set(paired(set(), data, 'core', ['x3'])), cases)
-        self.assertEqual(paired(set(), data, 'full', ['x4']), [settings.X4_SLEEP, settings.PNG_X4])
+        self.assertEqual(paired(set(), data, 'full', ['x4']), x4)
         self.assertEqual(set(paired(set(), data, 'core', ['x3', 'x4'])), set(exercise.CASES))
         self.assertFalse(paired({'README.md'}, data, 'cases', ['x3']))
         for path, expected in (
             ('rust/crates/xp-ffi/src/app/epub/children/text.rs',
-             [settings.SPACING, settings.TEXT_SLEEP, settings.BOOK_SLEEP, settings.MENU_SLEEP, settings.PNG_X3]),
+             [settings.SPACING, settings.TEXT_SLEEP, settings.BOOK_SLEEP, settings.MENU_SLEEP,
+              settings.PNG_X3, settings.FALLBACK_X3]),
             ('rust/crates/xp-ffi/src/app/settings/section.rs',
              [*exercise.PICTURES, settings.DICTIONARY, settings.POST, settings.TRANSFER, settings.UPDATE]),
             ('rust/crates/xp-ffi/src/app/settings/section/edits.rs', [*exercise.PICTURES, settings.DICTIONARY]),
@@ -70,6 +72,16 @@ class ExerciseTests(unittest.TestCase):
                     self.assertEqual(steps[steps.index('heap:popup') + 1:steps.index('shot:selected')],
                                      ['press:down', 'press:confirm', 'wait-quiet:2'])
                     self.assertIn('press:back', steps[steps.index('heap:selected'):steps.index('shot:again')])
+
+    def test_cover_transparent_uses_a_book_without_a_cover(self):
+        for case in (settings.FALLBACK_X3, settings.FALLBACK_X4):
+            with self.subTest(case=case), tempfile.TemporaryDirectory() as folder:
+                root = Path(folder)
+                assets, _ = exercise.prepare(case, root, 18080)
+                self.assertEqual(json.loads((root / 'settings.json').read_text())['sleepScreen'], 8)
+                book = next(path for path, _ in assets if path.name == 'Oracle.epub')
+                with zipfile.ZipFile(book) as epub:
+                    self.assertNotIn(b'cover', epub.read('book.opf'))
 
     def test_transparent_sleep_rejects_a_missing_page(self):
         with tempfile.TemporaryDirectory() as folder, patch('presentation_faults.page_kept', return_value=False):

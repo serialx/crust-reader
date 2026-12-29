@@ -15,7 +15,9 @@ BOOK_SLEEP = 'exercise/x3-text-sleep-book-font'
 X4_SLEEP = 'exercise/x4-text-sleep'
 PNG_X3 = 'exercise/x3-text-sleep-png'
 PNG_X4 = 'exercise/x4-text-sleep-png'
-SLEEP = (TEXT_SLEEP, MENU_SLEEP, BOOK_SLEEP, X4_SLEEP, PNG_X3, PNG_X4)
+FALLBACK_X3 = 'exercise/x3-text-sleep-no-cover'
+FALLBACK_X4 = 'exercise/x4-text-sleep-no-cover'
+SLEEP = (TEXT_SLEEP, MENU_SLEEP, BOOK_SLEEP, X4_SLEEP, PNG_X3, PNG_X4, FALLBACK_X3, FALLBACK_X4)
 
 # CrossPoint 2.1.0 has no Crust cache. The old Text Settings fallback stopped
 # before conversion. Successful PNG sleep must add exactly the copy made by
@@ -174,7 +176,9 @@ def sleep_card(case, root):
     if case in PNG_SLEEP:
         kind = '-png:rgba-' + PNG_SLEEP[case][0]
     assets = fixtures.prepare(root, 'reader+overlay' + kind)
-    config = dict(sleepScreen=7, readerMenuStyle=0, orientation=0, dictionaryName='Oracle')
+    # Cover + Transparent falls back to Transparent for the coverless Oracle EPUB.
+    mode = 8 if case in (FALLBACK_X3, FALLBACK_X4) else 7
+    config = dict(sleepScreen=mode, readerMenuStyle=0, orientation=0, dictionaryName='Oracle')
     if case in PNG_SLEEP:
         suite = json.loads((capture.HERE / 'screens.json').read_text())
         config = dict(suite['settings'], screenInverted=0, **config)

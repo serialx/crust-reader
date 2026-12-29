@@ -134,6 +134,8 @@ checks plus full static analysis (`pio check`), every board profile in the
 CI matrix, device_control, the comparison port gate and the
 [step cases](.agents/rules/testing-debugging.md#case-selection) with paired
 heap. Run `python3 scripts/check_cached_build.py` once per step.
+Run the mutation lane when a unit of the step changes an owner that it
+tests or a sensitivity harness, and once before each release or RC.
 Compare with the previous confirmed step. If a shared file changed,
 these cases are the coverage core set and not the full matrix. This check
 is weaker, also for the changed files' own groups: name those groups or

@@ -23,7 +23,7 @@ Keep parent pairs for bisection.
 | --- | --- | --- |
 | Unit | The worker on every unit, against the task parent | Formatting, Rust tests, the default host test lane, the `default` build with image size and static RAM, the [port gate](../../scripts/rust_ports/README.md), the stack audit with no ceiling raised, a focused X3 emulator comparison and heap numbers on affected screens. For a change specific to one board family, also build one profile of that family. |
 | Join | The worker that puts several finished units on one branch | Builds, formatting, Rust and host tests, the stack audit, the port gate, the strict ratchet check on the join tip (`python3 scripts/idiom_ratchet.py check`), the [ratchet step check](../../scripts/rust_ports/README.md#moving-rust-code-between-crates) from the previous confirmed step (`python3 scripts/idiom_ratchet.py step BASE HEAD`), which judges each first-parent merge as its own segment, and an emulator comparison only of the screen groups that two or more of its units touch, plus anything a conflict resolution changed |
-| Batch | The coordinator's preparation and integration workers once per integration step, on the stacked commits | All unit checks plus [full static analysis](#code-quality), every board profile in the CI matrix, device_control, the [comparison image](#comparison-image) with its port gate and its stack audit, and [step cases](#case-selection) with paired heap. Run `python3 scripts/check_cached_build.py` once per step. Qualify the full set before release or RC. |
+| Batch | The coordinator's preparation and integration workers once per integration step, on the stacked commits | All unit checks plus [full static analysis](#code-quality), every board profile in the CI matrix, device_control, the [comparison image](#comparison-image) with its port gate and its stack audit, and [step cases](#case-selection) with paired heap. Run `python3 scripts/check_cached_build.py` once per step. Qualify the full set before release or RC. Run the [mutation lane](#code-quality) when a unit of the step changes an owner that it tests or a sensitivity harness, and once before a release or RC. |
 
 A join does not repeat the cases each unit already ran. Start the batch
 tier on the join commit at once. The accepted cost: a fault from the
@@ -81,6 +81,12 @@ Name the `ui_screens` test and the number of tests that it ran in the
 result of the lane. Report a lane configured with
 `-DCRUST_TEST_ALLOW_NO_PILLOW=ON` as `ui_screens discovery not run`.
 It does not count as a passed default lane.
+
+The default lane excludes the mutation lane
+(`test/run_host_tests.sh mutation build/test`). Run the mutation lane at
+the batch tier when a unit of the step changes an owner tested by a test
+with the label `mutation`, or a sensitivity harness. Run the whole lane
+once before a release or RC. Report the number of its tests.
 
 At the batch tier run full static analysis in a clean checkout of the same
 revision. The command is [pio_check.py](../../scripts/pio_check.py), which runs

@@ -377,6 +377,7 @@ pub(in crate::app) unsafe fn header(
     let mut owned;
     // The sleep copy must reproduce the same icon and battery operations as
     // the displayed Library. Only the live header can lend scratch or publish hits.
+    let record = library;
     let mut publish = None;
     let mut frame = if let Source::Library(hits, first) = source {
         if first {
@@ -480,7 +481,7 @@ pub(in crate::app) unsafe fn header(
                     layout.search,
                     layout.refresh,
                     library,
-                    library,
+                    record,
                 );
                 if layout.trailing.rect.w > 0 && layout.trailing.rect.h > 0 {
                     text_paint::paint(
@@ -493,7 +494,7 @@ pub(in crate::app) unsafe fn header(
                     text_paint::paint(c, clip, abi::Text::from_bytes(title));
                 }
                 if let Some(rect) =
-                    layout.battery(reading.percentage, reading.charging != 0, library, |cmd| {
+                    layout.battery(reading.percentage, reading.charging != 0, record, |cmd| {
                         crate::app::scene::shape(&cmd)
                     })
                 {

@@ -15,10 +15,17 @@ required-features = ["app-test"]
 default = ["app-test"]
 app-test = []
 
-[dev-dependencies]
+[lib]
+# Build the real settings save and load modules outside cfg(test).
+test = false
+doctest = false
+
+[dependencies]
 crust-app = { path = "../../crates/crust-app" }
 xp-ui = { path = "../../crates/xp-ui" }
 xp-core = { path = "../../crates/xp-core" }
+
+[dev-dependencies]
 xp-layout = { path = "../../crates/xp-layout" }
 
 [lints.rust]

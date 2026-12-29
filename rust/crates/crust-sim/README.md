@@ -16,7 +16,8 @@ Use the same Rust toolchain and Python environment as the host tests.
 Set `CRUST_SIM_QUICK=1` for incremental edits. This disables LTO, debug
 info and optimization for the local archive. CTest uses the release build.
 
-The probe starts with the firmware font registry constructor. It mounts
+The probe initializes the shaping mutex before the font registry so the
+mutex lives through registry teardown. The probe then mounts
 the case card, samples the X3 inputs and starts the app and display. The
 firmware draws the splash and Home in the same process. The archive build
 alone receives `crust_shipping`, the X3 features and the firmware log
@@ -139,3 +140,23 @@ immediately after each picture, before its closing mark. Those rows stop
 on the keyboard. The launch rows press Back to cancel. Neither submits a
 new name. The delete rows do write to the card. The comparison checks all
 sectors against the recorded final image on every run.
+
+## Broken-book recordings
+
+Pass the recorded names to the stock Files runner. For example, with
+the same directory layout as above, run the default theme in both polarities.
+
+```sh
+python3 rust/crates/crust-sim/files_run.py --tools "$SIM" --heap 259144 \
+  --build "$ORACLE" --recordings "$BOOKS" x3-o0-d0-broken-book x3-o0-d1-broken-book
+```
+
+The runner also accepts suffixes `-t0`, `-t2`, `-t3` and `-t4`. Grid uses
+the Settings injection. The Reader opens the nine-byte `/Broken.epub`
+from the card. The shipping ZIP code rejects it and the app returns Home.
+The checks include the cache directory, the state file and unused space.
+
+The heap snapshot in the Reader logs uses the configured contiguous
+budget as an upper bound for both values. It does not subtract live
+allocations. A page that uses the snapshot to choose a CSS strategy
+needs a live reading. These rows stop before page layout.

@@ -28,6 +28,10 @@ void HalFile::rewindDirectory() { directoryRewind(&impl->slot); }
 size_t HalFile::position() const { return cardPosition(&impl->slot); }
 bool HalFile::hasReadError() const { return impl && cardReadError(&impl->slot); }
 bool HalFile::seekSet(size_t offset) { return cardSeek(&impl->slot, offset); }
+size_t HalFile::size() {
+  call("HalFile::size");
+  return static_cast<uint32_t>(fileSize64());
+}
 uint64_t HalFile::fileSize64() { return impl ? cardFileSize(&impl->slot) : 0; }
 uint32_t HalFile::modificationTime() { return impl ? cardModified(&impl->slot) : 0; }
 bool HalFile::close() {
@@ -48,6 +52,17 @@ HalFile HalStorage::open(const char* path, oflag_t mode) {
   if (!xp_native_sd_directory_open(&file.impl->slot, path)) file.impl.reset();
   return file;
 }
+bool HalStorage::openFileForRead(const char*, const char* path, HalFile& file) {
+  call("HalStorage::openFileForRead");
+  file = open(path, O_RDONLY);
+  return bool(file);
+}
+bool HalStorage::openFileForWrite(const char*, const char* path, HalFile& file) {
+  call("HalStorage::openFileForWrite");
+  file.impl = std::make_unique<HalFile::Impl>();
+  if (!cardOpenWrite(&file.impl->slot, path)) file.impl.reset();
+  return bool(file);
+}
 bool HalStorage::exists(const char* path) { return cardExists(path); }
 
 bool HalStorage::remove(const char* path) { return cardRemove(path); }
@@ -64,8 +79,8 @@ bool String::concat(const char* bytes, size_t size) {
 #undef xp_store_write
 extern "C" void xp_store_mkdir();
 extern "C" bool xp_store_write(const char*, const std::string*);
-bool HalStorage::mkdir(const char* path, bool) {
-  check(!std::strcmp(path, "/.crosspoint"), "mkdir");
+bool HalStorage::mkdir(const char* path, bool parents) {
+  if (std::strcmp(path, "/.crosspoint")) return cardMkdir(path, parents);
   xp_store_mkdir();
   return exists(path);
 }

@@ -203,6 +203,15 @@ uint32_t cardModified(XpSdFileSlot* slot) {
 bool cardClose(XpSdFileSlot* slot) { return handle(slot)->close(); }
 bool cardRemove(const char* path) { return volume.remove(path); }
 bool cardRename(const char* from, const char* to) { return volume.rename(from, to); }
+bool cardOpenWrite(XpSdFileSlot* slot, const char* path) {
+  auto& file = *handle(slot);
+  file = volume.open(path, O_RDWR | O_CREAT | O_TRUNC);
+  return bool(file);
+}
+bool cardMkdir(const char* path, bool parents) {
+  call("cardMkdir");
+  return volume.mkdir(path, parents);
+}
 bool cardRmdir(const char* path) { return volume.rmdir(path); }
 
 // Mirror SDCardManager::removeDir. Keep the same name limit and stop on

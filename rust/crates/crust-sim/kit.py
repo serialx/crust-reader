@@ -11,6 +11,8 @@ NATIVE = HERE / "native"
 SOURCES = """
 src/components/themes/BaseTheme.cpp
 src/CrossPointSettings.cpp
+src/CrossPointState.cpp
+src/OpdsBrowserStores.cpp
 lib/Serialization/PersistableStore.cpp
 src/components/SimpleScreenPresentation.cpp
 src/activities/boot_sleep/SleepRows.cpp
@@ -63,6 +65,8 @@ src/FontShaping.cpp
 # The resource units also define unrelated reader, book and network entry
 # points. Keep those private to the kit. Rust still lands on a named stop.
 PRIVATE = """
+xp_credential_lock xp_credential_loaded xp_credential_encoded xp_strings_init xp_strings_drop xp_strings_clear
+xp_strings_grow xp_strings_move xp_strings_erase xp_strings_at xp_strings_assign
 xp_qr_bitmap_failure xp_qr_scratch_failure
 xp_panel_toggle xp_panel_brightness xp_panel_warmth xp_panel_has_warmth xp_panel_has_touch
 xp_panel_set_warmth xp_panel_promote xp_panel_log
@@ -77,13 +81,15 @@ xp_home_read xp_home_release_parser xp_home_seek xp_home_size xp_home_xtc
 xp_native_button_home xp_native_font_diagnostic
 xp_native_header_clock xp_native_pending_baseline xp_native_prepared_close
 xp_native_prepared_lines xp_native_prepared_open xp_native_prepared_reserve xp_native_reader_white
-xp_native_screen_replace_pending xp_native_shape_can_map xp_native_shape_log xp_native_shape_map
-xp_native_shape_unmap xp_native_source_forget xp_native_toolbar_prepare
+xp_native_shape_can_map xp_native_shape_log xp_native_shape_map
+xp_native_shape_unmap xp_native_toolbar_prepare
 xp_prepare_join_network xp_reader_battery xp_reader_charging xp_reader_format_clock
 xp_reader_shared_back xp_reader_status_offset
 xp_store_mkdir xp_store_log xp_store_acquire xp_store_release xp_store_exists xp_store_read xp_store_write xp_store_init xp_store_destroy
 """.split()
 TO_KIT = """
+xp_strings_read xp_state_record xp_state_save_begin xp_state_save_end
+xp_native_screen_replace_pending xp_native_source_forget
 xp_native_splash_adopt fiFontMalloc fiFontFree
 xp_dialog_log xp_panel_orientation xp_native_font_cache_diagnostic
 xp_native_sleep_displayed xp_settings_hardware xp_settings_sd_usage xp_settings_save_begin xp_settings_save_end xp_native_simple_current
@@ -133,6 +139,21 @@ def board_flags(*generated):
     return cxx
 
 
+def protection_index(cxx, out):
+    # Only the file loan is used here. The rest of ProtectionHal.cpp
+    # needs the device package parser, WolfsslCrypto and cache manager.
+    source = (ROOT / "lib/Epub/ProtectionHal.cpp").read_text()
+    # Keep both size and alignment checks on the inline file slot.
+    start = source.index("static_assert(sizeof(HalFile)")
+    end = source.index('\nextern "C" bool xp_content_open(', start)
+    body = ('#include <HalStorage.h>\n#include <Epub/ReaderProtection.h>\n'
+            'namespace freeink::content {\nnamespace {\n' + source[start:end] + '}\n')
+    path = out / "ReaderProtectionIndex.cpp"
+    if not path.exists() or path.read_text() != body:
+        path.write_text(body)
+    return compile_object(cxx, path, out)
+
+
 def build(out, keys):
     fonts = out / "packed"
     script = ROOT / "lib/EpdFont/scripts/share_builtin_tables.py"
@@ -141,7 +162,7 @@ def build(out, keys):
     font = ROOT / "freeink-sdk/libs/font/FreeInkFont"
     allocator = compile_object(["clang", "-Os", f"-I{font}/include", "-DfiFontMalloc=kit_fiFontMalloc",
                                 "-DfiFontFree=kit_fiFontFree"], font / "src/FontAlloc.c", out)
-    return [allocator] + [compile_object(cxx, ROOT / path, out) for path in SOURCES]
+    return [allocator, protection_index(cxx, out)] + [compile_object(cxx, ROOT / path, out) for path in SOURCES]
 
 
 def traces(arch):

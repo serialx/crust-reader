@@ -1,0 +1,5 @@
+path	class	unsafe	exports	imports	gates	duty	callers
+rust/crates/xp-ui/src/settings/settings_ffi.rs	list ABI	30	0	0	0	Exclusive command scratch and live synchronous callbacks	Settings, BLE, KO, network modes, Updates, host fixtures
+rust/crates/xp-ffi/src/app/settings.rs	native host	38	0	2	15	Model and render locks exclude mutation while sampling layout and presenting the root	Settings, network modes, File Transfer
+rust/crates/xp-ffi/src/app/settings/painted.rs	frame loan	12	0	0	0	Layout callbacks expire before recording	Sections, BLE
+rust/crates/xp-ffi/src/app/settings/painted/recorded.rs	publication	15	5	0	0	Only a live arena and its recorded owner can rebuild the displayed source	Sections, BLE, dialog, sleep

@@ -22,6 +22,8 @@ import fault
 import fixtures
 import network_heap
 import opds_download
+import settings_pairs
+import stored_card
 
 sys.path.insert(0, str(capture.HERE.parent / 'panel_reference'))
 from reference import wire
@@ -233,7 +235,6 @@ def observe(name, root, cli):
         if name in exercise.PICTURES:
             result.update(exercise.check_picture(root, name, cli, shots, logs))
         if name == exercise.REPLAY:
-            import stored_card
             others, pictures = stored_card.split_screenshots(name, stored_card.record(root))
             if not pictures or any(path.startswith('/screenshots/') for path in others):
                 raise ValueError('Missing or unexpected saved screenshot')
@@ -300,8 +301,14 @@ def run(args, build, root, identity):
     if args.case.startswith('wake/'):
         cmd += ['--qemu-arg=-D', f'--qemu-arg={root}/sd.trace', '--qemu-arg=-trace',
                 '--qemu-arg=sdbus_command', '--qemu-arg=-trace', '--qemu-arg=ssi_sd_latency']
-    for path, target in assets:
-        cmd += ['--put', f'{path}={target}']
+    if args.case in settings_pairs.SLEEP:
+        # The book cache path in recent.json includes the EPUB's FAT timestamp.
+        image = root / 'input.img'
+        stored_card.seed(identity['cli'], image, assets)
+        cmd += ['--sd', str(image)]
+    else:
+        for path, target in assets:
+            cmd += ['--put', f'{path}={target}']
     with (root / 'stdout').open('w') as out, (root / 'stderr').open('w') as err:
         if args.case in exercise.CASES:
             exercise.run(args, cmd, build, root, out, err, run_web)

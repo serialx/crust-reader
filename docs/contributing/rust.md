@@ -191,6 +191,35 @@ During the redesign, report the ratchet results for each unit. The
 coordinator [judges the counters once per step](../decisions/05-budgets.md).
 A rise expected by the task card does not hold the unit.
 
+Report these production numbers before and after the unit. Use the names
+that the tool prints. Give the six site counters (`unsafe`, `exports`,
+`imports`, `raw_fields`, `fn_fields`, `extern_c_fns`), `unsafe_statements`,
+`unsafe_lines` and `largest_block`. Give `bare_ops` for each crate, the
+export caller groups (`native`, `rust`, `extern`, `tests`, `none`) and the
+count of each Clippy lint. A site counter may rise only when the task card
+expects the rise and a committed allowance card admits it.
+`unsafe_statements`, `unsafe_lines` and `largest_block` may rise only
+together with sites that an `unsafe` allowance card admits. A replacement
+card (`scripts/rust_ports/replacements/`) never admits a rise of these
+three. `bare_ops` may rise in a crate only with a card for a counter such
+as `bare_ops:xp-ffi`. CI compares it with the lock for equality. A name
+that enters the group `rust`, `extern`, `tests` or `none` needs a card for
+`export_rust`, `export_extern`, `export_tests` or `export_none`, respectively.
+No Clippy lint may rise, and no card admits that.
+[The port gate page](../../scripts/rust_ports/README.md#moving-rust-code-between-crates)
+describes the cards.
+
+Put one unsafe operation into one `unsafe` block, with its own `// SAFETY:`
+line that says why this operation is sound at this place. Do not send
+different unsafe operations through one block by an enum, a flag or a
+function pointer. Keep the explicit inner blocks inside an `unsafe fn` body.
+A task card may give expected counts. Report them as numbers. Treat them
+as budgets only if the card says so. A unit does not reshape code to reach
+one. When it misses one, it reports the difference and the reason.
+Moving an unsafe statement into a shared kernel file is no gain by itself.
+It is a gain when it removes a duplicate, or when a typed loan replaces a
+raw operand so that the caller has no proof duty left.
+
 Use `check` for the worktree. It requires an exact count lock for each file.
 Once the worktree matches HEAD, `check` sees no source changes, so use
 `step BASE HEAD` to review committed changes against the previous step.

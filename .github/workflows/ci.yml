@@ -254,9 +254,9 @@ jobs:
         with:
           python-version: '3.13'
 
-      # The full ui_screens suite needs Pillow in the configure Python (test/CMakeLists.txt:384-398).
-      - name: Install Pillow for the UI tool tests
-        run: python3 -m pip install Pillow==13.0.0
+      # CMake probes the configure Python for ui_screens and compare_firmware.
+      - name: Install Pillow and pyelftools for host tests
+        run: python3 -m pip install Pillow==13.0.0 pyelftools==0.33
 
       # Native oracles use the same library sources as platformio.ini.
       - name: Check out QRCode

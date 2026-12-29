@@ -340,7 +340,7 @@ class DeviceControl:
                 result = self.status()
         return result
 
-    def _capture_frame(self, previous=None):
+    def _capture_frame(self, previous=None, attempt=1):
         # A fresh STATE reply also drains the failed frame before a new request.
         state = self.wait_ready()
         if previous is not None:
@@ -348,6 +348,8 @@ class DeviceControl:
                 if key not in state or state[key] != previous.get(key):
                     raise ControlError("Screen changed during screenshot retry")
         self.claim()
+        if previous is not None:
+            print(f"Incomplete screenshot. Retrying request {attempt} of 3.", file=sys.stderr, flush=True)
         sent = self.api("/screenshot", {})
         self.last_command = {
             "command": "SCREENSHOT",
@@ -363,11 +365,12 @@ class DeviceControl:
                 if event.get("command_id") != sent["command_id"]:
                     continue
                 if event["type"] == "screenshot_error":
-                    if previous is None and event.get("error") == "Incomplete screenshot chunk sequence":
-                        return self._capture_frame(state)
-                    raise ControlError(
-                        "Screenshot failed: " + str(event.get("error"))
-                    )
+                    error = event.get("error")
+                    if error in ("Incomplete screenshot chunk sequence", "Incomplete screenshot"):
+                        if attempt < 3:
+                            return self._capture_frame(state, attempt + 1)
+                        raise ControlError(f"Screenshot failed after 3 attempts: {error}")
+                    raise ControlError(f"Screenshot failed: {error}")
                 if event["type"] == "screenshot":
                     capture = event
             if capture is not None:

@@ -749,10 +749,22 @@ additional local scripts, includes and external runner fixtures separately.
   lines 16–19 and 204–212 takes web assets from src. The
   [translation scan](../../scripts/gen_i18n.py#L284) lines 284–301 takes
   C, C++, headers and Rust under src, lib and rust/crates. It can read
-  Rust tests even when Cargo excludes them. Keep those paths shared because
-  [the firmware build](../../scripts/build_rust.py#L104) enables unused-key
-  stripping. A new reference can retain a translation. Compare fixed version text
+  Rust tests even when Cargo excludes them. Keep files with `STR_*`
+  references in scope because [the firmware build](../../scripts/build_rust.py#L157)
+  uses the keys to strip unused translations. A new reference can retain a translation. Compare fixed version text
   because [git_branch.py](../../scripts/git_branch.py#L54) reads Git metadata.
+- For an unmapped Rust path under `rust/crates/*/src/`, the selector checks
+  both revisions in which the file exists. It skips `tests.rs` and Rust
+  files below its `tests/` directory only for the ordinary
+  `#[cfg(test)]` followed by `mod tests;` (including a visibility qualifier)
+  and only without a `STR_*` token in the changed file. A feature guard
+  alone does not qualify. [The reach test](test_reach.py) also walks
+  firmware modules through the ratchet to catch a second inclusion.
+- The Files probes in `test/files1/` and the two border checks in
+  `test/files_border/` and `test/settings_border/` with `test/family_border.py`
+  run on the host. The same holds for [the ratchet](../../scripts/idiom_ratchet.py)
+  and [its counts](../../scripts/idiom.lock). These check sources and results
+  independently of firmware compilation and emulator capture.
 - Only the named host suites and individual test files qualify.
   [The unit-tests target](../../scripts/register_unit_tests_target.py#L18)
   invokes CMake separately. [build_rust.py](../../scripts/build_rust.py#L44)
@@ -778,7 +790,7 @@ additional local scripts, includes and external runner fixtures separately.
   filter, build hooks and capture scripts do not read the gate driver.
   The named size and comparison tools inspect artifacts independently.
   [rust_speed.py](../../scripts/rust_speed.py#L83) checks generated attributes
-  separately. Any edits to Rust sources still count. The hook list above
+  separately. Edits to production Rust still count. The hook list above
   excludes those tools. In contrast, build_rust.py lines 46–48 import
   rust_display_features and rust_sysroot, so a general scripts exemption
   would be unsafe.

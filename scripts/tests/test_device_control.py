@@ -1,5 +1,6 @@
 """CLI acceptance checks against the real HTTP server and a scripted serial device."""
 
+import io
 import json
 import subprocess
 import sys
@@ -54,20 +55,27 @@ class WaitDeadlineTests(unittest.TestCase):
 
 
 class ScreenshotRetryTests(unittest.TestCase):
-    def test_retry_only_one_damaged_frame_and_preserve_destination(self):
+    def test_retry_damaged_frames_and_preserve_destination(self):
         def broken(length):
             return (b"SCREENSHOT_BEGIN:224:8:224\nS:00000000:"
                     + b"0" * (length - 11) + b"\nSCREENSHOT_END\n")
 
+        # Replay the monitor fixture with the first chunk missing (offset 1).
+        missing = b"SCREENSHOT_BEGIN:2:8:2\nS:00000001:00\nSCREENSHOT_END\n"
+        short = b"SCREENSHOT_BEGIN:2:8:2\nS:00000000:80\nSCREENSHOT_END\n"
         bad = broken(62)
         good = b"SCREENSHOT_BEGIN:2:8:2\nS:00000000:80ff\nSCREENSHOT_END\n"
         state = dict(boot=1, activity="Home", requested=2, completed=2)
-        for frames, second, success in (
-            ((bad, good), state, True),
-            ((broken(368), good), state, True),
-            ((bad, bad), state, False),
-            ((bad,), dict(state, requested=3, completed=3), False),
-            ((b"SCREENSHOT_ERROR:source unavailable\n",), None, False),
+        changed = dict(state, requested=3, completed=3)
+        for frames, states, error in (
+            ((bad, good), [state, state], None),
+            ((broken(368), good), [state, state], None),
+            ((missing, short, good), [state] * 3, None),
+            ((missing,) * 3, [state] * 3, "after 3 attempts: Incomplete screenshot chunk sequence"),
+            ((bad,) * 3, [state] * 3, "after 3 attempts"),
+            ((bad,), [state, changed], "Screen changed"),
+            ((missing, missing), [state, state, changed], "Screen changed"),
+            ((b"SCREENSHOT_ERROR:source unavailable\n",), [state], "source unavailable"),
         ):
             with self.subTest(frames=frames), tempfile.TemporaryDirectory() as root:
                 monitor = monitor_tests.DeviceSession("fake", 115200, root)
@@ -88,17 +96,21 @@ class ScreenshotRetryTests(unittest.TestCase):
                 with (
                     patch.object(device, "api", side_effect=api),
                     patch.object(device, "claim"),
-                    patch.object(device, "wait_ready", side_effect=[state, second]) as ready,
+                    patch("sys.stderr", new_callable=io.StringIO) as log,
+                    patch.object(device, "wait_ready", side_effect=states) as ready,
                     patch.object(device, "events", side_effect=monitor.read_events),
                 ):
-                    if success:
-                        self.assertEqual(device.screenshot(target)["command_id"], 2)
-                    else:
-                        with self.assertRaises(ControlError):
+                    if error:
+                        with self.assertRaisesRegex(ControlError, error):
                             device.screenshot(target)
-                    self.assertEqual(ready.call_count, 2 if second else 1)
+                    else:
+                        self.assertEqual(device.screenshot(target)["command_id"], len(frames))
+                    self.assertEqual(ready.call_count, len(states))
+                    self.assertEqual(log.getvalue().splitlines(), [
+                        f"Incomplete screenshot. Retrying request {i} of 3." for i in range(2, len(frames) + 1)
+                    ])
                     self.assertEqual(monitor.connection.writes, [b"CMD:SCREENSHOT\n"] * len(frames))
-                    self.assertEqual(target.read_bytes(), b"\x80\xff" if success else b"old")
+                    self.assertEqual(target.read_bytes(), b"\x80\xff" if not error else b"old")
 
 
 class CliTests(monitor_tests.SessionFixture):

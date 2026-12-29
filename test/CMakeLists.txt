@@ -209,7 +209,7 @@ add_test(NAME service_logs COMMAND ${Python3_EXECUTABLE} -m unittest discover -s
 add_test(NAME simple_band_window COMMAND ${Python3_EXECUTABLE} -m unittest discover
   -s ${CMAKE_CURRENT_SOURCE_DIR}/simple_screen_wire -p test_band_window.py)
 
-# The native-only CI job need not have the firmware inspection tools.
+# CI runs compare_firmware with pyelftools. It skips firmware_size without RV32 binutils.
 execute_process(COMMAND ${Python3_EXECUTABLE} -c "from elftools.elf.elffile import ELFFile"
   RESULT_VARIABLE elf_status ERROR_QUIET)
 if(elf_status EQUAL 0)

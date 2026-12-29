@@ -60,6 +60,7 @@ struct World {
     generation: u32,
     /// The font table moves while the panel takes the source.
     moves: bool,
+    move_during_record: bool,
     band_path: bool,
     inverted: bool,
     uc8279: bool,
@@ -78,6 +79,7 @@ impl World {
         list: 0x11,
         generation: 7,
         moves: false,
+        move_during_record: false,
         band_path: true,
         inverted: false,
         uc8279: false,
@@ -636,6 +638,7 @@ mod app {
                     _: fn(&[u8]),
                 ) -> Result<Recorded, Refusal> {
                     world(|w| w.budget = budget);
+                    let captured = world(|w| w.generation);
                     let mut plan = plan(world(|w| w.list))?;
                     if let (Some(valid), Some(paint)) = (recorder.valid, recorder.resource) {
                         for c in scene.commands.iter().filter(|c| c.resource != 0) {
@@ -646,6 +649,10 @@ mod app {
                                 return Err(Refusal::Memory);
                             }
                         }
+                    }
+                    // The refusal returned by record::list on an unstable font scan.
+                    if captured != world(|w| w.generation) {
+                        return Err(Refusal::Stale);
                     }
                     Ok(Recorded {
                         plan,
@@ -716,18 +723,30 @@ mod native {
         facts: &mut Measured, title: *const c_char, trailing: *const c_char, percent: *const c_char,
         _: *const c_char, theme_rect: bool, _: Rect,
     ) {
-        assert!(theme_rect);
+        assert_eq!(theme_rect, !trailing.is_null());
         assert_eq!(CStr::from_ptr(title).to_bytes(), b"Red");
-        assert_eq!(CStr::from_ptr(trailing).to_bytes(), b"RAM");
+        if !trailing.is_null() {
+            assert_eq!(CStr::from_ptr(trailing).to_bytes(), b"RAM");
+            facts.trailing_width = 30;
+        }
         event(format_args!("header {}", CStr::from_ptr(percent).to_str().unwrap()));
         facts.rect = Rect {x:0,y:0,w:528,h:84};
         facts.line = 20;
         facts.label_line = 16;
-        facts.trailing_width = 30;
         facts.touch = true;
     }
     pub fn xp_native_header_actions(back: Rect, search: Rect, refresh: Rect, library: bool, record: bool) {
-        assert_eq!((refresh.w, library, record), (0,false,false));
+        if library {
+            assert!(search.w > 0);
+            event(if record { "search image" } else { "search shapes" });
+            crate::world(|w| {
+                if w.move_during_record {
+                    w.generation += 1;
+                }
+            });
+            return;
+        }
+        assert!(!record && refresh.w == 0);
         assert!(back.w > 0 && search.w == 0);
     }
 }

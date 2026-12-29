@@ -158,6 +158,11 @@ def stage_frame(work, change=None):
         let tables =
             super::record::menu_tables(crate::font_sd::control(fonts), &(*fonts).builtin_ui);""",
                                             "let tables = 1;")
+    # Reject a borrowed RAM text before its owner leaves, even in a mutation.
+    copy = replace_once(shipping["sleep_copy.rs"], "ptr::copy_nonoverlapping(text.data, at, text.len);",
+                        "let original = text.data; ptr::copy_nonoverlapping(original, at, text.len);")
+    shipping["sleep_copy.rs"] = replace_once(copy, "at = at.add(text.len + 1);",
+                                              "assert_ne!(text.data, original); at = at.add(text.len + 1);")
     # The copy cannot keep a pointer into the caller's title cut. Check it before use.
     draw = "header(plan, command, clip, h, sample, Source::List)"
     shipping["leaves.rs"] = replace_once(shipping["leaves.rs"], draw, "{ assert!(h.cut.is_null()); " + draw + " }")
@@ -186,7 +191,9 @@ def stage_frame(work, change=None):
         dst.parent.mkdir(exist_ok=True)
         dst.symlink_to(ui / name)
     (at / "progress.rs").write_text(re.sub(r"(?<![:\w])(xp_ui|xp_core)::", r"crate::\1::", (LIST / "progress.rs").read_text()))
-    (at / "tests.rs").write_text((HERE / "frame_tests.rs").read_text())
+    displayed = (SRC / "app/epub/children/displayed.rs").read_text()
+    header = definition(displayed, 'unsafe extern "C" fn xp_library_header_leaf(')
+    (at / "tests.rs").write_text((HERE / "frame_tests.rs").read_text() + "\n" + header)
     (work / "display_source.rs").write_text((SRC / "display/source.rs").read_text())
     (work / "main.rs").write_text((HERE / "frame.rs").read_text())
 
@@ -252,6 +259,8 @@ FRAME_FAULTS = (
     ("a mask with the clip of its box", "let clip = if scene_clip {", "let clip = if false {"),
     ("a sleep copy in the present orientation", "turn(copy.orientation);", ""),
     ("a sleep copy that stays turned", "    turn(current);\n", ""),
+    ("a Library header recorded as shapes in sleep", "let record = library;",
+     "let record = matches!(source, Source::Library(..));"),
     ("a sleep copy that records twice", "if copy.pixels.is_some() {", "if false {"),
     ("a sleep copy that keeps its pixels", "        copy.drop_pixels();", ""),
     ("a book face released before artwork", "_first == First::ReaderPreview", "false"),

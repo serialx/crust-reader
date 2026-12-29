@@ -191,7 +191,7 @@ def root_visits(routes, edges, edge, proof):
     # Preparation and presentation can both reject. The preparation path
     # includes one more frame. Require both instructions and charge the longer.
     log = "<xp_ffi::app::settings::NativeHost as xp_ui::settings::root::Host>::log"
-    prepare = ROOT + "prepare"
+    prepare = ROOT + "prepare_admitted"
     proof["root draw"] = [edge(RENDER, prepare), edge(prepare, log), edge(RENDER, log)]
     for route in routes.values():
         chain = route["segments"]

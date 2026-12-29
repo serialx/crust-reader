@@ -1729,7 +1729,7 @@
       "rust/crates/xp-ffi/src/app/serial_control.rs": {"exports": 1, "extern_c_fns": 1, "test_lines": 4, "unsafe": 1, "unsafe_functions": 1},
       "rust/crates/xp-ffi/src/app/session_log.rs": {"forbid": 1},
       "rust/crates/xp-ffi/src/app/session_name.rs": {"forbid": 1},
-      "rust/crates/xp-ffi/src/app/settings.rs": {"largest_block": 152, "raw_fields": 9, "unsafe": 30, "unsafe_blocks": 25, "unsafe_functions": 2, "unsafe_impls": 3, "unsafe_lines": 51, "unsafe_statements": 10},
+      "rust/crates/xp-ffi/src/app/settings.rs": {"largest_block": 146, "raw_fields": 9, "unsafe": 30, "unsafe_blocks": 25, "unsafe_functions": 2, "unsafe_impls": 3, "unsafe_lines": 47, "unsafe_statements": 7},
       "rust/crates/xp-ffi/src/app/settings/painted.rs": {"extern_c_fns": 2, "unsafe": 6, "unsafe_functions": 6},
       "rust/crates/xp-ffi/src/app/settings/painted/recorded.rs": {"exports": 1, "extern_c_fns": 1, "unsafe": 3, "unsafe_functions": 3},
       "rust/crates/xp-ffi/src/app/settings/section.rs": {"largest_block": 389, "raw_fields": 1, "unsafe": 15, "unsafe_blocks": 12, "unsafe_functions": 3, "unsafe_lines": 59, "unsafe_statements": 27},

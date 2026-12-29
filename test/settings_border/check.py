@@ -9,8 +9,13 @@ sys.path.insert(0, str(ROOT / 'scripts'))
 import idiom_ratchet as ratchet
 
 FIELDS = ('unsafe', 'exports', 'imports', 'gates')
+GROUP_FIELDS = (*FIELDS, 'unsafe_statements', 'unsafe_lines')
 SESSION = 'session adapters'
-LIMITS = {SESSION: (153, 5, 16, 13), 'broad': (191, 9, 24, 19), 'safe family': (0, 0, 0, 0)}
+LIMITS = {
+    SESSION: (153, 5, 16, 13, 92, 253),
+    'broad': (191, 9, 24, 19, 97, 284),
+    'safe family': (0, 0, 0, 0, 0, 0),
+}
 
 
 def gates(path):
@@ -29,9 +34,9 @@ def gates(path):
     return count
 
 
-def compare(label, actual, limits):
+def compare(label, actual, limits, fields=FIELDS):
     print(label, *actual, sep='\t')
-    for key, value, limit in zip(FIELDS, actual, limits, strict=True):
+    for key, value, limit in zip(fields, actual, limits, strict=True):
         if value > limit:
             yield f'{label}: {key} {value} exceeds {limit}'
 
@@ -53,11 +58,13 @@ def check(files):
         row = files[path]
         return (*(row.get(key, 0) for key in FIELDS[:-1]), gates(path))
 
-    print('scope', *FIELDS, sep='\t')
-    rows = {path: counts(path) for path in scope if path in files}
+    print('scope', *GROUP_FIELDS, sep='\t')
+    rows = {path: (*counts(path), row.get('unsafe_statements', 0), row.get('unsafe_lines', 0))
+            for path, row in files.items() if path in scope}
     for group, limits in LIMITS.items():
         members = [row for path, row in rows.items() if group == 'broad' or scope[path] == group]
-        yield from compare(group, tuple(map(sum, zip(*members))), limits)
+        yield from compare(group, tuple(map(sum, zip(*members))), limits, GROUP_FIELDS)
+    print('kernel', *FIELDS, sep='\t')
     with (HERE / 'kernels.tsv').open() as f:
         for body in csv.DictReader(f, delimiter='\t'):
             path = body['path']

@@ -346,6 +346,8 @@ or replay. Use all relevant orientations and remaps for input and drawing,
 all affected styles for layout, metrics, fonts and installation. Include
 real transfers for changed service flows and ordered effects for persistence.
 Keep explicit card cases. Report a source line for every reduced dimension.
+For a drawing change on a C3 board also run the
+[displayed source checks](#displayed-source).
 
 **Before a move.** A unit that moves code into another function, file,
 crate or language first shows which cases execute the lines that it will
@@ -545,6 +547,26 @@ counts too. Record traces by controller and put a visual check for each
 affected controller on the hardware list. A pass on one controller never
 qualifies another. Report hardware as pending until checked. The visual
 check covers ghosting, gray levels, borders and inversion.
+
+### Displayed source
+
+An emulator panel capture cannot tell whether a screen can be drawn again
+from its displayed source. The firmware screenshot, a sleep picture over
+the screen and a popup above the screen all need that source. For a change
+to how a page, a list or a popup is drawn or recorded on a C3 board, run
+these checks in the emulator. Use X3 where supported.
+
+1. A firmware screenshot (the BMP on the card) equals the panel picture.
+2. A transparent sleep picture over the screen shows the screen underneath.
+3. For a list or a popup, start cold with a menu font from the SD card.
+   Check both upright and in landscape. The firmware screenshot works
+   right after the first entry, and a popup above the screen draws.
+
+The pairs `exercise/x3-picture-*`
+([lane cases](../../test/ui_screens/README.md#lane-cases)), the host test
+`replay_ownership_picture` and [sd_list_replay.py](../../test/ui_screens/sd_list_replay.py)
+show how. Report each of the three as run, or as not applicable with the
+reason.
 
 ## Devices and privacy
 

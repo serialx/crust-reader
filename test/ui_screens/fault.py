@@ -101,14 +101,36 @@ def wait_for_boot(case, process, debugger, log, held):
         raise RuntimeError(f'{case}: missing final Boot mark')
 
 
-def boot_session(cmd, case, process, debug, log, heap, x4):
+def boot_script(cmd, case):
+    """Keep the full contract in steps.txt. Send only its prefix at startup."""
+    index = cmd.index('--script') + 1
+    steps = Path(cmd[index]).read_text().splitlines()
+    if (len(steps) != 7 or steps[-1] != 'heap:boot' or
+            any(step.startswith('heap:') for step in steps[:-1])):
+        raise ValueError(f'{case}: expected seven Boot steps ending in a single heap:boot')
+    prefix = case / 'boot-prefix.txt'
+    prefix.write_text('\n'.join(steps[:-1]) + '\n')
+    cmd[index] = str(prefix)
+    return steps
+
+
+def check_boot_steps(run, expected):
+    rows = (json.loads(line) for line in (run / 'run.jsonl').read_text().splitlines())
+    steps = [row for row in rows if row.get('type') == 'step']
+    if ([row.get('text') for row in steps] != expected or
+            any(row.get('ok') is not True for row in steps)):
+        raise RuntimeError(f'{run}: missing, failed or out-of-order Boot step')
+
+
+def boot_session(cmd, case, process, debug, log, steps, x4):
     run = case / 'run'
-    held = heap and x4
+    held = bool(steps) and x4
     with subprocess.Popen(debug, stdin=subprocess.PIPE, stdout=log, stderr=log) as debugger:
         try:
             wait_for_boot(case, process, debugger, log, held)
-            if heap:
-                subprocess.run([cmd[0], 'do', '--session', run, 'heap:boot'], timeout=10, check=True,
+            if steps:
+                check_boot_steps(run, steps[:-1])
+                subprocess.run([cmd[0], 'do', '--session', run, steps[-1]], timeout=10, check=True,
                                stdout=subprocess.DEVNULL)
             if held:
                 debugger.stdin.write(b'1')
@@ -120,7 +142,7 @@ def boot_session(cmd, case, process, debug, log, heap, x4):
                 debugger.kill()
             raise
 
-    if heap and not x4:
+    if steps and not x4:
         # receipts.finish_boot owns the X3 session through the first Home refresh.
         code = process.wait(timeout=120)
     else:
@@ -136,7 +158,10 @@ def boot_session(cmd, case, process, debug, log, heap, x4):
                 raise
     if code:
         raise RuntimeError(f'{case}: Boot session failed ({code})')
-    if (x4 or not heap) and 'Exiting activity: Boot' in (run / 'console.jsonl').read_text():
+    if steps:
+        # X3's controller also stops the CPU after the first Home transfer.
+        check_boot_steps(run, steps if x4 else steps + ['hmp:stop'])
+    if (x4 or not steps) and 'Exiting activity: Boot' in (run / 'console.jsonl').read_text():
         raise RuntimeError(f'{case}: guest ran past Boot exit')
     return code
 
@@ -159,6 +184,7 @@ def run_with_breakpoint(cmd, build, case, stdout, stderr, gdb, fault, *,
                 rust_boot = image.find(b'logStartupActivity\0') >= 0
             target = '*logStartupActivity if $a1 == 0' if rust_boot else 'Activity::onExit()'
             x4 = cmd[cmd.index('--machine') + 1] == 'x4'
+            steps = boot_script(cmd, case) if boot_heap else None
             cmd.extend(['--hold', '--hold-timeout', '100'])
             commands = boot_commands(target, boot_heap and x4)
         elif fault == 'sd-error':
@@ -397,7 +423,7 @@ file {build / 'firmware.elf'}
                     debug = [str(gdb), '--batch', '-x', str(script)]
                     if fault == 'boot-exit':
                         try:
-                            return boot_session(cmd, case, process, debug, log, boot_heap, x4)
+                            return boot_session(cmd, case, process, debug, log, steps, x4)
                         except (OSError, subprocess.SubprocessError, ValueError) as error:
                             raise RuntimeError(f'{case}: Boot exit session or GDB failed: {error}') from error
                     subprocess.run(debug, stdout=log, stderr=log, timeout=120 if after else 60, check=True)

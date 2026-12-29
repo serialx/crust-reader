@@ -72,11 +72,10 @@ def selections(names):
         yield name, cases.get(name)
 
 
-def marked_steps(group, *args):
-    for step in ordinary_steps(group, *args):
+def marked_steps(*args):
+    for step in ordinary_steps(*args):
         yield step
-        # Boot is sampled by session command once GDB has confirmed the stop.
-        if step.startswith('mark:after-') and group.get('fault') != 'boot-exit':
+        if step.startswith('mark:after-'):
             yield 'heap:' + step.removeprefix('mark:after-')
 
 

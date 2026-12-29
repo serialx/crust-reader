@@ -30,13 +30,37 @@ class BootTransferTest(unittest.TestCase):
         self.trace = self.case / 'panel.trace'
         self.trace.write_text('uc8279_refresh frames\n' * 2)
 
-    def test_boot_heap_is_a_session_command_only(self):
+    def test_boot_heap_stays_in_the_contract_but_runs_as_a_session_command(self):
         groups = {g['id']: g for g in receipts.core_set.suite()['groups']}
         for board in ('x3', 'x4'):
             steps = list(receipts.marked_steps(groups['boot'], board))
-            self.assertEqual(steps[-2:], ['shot:boot', 'mark:after-boot'])
-            self.assertNotIn('heap:boot', steps)
+            self.assertEqual(steps[-3:], ['shot:boot', 'mark:after-boot', 'heap:boot'])
+            script = self.case / 'steps.txt'
+            script.write_text('\n'.join(steps) + '\n')
+            cmd = ['--script', str(script)]
+            self.assertEqual(receipts.fault.boot_script(cmd, self.case), steps)
+            self.assertEqual(script.read_text().splitlines(), steps)
+            self.assertEqual(Path(cmd[1]).read_text().splitlines(), steps[:-1])
             self.assertIn('heap:sd-error', receipts.marked_steps(groups['sd-error'], board))
+
+    def test_boot_refuses_missing_misplaced_or_extra_heap_command(self):
+        group = next(g for g in receipts.core_set.suite()['groups'] if g['id'] == 'boot')
+        steps = list(receipts.marked_steps(group, 'x3'))
+        script = self.case / 'steps.txt'
+        for bad in (steps[:-1], steps[:-2] + steps[-2:][::-1], ['heap:early'] + steps[1:]):
+            script.write_text('\n'.join(bad) + '\n')
+            with self.assertRaisesRegex(ValueError, 'single heap:boot'):
+                receipts.fault.boot_script(['--script', str(script)], self.case)
+
+    def test_boot_needs_seventh_step_after_the_mark(self):
+        group = next(g for g in receipts.core_set.suite()['groups'] if g['id'] == 'boot')
+        steps = list(receipts.marked_steps(group, 'x4'))
+        run = self.case / 'run'
+        events = [dict(type='step', text=step, ok=True) for step in steps]
+        for rows in (events[:-1], events[:-2] + events[-2:][::-1], events[:-1] + [dict(events[-1], ok=False)]):
+            (run / 'run.jsonl').write_text('\n'.join(map(json.dumps, rows)))
+            with self.assertRaisesRegex(RuntimeError, 'Boot step'):
+                receipts.fault.check_boot_steps(run, steps)
 
     def test_x4_boot_wire_refuses_a_second_refresh(self):
         name = 'x4-o0-d1-boot'

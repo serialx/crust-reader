@@ -38,11 +38,11 @@ def samples(run, busy, inputs):
         # Preview uses QEMU clock=rt. Sample elapsed wall seconds on the same
         # timeline as the buttons, independently of accelerated guest time.
         fields["rtc_seconds"] = " ".join(f"{s['guest_ms']} {int(s['t'])}" for s in steps)
-    fields["until"] = str(release + steps[-1]["guest_ms"] - zero)
-    # fault.py injects Grid directly into guest RAM after the X3 load
-    # discarded it. There is no corresponding board input.
     if inputs["theme"] == 4:
-        raise ValueError("Grid requires the emulator RAM injection")
+        if inputs.get("stored_theme") != 4:
+            raise ValueError("expected an X3 Grid seed")
+        fields["inject_grid"] = "1"
+    fields["until"] = str(release + steps[-1]["guest_ms"] - zero)
     gauge = inputs["gauge_overrides"]
     if gauge.keys() - {"soc"}:
         raise ValueError(f"unserved gauge input {gauge}")
@@ -122,6 +122,8 @@ def drive(args, name, parts, root, run, busy, initial, final, seed):
     log = (root / "log").read_text()
     if result.returncode:
         raise ValueError(f"{name} exit {result.returncode}: {log[-200:]} {result.stderr}")
+    if log.count("injected Grid before reload\n") != int(parts["inputs"]["theme"] == 4):
+        raise ValueError(f"{name}: wrong Grid injection count")
     report = compare(args.tools, events, log, parts["panel"])
     if args.replay:
         pictures(run, events, log)

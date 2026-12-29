@@ -80,9 +80,11 @@ python3 rust/crates/crust-sim/settings_run.py --tools "$SIM" --heap 259144 \
 The runner checks the receipt inventory and image, feeds the case’s
 button edges and gauge percentage, then compares each chip-select
 interval, refresh request, replay at a shot, file inventory and card
-sector. Grid on X3 needs a debugger write to the live settings after
-loading and before theme reload (test/ui_screens/fault.py). The runner
-rejects that input. Use the emulator for it.
+sector. For X3 Grid recordings such as `x3-o0-d0-display-t4`, the probe
+repeats the debugger write in `test/ui_screens/fault.py`. After settings
+load and any resave, it writes 4 to the live theme byte immediately
+before theme reload. The runner checks that this happens exactly once.
+This test input has no corresponding X3 button action.
 
 The launch lane uses a pinned harness and a different recording layout.
 Set LAUNCH to the parent of `launch/`. Each case directory holds the

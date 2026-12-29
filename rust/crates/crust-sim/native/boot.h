@@ -33,6 +33,7 @@ bool setupSamples();
 void adoptClock();
 
 struct CaseSamples {
+  bool injectGrid;
   bool radioRunning, radioStopping, wifi, usb, console;
   unsigned charge, loops, frequency, capacity;
   std::vector<uint8_t> busy;

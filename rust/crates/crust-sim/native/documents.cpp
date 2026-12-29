@@ -162,6 +162,12 @@ void loadDocuments() {
   xp_tokens_load();
   call("xp_passphrases_load");
   xp_passphrases_load();
+  // Match fault.py's breakpoint at UITheme::reload, after load and any resave.
+  if (sample.injectGrid) {
+    check(settings[Field::uiTheme] != 4, "Grid survived X3 load");
+    settings[Field::uiTheme] = 4;
+    std::puts("injected Grid before reload");
+  }
   reloadTheme();
   call("xp_plugin_refresh");
   xp_plugin_refresh(settings[Field::pluginsEnabled] != 0);

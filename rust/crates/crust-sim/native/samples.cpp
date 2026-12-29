@@ -181,7 +181,9 @@ void readCase(const char* path) {
     check(result.ec == std::errc{} && result.ptr == start + 2, "defaults byte");
   }
   if (in >> line) {
-    if (line == "rtc_seconds") {
+    if (line == "inject_grid") {
+      check(bool(in >> sample.injectGrid >> line) && sample.injectGrid, "Grid injection");
+    } else if (line == "rtc_seconds") {
       std::getline(in, line);
       row = std::istringstream(line);
       for (RtcSample s; row >> s.tick;) {

@@ -7,6 +7,7 @@ import ledger
 import settings_run
 from lane_kit import lanes
 from panel import form, requests
+import themes
 
 GROUPS = ("about", "fac-nested", "lang", "preview", "remap", "remap-reset", "sections", "timeout")
 CASES = {f"launch/x3-o0-d{dark}-{group}" for dark in (0, 1) for group in GROUPS}
@@ -43,7 +44,7 @@ def recording(path, name, build, traced):
     if end["type"] != "end" or not end["ok"] or refreshes != end["metrics"]["panel_refreshes"]:
         raise ValueError(f"{name}: incomplete launch")
     # These walks have the default theme and no battery override.
-    inputs = dict(theme=0, gauge_overrides={}, default_display_percent=80)
+    inputs = dict(theme=settings.get("uiTheme", themes.DEFAULT), gauge_overrides={}, default_display_percent=80)
     if name.endswith("-preview"):
         if "base=2026-01-01T09:00:00,clock=rt" not in events[0]["qemu"] or end["duration_s"] >= 59:
             raise ValueError(f"{name}: expected the launch lane's fixed RTC minute")

@@ -12,6 +12,7 @@ from linked import require
 OPEN = "HalStorage::openFontFile(char const*, HalFile&)"
 SIZE = "HalFile::fileSize()"
 LFN = "FatFile::open(FatFile*, FatLfn_t*, int)"
+DATED_LFN = "77c1e7128fccb4fcc79ab68a5959d013e5c1ea83f281b00ae98c4624eb503731"
 CREATE = "FatFile::createLFN(unsigned short, FatLfn_t*, unsigned char)"
 # These bodies carry the flags from the HAL to the sole excluded call.
 FLAGS = (OPEN, "FsVolume::open(char const*, int)", "FsBaseFile::open(FsVolume*, char const*, int)",
@@ -50,6 +51,14 @@ def flag_proof(disassembly):
                     # Second load of __stack_chk_guard has no objdump annotation.
                     operands = re.sub(r"-?\d+\(s3\)", "@(s3)", operands)
             instructions.append(f"{op} {operands}")
+        # SdFatConfig.h:311 uses FS_DATE(compileYear(), 1, 1). The final
+        # nine instructions load 33 and (year - 1980) * 2, store three
+        # pairs and jump back to +0x268. Map only the high byte to 2026.
+        # The digest still pins the branch, low byte, six stores and jump.
+        if name == LFN and len(instructions) >= 9 and instructions[-9] == "li a4,33":
+            high = re.fullmatch(r"li a5,([1-9][0-9]{1,2})", instructions[-8])
+            if high and int(high[1]) in range(92, 255, 2):  # 2026 through 2107
+                instructions[-8] = "li a5,92"
         proof[name] = hashlib.sha256("\n".join(instructions).encode()).hexdigest()
     return proof
 
@@ -115,12 +124,12 @@ def check(out, prefixes, wifi, *, gh_release=False):
             del members[name]
         members["__digitalWrite"] = [dict(frame=16, targets={"perimanGetPinBus": 1})]
         members["perimanGetPinBus"] = [dict(frame=16, targets={"__lshrdi3": 1})]
-        # FatFileLFN.cpp:378 still guards createLFN. The only changed
-        # local branch is later, when FsDateTime::callback is null.
-        # The release body writes the default date then rejoins at +0x268.
-        flags = dict(wifi["read_only"])
-        flags[LFN] = "77c1e7128fccb4fcc79ab68a5959d013e5c1ea83f281b00ae98c4624eb503731"
-        wifi = dict(wifi, definitions=members, read_only=flags)
+        wifi = dict(wifi, definitions=members)
+    # wifi.json records default with the check-build epoch (1970).
+    # Normal default and release builds include the date stores. Both
+    # bodies guard createLFN before testing FsDateTime::callback.
+    if gh_release or actual["read_only"].get(LFN) == DATED_LFN:
+        wifi = dict(wifi, read_only={**wifi["read_only"], LFN: DATED_LFN})
     check_entry(prefixes["routes"], wifi["definitions"], entries)
     for key, value in actual.items():
         require(value == wifi[key], f"Requalify Wi-Fi suffix: changed {key}")

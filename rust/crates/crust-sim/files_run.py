@@ -13,9 +13,22 @@ STOCK = [f"x3-o0-d{dark}-{group}" for dark in (0, 1) for group in ("empty-files"
 CASES = STOCK + [f"x3-o0-d{dark}-{group}" for dark in (0, 1) for group in (
     "files-folder", "files-delete", "files", "files-t0", "files-t2", "files-t3",
 )]
-
-
+RENAME = [f"x3-o0-d{dark}-files-t{theme}" for dark in (0, 1) for theme in range(4)]
 CANCEL = [f"x3-o0-d{dark}-file-cancel" for dark in (0, 1)]
+
+
+def rename_contracts(names):
+    # lane_kit/rename.py samples the heap before the mark after each shot.
+    suite = recording.core_set.suite()
+    for name, selection in recording.receipts.selections(names):
+        contract = recording.contracts.expected_contract(suite, *selection)
+        steps = []
+        for step in contract["steps"]:
+            steps.append(step)
+            if step.startswith("shot:"):
+                steps.append("heap:" + step[5:])
+        contract["steps"] = steps
+        yield name, contract
 
 
 def cancel_contracts(names):
@@ -89,11 +102,12 @@ def main():
         parser.add_argument("--" + key, type=Path, required=True)
     parser.add_argument("--heap", type=int, required=True, help="measured chip DRAM budget in bytes")
     parser.add_argument("--runs", type=int, choices=(1, 2), default=2)
-    parser.add_argument("--lane", choices=("stock", "launch"), default="stock")
+    parser.add_argument("--lane", choices=("stock", "launch", "rename"), default="stock")
     parser.add_argument("cases", nargs="*")
     args = parser.parse_args()
     defaults, allowed, definitions = {
         "stock": (STOCK, CASES, recording.definitions),
+        "rename": (RENAME, RENAME, rename_contracts),
         "launch": (CANCEL, CANCEL, cancel_contracts),
     }[args.lane]
     names = args.cases or defaults

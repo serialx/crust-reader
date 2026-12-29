@@ -177,10 +177,11 @@ def replacement_errors(cards, pairs, old, new, after):
                 yield f"{path}: cannot credit replacement when {scope} {key} rises"
 
 
-def evaluate(before, after, base, tip, *, action="check"):
+def evaluate(before, after, base, tip, *, action="check", extra=()):
     old, sources = inventory(before)
     new, destinations = inventory(after)
     moves, edits, replacements, additions = compare_sites(sources, destinations, before, after)
+    additions.extend(extra)
     _, previous, prior = inputs(base)
     layers, current, cards = inputs(tip)
     errors = []

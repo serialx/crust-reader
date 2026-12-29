@@ -26,7 +26,7 @@ FEATURES = ("band-only,display-ssd1677,display-uc8179,display-uc8253,display-uc8
             "display-uc8279-x4,ssd1677-resident,sd-font-catalog,complex-shaping")
 CLIPPY = ["cargo", "clippy", "--offline", "--workspace", "--exclude", "crust-sim", "--no-default-features", "--lib",
           "--locked", "--target", TARGET, "-Zbuild-std=core,alloc", "--features", FEATURES,
-          "--message-format=json", "--", "--cap-lints", "warn"]
+          "--message-format=json", "--", "--cap-lints", "warn", "--force-warn", "unsafe_op_in_unsafe_fn"]
 
 # Keep literals as single tokens (we need ABI names and feature names). Block
 # comments nest, and a raw string's closing delimiter depends on its opener.
@@ -939,11 +939,19 @@ def operation_report(revision=None):
     return dict(totals=totals, crates=crates, files=rows)
 
 
-def clippy_counts(lines):
+def clippy_counts(lines, *, operations=None, crates=()):
+    # The sweep needs only the Clippy diagnostics. The gate also records zero
+    # counts for libraries Cargo actually checked, including fresh artifacts.
+    packages = {c.replace("-", "_"): c for c in crates}
+    built = set()
     counts = Counter()
     finished = False
     for line in lines:
         event = json.loads(line)
+        target = event.get("target", {})
+        crate = packages.get(target.get("name"))
+        if event["reason"] == "compiler-artifact" and crate and "custom-build" not in target["kind"]:
+            built.add(crate)
         if event["reason"] == "compiler-message":
             message = event["message"]
             name = (message.get("code") or {}).get("code", "")
@@ -951,11 +959,46 @@ def clippy_counts(lines):
                 raise ValueError("Clippy reported a compiler error")
             if name.startswith("clippy::"):
                 counts[name] += 1
+            elif operations is not None and name == "E0133":
+                if not crate:
+                    raise ValueError("unattributed unsafe operation")
+                operations[crate] += 1
         elif event["reason"] == "build-finished":
             finished = event["success"]
     if not finished:
         raise ValueError("incomplete or failed Clippy run")
+    if operations is not None:
+        if not built or operations.keys() - built:
+            raise ValueError("missing Clippy library results")
+        for crate in built:
+            operations.setdefault(crate, 0)
     return dict(sorted(counts.items()))
+
+
+def diagnostics(production, lines):
+    bare = Counter()
+    production["clippy"] = clippy_counts(lines, operations=bare, crates=production["crates"])
+    production["bare_ops"] = dict(sorted(bare.items()))
+
+
+def locked_operations(ref):
+    if git("ls-tree", ref, "--", str(LOCK)):
+        return json.loads(git("show", f"{ref}:{LOCK}")).get("production", {}).get("bare_ops")
+
+
+def operation_growth(old, new):
+    # Old histories and the first lock recording the measurement have no
+    # baseline. Once recorded, losing a report must not look like a fall.
+    if "bare_ops" not in old:
+        return
+    counts = new.get("bare_ops", {})
+    missing = (old["bare_ops"].keys() & new["crates"].keys()) - counts.keys()
+    if missing:
+        raise ValueError("missing Clippy results for " + ", ".join(sorted(missing)))
+    for crate, count in counts.items():
+        previous = old["bare_ops"].get(crate, 0)
+        for _ in range(count - previous):
+            yield dict(counter=f"bare_ops:{crate}", item=f"{previous} -> {count}", to=crate)
 
 
 def totals(tree):
@@ -969,6 +1012,8 @@ def totals(tree):
         total["edges"] = sum(map(len, tree["crates"].values()))
     if "clippy" in tree:
         total["clippy"] = sum(tree["clippy"].values())
+    if "bare_ops" in tree:
+        total["bare_ops"] = sum(tree["bare_ops"].values())
     return dict(sorted(total.items()))
 
 
@@ -1029,6 +1074,8 @@ def violations(old, new, *, result=None, layers=None, renamed=None, step=False):
             if value > limit:
                 yield f"{path}: {key} {limit} -> {value}"
     yield from budget.edge_errors(old["crates"], new["crates"], layers or budget.default_layers())
+    if "clippy" not in old:
+        return
     for lint, count in new.get("clippy", {}).items():
         limit = old["clippy"].get(lint, 0)
         if count > limit:
@@ -1202,8 +1249,12 @@ def evaluate(args, base, tip, cache, measured):
         # Compare is source-only. Derive the historical exceptions from BASE
         # even if it has no lock or predates the two scopes.
         old["grandfathered"] = unreasoned(old["fixtures"])
-        if args.base_clippy:
-            old["production"]["clippy"] = clippy_counts(args.base_clippy.read_bytes().splitlines())
+        for tree, ref, path, endpoint in ((old, base, args.base_clippy, args.base),
+                                          (new, tip, args.clippy, args.head)):
+            if path and budget.revision(ref) == budget.revision(endpoint):
+                diagnostics(tree["production"], path.read_bytes().splitlines())
+            elif args.action == "step" and (counts := locked_operations(ref)) is not None:
+                tree["production"]["bare_ops"] = counts
     else:
         old = read_lock(args.lock) if args.lock.exists() or args.action == "check" else None
         if old and not args.clippy and args.action == "check":
@@ -1211,14 +1262,13 @@ def evaluate(args, base, tip, cache, measured):
         # A count lock cannot prove identity and can itself have been edited.
         tracked = snapshot(base, cache, measured, before)
         new = snapshot(None, cache, measured, after)
-    if args.clippy:
-        new["production"]["clippy"] = clippy_counts(args.clippy.read_bytes().splitlines())
+    if not comparing and args.clippy:
+        diagnostics(new["production"], args.clippy.read_bytes().splitlines())
     elif args.action == "update":
         output = subprocess.check_output(CLIPPY, cwd="rust", env=dict(os.environ, RUSTC_BOOTSTRAP="1"))
-        new["production"]["clippy"] = clippy_counts(output.splitlines())
+        diagnostics(new["production"], output.splitlines())
     if old is None:
         old = dict(new, grandfathered=[])
-    result, errors, layers = budget.evaluate(before, after, base, tip, action=args.action)
     renamed = budget.renames(before, after)
     fixture_base = old
     baseline = old["production"]
@@ -1230,6 +1280,13 @@ def evaluate(args, base, tip, cache, measured):
             fixture_base = json.loads(git("show", f"HEAD:{LOCK}"))
         if "clippy" in old["production"]:
             baseline["clippy"] = fixture_base["production"]["clippy"]
+        if "bare_ops" in fixture_base["production"]:
+            baseline["bare_ops"] = fixture_base["production"]["bare_ops"]
+            if not args.clippy and args.action == "check":
+                # Fast source checks retain the committed count without remeasuring.
+                new["production"]["bare_ops"] = baseline["bare_ops"]
+    growth = operation_growth(baseline, new["production"])
+    result, errors, layers = budget.evaluate(before, after, base, tip, action=args.action, extra=growth)
     new["grandfathered"] = [p for p in unreasoned(new["fixtures"])
                              if renamed.get(p, p) in fixture_base["grandfathered"]]
     errors.extend(violations(with_import_counts(baseline, before), with_import_counts(new["production"], after),

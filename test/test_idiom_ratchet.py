@@ -187,8 +187,12 @@ class CommandFixture(unittest.TestCase):
         self.git("-c", "user.name=Test", "-c", "user.email=test@example.invalid",
                  "-c", "commit.gpgsign=false", "commit", "-qm", "fixture")
 
-    def diagnostics(self, lint):
-        self.report.write_text(json.dumps({"reason": "compiler-message", "message": {
+    def diagnostics(self, lint, bare=0):
+        target = {"name": "x", "kind": ["lib"]}
+        operation = dict(reason="compiler-message", target=target,
+                         message=dict(level="warning", code=dict(code="E0133")))
+        self.report.write_text(json.dumps(dict(reason="compiler-artifact", target=target)) + "\n" +
+            (json.dumps(operation) + "\n") * bare + json.dumps({"reason": "compiler-message", "message": {
             "level": "warning", "code": {"code": "clippy::" + lint}}}) +
             '\n{"reason":"build-finished","success":true}\n')
 
@@ -197,6 +201,35 @@ class CommandFixture(unittest.TestCase):
                                 cwd=self.root, text=True, capture_output=True)
         self.assertEqual(result.returncode, status, result.stderr)
         return result
+
+
+class BareOperationTests(CommandFixture):
+    def test_rise_requires_own_card_and_fall_is_free(self):
+        self.commit()
+        self.diagnostics("old", 1)
+        for command in ("check", "update"):
+            err = self.run_tool(command, "--clippy", self.report, status=1).stderr
+            self.assertIn("bare_ops:x", err)
+        lock = ratchet.read_lock(self.lock)
+        lock["production"]["bare_ops"]["x"] = 1
+        ratchet.write_lock(self.lock, lock)
+        self.commit()
+        self.assertIn("bare_ops:x", self.run_tool("step", "HEAD^", status=1).stderr)
+        path = self.root / ratchet.budget.ALLOWANCES / "bare.json"
+        path.parent.mkdir(parents=True)
+        path.write_text(json.dumps(dict(unit="x", counter="bare_ops:x", amount=1, reason="one read")))
+        self.commit()
+        self.run_tool("step", "HEAD~2")
+        self.diagnostics("old")
+        self.run_tool("update", "--clippy", self.report)
+        self.commit()
+        self.run_tool("step", "HEAD^")
+
+    def test_missing_or_failed_compiler_output(self):
+        for report in ("", '{"reason":"build-finished","success":false}',
+                       '{"reason":"build-finished","success":true}'):
+            self.report.write_text(report)
+            self.assertIn("Clippy", self.run_tool("update", "--clippy", self.report, status=1).stderr)
 
 
 class MergeTests(CommandFixture):

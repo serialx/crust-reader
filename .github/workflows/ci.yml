@@ -306,13 +306,17 @@ jobs:
           from scripts import idiom_ratchet as ratchet
 
           output = subprocess.check_output(ratchet.CLIPPY, cwd="rust")
-          counts = ratchet.clippy_counts(output.splitlines())
-          limits = ratchet.read_lock(ratchet.LOCK)["production"]["clippy"]
-          print("Clippy diagnostics:", sum(counts.values()))
-          for lint, count in counts.items():
-              limit = limits.get(lint, 0)
+          locked = ratchet.read_lock(ratchet.LOCK)["production"]
+          measured = {"crates": locked["crates"]}
+          ratchet.diagnostics(measured, output.splitlines())
+          print("Clippy diagnostics:", sum(measured["clippy"].values()))
+          print("Bare operations:", sum(measured["bare_ops"].values()))
+          for lint, count in measured["clippy"].items():
+              limit = locked["clippy"].get(lint, 0)
               if count > limit:
                   raise SystemExit(f"{lint}: {count} exceeds {limit}")
+          if measured["bare_ops"] != locked["bare_ops"]:
+              raise SystemExit(f"Bare operations differ from idiom.lock: {measured['bare_ops']}")
           PYTHON
 
       - name: Check Rust idioms and gate tests

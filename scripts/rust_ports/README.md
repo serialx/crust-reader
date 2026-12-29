@@ -147,6 +147,14 @@ For an expected increase, add one JSON file per counter under
 {"unit":"P1","counter":"unsafe","amount":1,"reason":"Read one device register in the platform adapter"}
 ```
 
+For an increase in bare unsafe operations, use a counter such as
+`bare_ops:xp-ffi` with the exact increase in that crate. A fall in another
+crate gives no credit. Step reads the committed per-crate counts in
+`scripts/idiom.lock` at each boundary. Older histories start with the first
+measurement. The CI Clippy run verifies the tip against the compiler.
+For a single segment you can supply both reports with `--base-clippy`
+and `--clippy`.
+
 Stage the card before preparing the lock with update. Commit it with the
 unit. Strict check grants no worktree allowance. Step reads only new committed
 cards between its revisions. Update and step require a reason and a positive

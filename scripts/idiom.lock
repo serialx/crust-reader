@@ -267,6 +267,20 @@
     "test/xtc_owner/rust/boundary.rs"
   ],
   "production": {
+    "bare_ops": {
+      "crust-app": 0,
+      "crust-platform": 2,
+      "crust-settings": 0,
+      "crust-sys": 9,
+      "miniz_oxide": 0,
+      "xp-core": 1060,
+      "xp-display": 3,
+      "xp-ffi": 9737,
+      "xp-gif": 0,
+      "xp-layout": 512,
+      "xp-shape": 24,
+      "xp-ui": 10
+    },
     "clippy": {
       "clippy::chunks_exact_to_as_chunks": 10,
       "clippy::collapsible_if": 3,

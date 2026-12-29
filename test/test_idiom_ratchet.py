@@ -199,6 +199,40 @@ class CommandFixture(unittest.TestCase):
         return result
 
 
+class MergeTests(CommandFixture):
+    def merge(self, name):
+        self.git("checkout", "-qb", name)
+        self.commit()
+        self.git("checkout", "-q", "-")
+        self.git("-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                 "-c", "commit.gpgsign=false", "merge", "-q", "--no-ff", "-m", name, name)
+
+    def test_credits_end_at_merge(self):
+        self.source.write_text("unsafe fn f() {} unsafe fn added() {}")
+        path = self.root / ratchet.budget.ALLOWANCES / "first.json"
+        path.parent.mkdir(parents=True)
+        path.write_text(json.dumps(dict(unit="first", counter="unsafe", amount=1, reason="adapter")))
+        self.merge("first")
+        self.source.write_text("unsafe fn added() {}")
+        self.merge("second")
+        # As one segment the deletion would absorb the addition, leaving an unused card.
+        lines = self.run_tool("step", "HEAD~2").stdout.splitlines()
+        self.assertEqual([line.split()[2:] for line in lines], [["first", "PASS"], ["second", "PASS"]])
+        self.git("reset", "--soft", "HEAD~2")
+        self.commit()
+        self.assertIn("allowance 1 exceeds new items 0", self.run_tool("step", "HEAD^", status=1).stderr)
+
+    def test_later_fall_cannot_fund_earlier_rise(self):
+        self.source.write_text("unsafe fn f() {} unsafe fn added() {}")
+        self.merge("first")
+        self.source.write_text("unsafe fn added() {}")
+        self.merge("second")
+        result = self.run_tool("step", "HEAD~2", status=1)
+        self.assertIn("new unsafe", result.stderr)
+        self.assertIn("second PASS", result.stdout)
+        self.assertIn("not a first-parent ancestor", self.run_tool("step", "first", status=1).stderr)
+
+
 class ReplacementTests(CommandFixture):
     def replacement(self, *, amount=1, counter="extern_c_fns", path="leaf.rs"):
         card = self.root / ratchet.budget.REPLACEMENTS / "P1.json"
@@ -326,7 +360,7 @@ struct Row { callback: fn(), data: *const u8 }
         for reason, amount, status in [(" ", 1, 1), ("adapter", 2, 1), ("adapter", 1, 0)]:
             path.write_text(json.dumps(dict(reason=reason, unit="P1", counter="unsafe", amount=amount)))
             self.commit()
-            result = self.run_tool("step", base, "HEAD", status=status)
+            result = self.run_tool("step", base, "HEAD", "--details", status=status)
         self.assertIn("workspace unsafe 1 2 1 0 1", result.stdout)
         self.assertIn("allowance P1 unsafe 1 adapter", result.stdout)
         data = json.loads(self.run_tool("step", base, "--json").stdout)
@@ -341,7 +375,7 @@ struct Row { callback: fn(), data: *const u8 }
         self.run_tool("update", "--clippy", self.report)
         self.commit()
         self.run_tool("check")
-        result = self.run_tool("step", "HEAD^")
+        result = self.run_tool("step", "HEAD^", "--details")
         edit, = [line for line in result.stdout.splitlines() if line.startswith("edit unsafe ")]
         self.assertEqual(edit.count("rust/crates/x/src/lib.rs"), 2)
         self.assertIn("fn f", edit)
@@ -351,7 +385,7 @@ struct Row { callback: fn(), data: *const u8 }
             result = self.run_tool(action, "--clippy", self.report, status=1)
             self.assertEqual(result.stderr.count("new unsafe"), 1)
         self.commit()
-        result = self.run_tool("step", "HEAD^", status=1)
+        result = self.run_tool("step", "HEAD^", "--details", status=1)
         self.assertEqual(result.stderr.count("new unsafe"), 1)
         self.assertEqual(result.stdout.count("edit unsafe "), 1)
 
@@ -381,7 +415,7 @@ struct Row { callback: fn(), data: *const u8 }
             for counter in ("exports", "extern_c_fns"):
                 self.assertIn(f"leaf.rs: {counter} 0 -> 1", result.stderr)
         self.commit()
-        result = self.run_tool("step", "HEAD^")
+        result = self.run_tool("step", "HEAD^", "--details")
         for match in ("move unsafe", "replacement exports", "replacement extern_c_fns"):
             self.assertIn(match, result.stdout)
 
@@ -474,7 +508,7 @@ struct Row { callback: fn(), data: *const u8 }
         for amount, status, message in [(1, 1, "new unsafe"), (3, 1, "exceeds"), (2, 0, "")]:
             path.write_text(json.dumps(dict(reason="adapter", unit="P1", counter="unsafe", amount=amount)))
             self.commit()
-            result = self.run_tool("step", base, status=status)
+            result = self.run_tool("step", base, "--details", status=status)
             if status:
                 self.assertIn(message, result.stderr)
             else:
@@ -490,7 +524,10 @@ struct Row { callback: fn(), data: *const u8 }
         self.source.write_text("unsafe fn f() {}" + self.unsafe)
         self.commit()
         self.assertIn("new unsafe", self.run_tool("step", "HEAD^", status=1).stderr)
-        self.assertIn("new unsafe", self.run_tool("step", "HEAD", "HEAD^", status=1).stderr)
+        self.source.write_text("unsafe fn f() {}")
+        fixture.write_text(self.reason + self.unsafe)
+        self.commit()
+        self.assertIn("new unsafe", self.run_tool("step", "HEAD^", status=1).stderr)
 
     def test_step_changed_contract_pair_is_new(self):
         folder = self.root / "scripts/rust_ports"

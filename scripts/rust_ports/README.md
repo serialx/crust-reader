@@ -97,7 +97,11 @@ python3 scripts/idiom_ratchet.py step HEAD^ HEAD --json
 ```
 
 Use the previous confirmed commit as the first revision of a real step.
-The second revision defaults to HEAD. Strict check compares source against
+The second revision defaults to HEAD. The base must be on its first-parent
+chain. Each merge ends a segment, and HEAD ends the last one. Each segment
+pays for its own additions. Use `--details` for the full tables and
+`--json` for the original single result or a list under `segments` when
+the range spans several segments. Strict check compares source against
 HEAD and requires an exact [count lock](../idiom.lock). Run
 `python3 scripts/idiom_ratchet.py update` after a move, then check again.
 A staged lock cannot hide a new item from the source comparison. On a clean

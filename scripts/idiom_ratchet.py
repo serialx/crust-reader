@@ -1124,6 +1124,8 @@ def main():
     for action in ("check", "update", "compare", "step"):
         cmd = commands.add_parser(action)
         cmd.add_argument("--json", action="store_true")
+        if action == "step":
+            cmd.add_argument("--details", action="store_true", help="also list site moves and credits")
         cmd.add_argument("--clippy", type=Path, help="Cargo JSON lines for this tree")
         if action in ("compare", "step"):
             cmd.add_argument("base")
@@ -1141,12 +1143,60 @@ def main():
     if args.action == "operations":
         print(json.dumps(operation_report(args.revision), sort_keys=True, indent=2))
         return 0
-    cache, measured, before, after = {}, {}, {}, {}
-    comparing = args.action in ("compare", "step")
-    base, tip = (args.base, args.head) if comparing else ("HEAD", None)
+    if args.action in ("compare", "step") and bool(args.clippy) != bool(args.base_clippy):
+        parser.error("compare needs both Clippy reports or neither")
+    if args.action == "step":
+        return step(args)
+    base, tip = (args.base, args.head) if args.action == "compare" else ("HEAD", None)
+    old, new, result, errors = evaluate(args, base, tip, {}, {})
+    report(old, new, errors, args.json, result)
+    return int(bool(errors))
+
+
+def segments(base, tip):
+    start, end = budget.revision(base), budget.revision(tip)
+    history = budget.git("log", "--first-parent", "--reverse", "--format=%H%x09%P%x09%s",
+                         f"{start}..{end}").splitlines()
+    if start == end:
+        yield start, end, budget.git("show", "-s", "--format=%s", end).strip()
+        return
+    previous = start
+    for row in history:
+        commit, parents, subject = row.split("\t", 2)
+        if not parents or parents.split()[0] != previous:
+            break
+        previous = commit
+        if " " in parents or commit == end:
+            yield start, commit, subject
+            start = commit
+    if start != end:
+        raise ValueError(f"{base} is not a first-parent ancestor of {tip}")
+
+
+def step(args):
+    cache, measured, reports = {}, {}, []
+    parts = list(segments(args.base, args.head))
+    for base, tip, subject in parts:
+        try:
+            _, _, result, errors = evaluate(args, base, tip, cache, measured)
+        except (ValueError, KeyError, SyntaxError, configparser.Error) as error:
+            result, errors = {}, [str(error)]
+        reports.append(dict(result, base=base, tip=tip, subject=subject, errors=errors))
+        if not args.json:
+            if args.details and result:
+                budget.display(result)
+            print(base[:9], tip[:9], subject, "FAIL" if errors else "PASS")
+            for error in errors:
+                print(f"{base[:9]}..{tip[:9]} {error}", file=sys.stderr)
+    if args.json:
+        print(json.dumps(reports[0] if len(reports) == 1 else {"segments": reports}, sort_keys=True))
+    return int(any(r["errors"] for r in reports))
+
+
+def evaluate(args, base, tip, cache, measured):
+    before, after = {}, {}
+    comparing = tip is not None
     if comparing:
-        if bool(args.clippy) != bool(args.base_clippy):
-            parser.error("compare needs both Clippy reports or neither")
         old = snapshot(base, cache, measured, before)
         new = snapshot(tip, cache, measured, after)
         # Compare is source-only. Derive the historical exceptions from BASE
@@ -1190,16 +1240,7 @@ def main():
         errors.append("counts changed, run idiom_ratchet.py update and commit the lock")
     if args.action == "update" and not errors:
         write_lock(args.lock, new)
-    if args.action == "step":
-        if args.json:
-            print(json.dumps(dict(result, errors=errors), sort_keys=True))
-        else:
-            budget.display(result)
-            for error in errors:
-                print(error, file=sys.stderr)
-    else:
-        report(old, new, errors, args.json, result)
-    return int(bool(errors))
+    return old, new, result, errors
 
 
 if __name__ == "__main__":

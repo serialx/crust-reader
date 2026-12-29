@@ -86,6 +86,63 @@ class CompareFirmwareTest(unittest.TestCase):
                 compare(data, data)
 
 
+def linked_elf(*, text=b"code", bss=0x2000, size=8, entry=0x1000, flags=5, debug=b"dbg",
+               symbol=1, padding=0, segment=b"tail", align=4):
+    names = b"\0.text\0.bss\0.debug_info\0.symtab\0.shstrtab\0"
+    offset = 84 + padding
+    payload = text + segment + debug + struct.pack("<IIIBBH", 0, symbol, 0, 0, 0, 0) + names
+    header = struct.pack("<16sHHIIIIIHHHHHH", b"\x7fELF\x01\x01\x01", 2, 243, 1, entry, 52,
+                         offset + len(payload), 0, 52, 32, 1, 40, 6, 5)
+    load = struct.pack("<8I", 1, offset, 0x1000, 0x1000, 8, 8, flags, 4)
+
+    def section(name, kind, attrs, address, start, length, alignment=1, link=0, stride=0):
+        return struct.pack("<10I", names.index(name), kind, attrs, address, start, length,
+                           link, 0, alignment, stride)
+
+    return (header + load + bytes(padding) + payload + bytes(40)
+            + section(b".text", 1, 6, 0x1000, offset, 4, align)
+            + section(b".bss", 8, 3, bss, offset + 8, size, 4)
+            + section(b".debug_info", 1, 0, 0, offset + 8, len(debug))
+            + section(b".symtab", 2, 0, 0, offset + 8 + len(debug), 16, 4, 5, 16)
+            + section(b".shstrtab", 3, 0, 0, offset + 24 + len(debug), len(names)))
+
+
+class LoadedImageTests(unittest.TestCase):
+    def compare(self, data, expected):
+        tool = Path(__file__).resolve().parents[1] / "scripts/compare_firmware.py"
+        with tempfile.TemporaryDirectory() as tmp:
+            left, right = Path(tmp) / "a", Path(tmp) / "b"
+            left.write_bytes(linked_elf())
+            if data is not None:
+                right.write_bytes(data)
+            result = subprocess.run([sys.executable, tool, "--loaded", left, right], capture_output=True, text=True)
+            self.assertEqual(result.returncode, expected, result.stderr)
+            self.assertNotIn("Traceback", result.stderr)
+            return result.stdout.splitlines()
+
+    def test_own_offsets_and_nonloaded_differences(self):
+        lines = self.compare(linked_elf(padding=12, debug=b"longer", symbol=2), 0)
+        self.assertEqual(lines, ["identical loaded image", "outside loaded image: .debug_info, .symtab"])
+        self.assertEqual(self.compare(linked_elf(padding=8), 0),
+                         ["identical loaded image", "outside loaded image: none"])
+
+    def test_loaded_differences(self):
+        for changes, labels in [
+            (dict(text=b"Code"), [".text", "PT_LOAD 0"]),
+            (dict(align=8), [".text"]), (dict(bss=0x3000), [".bss"]), (dict(size=16), [".bss"]),
+            (dict(entry=0x1004), ["entry point"]), (dict(flags=4), ["PT_LOAD 0"]),
+            (dict(segment=b"Tail"), ["PT_LOAD 0"]),
+        ]:
+            with self.subTest(changes=changes):
+                lines = self.compare(linked_elf(**changes), 1)
+                self.assertEqual([line.split(":")[0] for line in lines], labels)
+
+    def test_invalid_loaded_input(self):
+        for data in (application(), None, b"\x7fELF", linked_elf()[:-1]):
+            with self.subTest(data=data):
+                self.compare(data, 2)
+
+
 class CheckImageTests(unittest.TestCase):
     """The post-link step of CRUST_CHECK_BUILD in scripts/git_branch.py."""
 

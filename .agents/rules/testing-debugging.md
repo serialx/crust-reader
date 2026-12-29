@@ -21,7 +21,7 @@ Keep parent pairs for bisection.
 
 | Tier | Who and when | Checks |
 | --- | --- | --- |
-| Unit | The worker on every unit, against the task parent | Formatting, Rust tests, the default host test lane, the `default` build with image size and static RAM, the [port gate](../../scripts/rust_ports/README.md), the stack audit with no ceiling raised, a focused X3 emulator comparison and heap numbers on affected screens. For a change specific to one board family, also build one profile of that family. |
+| Unit | The worker on every unit, against the task parent | Formatting, Rust tests, the default host test lane, the `default` build with image size and static RAM, the [port gate](../../scripts/rust_ports/README.md), the stack audit with no ceiling raised, a focused X3 emulator comparison and heap numbers on affected screens. For a change specific to one board family, also build one profile of that family. A unit that changes Rust sources also runs the [feature checks](#feature-checks) of every board. |
 | Join | The worker that puts several finished units on one branch | Builds, formatting, Rust and host tests, the stack audit, the port gate, the strict ratchet check on the join tip (`python3 scripts/idiom_ratchet.py check`), the [ratchet step check](../../scripts/rust_ports/README.md#moving-rust-code-between-crates) from the previous confirmed step (`python3 scripts/idiom_ratchet.py step BASE HEAD`), which judges each first-parent merge as its own segment, and an emulator comparison only of the screen groups that two or more of its units touch, plus anything a conflict resolution changed |
 | Batch | The coordinator's preparation and integration workers once per integration step, on the stacked commits | All unit checks plus [full static analysis](#code-quality), every board profile in the CI matrix, device_control, the [comparison image](#comparison-image) with its port gate and its stack audit, and [step cases](#case-selection) with paired heap. Run `python3 scripts/check_cached_build.py` once per step. Qualify the full set before release or RC. Run the [mutation lane](#code-quality) when a unit of the step changes an owner that it tests or a sensitivity harness, and once before a release or RC. |
 
@@ -122,7 +122,7 @@ in a changed file; report the counts.
 
 A unit that changes code behind `serial-control` or `simple-band-compare`
 runs `cargo check` with that feature on the C3 target. The other features
-are those of the `default` profile (`scripts/build_rust.py:53`). Run the
+are those of the `default` profile (`scripts/build_rust.py:113`). Run the
 line for the code that changed. Each one stands for a build that only the
 batch tier makes.
 
@@ -139,6 +139,15 @@ check simple-band-compare
 
 This checks the Rust code only. It does not find a C++ error, a link error
 or a missing port edge in these profiles. The batch tier finds those.
+
+**Every board.** A unit that changes Rust sources also shows that the
+Rust code compiles with the feature set of every board profile in the
+[CI matrix](../../.github/workflows/ci.yml#L103). Run one `cargo check`
+for each distinct set, on the target of that board. The feature set of a
+profile is the one that [the build hook](../../scripts/build_rust.py)
+passes to Cargo. The task card gives the commands until the tree has one.
+The hand-back names each command and its result. Like the checks above,
+this checks the Rust code only.
 
 ### Build, size and stack
 

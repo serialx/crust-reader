@@ -112,7 +112,9 @@ The unit tier ends here. A unit with a coordinator does not build
 device_control or the comparison profile and does not run their gates.
 A unit that changes serial control or comparison code runs
 [`cargo check` with that feature set](.agents/rules/testing-debugging.md#feature-checks)
-instead. The task card names the unit checks and no batch check.
+instead. A unit that changes Rust sources also checks that the Rust code
+compiles with [every board's feature set](.agents/rules/testing-debugging.md#feature-checks).
+The task card names the unit checks and no batch check.
 
 **Join.** A join puts several finished units on one branch. It runs the
 builds, formatting, Rust and host tests, the stack audit and the port

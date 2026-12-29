@@ -41,6 +41,8 @@ the worker runs both tiers against the task parent.
 and its stack audit belong to the batch tier only. A task card names the
 unit checks and no more. For a unit that changes serial control or
 comparison code, use the [feature checks](#feature-checks).
+A unit that renames, moves or removes a function follows the
+[name review](../../test/stack_routes/README.md#names-that-the-audit-pins).
 
 For the exception to the emulator and heap checks at either tier, see
 [firmware-identical builds](#firmware-identical-builds).

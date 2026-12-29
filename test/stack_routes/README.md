@@ -134,6 +134,20 @@ audit stays on demand.
 
 The output directory retains the disassembly, edge proofs, selected chains, sleep continuations and ELF digest for review. These are static bounds for the named routes. Measure device task watermarks separately.
 
+### Names that the audit pins
+
+The route files name functions of the linked image. Some names are used
+only when the audit runs on the comparison image (`simple_owners` and
+`capture` in `screen_stack.py`). The unit tier does not run that audit.
+A unit that renames, moves or removes a function searches this folder for
+the old name before the hand-back. Search by the bare name and by its
+module path with `git grep -n -F 'OLD NAME' -- test/stack_routes`.
+Change each pin to the exact new name. Do not write a pattern that would
+accept another function. List each pin in the hand-back with its file and
+line, old and new name, and the audit that executes it (default, release
+or comparison). Mark a pin that only the comparison audit executes as
+not executed in the unit.
+
 ## FBF-3 simple screens
 
 To independently regenerate and verify the checked-in base totals, use the matched 5caf54ee9 ordinary X3 ELF (SHA-256

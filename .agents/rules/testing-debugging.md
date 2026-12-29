@@ -579,6 +579,14 @@ and no deep sleep unless the maintainer agrees. Follow the
 and fixture. Use all orientations and relevant remappings for changed
 input or drawing. Back up progress before testing cache regeneration.
 
+Before a device or emulator run that saves anything, take a snapshot of
+the card files that a save can append to or rewrite. Keep the snapshot
+outside the repository, with the size and SHA-256 of each file. Never
+copy it into a log or a report. At the end of a device pass, restore
+these files, verify size and SHA-256 and delete the snapshot. Do not read
+or print content that the pass did not write. Report records that an
+older pass left. Remove them only on the maintainer's word.
+
 ## Compact build output
 
 Preserve the exit status and save redacted output outside the repository.

@@ -1,5 +1,6 @@
 """Small synthetic linked images exercise the production edge and budget checks."""
 
+import struct
 import tempfile
 import unittest
 from pathlib import Path
@@ -7,6 +8,7 @@ from unittest.mock import patch
 
 import platform_names
 import budgets
+import display_routes
 import linked
 import wifi_suffix
 from epub_book import book_drops
@@ -19,6 +21,170 @@ from budgets import check, KEYBOARD, OVERRUN, replay_alias, replay_budgets
 import replay_owners as owners
 import resident_decode
 from replay_paths import TOAST_CAPTURE
+
+
+class DisplayRoutes(unittest.TestCase):
+    """A smaller direct path survives every missing controller edge."""
+
+    @staticmethod
+    def code(*ops):
+        return "".join(f"{i:x}: 0000 {op}\n" for i, op in enumerate(ops))
+
+    def setUp(self):
+        d = display_routes
+        self.direct = {}
+        self.frames = {}
+        self.proofs = []
+        self.home = d.UC + "execute_home_source" + d.BUS
+        self.frame = d.UC + "frame_plane" + d.BUS
+        self.gray = d.UC + "gray_base" + d.BUS
+        self.write = d.SSD + "write_frame" + d.BUS
+        self.resident = d.SSD + "write_resident" + d.BUS
+        self.upload = d.X3 + "upload_bw" + d.BUS
+        self.start = d.X3 + "start_bw" + d.BUS
+
+        def chain(*nodes):
+            for n in nodes:
+                self.direct.setdefault(n, set())
+                self.frames[n] = 16
+            for a, b in zip(nodes, nodes[1:]):
+                self.direct[a].add(b)
+
+        chain(d.UPLOAD, d.EXECUTE, d.X3 + "gray_base", d.X3 + "display", d.X3 + "finish_bw", self.upload, d.PLANE)
+        chain(self.upload, d.PAINT)
+        chain(d.EXECUTE, d.PLANE)
+        chain(d.EXECUTE, self.start, d.PLANE)
+        chain(d.UPLOAD, self.home, self.gray, d.UC + "display", d.UC + "display_finish", self.frame)
+        chain(d.UPLOAD, d.SSD + "display_frame", d.SSD + "sync_frame", self.write, self.resident)
+        chain(d.UPLOAD, self.resident)
+        x4 = "<xp_display::ultrachip::x4::X4>::"
+        bands = "<xp_display::ultrachip::x4::bands::Bands"
+        chain(d.UPLOAD, x4 + "gray_base", x4 + "display", x4 + "transition", x4 + "start_transition",
+              x4 + "stream", bands + "::send", bands + "::render", d.BANDS)
+        self.frames[d.PLANE] = 64
+        self.functions = {n: {"address": addr} for n, addr in (
+            (d.PLANE, "1000"), (d.PAINT, "2020"), (d.SOURCE + "rows", "2040"), (self.resident, "3000"))}
+        plane = self.code("lui a3,0x2", "addi a3,a3,32", "mv a0,s7", "mv a1,s3", "mv a2,s5", "jal 1000")
+        table = ("lui a1,0x4", "addi a1,a1,8")
+        self.blocks = {
+            d.PLANE: self.code("mv s2,a3", "jalr s2"),
+            self.upload: plane, self.start: plane, d.EXECUTE: plane * 2,
+            self.home: self.code(*table, "li a2,1", "sw a1,24(sp)"),
+            self.frame: self.code("lw s10,4(a4)", "lw s2,16(s10)", "jalr s2", "lw a4,16(s10)", "jalr a4",
+                                  "lw s2,16(s10)", "jalr s2"),
+            self.gray: self.code("mv s3,a2", "lw s6,4(s3)", "lw s6,16(s6)", "jalr s6"),
+            d.UPLOAD: self.code("mv s8,a3", *table, "li s3,1", "sw s8,48(sp)", "sw a1,52(sp)",
+                                *(("lui a5,0x4", "addi a5,a5,8", "jal 3000") * 4)),
+            self.write: self.code("lw a5,4(a3)", "jal 3000", "lw s11,4(a3)", "lw a4,16(s11)", "jalr a4"),
+            self.resident: self.code("mv s11,a5", "lw a4,16(s11)", "jalr a4"),
+            d.BANDS: self.code("lw a0,8(a0)", "lw a6,0(a0)", "jalr a6"),
+        }
+        self.traces = {
+            self.frame: [("2", [], [d.RESIDENT]), ("4", [], ["uc8253.rs:275"]), ("6", [], [d.RESIDENT])],
+            self.gray: [("3", [], [d.RESIDENT])],
+            self.write: [("4", [], ["ssd1677.rs:538"])],
+            self.resident: [("2", [], ["ssd1677.rs:574"])],
+            d.BANDS: [("2", [], ["display/uc8179.rs:251"])],
+        }
+
+        # One ELF32 load segment with the trait object table at 0x4008.
+        self.elf = bytearray(112)
+        struct.pack_into("<I", self.elf, 28, 52)
+        struct.pack_into("<HH", self.elf, 42, 32, 1)
+        struct.pack_into("<8I", self.elf, 52, 1, 84, 0x4000, 0, 28, 28, 4, 4)
+        struct.pack_into("<5I", self.elf, 92, 0, 24, 4, 0x2040, 0x2020)
+
+    def paths(self):
+        def bind(*args):
+            self.proofs.append(args)
+        size = replay.costs(self.frames, set())
+        return display_routes.controllers(self.direct, self.blocks, self.traces, self.functions, self.elf,
+                                          display_routes.PAINT, bind, replay.longest_direct(self.direct, size), size)
+
+    def test_unknown_vtable_target_and_missing_gray_hop_fail(self):
+        self.elf[108] ^= 1
+        with self.assertRaisesRegex(linked.ConfigError, "paint vtable"):
+            self.paths()
+        to = replay.longest_direct({"gray": {"refresh"}, "refresh": set()}, len)
+        with self.assertRaisesRegex(linked.ConfigError, "Missing direct hop"):
+            to("gray", "refresh", "renderer")
+        with self.assertRaisesRegex(linked.ConfigError, "Missing direct path"):
+            to("gray", "absent")
+
+    def test_indirect_plane_matches_direct_and_beats_the_shortcut(self):
+        d = display_routes
+        winner, paths = self.paths()
+        self.assertEqual(winner[-2:], (d.PLANE, d.PAINT))
+        self.assertEqual(paths[d.PLANE]["total"], paths["direct"]["total"] + 64)
+        self.assertIn((d.PLANE, d.PAINT, d.RESIDENT, ["1"]), self.proofs)
+        self.direct[d.PLANE].add(d.PAINT)
+        self.blocks[d.PLANE] = self.code("jal 2020")
+        self.assertEqual(self.paths()[0], winner)
+        for deeper in (self.frame, self.resident):
+            with self.subTest(deeper=deeper):
+                self.frames[deeper] = 224
+                self.assertEqual(self.paths()[0][-2], deeper)
+                self.frames[deeper] = 16
+
+    def test_register_allocation_does_not_change_the_paint_paths(self):
+        d = display_routes
+        expected = self.paths()
+        self.blocks[d.PLANE] = self.code("mv s9,a3", "jalr s9")
+        self.blocks[self.gray] = self.code("mv s4,a2", "lw s9,4(s4)", "lw s5,16(s9)", "jalr s5")
+        self.blocks[self.frame] = self.blocks[self.frame].replace("s10", "s8").replace("s2", "s4")
+        self.blocks[d.UPLOAD] = self.blocks[d.UPLOAD].replace("s8", "s10").replace("a1", "t3").replace("s3", "s4")
+        self.blocks[self.write] = self.blocks[self.write].replace("s11", "s3").replace("a4", "t2")
+        self.assertEqual(self.paths(), expected)
+
+    def test_paint_requires_one_reaching_definition_and_no_call_clobber(self):
+        d = display_routes
+        for code in (self.code("mv s4,a3", "beqz a0,3", "mv s4,a2", "jalr s4"),
+                     self.code("mv t2,a3", "jal 2000", "jalr t2")):
+            with self.subTest(code=code), self.assertRaisesRegex(linked.ConfigError, "UC8279 plane paint"):
+                self.blocks[d.PLANE] = code
+                self.paths()
+
+    def test_gray_paint_through_s7_requires_the_same_frame_and_slot(self):
+        d = display_routes
+        expected = self.paths()[1][self.gray]
+        self.proofs.clear()
+        code = self.code("mv s1,a2", "lw s7,4(s1)", "lw s7,16(s7)", "jalr s7")
+        self.blocks[self.gray] = code
+        self.assertEqual(self.paths()[1][self.gray], expected)
+        self.assertIn((self.gray, d.PAINT, d.RESIDENT, ["3"]), self.proofs)
+        for old, new in (("s1,a2", "s1,a3"), ("4(s1)", "4(s3)"), ("16(s7)", "12(s7)"), ("jalr s7", "jalr s6")):
+            with self.subTest(old=old), self.assertRaisesRegex(linked.ConfigError, "paint"):
+                self.blocks[self.gray] = code.replace(old, new)
+                self.paths()
+
+    def test_ssd_frame_stores_the_source_and_table_together(self):
+        d = display_routes
+        expected = self.paths()[1][self.write]
+        code = self.blocks[d.UPLOAD].replace("s8", "s7").replace("52(sp)", "56(sp)").replace("48(sp)", "52(sp)")
+        self.blocks[d.UPLOAD] = code
+        self.assertEqual(self.paths()[1][self.write], expected)
+        for old, new in (("s7,a3", "s8,a3"), ("s7,52", "s9,52"), ("56(sp)", "60(sp)"),
+                         ("s7,a3", "s7,a3\n10: 0000 mv s7,a1")):
+            with self.subTest(old=old), self.assertRaisesRegex(linked.ConfigError, "paint vtable"):
+                self.blocks[d.UPLOAD] = code.replace(old, new)
+                self.paths()
+
+    def test_no_plane_call_fails_even_with_a_direct_shortcut(self):
+        self.blocks[display_routes.PLANE] = self.code("mv s2,a3")
+        with self.assertRaisesRegex(linked.ConfigError, "UC8279 plane paint"):
+            self.paths()
+
+    def test_lost_hop_or_wrong_callback_fails_even_on_losing_controllers(self):
+        for n, old, new in ((self.start, "a3,a3,32", "a3,a3,64"), (self.frame, "16(s10)", "12(s10)"),
+                            (self.resident, "jalr a4", "jalr a5"), (self.write, "16(s11)", "12(s11)"),
+                            (self.gray, "s6,4(s3)", "s6,0(s3)")):
+            with self.subTest(n=n), patch.dict(self.blocks, {n: self.blocks[n].replace(old, new)}):
+                with self.assertRaisesRegex(linked.ConfigError, "paint"):
+                    self.paths()
+        self.direct[self.home].add(self.frame)
+        self.direct[self.gray].clear()
+        with self.assertRaisesRegex(linked.ConfigError, "Missing direct hop"):
+            self.paths()
 
 
 class PlatformNames(unittest.TestCase):

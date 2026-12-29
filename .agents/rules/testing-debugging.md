@@ -82,6 +82,11 @@ result of the lane. Report a lane configured with
 `-DCRUST_TEST_ALLOW_NO_PILLOW=ON` as `ui_screens discovery not run`.
 It does not count as a passed default lane.
 
+Run the whole default lane once on the last commit of the unit. Name
+that commit and the number of tests in the hand-back. A test that also
+fails on the parent is inherited. Show it on the parent, report it and
+repair it only if the task card says so.
+
 The default lane excludes the mutation lane
 (`test/run_host_tests.sh mutation build/test`). Run the mutation lane at
 the batch tier when a unit of the step changes an owner tested by a test

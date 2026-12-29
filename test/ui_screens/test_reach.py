@@ -14,6 +14,11 @@ STEP = json.loads(plan.core_set.CORE.read_text())['step']
 
 
 class ReachTests(unittest.TestCase):
+    def test_host_lane_document_has_the_empty_plan(self):
+        changed = {'test/host-test-lanes.md'}
+        mapped = [plan.mapped_groups(COVERAGE)]
+        self.assertEqual(plan.select(changed, mapped, STEP), plan.select(set(), mapped, STEP))
+
     def test_excluded_inputs_still_get_guards_and_rotation(self):
         paths = {'AGENTS.md', '.agents/rules/testing-debugging.md', 'docs/crust-differences.md',
                  'test/stack_routes/linked.py', 'test/replay_ownership/h10/probe.rs',

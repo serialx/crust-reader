@@ -97,7 +97,11 @@ python3 scripts/idiom_ratchet.py step HEAD^ HEAD --json
 ```
 
 Use the previous confirmed commit as the first revision of a real step.
-The second revision defaults to HEAD. Strict check compares source against
+The second revision defaults to HEAD. The base must be on its first-parent
+chain. Each merge ends a segment, and HEAD ends the last one. Each segment
+pays for its own additions. Use `--details` for the full tables and
+`--json` for the original single result or a list under `segments` when
+the range spans several segments. Strict check compares source against
 HEAD and requires an exact [count lock](../idiom.lock). Run
 `python3 scripts/idiom_ratchet.py update` after a move, then check again.
 A staged lock cannot hide a new item from the source comparison. On a clean
@@ -142,6 +146,29 @@ For an expected increase, add one JSON file per counter under
 ```json
 {"unit":"P1","counter":"unsafe","amount":1,"reason":"Read one device register in the platform adapter"}
 ```
+
+The production lock also splits export names by caller. Priority is native
+(src, lib or the pinned SDK), ordinary Rust, only foreign Rust declarations,
+only tests, then no caller found. A function address counts as a use.
+The four non-native groups list their names. A name entering one costs one
+`export_rust`, `export_extern`, `export_tests` or `export_none` allowance,
+even if a different name leaves. The original export-site budget still applies.
+Leaving a group or gaining a native caller costs no caller allowance.
+
+The scan reads local Git objects, including the SDK revision, and worktree
+files for an uncommitted comparison. It recognizes direct spellings,
+simple qualified uses, the local export macros with the name first,
+test-only Rust items and common native host guards. Aliases, generated
+code and more complex conditional compilation can hide or add matches.
+The split describes source references. Check the ELF for linked size.
+
+For an increase in bare unsafe operations, use a counter such as
+`bare_ops:xp-ffi` with the exact increase in that crate. A fall in another
+crate gives no credit. Step reads the committed per-crate counts in
+`scripts/idiom.lock` at each boundary. Older histories start with the first
+measurement. The CI Clippy run verifies the tip against the compiler.
+For a single segment you can supply both reports with `--base-clippy`
+and `--clippy`.
 
 Stage the card before preparing the lock with update. Commit it with the
 unit. Strict check grants no worktree allowance. Step reads only new committed

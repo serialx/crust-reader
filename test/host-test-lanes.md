@@ -2,6 +2,13 @@ Configure with `cmake -S test -B build/test -G Ninja -DCMAKE_BUILD_TYPE=Release`
 Run `test/run_host_tests.sh` for the default host suite or `test/run_host_tests.sh full` for every lane.
 The entry point accepts a lane name and an optional build directory. Use `mutation` for changes to an owner or its sensitivity harness, `historical` for reference implementations and recorders, and `exhaustive` for corpus and algorithm changes. Run the five-package Rust suite separately as in CI.
 
+The configure Python must provide Pillow for `ui_screens`. Select it with
+`-DPython3_EXECUTABLE=/path/to/python-with-Pillow` and reconfigure if it
+changes. Without Pillow the test fails with a configuration hint.
+For a reduced local run only, configure with `-DCRUST_TEST_ALLOW_NO_PILLOW=ON`
+to register `ui_theme_repeats` when Pillow is missing. This omits the
+rest of the UI tool tests. Leave the option off in CI.
+
 The default and full lanes check the license in the SDK's nested Lucide submodule.
 With `freeink-sdk` initialized, replace `/absolute/path/to/lucide` with a local
 Lucide checkout containing the pinned commit and run this offline from the repository root.

@@ -228,7 +228,12 @@ The scanner counts tokens before macro expansion. A production file with
 inline tests keeps all its counters. The report separates unsafe blocks,
 functions, function types, extern blocks, impls, traits and other uses. It
 also measures distinct code lines, semicolons and the largest token count
-inside an unsafe block. Export attributes and named `extern "C" fn`
+inside an unsafe block. A fourth count, `bare_ops`, records compiler
+warnings for unsafe operations outside those blocks in unsafe functions.
+It is per crate in the C3 profile. The same Clippy run supplies both
+counts. Pass its Cargo JSON lines with `check --clippy FILE` to verify
+the compiler measurements. A source-only check retains the recorded
+operation count. Export attributes and named `extern "C" fn`
 definitions are separate counts. One function can contribute to both.
 Field counts cover direct syntax, including wrapped types such as
 `Option<fn()>`. Type aliases are not resolved. Test lines count code in

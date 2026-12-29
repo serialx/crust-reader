@@ -187,8 +187,12 @@ class CommandFixture(unittest.TestCase):
         self.git("-c", "user.name=Test", "-c", "user.email=test@example.invalid",
                  "-c", "commit.gpgsign=false", "commit", "-qm", "fixture")
 
-    def diagnostics(self, lint):
-        self.report.write_text(json.dumps({"reason": "compiler-message", "message": {
+    def diagnostics(self, lint, bare=0):
+        target = {"name": "x", "kind": ["lib"]}
+        operation = dict(reason="compiler-message", target=target,
+                         message=dict(level="warning", code=dict(code="E0133")))
+        self.report.write_text(json.dumps(dict(reason="compiler-artifact", target=target)) + "\n" +
+            (json.dumps(operation) + "\n") * bare + json.dumps({"reason": "compiler-message", "message": {
             "level": "warning", "code": {"code": "clippy::" + lint}}}) +
             '\n{"reason":"build-finished","success":true}\n')
 
@@ -197,6 +201,105 @@ class CommandFixture(unittest.TestCase):
                                 cwd=self.root, text=True, capture_output=True)
         self.assertEqual(result.returncode, status, result.stderr)
         return result
+
+
+class BareOperationTests(CommandFixture):
+    def test_rise_requires_own_card_and_fall_is_free(self):
+        self.commit()
+        self.diagnostics("old", 1)
+        for command in ("check", "update"):
+            err = self.run_tool(command, "--clippy", self.report, status=1).stderr
+            self.assertIn("bare_ops:x", err)
+        lock = ratchet.read_lock(self.lock)
+        lock["production"]["bare_ops"]["x"] = 1
+        ratchet.write_lock(self.lock, lock)
+        self.commit()
+        self.assertIn("bare_ops:x", self.run_tool("step", "HEAD^", status=1).stderr)
+        path = self.root / ratchet.budget.ALLOWANCES / "bare.json"
+        path.parent.mkdir(parents=True)
+        path.write_text(json.dumps(dict(unit="x", counter="bare_ops:x", amount=1, reason="one read")))
+        self.commit()
+        self.run_tool("step", "HEAD~2")
+        self.diagnostics("old")
+        self.run_tool("update", "--clippy", self.report)
+        self.commit()
+        self.run_tool("step", "HEAD^")
+
+    def test_missing_or_failed_compiler_output(self):
+        for report in ("", '{"reason":"build-finished","success":false}',
+                       '{"reason":"build-finished","success":true}'):
+            self.report.write_text(report)
+            self.assertIn("Clippy", self.run_tool("update", "--clippy", self.report, status=1).stderr)
+
+
+class CallerTests(CommandFixture):
+    def test_all_kinds_and_guarded_references(self):
+        names = ("live", "internal", "foreign", "fixture", "guarded", "unused")
+        self.source.write_text("".join(f'#[no_mangle] pub fn {name}() {{}}\n' for name in names)
+                               + 'fn read() { internal() } #[cfg(test)] fn probe() { fixture() }'
+                               + 'mod other { extern "C" { fn foreign(); } fn call() { foreign() } }')
+        native = self.root / "src/calls.cpp"
+        native.parent.mkdir()
+        native.write_text("void unused(); // unused()\nvoid f() { live(); }\n"
+                          "#ifdef XP_APP_TEST\nvoid g() { guarded(); }\n#endif\n"
+                          "#ifndef ARDUINO\nvoid h() { fixture(); }\n#endif\n")
+        self.git("add", "src")
+        self.commit()
+        self.run_tool("update", "--clippy", self.report)
+        record = ratchet.read_lock(self.lock)["production"]["export_callers"]
+        self.assertEqual(record["counts"], dict(native=1, rust=1, extern=1, tests=2, none=1))
+        self.assertEqual(record["names"], {"rust": ["internal"], "extern": ["foreign"],
+                                           "tests": ["fixture", "guarded"], "none": ["unused"]})
+        self.run_tool("check")
+        original = native.read_text()
+        native.write_text(original.replace("live();", ""))
+        self.assertIn("export_none live", self.run_tool("check", status=1).stderr)
+        self.git("add", "src")
+        self.commit()
+        self.assertIn("lib.rs: new export_none live", self.run_tool("step", "HEAD^", status=1).stderr)
+        card = self.root / ratchet.budget.ALLOWANCES / "caller.json"
+        card.parent.mkdir(parents=True)
+        card.write_text(json.dumps(dict(unit="x", counter="export_none", amount=1, reason="ABI reserved")))
+        self.commit()
+        self.run_tool("step", "HEAD~2")
+        native.write_text(original)
+        self.git("add", "src")
+        self.commit()
+        self.run_tool("step", "HEAD^")
+
+
+class MergeTests(CommandFixture):
+    def merge(self, name):
+        self.git("checkout", "-qb", name)
+        self.commit()
+        self.git("checkout", "-q", "-")
+        self.git("-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                 "-c", "commit.gpgsign=false", "merge", "-q", "--no-ff", "-m", name, name)
+
+    def test_credits_end_at_merge(self):
+        self.source.write_text("unsafe fn f() {} unsafe fn added() {}")
+        path = self.root / ratchet.budget.ALLOWANCES / "first.json"
+        path.parent.mkdir(parents=True)
+        path.write_text(json.dumps(dict(unit="first", counter="unsafe", amount=1, reason="adapter")))
+        self.merge("first")
+        self.source.write_text("unsafe fn added() {}")
+        self.merge("second")
+        # As one segment the deletion would absorb the addition, leaving an unused card.
+        lines = self.run_tool("step", "HEAD~2").stdout.splitlines()
+        self.assertEqual([line.split()[2:] for line in lines], [["first", "PASS"], ["second", "PASS"]])
+        self.git("reset", "--soft", "HEAD~2")
+        self.commit()
+        self.assertIn("allowance 1 exceeds new items 0", self.run_tool("step", "HEAD^", status=1).stderr)
+
+    def test_later_fall_cannot_fund_earlier_rise(self):
+        self.source.write_text("unsafe fn f() {} unsafe fn added() {}")
+        self.merge("first")
+        self.source.write_text("unsafe fn added() {}")
+        self.merge("second")
+        result = self.run_tool("step", "HEAD~2", status=1)
+        self.assertIn("new unsafe", result.stderr)
+        self.assertIn("second PASS", result.stdout)
+        self.assertIn("not a first-parent ancestor", self.run_tool("step", "first", status=1).stderr)
 
 
 class ReplacementTests(CommandFixture):
@@ -326,7 +429,7 @@ struct Row { callback: fn(), data: *const u8 }
         for reason, amount, status in [(" ", 1, 1), ("adapter", 2, 1), ("adapter", 1, 0)]:
             path.write_text(json.dumps(dict(reason=reason, unit="P1", counter="unsafe", amount=amount)))
             self.commit()
-            result = self.run_tool("step", base, "HEAD", status=status)
+            result = self.run_tool("step", base, "HEAD", "--details", status=status)
         self.assertIn("workspace unsafe 1 2 1 0 1", result.stdout)
         self.assertIn("allowance P1 unsafe 1 adapter", result.stdout)
         data = json.loads(self.run_tool("step", base, "--json").stdout)
@@ -341,7 +444,7 @@ struct Row { callback: fn(), data: *const u8 }
         self.run_tool("update", "--clippy", self.report)
         self.commit()
         self.run_tool("check")
-        result = self.run_tool("step", "HEAD^")
+        result = self.run_tool("step", "HEAD^", "--details")
         edit, = [line for line in result.stdout.splitlines() if line.startswith("edit unsafe ")]
         self.assertEqual(edit.count("rust/crates/x/src/lib.rs"), 2)
         self.assertIn("fn f", edit)
@@ -351,7 +454,7 @@ struct Row { callback: fn(), data: *const u8 }
             result = self.run_tool(action, "--clippy", self.report, status=1)
             self.assertEqual(result.stderr.count("new unsafe"), 1)
         self.commit()
-        result = self.run_tool("step", "HEAD^", status=1)
+        result = self.run_tool("step", "HEAD^", "--details", status=1)
         self.assertEqual(result.stderr.count("new unsafe"), 1)
         self.assertEqual(result.stdout.count("edit unsafe "), 1)
 
@@ -381,7 +484,12 @@ struct Row { callback: fn(), data: *const u8 }
             for counter in ("exports", "extern_c_fns"):
                 self.assertIn(f"leaf.rs: {counter} 0 -> 1", result.stderr)
         self.commit()
-        result = self.run_tool("step", "HEAD^")
+        self.assertIn("new export_none other", self.run_tool("step", "HEAD^", status=1).stderr)
+        card = self.root / ratchet.budget.ALLOWANCES / "rename.json"
+        card.parent.mkdir(parents=True)
+        card.write_text(json.dumps(dict(unit="x", counter="export_none", amount=1, reason="rename")))
+        self.commit()
+        result = self.run_tool("step", "HEAD~2", "--details")
         for match in ("move unsafe", "replacement exports", "replacement extern_c_fns"):
             self.assertIn(match, result.stdout)
 
@@ -474,7 +582,7 @@ struct Row { callback: fn(), data: *const u8 }
         for amount, status, message in [(1, 1, "new unsafe"), (3, 1, "exceeds"), (2, 0, "")]:
             path.write_text(json.dumps(dict(reason="adapter", unit="P1", counter="unsafe", amount=amount)))
             self.commit()
-            result = self.run_tool("step", base, status=status)
+            result = self.run_tool("step", base, "--details", status=status)
             if status:
                 self.assertIn(message, result.stderr)
             else:
@@ -490,7 +598,10 @@ struct Row { callback: fn(), data: *const u8 }
         self.source.write_text("unsafe fn f() {}" + self.unsafe)
         self.commit()
         self.assertIn("new unsafe", self.run_tool("step", "HEAD^", status=1).stderr)
-        self.assertIn("new unsafe", self.run_tool("step", "HEAD", "HEAD^", status=1).stderr)
+        self.source.write_text("unsafe fn f() {}")
+        fixture.write_text(self.reason + self.unsafe)
+        self.commit()
+        self.assertIn("new unsafe", self.run_tool("step", "HEAD^", status=1).stderr)
 
     def test_step_changed_contract_pair_is_new(self):
         folder = self.root / "scripts/rust_ports"

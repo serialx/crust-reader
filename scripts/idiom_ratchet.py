@@ -3,7 +3,7 @@
 import argparse
 import ast
 import configparser
-from collections import Counter
+from collections import Counter, defaultdict
 from fnmatch import fnmatchcase
 import hashlib
 import io
@@ -17,8 +17,10 @@ import tomllib
 
 if __package__:
     from . import border_budget as budget
+    from .rust_ports import export_callers as callers
 else:
     import border_budget as budget
+    from rust_ports import export_callers as callers
 
 LOCK = Path("scripts/idiom.lock")
 TARGET = "riscv32imc-unknown-none-elf"
@@ -26,7 +28,7 @@ FEATURES = ("band-only,display-ssd1677,display-uc8179,display-uc8253,display-uc8
             "display-uc8279-x4,ssd1677-resident,sd-font-catalog,complex-shaping")
 CLIPPY = ["cargo", "clippy", "--offline", "--workspace", "--exclude", "crust-sim", "--no-default-features", "--lib",
           "--locked", "--target", TARGET, "-Zbuild-std=core,alloc", "--features", FEATURES,
-          "--message-format=json", "--", "--cap-lints", "warn"]
+          "--message-format=json", "--", "--cap-lints", "warn", "--force-warn", "unsafe_op_in_unsafe_fn"]
 
 # Keep literals as single tokens (we need ABI names and feature names). Block
 # comments nest, and a raw string's closing delimiter depends on its opener.
@@ -939,11 +941,121 @@ def operation_report(revision=None):
     return dict(totals=totals, crates=crates, files=rows)
 
 
-def clippy_counts(lines):
+def rust_items(tokens, pairs):
+    """Index local spellings, foreign names and source ranges unavailable in firmware."""
+    definitions, imports, skip, fixtures = defaultdict(set), {}, set(), set()
+    gated = set()
+    macros = set()
+    for i, token in enumerate(tokens):
+        if token == "use":
+            skip.update(range(i, item_end(tokens, pairs, i, declarations=True) + 1))
+        if token == "extern":
+            brace = i + 1 + int(tokens[i + 1].startswith('"'))
+            if tokens[brace] == "{":
+                j = brace + 1
+                while j < pairs[brace]:
+                    end = item_end(tokens, pairs, j, declarations=True)
+                    item = tokens[j:end]
+                    local = item_name(item)
+                    if local:
+                        imports[local] = item[item.index("link_name") + 2].strip('"') if "link_name" in item else local
+                    j = end + 1
+        if token != "#" or tokens[i + 1] != "[":
+            continue
+        end = pairs[i + 1]
+        skip.update(range(i, end + 1))
+        attr = tokens[i + 2:end]
+        if attr[:1] == ["cfg"] and (condition(attr[2:-1], None) is False
+                                     or attr[2:-1] == ["feature", "=", '"strip-spike"']):
+            fixtures.update(range(i, item_end(tokens, pairs, end + 1, declarations=True) + 1))
+        if not {"no_mangle", "export_name"}.intersection(attr):
+            continue
+        local = item_name(tokens[end + 1:item_end(tokens, pairs, end + 1, declarations=True)])
+        if local == "$":
+            # Local macro_rules templates take the exported identifier first.
+            macro = next((j for j in range(i - 1, -1, -1) if tokens[j] == "macro_rules"), None)
+            if macro is None:
+                raise ValueError("unsupported export template outside macro_rules")
+            macros.add(tokens[macro + 2])
+        elif local:
+            name = attr[attr.index("export_name") + 2].strip('"') if "export_name" in attr else local
+            definitions[local].add(name)
+            if i in fixtures:
+                gated.add(name)
+    if macros:
+        for i, token in enumerate(tokens):
+            if token in macros and tokens[i + 1] == "!":
+                name = tokens[i + 3]
+                definitions[name].add(name)
+                skip.add(i + 3)
+    return definitions, imports, skip, fixtures, gated
+
+
+def item_name(item):
+    for i, tok in enumerate(item):
+        if tok in ("fn", "static"):
+            return item[i + 1 + int(item[i + 1] == "mut")]
+
+
+def export_inventory(ref, tree, cache):
+    definitions, modules, gated = {}, {}, set()
+    qualified = defaultdict(set)
+    for path, text in sources(ref, cache):
+        if not path.endswith(".rs"):
+            continue
+        tokens, _, pairs = lex(text)
+        local, imports, skip, fixtures, host = rust_items(tokens, pairs)
+        shipping = path in tree["files"]
+        if shipping:
+            gated.update(host)
+            for spelling, names in local.items():
+                definitions.update(dict.fromkeys(names, path))
+                if names != {spelling}:
+                    qualified[Path(path).stem, spelling].update(names)
+        modules[path] = (tokens, local, imports, skip, fixtures, shipping)
+    # Also follow simple re-exports such as pages.rs: pub(super) use page::write.
+    for path, (tokens, _, _, skip, _, shipping) in modules.items():
+        if shipping:
+            for i in sorted(skip):
+                if tokens[i] == "use" and tokens[i + 2:i + 3] == ["::"]:
+                    module, item = tokens[i + 1], tokens[i + 3]
+                    if (module, item) in qualified:
+                        qualified[Path(path).stem, item].update(qualified[module, item])
+    uses = {name: set() for name in definitions}
+    for tokens, local, imports, skip, fixtures, shipping in modules.values():
+        for i, token in enumerate(tokens):
+            if i in skip or tokens[i - 1] in ("fn", "static", ".", "let", "as", "const", "mut"):
+                continue
+            if tokens[i + 1:i + 2] in ([":"], ["!"]):
+                continue
+            names = local.get(token)
+            if tokens[i - 1] == "::" and i >= 2:
+                names = qualified.get((tokens[i - 2], token), names)
+            for name in names or (imports.get(token, token),):
+                if name not in uses:
+                    continue
+                if not shipping or i in fixtures or name in gated:
+                    uses[name].add("tests")
+                else:
+                    uses[name].add("extern" if token in imports else "rust")
+    for name, kind in callers.native_uses(ref, definitions.keys(), cache):
+        uses[name].add("tests" if name in gated else kind)
+    return callers.inventory(definitions, uses), definitions
+
+
+def clippy_counts(lines, *, operations=None, crates=()):
+    # The sweep needs only the Clippy diagnostics. The gate also records zero
+    # counts for libraries Cargo actually checked, including fresh artifacts.
+    packages = {c.replace("-", "_"): c for c in crates}
+    built = set()
     counts = Counter()
     finished = False
     for line in lines:
         event = json.loads(line)
+        target = event.get("target", {})
+        crate = packages.get(target.get("name"))
+        if event["reason"] == "compiler-artifact" and crate and "custom-build" not in target["kind"]:
+            built.add(crate)
         if event["reason"] == "compiler-message":
             message = event["message"]
             name = (message.get("code") or {}).get("code", "")
@@ -951,11 +1063,46 @@ def clippy_counts(lines):
                 raise ValueError("Clippy reported a compiler error")
             if name.startswith("clippy::"):
                 counts[name] += 1
+            elif operations is not None and name == "E0133":
+                if not crate:
+                    raise ValueError("unattributed unsafe operation")
+                operations[crate] += 1
         elif event["reason"] == "build-finished":
             finished = event["success"]
     if not finished:
         raise ValueError("incomplete or failed Clippy run")
+    if operations is not None:
+        if not built or operations.keys() - built:
+            raise ValueError("missing Clippy library results")
+        for crate in built:
+            operations.setdefault(crate, 0)
     return dict(sorted(counts.items()))
+
+
+def diagnostics(production, lines):
+    bare = Counter()
+    production["clippy"] = clippy_counts(lines, operations=bare, crates=production["crates"])
+    production["bare_ops"] = dict(sorted(bare.items()))
+
+
+def locked_operations(ref):
+    if git("ls-tree", ref, "--", str(LOCK)):
+        return json.loads(git("show", f"{ref}:{LOCK}")).get("production", {}).get("bare_ops")
+
+
+def operation_growth(old, new):
+    # Old histories and the first lock recording the measurement have no
+    # baseline. Once recorded, losing a report must not look like a fall.
+    if "bare_ops" not in old:
+        return
+    counts = new.get("bare_ops", {})
+    missing = (old["bare_ops"].keys() & new["crates"].keys()) - counts.keys()
+    if missing:
+        raise ValueError("missing Clippy results for " + ", ".join(sorted(missing)))
+    for crate, count in counts.items():
+        previous = old["bare_ops"].get(crate, 0)
+        for _ in range(count - previous):
+            yield dict(counter=f"bare_ops:{crate}", item=f"{previous} -> {count}", to=crate)
 
 
 def totals(tree):
@@ -969,6 +1116,8 @@ def totals(tree):
         total["edges"] = sum(map(len, tree["crates"].values()))
     if "clippy" in tree:
         total["clippy"] = sum(tree["clippy"].values())
+    if "bare_ops" in tree:
+        total["bare_ops"] = sum(tree["bare_ops"].values())
     return dict(sorted(total.items()))
 
 
@@ -1029,6 +1178,8 @@ def violations(old, new, *, result=None, layers=None, renamed=None, step=False):
             if value > limit:
                 yield f"{path}: {key} {limit} -> {value}"
     yield from budget.edge_errors(old["crates"], new["crates"], layers or budget.default_layers())
+    if "clippy" not in old:
+        return
     for lint, count in new.get("clippy", {}).items():
         limit = old["clippy"].get(lint, 0)
         if count > limit:
@@ -1080,6 +1231,8 @@ def report(old, new, errors, as_json, result):
                 if label == "after" or row != new[scope]["files"].get(path):
                     print(label, scope, path, *(f"{k}={v}" for k, v in sorted(row.items())))
             print(label, scope, "total", *(f"{k}={v}" for k, v in tree[scope]["total"].items()))
+        if "export_callers" in tree["production"]:
+            print(label, "export callers", tree["production"]["export_callers"]["counts"])
         for name, deps in sorted(tree["production"]["crates"].items()):
             print(label, name, "uses", *deps)
         for lint, value in tree["production"].get("clippy", {}).items():
@@ -1124,6 +1277,8 @@ def main():
     for action in ("check", "update", "compare", "step"):
         cmd = commands.add_parser(action)
         cmd.add_argument("--json", action="store_true")
+        if action == "step":
+            cmd.add_argument("--details", action="store_true", help="also list site moves and credits")
         cmd.add_argument("--clippy", type=Path, help="Cargo JSON lines for this tree")
         if action in ("compare", "step"):
             cmd.add_argument("base")
@@ -1141,19 +1296,71 @@ def main():
     if args.action == "operations":
         print(json.dumps(operation_report(args.revision), sort_keys=True, indent=2))
         return 0
-    cache, measured, before, after = {}, {}, {}, {}
-    comparing = args.action in ("compare", "step")
-    base, tip = (args.base, args.head) if comparing else ("HEAD", None)
+    if args.action in ("compare", "step") and bool(args.clippy) != bool(args.base_clippy):
+        parser.error("compare needs both Clippy reports or neither")
+    if args.action == "step":
+        return step(args)
+    base, tip = (args.base, args.head) if args.action == "compare" else ("HEAD", None)
+    old, new, result, errors = evaluate(args, base, tip, {}, {})
+    report(old, new, errors, args.json, result)
+    return int(bool(errors))
+
+
+def segments(base, tip):
+    start, end = budget.revision(base), budget.revision(tip)
+    history = budget.git("log", "--first-parent", "--reverse", "--format=%H%x09%P%x09%s",
+                         f"{start}..{end}").splitlines()
+    if start == end:
+        yield start, end, budget.git("show", "-s", "--format=%s", end).strip()
+        return
+    previous = start
+    for row in history:
+        commit, parents, subject = row.split("\t", 2)
+        if not parents or parents.split()[0] != previous:
+            break
+        previous = commit
+        if " " in parents or commit == end:
+            yield start, commit, subject
+            start = commit
+    if start != end:
+        raise ValueError(f"{base} is not a first-parent ancestor of {tip}")
+
+
+def step(args):
+    cache, measured, reports = {}, {}, []
+    parts = list(segments(args.base, args.head))
+    for base, tip, subject in parts:
+        try:
+            _, _, result, errors = evaluate(args, base, tip, cache, measured)
+        except (ValueError, KeyError, SyntaxError, configparser.Error) as error:
+            result, errors = {}, [str(error)]
+        reports.append(dict(result, base=base, tip=tip, subject=subject, errors=errors))
+        if not args.json:
+            if args.details and result:
+                budget.display(result)
+            print(base[:9], tip[:9], subject, "FAIL" if errors else "PASS")
+            for error in errors:
+                print(f"{base[:9]}..{tip[:9]} {error}", file=sys.stderr)
+    if args.json:
+        print(json.dumps(reports[0] if len(reports) == 1 else {"segments": reports}, sort_keys=True))
+    return int(any(r["errors"] for r in reports))
+
+
+def evaluate(args, base, tip, cache, measured):
+    before, after = {}, {}
+    comparing = tip is not None
     if comparing:
-        if bool(args.clippy) != bool(args.base_clippy):
-            parser.error("compare needs both Clippy reports or neither")
         old = snapshot(base, cache, measured, before)
         new = snapshot(tip, cache, measured, after)
         # Compare is source-only. Derive the historical exceptions from BASE
         # even if it has no lock or predates the two scopes.
         old["grandfathered"] = unreasoned(old["fixtures"])
-        if args.base_clippy:
-            old["production"]["clippy"] = clippy_counts(args.base_clippy.read_bytes().splitlines())
+        for tree, ref, path, endpoint in ((old, base, args.base_clippy, args.base),
+                                          (new, tip, args.clippy, args.head)):
+            if path and budget.revision(ref) == budget.revision(endpoint):
+                diagnostics(tree["production"], path.read_bytes().splitlines())
+            elif args.action == "step" and (counts := locked_operations(ref)) is not None:
+                tree["production"]["bare_ops"] = counts
     else:
         old = read_lock(args.lock) if args.lock.exists() or args.action == "check" else None
         if old and not args.clippy and args.action == "check":
@@ -1161,14 +1368,13 @@ def main():
         # A count lock cannot prove identity and can itself have been edited.
         tracked = snapshot(base, cache, measured, before)
         new = snapshot(None, cache, measured, after)
-    if args.clippy:
-        new["production"]["clippy"] = clippy_counts(args.clippy.read_bytes().splitlines())
+    if not comparing and args.clippy:
+        diagnostics(new["production"], args.clippy.read_bytes().splitlines())
     elif args.action == "update":
         output = subprocess.check_output(CLIPPY, cwd="rust", env=dict(os.environ, RUSTC_BOOTSTRAP="1"))
-        new["production"]["clippy"] = clippy_counts(output.splitlines())
+        diagnostics(new["production"], output.splitlines())
     if old is None:
         old = dict(new, grandfathered=[])
-    result, errors, layers = budget.evaluate(before, after, base, tip, action=args.action)
     renamed = budget.renames(before, after)
     fixture_base = old
     baseline = old["production"]
@@ -1180,6 +1386,23 @@ def main():
             fixture_base = json.loads(git("show", f"HEAD:{LOCK}"))
         if "clippy" in old["production"]:
             baseline["clippy"] = fixture_base["production"]["clippy"]
+        if "bare_ops" in fixture_base["production"]:
+            baseline["bare_ops"] = fixture_base["production"]["bare_ops"]
+            if not args.clippy and args.action == "check":
+                # Fast source checks retain the committed count without remeasuring.
+                new["production"]["bare_ops"] = baseline["bare_ops"]
+    growth = list(operation_growth(baseline, new["production"]))
+    if args.action != "compare":
+        # A lock records the inventory but grants no source credit.
+        if base not in cache:
+            cache[base] = export_inventory(base, baseline, cache)
+        previous, _ = cache[base]
+        if tip not in cache:
+            cache[tip] = export_inventory(tip, new["production"], cache)
+        current, paths = cache[tip]
+        new["production"]["export_callers"] = current
+        growth.extend(callers.growth(previous, current, paths))
+    result, errors, layers = budget.evaluate(before, after, base, tip, action=args.action, extra=growth)
     new["grandfathered"] = [p for p in unreasoned(new["fixtures"])
                              if renamed.get(p, p) in fixture_base["grandfathered"]]
     errors.extend(violations(with_import_counts(baseline, before), with_import_counts(new["production"], after),
@@ -1190,16 +1413,7 @@ def main():
         errors.append("counts changed, run idiom_ratchet.py update and commit the lock")
     if args.action == "update" and not errors:
         write_lock(args.lock, new)
-    if args.action == "step":
-        if args.json:
-            print(json.dumps(dict(result, errors=errors), sort_keys=True))
-        else:
-            budget.display(result)
-            for error in errors:
-                print(error, file=sys.stderr)
-    else:
-        report(old, new, errors, args.json, result)
-    return int(bool(errors))
+    return old, new, result, errors
 
 
 if __name__ == "__main__":

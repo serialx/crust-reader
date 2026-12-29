@@ -179,6 +179,10 @@ add_subdirectory(protected_paths)
 add_test(NAME rust_ports COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_rust_ports.py)
 add_test(NAME settings_border COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/settings_border/check.py
   WORKING_DIRECTORY ${REPO_ROOT})
+add_test(NAME files_border COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/files_border/check.py
+  WORKING_DIRECTORY ${REPO_ROOT})
+add_test(NAME family_border_tests COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/files_border/test_check.py
+  WORKING_DIRECTORY ${REPO_ROOT})
 # Exercise the CI Clippy import from the repository root without PYTHONPATH or site packages.
 add_test(NAME idiom_ratchet_import COMMAND ${Python3_EXECUTABLE} -ES -c "from scripts import idiom_ratchet as ratchet"
   WORKING_DIRECTORY ${REPO_ROOT})

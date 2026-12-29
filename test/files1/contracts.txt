@@ -1,0 +1,142 @@
+case 0
+case 9
+open /books
+new 0
+dir 0
+rewind
+next 0
+new 1
+dir 1
+name 1 500
+hidden?
+less ! 10.txt
+close 1
+drop 1
+next 1
+new 2
+dir 2
+name 2 500
+hidden?
+close 2
+drop 2
+next 2
+new 3
+dir 3
+close 3
+drop 3
+next 3
+new 4
+dir 4
+name 4 500
+hidden?
+close 4
+drop 4
+next 4
+new 5
+dir 5
+name 5 500
+hidden?
+less ! 02.txt
+less 10.txt 02.txt
+close 5
+drop 5
+next 5
+new -1
+drop -1
+close 0
+drop 0
+case 10
+open /books
+new 0
+dir 0
+rewind
+next 0
+new 1
+dir 1
+name 1 500
+hidden?
+less ! 10.txt
+close 1
+drop 1
+next 1
+new 2
+dir 2
+name 2 500
+hidden?
+less ! .hidden.txt
+less 10.txt .hidden.txt
+close 2
+drop 2
+next 2
+new 3
+dir 3
+close 3
+drop 3
+next 3
+new 4
+dir 4
+name 4 500
+hidden?
+close 4
+drop 4
+next 4
+new 5
+dir 5
+name 5 500
+hidden?
+less ! 02.txt
+less .hidden.txt 02.txt
+less 10.txt 02.txt
+close 5
+drop 5
+next 5
+new -1
+drop -1
+close 0
+drop 0
+case 11
+open /invalid
+first
+new -1
+drop -1
+open /
+reuse
+new 0
+drop 0
+case 12
+open /invalid
+first
+new -1
+drop -1
+reuse
+new -1
+openRead LIBIDX /invalid
+drop -1
+reuse
+new -1
+openWrite LIBIDX /invalid
+drop -1
+open /books
+reuse
+new 0
+close 0
+drop 0
+case 13
+open /invalid
+first
+new -1
+drop -1
+open /books
+reuse
+new 0
+close 0
+drop 0
+case 14
+exists /.crosspoint/library.dirty
+exists /.crosspoint
+first
+new -1
+openWrite LIBIDX /.crosspoint/library.dirty
+drop -1
+error "cannot create dirty marker"
+case 15

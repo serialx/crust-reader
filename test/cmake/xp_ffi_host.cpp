@@ -759,6 +759,8 @@ __attribute__((weak)) void xp_card_rewind(HalFile*) { std::abort(); }
 __attribute__((weak)) size_t xp_card_name(HalFile*, char*, size_t) { std::abort(); }
 __attribute__((weak)) uint32_t xp_card_time(HalFile*) { std::abort(); }
 __attribute__((weak)) uint64_t xp_card_size(HalFile*) { std::abort(); }
+__attribute__((weak)) bool xp_card_read_error(HalFile*) { std::abort(); }
+__attribute__((weak)) bool xp_card_rmdir(const char*) { std::abort(); }
 __attribute__((weak)) size_t xp_card_position(HalFile*) { std::abort(); }
 __attribute__((weak)) bool xp_card_seek(HalFile*, size_t) { std::abort(); }
 __attribute__((weak)) int xp_card_read(HalFile*, uint8_t*, size_t) { std::abort(); }

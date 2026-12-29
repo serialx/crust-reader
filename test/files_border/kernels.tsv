@@ -1,5 +1,6 @@
 path	class	unsafe	unsafe_statements	unsafe_lines	bare_ops	exports	imports	gates	duty	callers	gate_items
-rust/crates/xp-ffi/src/library/card.rs	card	7	0	6	0	0	37	0	Destroy each constructed handle before reuse	Files, Viewer, Library	-
+rust/crates/xp-ffi/src/library/card.rs	card	7	0	6	0	0	39	0	Destroy each constructed handle before reuse	Files, Viewer, Library	-
+rust/crates/xp-ffi/src/library/cache.rs	card	1	0	0	0	0	3	0	Borrow a terminated cache path through tree removal	Files, Library	-
 rust/crates/xp-ffi/src/ui_plan/files.rs	font	5	0	0	41	2	0	1	Pair begin and cancel or hand off the plan	Files, Home, recorded lists	(all(feature="app-test",feature="sd-font-catalog")):bind_files/crate::font_runtime::screen::trace::placed(
 rust/crates/xp-ffi/src/app/reader_layout.rs	layout	1	0	0	0	0	13	0	Sample area and theme on the render task	Files, reader	-
 rust/crates/xp-ffi/src/app/row_presenter.rs	receipt	1	0	4	0	0	0	2	Use current source and publish under the model guard	Files, Library	(test):struct Frozen | (test):impl<R:Copy+Eq>Frozen<

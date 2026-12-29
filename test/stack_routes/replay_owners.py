@@ -473,7 +473,7 @@ def check_message_callers(direct):
         "<xp_ffi::app::updates::Screen>::confirm",
         "<xp_ffi::app::library_list::session::Screen>::confirm",
         confirm,
-        "<xp_ffi::app::files::Session<u32>>::choose::<&xp_ffi::app::files::device::card::Card>::{closure#0}",
+        "<xp_ffi::app::files::Session<u32>>::choose::<&xp_ffi::library::card::FilesPool>::{closure#0}",
     }, f"Review dialog launchers: {dialogs}")
     callers = {n for n, calls in direct.items() if confirm in calls}
     require(callers == {viewer}, f"Review viewer confirmation callers: {callers}")

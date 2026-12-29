@@ -951,6 +951,8 @@ import xp_card_rewind # Synchronous Library HAL or diagnostic leaf. No Rust call
 import xp_card_name # Synchronous Library HAL or diagnostic leaf. No Rust callback.
 import xp_card_time # Synchronous Library HAL or diagnostic leaf. No Rust callback.
 import xp_card_size # Synchronous Library HAL or diagnostic leaf. No Rust callback.
+import xp_card_read_error # Read the live directory error latch synchronously. No Rust callback.
+import xp_card_rmdir # Remove an empty directory by borrowed name synchronously. No Rust callback.
 import xp_card_position # Synchronous Library HAL or diagnostic leaf. No Rust callback.
 import xp_card_seek # Synchronous Library HAL or diagnostic leaf. No Rust callback.
 import xp_card_read # Synchronous Library HAL or diagnostic leaf. No Rust callback.

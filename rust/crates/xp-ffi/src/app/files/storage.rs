@@ -14,25 +14,32 @@ pub fn scratch() -> Option<Box<Scratch>> {
 
 /// An open HAL handle. Drop closes it under the storage mutex.
 pub trait File: Sized {
+    type Entry<'dir>: Entry
+    where
+        Self: 'dir;
     fn directory(&self) -> bool;
     fn rewind(&mut self);
     fn position(&self) -> usize;
-    fn next(&mut self) -> Option<Self>;
+    fn next(&mut self) -> Option<Self::Entry<'_>>;
     fn read_error(&self) -> bool;
     fn seek(&mut self, cursor: usize) -> bool;
+}
+
+pub trait Entry {
+    fn directory(&self) -> bool;
     fn name(&self, buffer: &mut Scratch) -> usize;
 }
 
 pub trait Storage {
     type Handle: File;
-    fn open(&self, path: &[u8]) -> Option<Self::Handle>;
+    fn open(&self, path: &CStr) -> Option<Self::Handle>;
     fn show_hidden(&self) -> bool;
     fn less(&self, a: &CStr, b: &CStr) -> bool;
-    fn exists(&self, path: &[u8]) -> bool;
+    fn exists(&self, path: &CStr) -> bool;
     fn cache_path(&self, path: &[u8]) -> Option<Text>;
-    fn remove(&self, path: &[u8]) -> bool;
-    fn remove_tree(&self, path: &[u8]) -> bool;
-    fn rmdir(&self, path: &[u8]) -> bool;
+    fn remove(&self, path: &CStr) -> bool;
+    fn remove_tree(&self, path: &CStr) -> bool;
+    fn rmdir(&self, path: &CStr) -> bool;
     fn sleep_image_changed(&self, path: &[u8]);
     fn move_book(&self, old: &[u8], new: &[u8]) -> bool {
         super::clippings_facade::storage(|s| s.move_book_with_state(old, new)).unwrap_or(false)
@@ -98,7 +105,7 @@ impl Rows {
             .unwrap_or(0) as i32
     }
 
-    pub fn scan(io: &impl Storage, path: &[u8], picker: bool, buf: &mut Scratch) -> Option<Self> {
+    pub fn scan(io: &impl Storage, path: &CStr, picker: bool, buf: &mut Scratch) -> Option<Self> {
         let mut root = io.open(path)?;
         if !root.directory() {
             return None;
@@ -110,13 +117,18 @@ impl Rows {
         let mut retried = false;
         loop {
             let cursor = root.position();
-            let Some(entry) = root.next() else {
+            let next = root.next();
+            if next.is_none() {
+                // Failed placement has already been destroyed. End the
+                // empty loan before inspecting or repositioning the parent.
+                drop(next);
                 if retried || !root.read_error() || !root.seek(cursor) {
                     break;
                 }
                 retried = true;
                 continue;
-            };
+            }
+            let entry = next?;
             let len = entry.name(buf);
             if len == 0 {
                 continue;
@@ -199,17 +211,17 @@ pub fn join(base: &[u8], entry: &[u8]) -> Option<Text> {
     Some(path)
 }
 
-fn remove_book(io: &impl Storage, path: &[u8]) -> Option<()> {
-    let cache = io.cache_path(path)?;
-    if !io.remove(path) {
+fn remove_book(io: &impl Storage, path: &Text) -> Option<()> {
+    let cache = io.cache_path(path.bytes())?;
+    if !io.remove(path.card_name()) {
         return None;
     }
-    io.sleep_image_changed(path);
-    if !cache.is_empty() && io.exists(cache.bytes()) {
+    io.sleep_image_changed(path.bytes());
+    if !cache.is_empty() && io.exists(cache.card_name()) {
         // Cache cleanup is best effort. A clipping failure still stops the walk.
-        io.remove_tree(cache.bytes());
+        io.remove_tree(cache.card_name());
     }
-    io.delete_clippings(path).then_some(())
+    io.delete_clippings(path.bytes()).then_some(())
 }
 
 enum Visit {
@@ -218,9 +230,9 @@ enum Visit {
 }
 
 pub fn delete(io: &impl Storage, path: Text, buf: &mut Scratch) -> Option<()> {
-    let directory = io.open(path.bytes())?.directory();
+    let directory = io.open(path.card_name())?.directory();
     if !directory {
-        return remove_book(io, path.bytes());
+        return remove_book(io, &path);
     }
     let mut stack = Vec::new();
     stack.try_reserve_exact(16).ok()?;
@@ -228,14 +240,14 @@ pub fn delete(io: &impl Storage, path: Text, buf: &mut Scratch) -> Option<()> {
     while let Some(visit) = stack.pop() {
         let path = match visit {
             Visit::Remove(path) => {
-                if !io.rmdir(path.bytes()) {
+                if !io.rmdir(path.card_name()) {
                     return None;
                 }
                 continue;
             }
             Visit::Scan(path) => path,
         };
-        let mut dir = io.open(path.bytes())?;
+        let mut dir = io.open(path.card_name())?;
         if !dir.directory() {
             return None;
         }
@@ -255,7 +267,7 @@ pub fn delete(io: &impl Storage, path: Text, buf: &mut Scratch) -> Option<()> {
                 stack.try_reserve(1).ok()?;
                 stack.push(Visit::Scan(child));
             } else {
-                remove_book(io, child.bytes())?;
+                remove_book(io, &child)?;
             }
         }
     }

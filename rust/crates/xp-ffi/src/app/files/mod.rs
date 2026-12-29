@@ -202,7 +202,7 @@ impl<R: Copy + Eq> Session<R> {
             return;
         }
         // Keep the initial probe alive through the second open and directory pass.
-        let probe = io.open(self.path());
+        let probe = io.open(self.directory.folder_name());
         match probe.as_ref() {
             None => self.directory.clear(),
             Some(file) if !file.directory() => {
@@ -223,11 +223,7 @@ impl<R: Copy + Eq> Session<R> {
         self.completed = None;
         self.rows = Rows::default();
         self.prewarmed = None;
-        let path = if self.directory.is_empty() {
-            b"/"
-        } else {
-            self.directory.bytes()
-        };
+        let path = self.directory.folder_name();
         if let Some(buf) = self.scratch.as_deref_mut() {
             self.rows = Rows::scan(io, path, self.model.state.picker != 0, buf).unwrap_or_default();
         }
@@ -561,7 +557,7 @@ fn rename(pending: &mut Option<Pending>, io: &impl Storage, stem: Option<&[u8]>)
         return None;
     }
     let target = join(split(old).0, name)?;
-    if io.exists(target.bytes()) || !io.move_book(old, target.bytes()) {
+    if io.exists(target.card_name()) || !io.move_book(old, target.bytes()) {
         return None;
     }
     io.sleep_image_changed(target.bytes());

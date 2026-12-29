@@ -131,6 +131,7 @@ class HalFile {
     node.reset();
     return !failed;
   }
+  bool hasReadError() const { std::abort(); }
   bool isDirectory() const {
     hal_fake::requireImpl(hasImpl, "isDirectory", path.c_str());
     return node && node->directory;
@@ -250,6 +251,7 @@ class HalStorage {
   }
 
   bool exists(const char* path) const { return fake::files.count(path) != 0; }
+  bool rmdir(const char*) { std::abort(); }
   bool mkdir(const char* path) {
     if (fake::fail(fake::failMkdir)) return false;
     if (!exists(path)) fake::add(path, "");

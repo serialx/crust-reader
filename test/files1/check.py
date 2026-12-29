@@ -43,22 +43,19 @@ def part(text, start, end):
 
 
 def native(work):
-    # Compile exactly the relevant prefix of the physical table on this tree.
-    fp = (ROOT / "src/activities/home/FilesPhysical.cpp").read_text()
-    header = (SRC.parent / "include/xp_files_physical.h").read_text()
+    # Files and Library now use the same native leaves.
     lc = (ROOT / "lib/LibraryIndex/LibraryCard.cpp").read_text()
     book = (ROOT / "src/util/BookPhysical.cpp").read_text()
     helpers = (ROOT / "lib/FsHelpers/FsHelpers.cpp").read_text()
     code = "namespace FsHelpers {\n" + part(helpers, "bool naturalLess(", "void sortFileList(")
     code += (HERE / "directory.inc").read_text() + "}\n"
-    code += part(header, "struct XpFilesPhysical", "  void (*init)") + "};\n"
     code += 'extern "C" {\n' + part(lc, "bool xp_card_open(", "bool xp_card_exists(")
     code += part(lc, "bool xp_card_exists(", "bool xp_card_rename(")
     code += part(lc, "uint8_t* xp_card_zeroed(", "void xp_card_error(")
     app = (ROOT / "src/activities/RustAppResources.cpp").read_text()
     code += part(app, "bool xp_book_show_hidden(", "const XpAppResources& rustAppResources(")
     code += part(book, "bool xp_book_less(", "bool xp_book_remove_dir(")
-    code += "extern " + part(fp, "const XpFilesPhysical XP_FILES_PHYSICAL", "    [](OptionPopup*") + "};\n}\n"
+    code += "}\n"
     (work / "leaves.inc").write_text(code)
     subprocess.run([*cxx_command(), "-std=c++20", "-I", work, "-c", HERE / "trace.cpp",
                     "-o", work / "trace.o"], check=True)
@@ -68,7 +65,15 @@ def harness(work):
     # Trim only services beyond rmdir (UI, book/cache mutations) and use all
     # shipping storage code up to the listing predicate, plus Viewer's order.
     (work / "library").mkdir()
-    shutil.copy(SRC / "library/card.rs", work / "library")
+    # The old exhaustion transcript holds two entries from one parent.
+    # Keep that private pool check here only. Shipping next lends just one.
+    (work / "library/card.rs").write_text((SRC / "library/card.rs").read_text() + """
+impl<'a> Handle<'a> {
+    pub(crate) fn sibling(&mut self) -> Option<Handle<'a>> {
+        self.reservation.pool.acquire(c"", Some(&self.file))
+    }
+}
+""")
     shutil.copy(SRC / "library/next.rs", work / "library")
     builder = (SRC / "library/builder.rs").read_text()
     (work / "library/builder.rs").write_text(
@@ -86,7 +91,7 @@ def harness(work):
     (out / "storage").mkdir()
     shutil.copy(FILES / "storage/order.rs", out / "storage")
     storage += part(body, "mod order;", "    fn exists(")
-    storage += "    fn rmdir(&self, path: &[u8]) -> bool;\n}\n"
+    storage += "    fn rmdir(&self, path: &CStr) -> bool;\n}\n"
     storage += part(body, "struct Chunk", "pub fn join(").replace(
         "home_books::book_kind(name).is_some() || image_path(name)", 'name.ends_with(b".txt")')
     storage += body[body.index("pub(in crate::app) fn ordered_names"):]
@@ -103,16 +108,11 @@ pub fn check(card:&impl Storage, lines:&[Text]) {
 }
 """
     (out / "storage.rs").write_text(storage)
-    device = (FILES / "device.rs").read_text()
     card = (FILES / "device/card.rs").read_text()
-    code = """use core::{cell::UnsafeCell, ffi::c_void, ptr};
-use super::storage::{self, File, Storage, Scratch};
-#[repr(C)]
-"""
-    code += part(device, "pub(in crate::app) struct Physical", "    pub(in crate::app) init:")
-    code += '}\nextern "C" {static XP_FILES_PHYSICAL: Physical;}\nmod card {use super::*;\n'
-    code += "\n".join(line for line in card.splitlines() if line.startswith(("use core::", "use crate::library::"))) + "\n"
-    code += part(card, "// Initial probe", "    fn exists(")
+    code = "use super::storage::{self, File, Storage, Scratch};\nmod card {use super::*;\n"
+    code += part(card, "pub(in crate::app) use crate::library::card::", "use xp_core::book::cache_key;")
+    code += part(card, "impl File for Handle", "// Only the synchronous")
+    code += part(card, "impl<'a> Storage", "    fn exists(")
     code += part(card, "    fn rmdir(", "    fn sleep_image_changed(")
     code += "}}\npub(in crate::app) use card::Card;"
     (out / "device.rs").write_text(code)
@@ -127,6 +127,21 @@ use super::storage::{self, File, Storage, Scratch};
     subprocess.run(["rustc", "--edition=2021", work / "probe.rs", *links,
                     "-o", work / "probe"], cwd=ROOT / "rust", check=True)
 
+    # Rewinding before the live entry drops must be a compile-time error.
+    (work / "conflict.rs").write_text(probe + '''
+fn conflict(pool: &library::card::FilesPool) {
+    let mut dir = pool.open(c"/").unwrap();
+    let child = dir.next().unwrap();
+    dir.rewind();
+    drop(child);
+}
+''')
+    rejected = subprocess.run(["rustc", "--edition=2021", "--emit=metadata", work / "conflict.rs",
+                               "-o", work / "conflict.rmeta"], cwd=ROOT / "rust",
+                              capture_output=True, text=True)
+    if not rejected.returncode or "error[E0499]" not in rejected.stderr or "dir.rewind()" not in rejected.stderr:
+        raise AssertionError("parent could be reused before the child drops:\n" + rejected.stderr)
+
 
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as tmp:
@@ -136,7 +151,10 @@ if __name__ == "__main__":
         contracts = subprocess.check_output([path / "probe", "contracts"])
         expected = (HERE / "contracts.txt").read_bytes()
         if contracts != expected:
-            raise AssertionError("label or slot transcript changed:\\n" + contracts.decode())
+            raise AssertionError("label or slot transcript changed:\n" + contracts.decode())
+        exhaustion = subprocess.check_output([path / "probe", "exhaustion"])
+        if exhaustion != (HERE / "exhaustion.txt").read_bytes():
+            raise AssertionError("two-directory transcript changed:\n" + exhaustion.decode())
         inputs = list(cases())
         data = "".join(" ".join(s) + "\n" for s in inputs).encode()
         trace = subprocess.check_output([path / "probe"], input=data)

@@ -48,6 +48,8 @@ unsafe extern "C" {
     safe fn xp_card_rewind(f: Borrow);
     fn xp_card_name(f: Borrow, data: *mut u8, len: usize) -> usize;
     safe fn xp_card_size(f: Borrow) -> u64;
+    safe fn xp_card_read_error(f: Borrow) -> bool;
+    safe fn xp_card_rmdir(path: Name) -> bool;
     safe fn xp_card_position(f: Borrow) -> usize;
     safe fn xp_card_time(f: Borrow) -> u32;
     safe fn xp_card_seek(f: Borrow, offset: usize) -> bool;
@@ -134,6 +136,12 @@ impl Place {
         parent: Option<&DirectoryFile>,
         path: &CStr,
     ) -> Option<DirectoryFile<'_>> {
+        self.construct(parent, path)
+    }
+
+    // The caller either owns the place exclusively or has reserved its
+    // bit. Only the payload inside UnsafeCell is written by the constructor.
+    fn construct(&self, parent: Option<&DirectoryFile>, path: &CStr) -> Option<DirectoryFile<'_>> {
         let out = Borrow::new(&self.0);
         let valid = match parent {
             Some(file) => xp_card_next(out, file.0),
@@ -172,10 +180,97 @@ impl DirectoryFile<'_> {
     pub(crate) fn name(&self, out: &mut [u8]) -> usize {
         self.0.name(out)
     }
-    pub(crate) fn raw(&self) -> *mut core::ffi::c_void {
-        let Borrow(ptr, _) = self.0;
-        ptr.as_ptr().cast()
+}
+
+/// The probe, the scanning directory and one entry may coexist. A pool
+/// stays local to one visit or replay. It cannot move while borrowed or
+/// be shared between tasks (Cell and UnsafeCell).
+#[derive(Default)]
+pub(crate) struct FilesPool {
+    slots: [Place; 3],
+    busy: Cell<u8>,
+}
+const _: () = assert!(size_of::<FilesPool>() == 13 * size_of::<usize>());
+
+pub(crate) struct Handle<'a> {
+    // Rust drops fields in order. Destroy the HAL object before freeing its bit.
+    file: DirectoryFile<'a>,
+    reservation: Reservation<'a>,
+}
+
+struct Reservation<'a> {
+    pool: &'a FilesPool,
+    bit: u8,
+}
+
+impl Drop for Reservation<'_> {
+    fn drop(&mut self) {
+        self.pool.busy.set(self.pool.busy.get() & !self.bit);
     }
+}
+
+impl FilesPool {
+    fn acquire(&self, path: &CStr, parent: Option<&DirectoryFile>) -> Option<Handle<'_>> {
+        let index = self.busy.get().trailing_ones() as usize;
+        let place = self.slots.get(index)?;
+        let bit = 1 << index;
+        self.busy.set(self.busy.get() | bit);
+        let reservation = Reservation { pool: self, bit };
+        let file = place.construct(parent, path)?;
+        Some(Handle { file, reservation })
+    }
+
+    pub(crate) fn open(&self, path: &CStr) -> Option<Handle<'_>> {
+        self.acquire(path, None)
+    }
+}
+
+/// The child borrows the parent exclusively until drop. No handle escapes.
+pub(crate) struct Child<'dir>(Handle<'dir>);
+
+impl Child<'_> {
+    pub(crate) fn directory(&self) -> bool {
+        self.0.file.directory()
+    }
+    pub(crate) fn name(&self, out: &mut [u8]) -> usize {
+        self.0.file.name(out)
+    }
+}
+
+impl Handle<'_> {
+    pub(crate) fn directory(&self) -> bool {
+        self.file.directory()
+    }
+    pub(crate) fn rewind(&mut self) {
+        self.file.rewind()
+    }
+    pub(crate) fn position(&self) -> usize {
+        self.file.position()
+    }
+    pub(crate) fn next(&mut self) -> Option<Child<'_>> {
+        self.reservation
+            .pool
+            .acquire(c"", Some(&self.file))
+            .map(Child)
+    }
+    pub(crate) fn read_error(&self) -> bool {
+        xp_card_read_error(self.file.0)
+    }
+    pub(crate) fn seek(&mut self, cursor: usize) -> bool {
+        self.file.seek(cursor)
+    }
+}
+
+pub(crate) fn exists(path: &CStr) -> bool {
+    xp_card_exists(path.into())
+}
+
+pub(crate) fn remove(path: &CStr) -> bool {
+    xp_card_remove(path.into())
+}
+
+pub(crate) fn rmdir(path: &CStr) -> bool {
+    xp_card_rmdir(path.into())
 }
 
 #[repr(C)]
@@ -220,10 +315,10 @@ impl<const N: usize> Card<N> {
         xp_card_yield()
     }
     pub(crate) fn exists(&self, path: &[u8]) -> bool {
-        xp_card_exists(terminated(path).into())
+        exists(terminated(path))
     }
     pub(crate) fn remove(&self, path: &[u8]) -> bool {
-        xp_card_remove(terminated(path).into())
+        remove(terminated(path))
     }
     pub(crate) fn mkdir(&self, path: &[u8]) -> bool {
         xp_card_mkdir(terminated(path).into())

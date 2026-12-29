@@ -1,0 +1,6 @@
+{
+  "unit": "FILES65B",
+  "counter": "policy_imports",
+  "amount": 1,
+  "reason": "Register the synchronous xp_card_read_error directory probe in the native port policy. It takes no callback."
+}

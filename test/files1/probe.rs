@@ -17,15 +17,25 @@ mod app {
 
         pub fn invalid_open() {
             let card = &device::Card::default();
-            assert!(card.open(b"/invalid\0").is_none());
-            assert!(card.open(b"/").is_some());
+            assert!(card.open(c"/invalid").is_none());
+            assert!(card.open(c"/").is_some());
+        }
+
+        pub fn exhaustion() {
+            let card = device::Card::default();
+            let mut first = card.open(c"/first").unwrap();
+            let mut second = card.open(c"/second").unwrap();
+            let entry = first.next().unwrap();
+            assert!(second.next().is_none());
+            drop(entry);
+            assert!(second.next().is_some());
         }
 
         pub fn scan(i: i32) {
             let card = &device::Card::default();
-            let probe = card.open(b"/");
+            let probe = card.open(c"/");
             let mut scratch = [0; 500];
-            let rows = storage::Rows::scan(&card, b"/deep\0", i == 7, &mut scratch);
+            let rows = storage::Rows::scan(&card, c"/deep", i == 7, &mut scratch);
             println!(
                 "rows {:?}",
                 rows.map(|r| (0..r.len())
@@ -33,14 +43,14 @@ mod app {
                     .collect::<Vec<_>>())
             );
             if let Some(mut root) = probe {
-                let one = root.next().unwrap();
-                let two = root.next().unwrap();
-                assert!(root.next().is_none());
+                let one = root.sibling().unwrap();
+                let two = root.sibling().unwrap();
+                assert!(root.sibling().is_none());
                 drop(one);
-                assert!(root.next().is_some());
+                assert!(root.sibling().is_some());
                 drop(two);
             }
-            card.rmdir(b"/old\0");
+            card.rmdir(c"/old");
         }
         pub fn sort(lines: &[std::ffi::CString]) {
             storage::check(&&device::Card::default(), lines)
@@ -85,6 +95,11 @@ fn contracts() {
 fn main() {
     if std::env::args().nth(1).as_deref() == Some("contracts") {
         return contracts();
+    }
+    if std::env::args().nth(1).as_deref() == Some("exhaustion") {
+        scenario(0);
+        app::files::exhaustion();
+        return scenario(8);
     }
     use std::io::BufRead;
     for i in 0..8 {

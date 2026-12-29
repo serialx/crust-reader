@@ -95,6 +95,24 @@ impl Text {
         self.bytes[n] = 0;
         Some(self.bytes.as_mut_ptr())
     }
+    /// The native card sees the prefix up to the first NUL, even when
+    /// the logical text contains more bytes. An empty Text has no backing NUL.
+    pub(super) fn card_name(&self) -> &core::ffi::CStr {
+        if self.bytes.is_empty() {
+            c""
+        } else {
+            core::ffi::CStr::from_bytes_until_nul(&self.bytes).expect("Text always ends in NUL")
+        }
+    }
+
+    pub(super) fn folder_name(&self) -> &core::ffi::CStr {
+        if self.is_empty() {
+            c"/"
+        } else {
+            self.card_name()
+        }
+    }
+
     pub fn bytes(&self) -> &[u8] {
         self.bytes
             .get(..self.bytes.len().saturating_sub(1))

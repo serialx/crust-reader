@@ -64,7 +64,9 @@ void EInkDisplay::requestResync(uint8_t count) {
   execute(XP_DISPLAY_OP_RESYNC, count);
 }
 bool EInkDisplay::setResidentTextSource(XpDisplaySource* next, bool replace) {
-  if (replace) unserved("baseline");
+  // A replacement with no deferred baseline is an ordinary install
+  // (FreeInkDisplay::setResidentTextSource). The recorder is synchronous.
+  if (replace && pendingResidentBaseline()) unserved("baseline");
   if (next && source) return false;
   static unsigned installs;
   if (next && ++installs == 2) {

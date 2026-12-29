@@ -16,5 +16,7 @@ bool cardClose(XpSdFileSlot*);
 bool cardExists(const char*);
 bool cardRemove(const char*);
 bool cardRename(const char*, const char*);
+bool cardOpenWrite(XpSdFileSlot*, const char*);
+bool cardMkdir(const char*, bool parents);
 bool cardRmdir(const char*);
 bool cardRemoveTree(const char*);

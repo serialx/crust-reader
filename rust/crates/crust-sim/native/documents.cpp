@@ -19,14 +19,6 @@ struct HostStore {
 };
 
 namespace {
-struct State {
-  uint32_t cycles[4]{};
-  uint8_t count{};
-  bool fromReader{}, boot = true;
-  std::string path;
-};
-static_assert(offsetof(State, path) == 24);
-State state;
 HostStore stateFile, settingsFile, syncFile;
 std::mutex recent, credentials[3];
 XpPluginSubscriber subscribers[XP_PLUGIN_MAX_EVENT_PLUGINS]{};
@@ -56,18 +48,6 @@ bool xp_store_release(HostStore* store, bool) {
   const bool requested = std::exchange(store->resave, false);
   store->mutex.unlock();
   return requested;
-}
-State* xp_state_record() {
-  call(__func__);
-  return &state;
-}
-void xp_strings_assign(std::string* text, size_t i, XpStoreBytes b) {
-  call(__func__);
-  if (i || text != &state.path) unserved("xp_strings_assign");
-  if (b.len)
-    text->assign(reinterpret_cast<const char*>(b.data), b.len);
-  else
-    text->clear();
 }
 uint8_t* xp_settings_record() {
   call(__func__);
@@ -106,6 +86,7 @@ const XpPluginSubscriber* xp_event_table() {
 }
 }
 
+bool showBootScreen();
 void loadDocuments() {
   XpStoreLoad input;
   XpStoreJsonOps doc;
@@ -117,7 +98,7 @@ void loadDocuments() {
     call("xp_store_finish_load");
     check(xp_store_finish_load(&stateFile, &input, ok, &resave) && !resave, "load state");
   }
-  if (!state.boot) unserved("splashless wake");
+  if (!showBootScreen()) unserved("splashless wake");
 
   call("xp_store_begin_load");
   if (xp_store_begin_load(&settingsFile, settingsPath, &input, &doc)) {

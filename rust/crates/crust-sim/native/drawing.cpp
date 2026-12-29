@@ -8,6 +8,19 @@
 #include "activities/RustAppResources.h"
 #include "activities/reader/RustEpubResources.h"
 #include "boot.h"
+
+// Reader entry can be the first use of the function-local shaping mutex.
+// Construct it before main.cpp's font registry so it survives registry teardown.
+extern "C" void xp_native_shape_lock(bool);
+namespace {
+struct ShapingLifetime {
+  ShapingLifetime() {
+    xp_native_shape_lock(true);
+    xp_native_shape_lock(false);
+  }
+} shapingLifetime;
+}  // namespace
+
 #include "main.cpp"
 
 // Only immutable, linked image bytes may be borrowed as flash.
@@ -74,6 +87,17 @@ XpHalInputPoll HalGPIO::pollRaw() {
 bool Rtc::begin() { return board[XP_SETTINGS_CLOCK]; }
 void HalTiltSensor::begin() { state.available = board[XP_SETTINGS_TILT]; }
 uint32_t millis() { return sample.loopTick; }
+// Reader entry and exit log the configured contiguous DRAM budget. This
+// ceiling does not account for live allocations and cannot guide CSS layout.
+uint32_t HostEsp::getFreeHeap() const {
+  const char* text = std::getenv("CRUST_SIM_HEAP_BYTES");
+  if (!text || !*text) unserved("reader heap budget");
+  char* end;
+  const auto budget = std::strtoul(text, &end, 10);
+  check(!*end && budget <= UINT32_MAX, "reader heap budget");
+  return budget;
+}
+uint32_t HostEsp::getMaxAllocHeap() const { return getFreeHeap(); }
 void gpio_hold_en(int) { unserved("gpio_hold_en"); }
 void gpio_hold_dis(int) { unserved("gpio_hold_dis"); }
 void digitalWrite(int, int) { unserved("digitalWrite"); }
@@ -219,6 +243,16 @@ extern "C" void xp_ble_atomic_store8(uint8_t* p, uint8_t x, int order) {
 
 static const XpAppResources& app() { return rustAppResources(renderer, mappedInputManager); }
 static const XpEpubLeaves& leaves() { return rustEpubResources(renderer, mappedInputManager); }
+// Setup and Reader saves share the shipping CrossPointState owner.
+bool showBootScreen() { return APP_STATE.showBootScreen; }
+#undef xp_strings_assign
+extern "C" void kit_xp_strings_assign(std::string*, size_t, XpStoreBytes);
+extern "C" void xp_strings_assign(std::string* text, size_t i, XpStoreBytes b) {
+  call(__func__);
+  if (i || text != &APP_STATE.openEpubPath) unserved("xp_strings_assign");
+  kit_xp_strings_assign(text, i, b);
+}
+
 void selectLanguage() { I18N.setLanguage(static_cast<Language>(settings[Field::language])); }
 void reloadTheme() { UITheme::getInstance().reload(); }
 void startDrawing(XpAppResources& resources, XpAppRuntime& runtime, XpEpubLeaves& epub) {
@@ -244,8 +278,17 @@ void startDrawing(XpAppResources& resources, XpAppRuntime& runtime, XpEpubLeaves
   BIND(resources, app, buffer_allocate);
   BIND(resources, app, buffer_release);
   BIND(resources, app, path_exists);
-  BIND(epub, leaves, path_remove_tree);
+  BIND(epub, leaves, heap_snapshot);
+  BIND(epub, leaves, fonts_ensure_loaded);
+  BIND(epub, leaves, framebuffer_lend);
+  BIND(epub, leaves, framebuffer_restore);
+  BIND(epub, leaves, protection_index);
+  BIND(epub, leaves, file_size);
+  BIND(epub, leaves, file_open_read);
+  BIND(epub, leaves, file_open_write);
   BIND(epub, leaves, file_close);
+  BIND(epub, leaves, path_mkdir);
+  BIND(epub, leaves, path_remove_tree);
   BIND(epub, leaves, log_enabled);
   BIND(epub, leaves, log);
   BIND(epub, leaves, display_source);
@@ -261,6 +304,7 @@ void startDrawing(XpAppResources& resources, XpAppRuntime& runtime, XpEpubLeaves
   BIND(epub, leaves, text_storage);
   BIND(epub, leaves, child_list_theme);
   BIND(epub, leaves, render_orientation);
+  BIND(runtime, appRuntime, now_ms);
   BIND(runtime, appRuntime, input_poll);
   BIND(runtime, appRuntime, input_mapped_query);
   BIND(runtime, appRuntime, input_power_suppressed);
@@ -293,6 +337,23 @@ void startDrawing(XpAppResources& resources, XpAppRuntime& runtime, XpEpubLeaves
     call("runtime.console_service");
     if (pending || sample.console) unserved("console");
     return 0;
+  };
+  runtime.render_lock = []() -> void* {
+    call("runtime.render_lock");
+    check(!nativeLocked && !painting, "recursive render lock");
+    nativeLocked = true;
+    return &nativeLocked;
+  };
+  runtime.render_unlock = [](void* token) {
+    call("runtime.render_unlock");
+    check(token == &nativeLocked && nativeLocked && !painting, "reader unlock");
+    nativeLocked = false;
+  };
+  runtime.render_try_lock = []() -> void* {
+    call("runtime.render_try_lock");
+    if (nativeLocked || painting) return nullptr;
+    nativeLocked = true;
+    return &nativeLocked;
   };
   // The utility dialog still calls the native model callbacks directly.
   static bool dialogLocked;

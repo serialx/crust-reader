@@ -1,4 +1,4 @@
-"""Check stock X3 Files cases against a fresh, independent chip recording."""
+"""Check X3 Files and broken-book cases against independent chip recordings."""
 import argparse
 import hashlib
 from pathlib import Path
@@ -13,6 +13,8 @@ STOCK = [f"x3-o0-d{dark}-{group}" for dark in (0, 1) for group in ("empty-files"
 CASES = STOCK + [f"x3-o0-d{dark}-{group}" for dark in (0, 1) for group in (
     "files-folder", "files-delete", "files", "files-t0", "files-t2", "files-t3",
 )]
+BROKEN = [f"x3-o0-d{dark}-broken-book{suffix}" for dark in (0, 1)
+          for suffix in ("", "-t0", "-t2", "-t3", "-t4")]
 RENAME = [f"x3-o0-d{dark}-files-t{theme}" for dark in (0, 1) for theme in range(4)]
 CANCEL = [f"x3-o0-d{dark}-file-cancel" for dark in (0, 1)]
 
@@ -106,13 +108,13 @@ def main():
     parser.add_argument("cases", nargs="*")
     args = parser.parse_args()
     defaults, allowed, definitions = {
-        "stock": (STOCK, CASES, recording.definitions),
+        "stock": (STOCK, CASES + BROKEN, recording.definitions),
         "rename": (RENAME, RENAME, rename_contracts),
         "launch": (CANCEL, CANCEL, cancel_contracts),
     }[args.lane]
     names = args.cases or defaults
     if not set(names) <= set(allowed):
-        parser.error(f"expected X3 Files rows for {args.lane}")
+        parser.error(f"unexpected X3 case for {args.lane}")
     args.batch = args.recordings / "slice-p"
     args.cards = args.recordings / "cards"
     args.samples = args.recordings

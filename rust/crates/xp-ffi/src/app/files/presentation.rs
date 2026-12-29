@@ -813,7 +813,13 @@ impl<R: Copy> Navigation<R> {
                 let Some(mut buffer) = storage::scratch() else {
                     return false;
                 };
-                scanned = Rows::scan(io, path, state.picker != 0, &mut buffer).unwrap_or_default();
+                scanned = Rows::scan(
+                    io,
+                    self.directory.folder_name(),
+                    state.picker != 0,
+                    &mut buffer,
+                )
+                .unwrap_or_default();
                 _scratch = buffer;
                 let folder = scanned
                     .get(state.list.selected as usize)

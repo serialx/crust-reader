@@ -69,7 +69,19 @@ impl Drop for Handle {
         }
     }
 }
+#[test]
+fn card_names_stop_at_the_first_nul_and_default_to_root_only_for_folders() {
+    let empty = Text::default();
+    assert_eq!(empty.card_name(), c"");
+    assert_eq!(empty.folder_name(), c"/");
+    let name = Text::copy(b"/first\0second").unwrap();
+    assert_eq!(name.folder_name(), c"/first");
+    assert_eq!(name.bytes(), b"/first\0second");
+    assert_eq!(Text::copy(b"/child").unwrap().card_name(), c"/child");
+}
+
 impl File for Handle {
+    type Entry<'dir> = Handle;
     fn directory(&self) -> bool {
         self.path.ends_with('/')
     }
@@ -107,6 +119,11 @@ impl File for Handle {
         self.card.record("error?".into());
         self.error
     }
+}
+impl storage::Entry for Handle {
+    fn directory(&self) -> bool {
+        File::directory(self)
+    }
     fn name(&self, buffer: &mut Scratch) -> usize {
         let name = self.path.trim_end_matches('/').rsplit('/').next().unwrap();
         let len = name.len();
@@ -117,7 +134,8 @@ impl File for Handle {
 }
 impl Storage for Rc<Card> {
     type Handle = Handle;
-    fn open(&self, path: &[u8]) -> Option<Handle> {
+    fn open(&self, path: &core::ffi::CStr) -> Option<Handle> {
+        let path = path.to_bytes();
         let raw = text(path);
         if !self.record(format!("open {raw}")) {
             return None;
@@ -159,21 +177,25 @@ impl Storage for Rc<Card> {
         }
         self.hidden.get()
     }
-    fn exists(&self, path: &[u8]) -> bool {
+    fn exists(&self, path: &core::ffi::CStr) -> bool {
+        let path = path.to_bytes();
         self.record(format!("exists {}", text(path)));
         self.tree.borrow().contains(text(path))
     }
-    fn remove(&self, path: &[u8]) -> bool {
+    fn remove(&self, path: &core::ffi::CStr) -> bool {
+        let path = path.to_bytes();
         self.erase("remove", path)
     }
-    fn remove_tree(&self, path: &[u8]) -> bool {
+    fn remove_tree(&self, path: &core::ffi::CStr) -> bool {
+        let path = path.to_bytes();
         self.erase("cache", path)
     }
     fn cache_path(&self, path: &[u8]) -> Option<Text> {
         self.record(format!("lookup {}", text(path)));
         Text::copy(format!("{}.cache", text(path)).as_bytes()).ok()
     }
-    fn rmdir(&self, path: &[u8]) -> bool {
+    fn rmdir(&self, path: &core::ffi::CStr) -> bool {
+        let path = path.to_bytes();
         let path = text(path);
         self.record(format!("rmdir {path}"))
             && self

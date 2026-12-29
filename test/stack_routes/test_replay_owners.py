@@ -106,7 +106,7 @@ class ReplayOwnership(unittest.TestCase):
         confirm = "xp_ffi::app::viewer::confirm::<" + viewer + "::{closure#1}>"
         launchers = (confirm, "<xp_ffi::app::updates::Screen>::confirm",
                      "<xp_ffi::app::library_list::session::Screen>::confirm",
-                     "<xp_ffi::app::files::Session<u32>>::choose::<&xp_ffi::app::files::device::card::Card>::{closure#0}")
+                     "<xp_ffi::app::files::Session<u32>>::choose::<&xp_ffi::library::card::FilesPool>::{closure#0}")
         direct = {name: {"xp_app_dialog_push"} for name in launchers}
         direct["setup()"] = {"ActivityManager::goToFullScreenMessage()"}
         direct[viewer] = {confirm}

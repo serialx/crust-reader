@@ -7,6 +7,7 @@
 #include <xp_settings.h>
 
 #include "boot.h"
+#include "folders.h"
 
 namespace {
 struct Image final : FsBlockDeviceInterface {
@@ -189,6 +190,37 @@ bool directoryNext(XpSdFileSlot* parent, XpSdFileSlot* entry) {
 void directoryRewind(XpSdFileSlot* slot) { handle(slot)->rewind(); }
 bool directoryIsFolder(XpSdFileSlot* slot) { return handle(slot)->isDirectory(); }
 size_t directoryName(XpSdFileSlot* slot, char* name, size_t len) { return handle(slot)->getName(name, len); }
+size_t cardPosition(XpSdFileSlot* slot) { return handle(slot)->curPosition(); }
+// Same latched read bit as HalFile::hasReadError, including after seek.
+bool cardReadError(XpSdFileSlot* slot) { return (handle(slot)->getError() & 0x02) != 0; }
+bool cardSeek(XpSdFileSlot* slot, size_t offset) { return handle(slot)->seekSet(offset); }
+bool cardClose(XpSdFileSlot* slot) { return handle(slot)->close(); }
+bool cardRemove(const char* path) { return volume.remove(path); }
+bool cardRename(const char* from, const char* to) { return volume.rename(from, to); }
+bool cardRmdir(const char* path) { return volume.rmdir(path); }
+
+// Mirror SDCardManager::removeDir. Keep the same name limit and stop on
+// the first failed child. Every path is relative to the mounted FAT volume.
+bool cardRemoveTree(const char* path) {
+  auto dir = volume.open(path);
+  if (!dir || !dir.isDirectory()) return false;
+  auto child = dir.openNextFile();
+  while (child) {
+    char name[128];
+    if (!child.getName(name, sizeof(name))) return false;
+    std::string file = path;
+    if (!file.ends_with('/')) file += '/';
+    file += name;
+    if (child.isDirectory()) {
+      if (!cardRemoveTree(file.c_str())) return false;
+    } else if (!volume.remove(file.c_str())) {
+      return false;
+    }
+    child = dir.openNextFile();
+  }
+  return volume.rmdir(path);
+}
+
 bool cardExists(const char* path) { return volume.exists(path); }
 
 uint64_t cardCapacity() { return uint64_t(volume.clusterCount()) * volume.bytesPerCluster(); }

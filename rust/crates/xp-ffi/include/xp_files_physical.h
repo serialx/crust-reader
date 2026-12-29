@@ -2,7 +2,6 @@
 #include "xp_app.h"
 #include "xp_ui_home.h"
 
-class HalFile;
 class OptionPopup;
 
 struct XpFilesGesture {
@@ -11,8 +10,6 @@ struct XpFilesGesture {
 };
 
 struct XpFilesPhysical {
-  bool (*error)(HalFile*);
-  bool (*rmdir)(const char*);
   void (*init)(OptionPopup*);
   void (*destroy)(OptionPopup*);
   void (*show)(OptionPopup*, const char*, const char* const*, int, int*);
@@ -25,11 +22,11 @@ struct XpFilesPhysical {
 #endif
 };
 
-static_assert(offsetof(XpFilesPhysical, gesture) == 5 * sizeof(uintptr_t));
+static_assert(offsetof(XpFilesPhysical, gesture) == 3 * sizeof(uintptr_t));
 #if !FREEINK_BAND_ONLY || FREEINK_DEVICE_X3
-static_assert(offsetof(XpFilesPhysical, masks) == 6 * sizeof(uintptr_t));
+static_assert(offsetof(XpFilesPhysical, masks) == 4 * sizeof(uintptr_t));
 #endif
 #if FREEINK_DEVICE_X3
-static_assert(offsetof(XpFilesPhysical, masks32) == 11 * sizeof(uintptr_t));
+static_assert(offsetof(XpFilesPhysical, masks32) == 9 * sizeof(uintptr_t));
 #endif
 extern "C" const XpFilesPhysical XP_FILES_PHYSICAL;

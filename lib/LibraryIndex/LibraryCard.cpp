@@ -41,6 +41,8 @@ void xp_card_rewind(HalFile* f) { f->rewindDirectory(); }
 size_t xp_card_name(HalFile* f, char* out, size_t n) { return f->getName(out, n); }
 uint32_t xp_card_time(HalFile* f) { return f->modificationTime(); }
 uint64_t xp_card_size(HalFile* f) { return f->fileSize64(); }
+bool xp_card_read_error(HalFile* f) { return f->hasReadError(); }
+bool xp_card_rmdir(const char* path) { return Storage.rmdir(path); }
 size_t xp_card_position(HalFile* f) { return f->position(); }
 bool xp_card_seek(HalFile* f, size_t offset) { return f->seekSet(offset); }
 int xp_card_read(HalFile* f, uint8_t* data, size_t n) { return f->read(data, n); }

@@ -7,9 +7,13 @@ unsafe extern "C" {
     safe fn xp_book_cache_failure(prefix: Name, path: Name);
     safe fn xp_book_cache_checked(path: Name);
 }
+pub(crate) fn remove_tree(path: &CStr) -> bool {
+    xp_book_remove_dir(path.into())
+}
+
 pub(crate) fn clear(path: &CStr, cache: &CStr, deleted: bool) {
     let card = Card::<0>::new();
-    if card.exists(cache.to_bytes_with_nul()) && !xp_book_remove_dir(cache.into()) {
+    if card.exists(cache.to_bytes_with_nul()) && !remove_tree(cache) {
         let prefix = if deleted {
             c"Failed to clear cache after deleting book: "
         } else {

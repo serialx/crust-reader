@@ -410,7 +410,7 @@ fn refused_popup_transfers_only_admitted_steps_and_restores_if_needed() {
                     assert_eq!(old, Some((b"/a.bmp".as_slice(), 5)));
                     for step in [0, 20, 50] {
                         let file = if step == 50 {
-                            Some(card.open(v.path.bytes()).unwrap())
+                            Some(card.open(v.path.card_name()).unwrap())
                         } else {
                             None
                         };

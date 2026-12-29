@@ -463,6 +463,12 @@ if(APPLE)
   target_link_libraries(shipping_card PRIVATE shipping_sdfat)
   target_include_directories(shipping_card PRIVATE ../rust/crates/xp-ffi/include)
   target_compile_definitions(shipping_card PRIVATE XP_SD_FONT_CATALOG)
+  add_library(files_card_faults STATIC files1/disk.cpp)
+  target_link_libraries(files_card_faults PRIVATE shipping_sdfat)
+  target_include_directories(files_card_faults PRIVATE ../rust/crates/xp-ffi/include)
+  target_compile_definitions(files_card_faults PRIVATE XP_SD_FONT_CATALOG)
+  add_test(NAME files_card_bodies COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/files1/bodies.py
+    $<TARGET_FILE:files_card_faults> $<TARGET_FILE:shipping_sdfat>)
   add_test(NAME shipping_x3_boot COMMAND ${Python3_EXECUTABLE}
     ${CMAKE_CURRENT_SOURCE_DIR}/../rust/crates/crust-sim/run.py ${CMAKE_CURRENT_BINARY_DIR}/shipping-x3
     $<TARGET_FILE:shipping_card> $<TARGET_FILE:shipping_sdfat>)

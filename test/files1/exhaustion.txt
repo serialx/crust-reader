@@ -1,0 +1,14 @@
+case 0
+open /first
+new 0
+open /second
+new 0
+next 0
+new 1
+drop 1
+next 0
+new 1
+drop 1
+drop 0
+drop 0
+case 8

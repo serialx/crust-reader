@@ -5,7 +5,7 @@ use super::{
     dialog,
     files::{
         split,
-        storage::{self, File, Storage},
+        storage::{self, Entry, File, Storage},
     },
     image_path,
     resources::Text,
@@ -53,7 +53,7 @@ struct Siblings {
 impl Siblings {
     fn scan(io: &impl Storage, path: &[u8]) -> Option<Self> {
         let directory = Text::copy(split(path).0).ok()?;
-        let mut dir = io.open(directory.bytes())?;
+        let mut dir = io.open(directory.card_name())?;
         if !dir.directory() {
             return None;
         }

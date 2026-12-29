@@ -17,6 +17,9 @@ src/activities/boot_sleep/SleepRows.cpp
 src/SdCardFontSystem.cpp
 rust/crates/crust-sim/native/folders.cpp
 src/util/DictionaryRegistry.cpp
+lib/LibraryIndex/LibraryCard.cpp
+lib/FsHelpers/FsHelpers.cpp
+src/util/BookPhysical.cpp
 lib/I18n/I18n.cpp
 freeink-sdk/libs/display/FreeInkDisplay/src/FreeInkDisplay.cpp
 freeink-sdk/libs/ui/FreeInkUI/src/FreeInkUI.cpp
@@ -63,7 +66,7 @@ xp_panel_set_warmth xp_panel_promote xp_panel_log
 xp_native_sleep_capture xp_native_sleep_unpublish xp_native_replay_publish
 XP_HEADER_ICONS freeink_x3_abandon_band xp_native_definition_band_begin xp_native_dictionary_recording
 xp_native_restore_navigation xp_settings_calibrate xp_settings_clear xp_settings_disconnect
-xp_settings_prepare_restart xp_settings_restart xp_settings_wifi_active sampleReaderChildTheme xp_book_show_hidden xp_boot_failed xp_boot_forget
+xp_settings_prepare_restart xp_settings_restart xp_settings_wifi_active sampleReaderChildTheme xp_boot_failed xp_boot_forget
 xp_boot_panic xp_end_delete xp_end_error xp_end_forget xp_end_insert xp_end_keys xp_end_labels xp_end_lock
 xp_end_name xp_end_new xp_end_release xp_end_reserve xp_end_rows xp_end_search xp_end_source xp_end_target
 xp_end_unlock xp_home_cache xp_home_close xp_home_epub xp_home_index xp_home_is_open xp_home_parser
@@ -111,14 +114,11 @@ def compile_object(cxx, source, out):
     return obj
 
 
-def build(out, keys):
-    fonts = out / "packed"
-    script = ROOT / "lib/EpdFont/scripts/share_builtin_tables.py"
-    subprocess.run([sys.executable, script, ROOT / "lib/EpdFont/builtinFonts", fonts], check=True)
+def board_flags(*generated):
     # The boot label is part of the oracle pixels.
     oracle = (ROOT / "platformio.ini").read_text().split("[env:ui_oracle]\n")[1].split("\n[")[0]
     version = re.search(r'-DCROSSPOINT_VERSION=\\"([^"]+)\\"', oracle)[1]
-    dirs = [NATIVE / "include", fonts, keys, ROOT / "src", ROOT / "lib"]
+    dirs = [NATIVE / "include", *generated, ROOT / "src", ROOT / "lib"]
     for path in ["lib/*/include", "lib/*/src", "lib/*", "rust/crates/*/include", "freeink-sdk/libs/*/*/include"]:
         dirs.extend(sorted(p for p in ROOT.glob(path) if p.is_dir()))
     cxx = ["clang++", "-std=c++20", "-Os", "-fno-exceptions", "-DARDUINO", "-DENABLE_SERIAL_LOG", "-DLOG_LEVEL=1", "-DCONFIG_IDF_TARGET_ESP32C3=1",
@@ -126,10 +126,18 @@ def build(out, keys):
            "-DFREEINK_BAND_ONLY=1", "-DXP_SD_FONT_CATALOG", "-DEINK_DISPLAY_SINGLE_BUFFER_MODE",
            "-DCROSSPOINT_PACKED_BUILTIN_FONTS", f'-DCROSSPOINT_VERSION="{version}"',
            *(f"-I{p}" for p in dirs)]
+    cxx.extend(f"-D{k}=kit_{k}" for k in sorted(PRIVATE + TO_KIT + FROM_KIT))
+    return cxx
+
+
+def build(out, keys):
+    fonts = out / "packed"
+    script = ROOT / "lib/EpdFont/scripts/share_builtin_tables.py"
+    subprocess.run([sys.executable, script, ROOT / "lib/EpdFont/builtinFonts", fonts], check=True)
+    cxx = board_flags(fonts, keys)
     font = ROOT / "freeink-sdk/libs/font/FreeInkFont"
     allocator = compile_object(["clang", "-Os", f"-I{font}/include", "-DfiFontMalloc=kit_fiFontMalloc",
                                 "-DfiFontFree=kit_fiFontFree"], font / "src/FontAlloc.c", out)
-    cxx.extend(f"-D{k}=kit_{k}" for k in sorted(PRIVATE + TO_KIT + FROM_KIT))
     return [allocator] + [compile_object(cxx, ROOT / path, out) for path in SOURCES]
 
 

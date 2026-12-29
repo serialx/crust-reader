@@ -32,8 +32,6 @@ extern "C" FileArea xp_files_area() {
 }
 
 const XpFilesPhysical XP_FILES_PHYSICAL{
-    [](HalFile* file) { return file->hasReadError(); },
-    [](const char* path) { return Storage.rmdir(path); },
     [](OptionPopup* widget) { new (widget) OptionPopup; },
     [](OptionPopup* widget) { std::destroy_at(widget); },
     [](OptionPopup* widget, const char* subject, const char* const* options, int count, int* selected) {

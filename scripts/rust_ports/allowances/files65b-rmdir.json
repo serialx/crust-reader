@@ -1,0 +1,6 @@
+{
+  "unit": "FILES65B",
+  "counter": "imports",
+  "amount": 1,
+  "reason": "Borrow a terminated path for xp_card_rmdir, replacing the Files rmdir function pointer."
+}

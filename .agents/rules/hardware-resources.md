@@ -140,17 +140,21 @@ memory" leaves out three conditions, and "all conditions" charges each of them:
 
 The deepest routes use 6,944 bytes on loop and 5,952 on render in memory, and 8,016 and
 7,024 bytes with all conditions. That leaves 448 and 160 bytes of room in memory, and 496
-and 336 bytes with all conditions. The section popup over the boot splash uses 5,840 bytes
-of its own ceiling of 5,872, so 48 more bytes there fail the audit.
+and 336 bytes with all conditions.
 See `test/stack_routes/budgets.py:42`, `test/stack_routes/budgets.py:43`.
 
-Some [named paths in the audit](../../test/stack_routes/README.md#replay-ceilings) have a
-ceiling of their own. Each is the measured size of that path, so the path may not grow. All
-these ceilings are now below the ordinary limits, and no path may exceed a limit. On loop
-they cover plugin toasts after a join in the Wi-Fi picker, Transfer return and exit
-(including the two inherited labels), manual sync join, and the settings editor return
-popup. On render they cover section popups over splash, Text Settings and recorded Settings
+Some [named paths in the audit](../../test/stack_routes/README.md#replay-ceilings)
+were above an ordinary limit once. Until 30 December 2026 each had a ceiling of
+its own, the measured size of that path, so the path could not grow. The
+maintainer retired these ceilings. A named path is judged by the in-memory
+limit of its task, 7,392 bytes on loop and 6,112 bytes on render, with all
+conditions too. One recorded route joined to a replay keeps a ceiling of
+7,728 bytes on loop. On loop the names cover plugin toasts after a join in
+the Wi-Fi picker, Transfer return and exit (including the two inherited
+labels), manual sync join, and the settings editor return popup. On render
+they cover section popups over splash, Text Settings and recorded Settings
 list options, catalog and KOReader settings options, and Home cover loading.
-See `test/stack_routes/README.md:198`, `test/stack_routes/budgets.py:42`,
+See `test/stack_routes/README.md:337`, `test/stack_routes/budgets.py:42`,
+`test/stack_routes/budgets.py:53`,
 `freeink-sdk/libs/ui/FreeInkUI/src/FreeInkUI.cpp:13`,
 `src/activities/ActivityManager.cpp:89`.

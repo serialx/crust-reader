@@ -351,6 +351,19 @@ class BookDropTest(unittest.TestCase):
             book_drops(linked, "box", "reader", "cache")
 
 
+def check_named_limit(test, rows, row, target, name):
+    limit = budgets.IN_MEMORY[row["task"]]
+    for limits in (budgets.IN_MEMORY, budgets.ALL):
+        with test.subTest(name=name, limits=limits):
+            at_limit = dict(row, total=limit, targets={target: dict(total=limit)})
+            used, failures = replay_budgets(rows + [at_limit], limits)
+            test.assertEqual(failures, [])
+            test.assertEqual(used[name], dict(total=limit, ceiling=limit))
+            fault = dict(row, total=limit + 16, targets={target: dict(total=limit + 16)})
+            test.assertEqual(replay_budgets(rows + [fault], limits)[1],
+                             [("replay/" + name, limit + 16, limit)])
+
+
 class ReplayBudgets(unittest.TestCase):
     def setUp(self):
         capture = popups.CAPTURE
@@ -361,20 +374,20 @@ class ReplayBudgets(unittest.TestCase):
             dict(task="render", prefix=option, total=5936, targets={"xp_text_settings_replay": dict(total=5936)}),
         ]
 
+    def test_named_routes_use_the_in_memory_limits(self):
+        self.assertEqual(len(budgets.LOOP), 56)
+        self.assertEqual(set(budgets.LOOP.values()), {7392})
+        self.assertEqual(len(budgets.RENDER), 11)
+        self.assertEqual(set(budgets.RENDER.values()), {6112})
+        self.assertEqual(budgets.COMBINED, {"d1-transfer-nonselection-noop": 7728})
+
     def test_each_ceiling_rejects_one_more_frame(self):
         used, failures = replay_budgets(self.rows, budgets.ALL)
         self.assertEqual(failures, [])
         self.assertEqual(len(used), 2)
         for row in self.rows:
-            for target, value in row["targets"].items():
-                name = row["task"] + "/" + target
-                with self.subTest(name=name):
-                    limit = value["total"]
-                    self.assertEqual(used[name]["ceiling"], limit)
-                    value["total"] += 16
-                    self.assertEqual(replay_budgets(self.rows, budgets.ALL)[1],
-                                     [("replay/" + name, limit + 16, limit)])
-                    value["total"] = limit
+            for target in row["targets"]:
+                check_named_limit(self, self.rows, row, target, row["task"] + "/" + target)
 
     def test_permanent_ceilings_allow_smaller_routes(self):
         for row in self.rows:
@@ -382,18 +395,14 @@ class ReplayBudgets(unittest.TestCase):
                 value["total"] = 5840
         self.assertEqual(replay_budgets(self.rows, budgets.ALL)[1], [])
 
-    def test_direct_section_start_has_its_own_limit_and_no_alias(self):
+    def test_direct_section_start_has_its_own_name_and_no_alias(self):
         path = ["wrapper", "trampoline", "loop", "xp_app_render", owners.EPUB + "render",
                 budgets.SECTION_START, *self.rows[0]["prefix"][1:]]
         target = "xp_splash_replay"
-        row = dict(task="render", prefix=path, total=5488, targets={target: dict(total=5488)})
+        limit = budgets.IN_MEMORY["render"]
+        row = dict(task="render", prefix=path, total=limit, targets={target: dict(total=limit)})
         self.assertFalse(replay_alias("section-open-render-prefix", row))
-        used, failures = replay_budgets(self.rows + [row], budgets.ALL)
-        self.assertEqual(failures, [])
-        self.assertEqual(used["render/" + budgets.STARTUP]["ceiling"], 5488)
-        row["targets"][target]["total"] += 16
-        self.assertEqual(replay_budgets(self.rows + [row], budgets.ALL)[1],
-                         [("replay/render/" + budgets.STARTUP, 5504, 5488)])
+        check_named_limit(self, self.rows, row, target, "render/" + budgets.STARTUP)
         path.insert(5, "other")
         row["targets"][target]["total"] = 7376
         self.assertEqual(replay_budgets(self.rows + [row], budgets.ALL)[1],
@@ -567,11 +576,8 @@ class JoinedReplayBudgets(unittest.TestCase):
         self.assertEqual(len(used), len(self.cases))
         for row, (task, _, target, suffix, peak) in zip(self.rows, self.cases):
             name = task + "/" + target + suffix
-            with self.subTest(name=name):
-                self.assertEqual(used[name], dict(total=peak, ceiling=peak))
-                fault = dict(row, targets={target: dict(total=peak + 16)})
-                self.assertEqual(replay_budgets(self.rows + [fault], budgets.ALL)[1],
-                                 [("replay/" + name, peak + 16, peak)])
+            self.assertEqual(used[name], dict(total=peak, ceiling=budgets.IN_MEMORY[task]))
+            check_named_limit(self, self.rows, row, target, name)
 
     def test_unwound_toasts_have_no_ceiling(self):
         sleep = (owners.BEFORE_SLEEP, *TOAST_CAPTURE)

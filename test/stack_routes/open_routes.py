@@ -26,7 +26,7 @@ def key(row):
 
 
 def over(row, limits):
-    """Failing exports of one route. A broken named ceiling keeps its own name."""
+    """Failing exports of one route. A route above its limit keeps its name."""
     start = "replay/" + row["task"] + "/"
     return {name.removeprefix(start): total for name, total, _ in budgets.replay_budgets([row], limits)[1]}
 

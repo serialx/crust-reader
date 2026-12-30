@@ -1,7 +1,7 @@
 """Published CrossPoint 2.1.0 X3 profile. Classify stock cases or capture one.
 
     python3 test/reference/crosspoint.py classify
-    python3 test/reference/crosspoint.py capture CASE BIN EMULATOR_IDENTITY NEW_DIR --slots 1 2 3
+    python3 test/reference/crosspoint.py capture CASE BIN EMULATOR_IDENTITY NEW_DIR --slots 1 2 3 [--image-sha256 DIGEST]
     python3 test/reference/crosspoint.py compare CRUST_RECEIPTS
 
 Candidates have portable inputs. Compare named pictures before accepting a
@@ -105,8 +105,10 @@ def release_steps(steps):
         'wait-quiet:3' if s.startswith('wait-log:') else s for s in steps[first:]]
 
 
-def check_image(image, identity):
-    if capture.sha(image) != IMAGE:
+def check_image(image, identity, image_sha256=IMAGE):
+    if capture.sha(image) != image_sha256:
+        if image_sha256 != IMAGE:
+            raise ValueError(f'expected BIN SHA-256 {image_sha256}')
         raise ValueError('expected published CrossPoint 2.1.0 X3/X4 BIN')
     if rec.digest(rec.encode(rec.emulator(identity))) != rec.EMULATOR:
         raise ValueError('wrong emulator identity')
@@ -141,7 +143,7 @@ def observations(case, contract):
                 refresh=dict(controller=modes, windows=windows), heap=None)
 
 
-def record(name, image, identity, out, slots):
+def record(name, image, identity, out, slots, image_sha256=IMAGE):
     suite = core_set.suite()
     selection = stock().get(name)
     if not selection:
@@ -149,7 +151,7 @@ def record(name, image, identity, out, slots):
     blockers = classify(suite, selection)['blockers']
     if blockers:
         raise ValueError(f'{name} requires {", ".join(blockers)}')
-    check_image(image, identity)
+    check_image(image, identity, image_sha256)
     contract = contracts.expected_contract(suite, *selection)
     steps = release_steps(contract['steps'])
     case = out.resolve() / name
@@ -182,7 +184,7 @@ def record(name, image, identity, out, slots):
     evidence = observations(case, contract)
     card = stored_card.record(case)
     (case / 'run/card.img').unlink()
-    capture.save(case / 'published.json', dict(case=name, image=IMAGE, emulator=rec.emulator(identity),
+    capture.save(case / 'published.json', dict(case=name, image=image_sha256, emulator=rec.emulator(identity),
                                                **rec.wire_diagnostics(identity),
                                                contract=contract, steps=steps, seed=initial, card=card, **evidence))
 
@@ -197,6 +199,7 @@ def main():
     retire.add_argument('--proof', type=Path)
     run = verbs.add_parser('capture')
     run.add_argument('case')
+    run.add_argument('--image-sha256', default=IMAGE, help='expected BIN SHA-256 (default: published 2.1.0)')
     for arg in ('image', 'identity', 'out'):
         run.add_argument(arg, type=Path)
     run.add_argument('--slots', type=int, nargs='+', required=True, choices=range(1, receipts.POOL + 1))
@@ -215,7 +218,8 @@ def main():
             parser.error(str(exc))
     else:
         try:
-            record(args.case, args.image, json.loads(args.identity.read_text()), args.out, args.slots)
+            record(args.case, args.image, json.loads(args.identity.read_text()), args.out, args.slots,
+                   args.image_sha256)
         except (ValueError, OSError, subprocess.CalledProcessError) as exc:
             parser.error(str(exc))
 

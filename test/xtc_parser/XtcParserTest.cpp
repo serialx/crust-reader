@@ -52,6 +52,8 @@ struct DepthCase {
   uint8_t expectedDepth;
 };
 
+void PrintTo(const DepthCase& c, std::ostream* out) { *out << c.name; }
+
 class XtcParserDepth : public ::testing::TestWithParam<DepthCase> {};
 
 // Matching files keep working, and mismatched ones (xtctool writes "XTC\0" around

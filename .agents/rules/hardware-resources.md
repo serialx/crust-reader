@@ -43,16 +43,24 @@ the frames and the cause in the hand-back. The limits and ceilings of the
 audit still decide. Report a rise that passes them. Stop and ask if a rise
 fails them.
 
-Once per integration step the coordinator judges the border counters and
-compares the raw `gh_release` image of X3/X4 with its ceiling. X3/X4 must
-stay within the budget, which is 5,446,960 bytes. The ceilings of the other
-nine boards are based on their published release files. A step builds only
-their development profiles. For each of these nine profiles, report its
-size at the previous confirmed step, its size now and the growth. Give the
-running sum of this growth for each board in the step report. Name the
-step where the sum starts. Compare the sum with the room that decision 5
-gives the board. When a release is built, compare each of the ten release
-files with its ceiling before publication.
+Each step the coordinator judges the border counters and compares the
+`default` image. CI checks the Linux `gh_release` size and stack on each
+push. X3/X4 must stay within the budget, which is 5,446,960 bytes.
+Build and audit the release slot locally at release qualification and when
+a device session needs it. Use the same slot for both revisions.
+
+At the batch tier build `default`, one profile of each family that a unit
+of the step is specific to, and every board with less than 32,768 B left
+under its own ceiling. Use `remaining` from [board_sizes.py](../../scripts/board_sizes.py)
+for the last complete matrix. Count each profile once. CI builds all ten
+profiles on each push. Repair a failed board build before confirming the next step.
+
+Report measured rows in the step hand-back. For each extra profile give
+its last measured step and size, current size, growth and total growth
+since the named starting step against that board's room. Mark skipped
+profiles as unmeasured this step. Add only complete matrices at release
+qualification to [board_sizes.tsv](../../scripts/board_sizes.tsv).
+Before publishing check all ten release files against their own ceilings.
 See [decision 5](../../docs/decisions/05-budgets.md)
 for all boards and how to report temporary and lasting growth.
 

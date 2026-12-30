@@ -13,9 +13,10 @@ python3 test/stack_routes/audit.py --elf .pio/build/default/firmware.elf --out b
 
 The unit gate runs this command on `default`. CI runs it on `default` and,
 with `--gh-release`, on the release image that it builds on Linux.
-The batch gate separately
-[qualifies the shipped X3 image](#qualifying-the-shipped-x3-image) once per
-step. Use `--gh-release` on that ELF. For example, the release dictionary
+Run the [local release audit](#qualifying-the-shipped-x3-image) at release
+qualification and when a device session needs that image. Use the same
+release slot for both revisions and `--gh-release` on each ELF.
+For example, the release dictionary
 selection path reaches `operator delete` through `HtmlPages::resize` and a
 page deleter. [The release proof](release_proof.py) checks both frames.
 

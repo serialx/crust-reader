@@ -43,3 +43,5 @@ is not a target. Each step reports and explains temporary growth
 (duplicate code removed when the family moves) and lasting growth separately.
 The coordinator returns to the maintainer at about 100 KB of lasting growth
 or at the end of the pilot.
+
+Amended 2026-12-30: the coordinator compares the default image at each step; the raw `gh_release` image is compared by CI on each push and locally at release qualification.

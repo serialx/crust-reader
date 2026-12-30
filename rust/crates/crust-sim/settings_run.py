@@ -9,12 +9,13 @@ import tempfile
 import card
 import ledger
 import wire
+import shot_clock
 
 BOOT = Path(__file__).parent / "x3-o0-d0-boot/case.txt"
 CONTACTS = ("back", "confirm", "left", "right", "up", "down")
 
 
-def samples(run, busy, inputs):
+def samples(run, busy, inputs, tools=None):
     steps = [json.loads(line) for line in run.read_text().splitlines()]
     steps = [step for step in steps if step.get("type") == "step"]
     if steps[0]["step"] not in ("ready", "wait-log") or not all(step["ok"] for step in steps):
@@ -34,6 +35,16 @@ def samples(run, busy, inputs):
             contacts.extend((tick, mask, tick + event["hold_ms"], 0))
         elif event["step"] not in ("wait-quiet", "wait", "shot", "heap", "mark", "hmp", "wait-log"):
             raise ValueError(f"unserved input {event['step']}")
+    clock = busy.with_suffix(".clock")
+    if any(s.get("text") == "hmp:qom-set /machine/x3-keys down true" for s in steps) and not clock.exists():
+        raise ValueError("missing screenshot clock")
+    if clock.exists():
+        edges = shot_clock.contacts(steps)
+        if contacts and contacts[-2] >= min(edges):
+            raise ValueError("overlapping button inputs")
+        for tick, mask in edges.items():
+            contacts.extend((tick, mask))
+        fields["clock"] = shot_clock.replay(clock.read_text().splitlines(), shot_clock.host_tags(tools / "probe"))
     if contacts:
         fields["buttons"] += " " + " ".join(map(str, contacts))
     if inputs.get("rtc_realtime"):
@@ -112,7 +123,7 @@ def drive(args, name, parts, root, run, busy, initial, final, seed):
     image = root / "work.img"
     subprocess.run(["cp", "-c", initial, image], check=True)
     case, events = root / "samples", root / "events"
-    case.write_text(samples(run, busy, parts["inputs"]))
+    case.write_text(samples(run, busy, parts["inputs"], args.tools))
     env = dict(os.environ, CRUST_SIM_HEAP_BYTES=str(args.heap))
     env.pop("CRUST_SIM_REPLAY", None)
     if args.replay:
@@ -123,9 +134,14 @@ def drive(args, name, parts, root, run, busy, initial, final, seed):
                                 stdout=output, stderr=subprocess.PIPE, text=True)
     log = (root / "log").read_text()
     if result.returncode:
+        if busy.with_suffix(".clock").exists() and "screenshot begin " not in log:
+            raise ValueError(f"{name}: chord did not reach screenshot source: {result.stderr or log[-200:]}")
         raise ValueError(f"{name} exit {result.returncode}: {log[-200:]} {result.stderr}")
     if log.count("injected Grid before reload\n") != int(parts["inputs"]["theme"] == 4):
         raise ValueError(f"{name}: wrong Grid injection count")
+    if busy.with_suffix(".clock").exists():
+        images = ledger.stored_card.image_files
+        shot_clock.compare(log, images(final), images(image))
     report = compare(args.tools, events, log, parts["panel"])
     if args.replay:
         pictures(run, events, log)

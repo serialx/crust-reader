@@ -38,12 +38,13 @@ uint32_t raw(uint32_t at) {
   if (it == contacts.rend()) unserved("buttons");
   return it->mask;
 }
+constexpr uint32_t debounceMs = 6;
 void debounce() {
   if (pending != raw(now)) {
     pending = raw(now);
     changed = now;
   }
-  if (now - changed > 5) stable = pending;
+  if (now - changed >= debounceMs) stable = pending;
 }
 void update(void*) {
   call("wake.update");
@@ -192,6 +193,15 @@ void readCase(const char* path) {
       }
       check(row.eof() && !rtcSeconds.empty() && bool(in >> line), "RTC samples");
     }
+    if (line == "clock") {
+      std::getline(in, line);
+      row = std::istringstream(line);
+      for (CaseSamples::ClockCall entry; row >> entry.begin;) {
+        check(bool(row >> entry.end >> entry.ms) && entry.begin < entry.end, "clock call");
+        sample.clock.push_back(entry);
+      }
+      check(row.eof() && !sample.clock.empty() && bool(in >> line), "clock trace");
+    }
     check(line == "until" && bool(in >> endTick) && endTick > contacts.back().tick && !(in >> line), "case duration");
   }
 }
@@ -207,6 +217,19 @@ static uint32_t started, finished;
 uint32_t buttonDuration() { return (stable ? now : finished) - started; }
 uint8_t pressedButtons() { return pressed; }
 uint8_t releasedButtons() { return released; }
+// A held screenshot consumes the turn before the ordinary idle wait.
+// Only a recorded edge or the existing debounce threshold can change it.
+uint32_t nextContactTick() {
+  auto next = endTick;
+  for (auto contact : contacts) {
+    if (contact.tick > now) {
+      next = contact.tick;
+      break;
+    }
+  }
+  if (pending != stable) next = std::min(next, changed + debounceMs);
+  return next;
+}
 void pollButtons() {
   now = sample.loopTick;
   auto last = stable;

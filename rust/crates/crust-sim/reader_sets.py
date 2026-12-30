@@ -192,6 +192,7 @@ SETS = {
     "read73": (18, "MENU73", "Reader"),
     "full73": (240, "FULL73", "Reader"),
     "r2p74": (96, "R2P74", "Reader"),
+    "x74": (34, "X74", "Reader"),
 }
 
 

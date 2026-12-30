@@ -224,14 +224,31 @@ CMake records their directory in `image_probe/jpegdec-source.txt`. Both
 the converter and decoder use the C3 scalar layout for JPEGDEC. Host
 vector or wide-register decoding can change the cached image and panel
 bytes. Light pages between named pictures are checked against both masks
-using the recorded frames. Keep screenshot chords on the emulator.
+using the recorded frames.
+
+### Reader screenshots
+
+For draw-reader-overlay and reader-index-failed, add `--screenshot-clock`
+to the recording command below. Keep each `<case>.clock` beside its busy
+samples. The plugin records the runtime callers and the independent
+return value in take_screenshot. The recorder needs the C3 nm tool and
+pyelftools. The Mac runner uses nm on the linked probe to check each
+caller. It rejects missing, ambiguous or backward clocks.
+
+The same button stream carries Power and Down, including simultaneous
+edges. The shipping band encoder writes the BMP to the mounted card.
+The runner checks its path and bytes and the order of the Fast flash,
+1,000 ms simulated delay, cleanup, Half restore and source publication.
+A held chord skips the ordinary idle wait. The host then advances to the
+next contact or debounce deadline. The eight Viewer cases remain outside
+this runner.
 
 ## Verify and replay a sealed Reader set
 
 Run from the repository root. Set `SET` to the recording directory,
 `SIM` to the candidate shipping-x3 tools and `ORACLE` to the image
 used to record the set. The two early sets read72a and read73 use the
-step 69 image. The sets full73 and r2p74 use the step 72 image.
+step 69 image. The sets full73, r2p74 and x74 use the step 72 image.
 
 ```sh
 python3 rust/crates/crust-sim/reader_sets.py index "$SET"

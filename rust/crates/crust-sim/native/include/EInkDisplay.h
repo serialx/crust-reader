@@ -12,4 +12,6 @@ class EInkDisplay : public freeink::FreeInkDisplay {
   bool hasResidentBaseline() const;
   bool setResidentTextSource(XpDisplaySource*, bool);
   void displayBuffer(RefreshMode, bool);
+  using FreeInkDisplay::displayGrayscaleBase;
+  void displayGrayscaleBase(RefreshMode, bool);
 };

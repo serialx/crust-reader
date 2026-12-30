@@ -18,6 +18,9 @@ CASES = STOCK + [f"x3-o0-d{dark}-{group}" for dark in (0, 1) for group in (
 BROKEN = [f"x3-o0-d{dark}-broken-book{suffix}" for dark in (0, 1)
           for suffix in ("", "-t0", "-t2", "-t3", "-t4")]
 PAGES = [f"x3-o0-d{dark}-{group}" for dark in (0, 1) for group in ("reader-stylesheets", "reader-indexing")]
+READER = [f"x3-{variant}-{group}" for variant in ("o0-d0", "o0-d1", "o1-d0") for group in (
+    "reader", "reader-popups", "reader-status-book", "reader-status-chapter", "reader-status-cjk", "reader-status-hidden",
+)]
 RENAME = [f"x3-o0-d{dark}-files-t{theme}" for dark in (0, 1) for theme in range(4)]
 CANCEL = [f"x3-o0-d{dark}-file-cancel" for dark in (0, 1)]
 
@@ -76,8 +79,25 @@ def free_clusters(path):
         return sum((entry & 0x0fffffff) == 0 for entry, in struct.iter_unpack("<I", fat))
 
 
-def page_shades(tools, events, shot, panel):
-    """Also check each shade of a single X3 text page, before any menu."""
+def gray_uploads(panel):
+    """Find complete pairs of X3 overlay masks in the verified wire order."""
+    rows = panel["cs"]
+    commands = [row.split()[0] for row in rows]
+    pulses = [i for i, cmd in enumerate(commands) if cmd == "12"]
+    for start, end in zip(pulses, pulses[1:]):
+        # Only windowed writes (90) carry strips. Exclude the full baseline
+        # write and smaller windows that just move a menu highlight.
+        planes = {"10": [], "13": []}
+        for i in range(start + 1, end):
+            cmd = commands[i]
+            if cmd in planes and commands[i - 1] == "90":
+                planes[cmd].append(i + 1)
+        if all(sum(int(rows[i].split()[1]) for i in strips) == 99 * 528 for strips in planes.values()):
+            yield planes
+
+
+def page_shades(tools, events, shot, panel, upload=None):
+    """Compare the two overlay masks of one X3 text page with its picture."""
     from PIL import Image
 
     with Image.open(shot) as image:
@@ -87,7 +107,7 @@ def page_shades(tools, events, shot, panel):
     # The X3 emulator shows ink and paper at 16 and 239. Its two overlay
     # shades are 81 (both masks) and 118 (MSB only). The existing published
     # source comparison checks the mono base, including inverted pages.
-    gray = panel["requests"][-1] == "grayscale"
+    gray = "grayscale" in panel["requests"]
     palette = {16, 239, 81, 118} if gray else {16, 239}
     if set(pixels.tobytes()) - palette:
         raise ValueError("unexpected X3 text shade")
@@ -96,21 +116,47 @@ def page_shades(tools, events, shot, panel):
     _, data = subprocess.check_output([tools / "recorder", events]).split(b"\n", 1)
     # Every closed interval has already matched the wire. Between the
     # conditioning pulse and the gray refresh, each strip is sent bottom up.
-    cs = panel["cs"]
-    pulses = [i for i, row in enumerate(cs) if row.startswith("12 ")]
-    masks = {"10": bytearray(), "13": bytearray()}
-    for i in range(pulses[-2] + 1, pulses[-1]):
-        command = cs[i].split()[0]
-        if command in masks:
-            start, end = wire.interval(data, i + 2)
+    if upload is None:
+        upload, = gray_uploads(panel)
+    for command, shades in (("10", {81}), ("13", {81, 118})):
+        mask = bytearray()
+        for i in upload[command]:
+            start, end = wire.interval(data, i + 1)
             strip = data[start + 1:end:2]
             if not strip or len(strip) % 99:
                 raise ValueError("invalid X3 gray strip")
             for y in reversed(range(0, len(strip), 99)):
-                masks[command].extend(strip[y:y + 99])
-    for command, shades in (("10", {81}), ("13", {81, 118})):
+                mask.extend(strip[y:y + 99])
         expected = pixels.point(lambda value: 255 if value in shades else 0, "1")
-        ledger.first_difference(f"gray mask {command}", expected.tobytes(), masks[command])
+        ledger.first_difference(f"gray mask {command}", expected.tobytes(), mask)
+
+
+def reader_shades(tools, events, run, parts):
+    """Match each light text page in order, including the page before the menu."""
+    from PIL import Image
+
+    panel = parts["panel"]
+    gray = panel["requests"].count("grayscale")
+    pages = [run / "shots" / (screen["id"] + ".png") for screen in parts["refresh"]
+             if screen["id"] == "reader-page" or screen["id"].startswith("reader-status-")]
+    if not gray:
+        for page in pages:
+            page_shades(tools, events, page, panel)
+        return
+    if parts["refresh"][0]["id"] == "reader-orientation-popup":
+        # Only the popups have named shots. The initial text page is the
+        # single diagnostic frame with overlay shades before the menu.
+        for frame in sorted((run / "frames").glob("*.png")):
+            with Image.open(frame) as image:
+                palette = image.histogram()
+                if palette[81] or palette[118]:
+                    pages.append(frame)
+
+    uploads = list(gray_uploads(panel))
+    if len(pages) != gray or len(uploads) != gray:
+        raise ValueError(f"expected {gray} gray pages, found {len(pages)} images and {len(uploads)} uploads")
+    for shot, upload in zip(pages, uploads):
+        page_shades(tools, events, shot, panel, upload)
 
 
 def check(args, name, parts):
@@ -131,6 +177,8 @@ def check(args, name, parts):
             if name in PAGES:
                 shot, = (args.batch / name / name / "run/shots").glob("*.png")
                 page_shades(args.tools, root / "events", shot, panel)
+            elif name in READER:
+                reader_shades(args.tools, root / "events", args.batch / name / name / "run", parts)
             # Also compare the native event stream and every observed replay between runs.
             actual = {p.name: digest(p) for p in root.glob("events*")}
             if first is not None and first != actual:
@@ -150,7 +198,7 @@ def main():
     parser.add_argument("cases", nargs="*")
     args = parser.parse_args()
     defaults, allowed, definitions = {
-        "stock": (STOCK, CASES + BROKEN + PAGES, recording.definitions),
+        "stock": (STOCK, CASES + BROKEN + PAGES + READER, recording.definitions),
         "rename": (RENAME, RENAME, rename_contracts),
         "launch": (CANCEL, CANCEL, cancel_contracts),
     }[args.lane]

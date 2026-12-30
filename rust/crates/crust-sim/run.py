@@ -32,6 +32,7 @@ TABLES = {
 SERVED = {
     "runtime.light_state",
     "epub.file_seek", "epub.file_read", "epub.file_write", "epub.file_position", "epub.file_flush",
+    "epub.storage_write_file_atomic",
     "epub.path_remove", "epub.path_rename", "epub.cache_lock", "epub.cache_unlock",
     "epub.build_allocator", "epub.hyphen_language", "epub.has_sync_credentials",
     "epub.render_geometry", "epub.render_margins", "epub.render_physical_operation", "epub.render_busy",

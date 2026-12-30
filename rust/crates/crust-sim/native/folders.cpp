@@ -68,6 +68,9 @@ bool HalStorage::openFileForWrite(const char*, const char* path, HalFile& file) 
   if (!cardOpenWrite(&file.impl->slot, path)) file.impl.reset();
   return bool(file);
 }
+bool HalStorage::writeFileAtomic(const char* path, const uint8_t* bytes, size_t size) {
+  return cardWriteAtomic(path, bytes, size);
+}
 bool HalStorage::exists(const char* path) { return cardExists(path); }
 
 bool HalStorage::remove(const char* path) { return cardRemove(path); }

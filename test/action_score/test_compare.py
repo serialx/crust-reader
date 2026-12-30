@@ -63,6 +63,37 @@ class ScoreTest(unittest.TestCase):
         report = compare.score(self.root, self.config)
         return report["actions"]["page"]
 
+    def three_sides(self):
+        steps = self.config["cases"]["sample"]["steps"]
+        for side in ("cp", "local", "crust"):
+            self.config["images"][side]["elf"] = None
+            for i in (1, 2):
+                self.record(f"{side}-{i}", side, steps)
+
+    def test_three_sides(self):
+        self.three_sides()
+        row = compare.score(self.root, self.config, ["cp", "local", "crust"])["actions"]["page"]
+        self.assertEqual(row["paired"], 2)
+        self.assertEqual([p["lower_wall"] for p in row["pairs"]], ["local", "crust", "unknown"])
+
+    def test_bad_third_side_invalidates_row(self):
+        self.three_sides()
+        path = self.case / "local-2/spy.txt"
+        path.write_text(path.read_text().replace("1250000000", "1140000000"))
+        row = compare.score(self.root, self.config, ["cp", "crust", "local"])["actions"]["page"]
+        self.assertEqual(row["unknown"], "misaligned press or release")
+        self.assertEqual(row["paired"], 0)
+        self.assertNotIn("pairs", row)
+
+    def test_short_extra_repeats(self):
+        case = json.loads(compare.WINDOWS.read_text())["cases"]["epub"]
+        extra = compare.schedule(case, 3)
+        self.assertEqual(extra["steps"][-2:], ["shot:files", "mark:end"])
+        self.assertEqual(extra["actions"], ["home", "files"])
+        samples = [dict(issues=[], pictures=dict(home=["a"], files=["b"], cold=["c"])),
+                   dict(issues=[], pictures=dict(home=["a"], files=["b"]))]
+        self.assertIsNone(compare.verdict("files", samples))
+
     def test_local_is_diagnostic_only(self):
         (self.case / "symbol-local/run/log.txt").write_text("out of memory")
         self.assertEqual(self.action()["lower_wall"], "crust")

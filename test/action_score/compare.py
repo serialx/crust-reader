@@ -7,6 +7,7 @@ Counts include the whole translation block on entry. Never rank by them.
 
 import argparse
 import hashlib
+import itertools
 import json
 import re
 from pathlib import Path
@@ -124,6 +125,10 @@ def memory(console, start, stop):
             match = MEM.search(event["line"])
             if match:
                 result = dict(free=int(match[1]), largest=int(match[2]), line=event["line"])
+                for key, label in (("total", "Total"), ("minimum", "Min Free")):
+                    value = re.search(label + r": (\d+) bytes", event["line"])
+                    if value:
+                        result[key] = int(value[1])
     return result
 
 
@@ -175,7 +180,14 @@ def measure(window, trace, console, names):
                 memory=memory(console, host_start, stop["t"]))
 
 
-def load_run(path, image, case, config):
+def schedule(case, repeat):
+    steps = case["steps"]
+    if repeat > 2 and "cold" in case["actions"]:
+        return dict(case, steps=steps[:steps.index("mark:cold")] + ["mark:end"], actions=["home", "files"])
+    return case
+
+
+def load_run(path, image, case, config, symbols):
     events = records(path / "stdout.jsonl")
     head = events[0]
     check(head["flash"]["sha256"] == image["flash"], "wrong image")
@@ -206,7 +218,7 @@ def load_run(path, image, case, config):
     console = records(path / "run/console.jsonl")
     issues = check_logs(log, console)
     trace = read_spy(path / "spy.txt")
-    check(bool(trace[4]) == path.name.startswith("symbol-"), "wrong counter mode")
+    check(bool(trace[4]) == symbols, "wrong counter mode")
     windows = timeline(steps, trace[0])
     values = {k: measure(windows[k], trace, console, config["waits"]) for k in case["actions"]}
     inputs = {k: [t for t, _ in w[2]] for k, w in windows.items()}
@@ -214,58 +226,77 @@ def load_run(path, image, case, config):
                 outside_range_lines=log.count("Outside range"))
 
 
-def verdict(action, runs):
-    # The symbolized tag build is diagnostic only. Never include it in a pair.
-    names = ["cp", "repeat-cp", "crust", "symbol-crust"]
-    samples = [runs[n] for n in names]
+def verdict(action, samples):
     for run in samples:
         if "error" in run:
             return run["error"]
         if run["issues"]:
             return "omitted output or allocation refusal"
     order = list(samples[0]["pictures"])
-    if action not in order or any(list(r["pictures"]) != order for r in samples):
+    if action not in order:
         return "missing or reordered picture"
     index = order.index(action)
+    if any(list(r["pictures"])[:index + 1] != order[:index + 1] for r in samples):
+        return "missing or reordered picture"
     for shot in order[max(0, index - 1):index + 1]:
         if len({tuple(run["pictures"][shot]) for run in samples}) != 1:
             return "different settled picture " + shot
     return None
 
 
-def score(root, config):
+def compare_wall(samples):
+    left, right = samples
+    a, b = samples.values()
+    margin = max(30, 0.01 * max(mean(a), mean(b)))
+    return dict(wall_delta_ms=round(mean(b) - mean(a), 3), margin_ms=round(margin, 3),
+                lower_wall=(left if max(a) + margin < min(b) else
+                            right if max(b) + margin < min(a) else "unknown"))
+
+
+def score(root, config, sides=None, repeats=7):
     check(digest(root / "emulator-identity.json") == config["emulator"], "emulator mismatch")
-    check(digest(root / "prefix.bin") == config["prefix"], "wrong boot prefix")
+    if sides is None:
+        check(digest(root / "prefix.bin") == config["prefix"], "wrong boot prefix")
+    else:
+        check(len(set(sides)) == len(sides) >= 2 and repeats >= 2, "need distinct sides and repeats")
     result = dict(config=config, cases={}, actions={})
     for name, case in config["cases"].items():
         folder = root / name
         runs = {}
+        if sides is None:
+            plan = {key: (side, 1, key.startswith("symbol-")) for key, side in RUNS.items()}
+        else:
+            count = repeats if name in ("epub", "library", "keyboard") else 2
+            plan = {f"{side}-{i}": (side, i, bool(config["images"][side]["elf"]))
+                    for side in sides for i in range(1, count + 1)}
         try:
             meta = json.loads((folder / "meta.json").read_text())
             check(meta["card"] == case["sd_sha256"] and meta["file_sha"] == case["sha256"]
                   and meta["steps"] == case["steps"] and meta["penalty_ns"] == config["cache"]["penalty_ns"]
                   and digest(folder / "sd.gz") == case["sd_gz_sha256"], "wrong SD snapshot")
-            for run, role in RUNS.items():
+            for run, (role, i, symbols) in plan.items():
                 try:
-                    runs[run] = load_run(folder / run, config["images"][role], case, config)
+                    runs[run] = load_run(folder / run, config["images"][role], schedule(case, i), config, symbols)
                 except (OSError, ValueError, IndexError, KeyError, TypeError) as exc:
                     runs[run] = {"error": str(exc)}
         except (OSError, ValueError, KeyError, TypeError) as exc:
-            runs = {run: {"error": str(exc)} for run in RUNS}
+            runs = {run: {"error": str(exc)} for run in plan}
         result["cases"][name] = runs
         for action in case["actions"]:
-            reason = verdict(action, runs)
-            row = dict(case=name, unknown=reason, paired=0 if reason else 2)
+            groups = {side: [key for key, (role, i, _) in plan.items()
+                             if role == side and action in schedule(case, i)["actions"]]
+                      for side in sides or ("cp", "crust")}
+            reason = verdict(action, [runs[k] for group in groups.values() for k in group])
+            row = dict(case=name, unknown=reason, paired=0 if reason else len(next(iter(groups.values()))))
             if not reason:
-                cp, crust = [[runs[r]["values"][action]["wall_ms"] for r in side]
-                             for side in (("cp", "repeat-cp"), ("crust", "symbol-crust"))]
-                row["wall_delta_ms"] = round(mean(crust) - mean(cp), 3)
-                # Require separation beyond one input sampling allowance
-                # and 1% of the slower mean. Do not rank by raw instructions.
-                margin = max(30, 0.01 * max(mean(cp), mean(crust)))
-                row["margin_ms"] = round(margin, 3)
-                row["lower_wall"] = ("cp" if max(cp) + margin < min(crust) else
-                                     "crust" if max(crust) + margin < min(cp) else "unknown")
+                times = {side: [runs[r]["values"][action]["wall_ms"] for r in group]
+                         for side, group in groups.items()}
+                if sides is None:
+                    row.update(compare_wall(times))
+                else:
+                    row["wall_ms"] = times
+                    row["pairs"] = [dict(sides=[a, b], **compare_wall({a: times[a], b: times[b]}))
+                                    for a, b in itertools.combinations(sides, 2)]
             result["actions"][action] = row
     return result
 
@@ -273,5 +304,10 @@ def score(root, config):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("recordings", type=Path)
+    parser.add_argument("sides", nargs="*")
+    parser.add_argument("--pins", type=Path)
+    parser.add_argument("--repeats", type=int, default=7)
     args = parser.parse_args()
-    print(json.dumps(score(args.recordings, json.loads(WINDOWS.read_text())), indent=2))
+    pins = args.pins or (args.recordings / "pins.json" if args.sides else WINDOWS)
+    report = score(args.recordings, json.loads(pins.read_text()), args.sides or None, args.repeats)
+    print(json.dumps(report, indent=2))

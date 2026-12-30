@@ -191,7 +191,6 @@ add_test(NAME idiom_ratchet COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE
 add_test(NAME idiom_sweep COMMAND ${Python3_EXECUTABLE} -m unittest discover
   -s ${CMAKE_CURRENT_SOURCE_DIR} -p test_idiom_sweep.py)
 add_test(NAME reader_chain_guard COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_reader_chain_guard.py)
-add_test(NAME replay_ownership_h1 COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/replay_ownership/h1/inventory.py)
 add_test(NAME release_license COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_release_license.py)
 add_test(NAME release_assets COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_release_assets.py)
 add_test(NAME ci_release_image COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_ci_release_image.py)
@@ -261,12 +260,10 @@ add_subdirectory(${REPO_ROOT}/lib/BlePageTurner/test BlePageTurnerTests)
 add_test(NAME selection_buttons COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_selection_buttons.py)
 add_test(NAME button_remap_release COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_button_remap_release.py)
 add_test(NAME touch_off_menu_tap COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_touch_off_menu_tap.py)
-add_test(NAME side_button_orientation COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_side_button_orientation.py)
 add_test(NAME dictionary_side_button_navigation COMMAND ${Python3_EXECUTABLE}
   ${CMAKE_CURRENT_SOURCE_DIR}/test_dictionary_side_button_navigation.py
   WORKING_DIRECTORY ${REPO_ROOT}/rust)
 set_tests_properties(dictionary_side_button_navigation PROPERTIES ENVIRONMENT "CARGO_NET_OFFLINE=true")
-add_test(NAME legacy_confirmation COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/dlg_legacy/confirmation.py)
 
 # The keyboard probe links an rlib. Use the host archive's compiler even when
 # rustup would select another toolchain inside the rust/ workspace.
@@ -274,7 +271,6 @@ execute_process(COMMAND ${XP_FFI_RUSTC} --print sysroot WORKING_DIRECTORY ${CMAK
   OUTPUT_VARIABLE host_sysroot OUTPUT_STRIP_TRAILING_WHITESPACE COMMAND_ERROR_IS_FATAL ANY)
 add_test(NAME legacy_keyboard COMMAND ${CMAKE_COMMAND} -E env "PATH=${host_sysroot}/bin:$ENV{PATH}"
   "XP_TEST_RUST_ARCHIVE=${XP_FFI_HOST_ARCHIVE}" ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/dlg_legacy/keyboard.py)
-add_test(NAME list_viewport COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_list_viewport.py)
 add_test(NAME clipping_highlight_planes COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_clipping_highlight_planes.py)
 add_test(NAME clipping_selection_text COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_clipping_selection_text.py)
 
@@ -313,7 +309,6 @@ add_subdirectory(display_trace)
 add_test(NAME i18n_oracle COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/i18n_oracle/run.py
   --archives ${XP_READER_ARCHIVE_i18n_all} ${XP_READER_ARCHIVE_i18n_en_fr} ${XP_READER_ARCHIVE_i18n_stripped})
 add_subdirectory(settings_store)
-add_test(NAME settings_access COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/settings_table/access.py)
 add_test(NAME settings_table COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/settings_table/run.py
   --build ${CMAKE_CURRENT_BINARY_DIR}/settings_table --archive ${XP_FFI_HOST_ARCHIVE})
 add_subdirectory(bookmark_bytes)

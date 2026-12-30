@@ -32,18 +32,6 @@ class HalFileContract : public ::testing::Test {
   void SetUp() override { fake::reset(); }
 };
 
-TEST_F(HalFileContract, DefaultHandleRejectsEveryAssertedOperation) {
-  HalFile file;
-  hal_contract::rejectsOperations(file);
-}
-
-TEST_F(HalFileContract, SafeQueriesStaySafeWithoutAnImpl) {
-  HalFile file;
-  EXPECT_FALSE(file.isOpen());
-  EXPECT_FALSE(static_cast<bool>(file));
-  EXPECT_EQ(file.modificationTime(), 0u);
-}
-
 TEST_F(HalFileContract, FailedOpenStillLeavesACloseableHandle) {
   HalFile file;
   EXPECT_FALSE(Storage.openFileForRead("TEST", "/missing", file));

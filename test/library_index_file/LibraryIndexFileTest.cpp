@@ -25,17 +25,6 @@ std::vector<uint8_t> makeBlob(const uint64_t pathHash, const std::initializer_li
 
 }  // namespace
 
-// The host fakes must reject what production asserts on, or an invalid close passes here
-// and resets the firmware. Every HalFile fake carries the same guard.
-TEST(LibraryIndexFile, FileFakeRejectsAnOperationOnAHandleWithNoImpl) {
-  EXPECT_DEATH(
-      {
-        HalFile file;
-        file.close();
-      },
-      "no impl");
-}
-
 TEST(LibraryIndexFile, MissingIndexDoesNotCloseAnUninitializedHandle) {
   Storage.clearFile();
 

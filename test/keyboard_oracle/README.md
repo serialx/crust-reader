@@ -103,6 +103,6 @@ reservation with the real Application, StableOwner and keyboard shell, then retr
 The pre-owner allocation/reconciliation and layout-set inputs are frozen as named
 `.txt` data in `native_oracle/`, with revision, SDK, hash, byte count, consumer and
 retirement condition in `manifest.json`. The extraction scripts read this data;
-no snapshot is a firmware source or header include. `keyboard_native_sources`
-checks hashes and consumers. The historical ba6860d8/61c49287 expected transcripts
-are unchanged. Delete a snapshot when its named comparison no longer uses it.
+no snapshot is a firmware source or header include. The historical
+ba6860d8/61c49287 expected transcripts are unchanged. Delete a snapshot
+when its named comparison no longer uses it.

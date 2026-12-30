@@ -90,7 +90,7 @@
       "scope": "xp_dialog_deliver",
       "bytes": 514,
       "sha256": "732556cfd341d39c4a531b6d33057b31ded3e823dc5d2d6173f2bdcc3134971b",
-      "consumer": "test/ui_utility/native_sources.py",
+      "consumer": "test/ui_runtime/runtime_policy.py",
       "retirement": "remove with the app-test native injection fixtures"
     },
     {

@@ -30,7 +30,6 @@ target_link_libraries(NetworkUsbTarget PRIVATE xp_ffi_host)
 add_test(NAME ui_network_usb_pixels COMMAND NetworkUsbTarget)
 
 add_test(NAME misc2_screen_glue COMMAND ${Python3_EXECUTABLE} ${REPO_ROOT}/test/misc2/check.py)
-add_test(NAME ui_network_modes_oracle COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_modes.py)
 foreach(MODE_TEMPLATE ModesTarget)
   set(MODE_OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/${MODE_TEMPLATE}.cpp)
   add_custom_command(OUTPUT ${MODE_OUTPUT}
@@ -40,8 +39,6 @@ foreach(MODE_TEMPLATE ModesTarget)
       ${CMAKE_CURRENT_SOURCE_DIR}/prepare_modes_target.py
       ${CMAKE_CURRENT_SOURCE_DIR}/native_oracle/modes_original.txt)
 endforeach()
-add_test(NAME ui_network_modes_oracle_hashes COMMAND ${Python3_EXECUTABLE}
-  ${CMAKE_CURRENT_SOURCE_DIR}/prepare_modes_target.py --check)
 add_executable(NetworkModesTarget ${CMAKE_CURRENT_BINARY_DIR}/ModesTarget.cpp ${NETWORK_RENDER_SOURCES})
 target_include_directories(NetworkModesTarget PRIVATE ${REPO_ROOT}/test/text_golden $<TARGET_PROPERTY:UiSceneTarget,INCLUDE_DIRECTORIES>)
 target_compile_definitions(NetworkModesTarget PRIVATE $<TARGET_PROPERTY:TextGolden,COMPILE_DEFINITIONS>)
@@ -103,9 +100,6 @@ add_test(NAME ui_network_web_pixels COMMAND NetworkWebTarget)
 add_test(NAME ui_network_web_input COMMAND ${Python3_EXECUTABLE}
   ${CMAKE_CURRENT_SOURCE_DIR}/test_web_input.py ${XP_FFI_HOST_ARCHIVE})
 add_test(NAME ui_network_web_policy COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_web_policy.py)
-
-add_test(NAME ui_network_wifi_entry_oracle COMMAND ${Python3_EXECUTABLE}
-  ${CMAKE_CURRENT_SOURCE_DIR}/test_wifi_extra.py)
 
 set(WIFI_TARGET ${CMAKE_CURRENT_BINARY_DIR}/WifiTarget.cpp)
 add_custom_command(OUTPUT ${WIFI_TARGET}

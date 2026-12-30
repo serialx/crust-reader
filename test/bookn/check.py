@@ -101,7 +101,7 @@ def main():
         def run(code):
             (work / "menu.inc").write_text(code)
             exe = work / "test"
-            subprocess.run([*cxx_command(), "-std=c++20", "-O1", "-I", work, "-I", OLD,
+            subprocess.run([sys.executable, ROOT / 'test/host_cxx.py', *cxx_command(), "-std=c++20", "-O1", "-I", work, "-I", OLD,
                             "-I", ROOT / "rust/crates/xp-ffi/include", "-I", ROOT / "lib/LibraryIndex",
                             "-I", ROOT / "test/font_cache/legacy", "-I", ROOT / "test/sdfont_legacy/abi",
                             "-I", ROOT / "test/vector_font/legacy", HERE / "menu.cpp", archive,

@@ -2,6 +2,7 @@
 import argparse
 from pathlib import Path
 import subprocess
+import sys
 from extract import ROOT, generate
 
 parser = argparse.ArgumentParser(description=__doc__)
@@ -24,7 +25,7 @@ source = source.replace('#include "Cases.h"', cases)
 cpp = args.build / 'server.cpp'
 cpp.write_text(source)
 binary = args.build / 'catalog'
-subprocess.run(['c++', '-std=c++20', '-DXP_SD_FONT_CATALOG', '-DPLUGIN_CATALOG_STATUS_TEST', '-funsigned-char', '-UNDEBUG',
+subprocess.run([sys.executable, ROOT / 'test/host_cxx.py', 'c++', '-std=c++20', '-DXP_SD_FONT_CATALOG', '-DPLUGIN_CATALOG_STATUS_TEST', '-funsigned-char', '-UNDEBUG',
                 '-O1', '-g', '-fsanitize=address,undefined', '-fno-omit-frame-pointer',
                 *['-I' + str(path) for path in (ROOT / 'test/web_server/stubs', ROOT / 'test/web_server',
                                               args.html_root, ROOT, args.arduinojson,

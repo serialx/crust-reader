@@ -39,7 +39,7 @@ def diagnostics(output, native):
                '-fsanitize=address,undefined', '-fno-sanitize-recover=all', '-DXP_FFI_HOST_FAULT_INJECTION',
                '-I', str(HERE), '-I', str(ROOT / 'test/ui_runtime'), '-I', str(ROOT / 'lib/expat'),
                str(cpp), str(ROOT / 'lib/expat/ExpatErrors.cpp'), *rust_link_flags(), '-o', str(binary)]
-    built = subprocess.run(command, capture_output=True, timeout=120)
+    built = subprocess.run([sys.executable, ROOT / 'test/host_cxx.py', *command], capture_output=True, timeout=120)
     (output / 'diagnostics-compile.log').write_bytes(built.stdout + built.stderr)
     if built.returncode: raise RuntimeError(built.stderr.decode())
     ran = subprocess.run([str(binary)], capture_output=True, timeout=120)
@@ -67,7 +67,7 @@ def main(output):
                '-fsanitize=address,undefined', '-fno-sanitize-recover=all', '-DXP_FFI_HOST_FAULT_INJECTION',
                '-I', str(HERE / 'scratch_stubs'), '-I', str(ROOT / 'lib/Memory'), '-I', str(HERE), '-I', str(ROOT / 'test/ui_runtime'),
                '-I', str(ROOT / 'test/chapter_html_slim_parser/stubs'), str(cpp), str(ROOT / 'lib/Memory/BuildScratch.cpp'), *rust_link_flags(), '-o', str(binary)]
-    built = subprocess.run(command, capture_output=True, timeout=120)
+    built = subprocess.run([sys.executable, ROOT / 'test/host_cxx.py', *command], capture_output=True, timeout=120)
     (output / 'compile.log').write_bytes(built.stdout + built.stderr)
     if built.returncode: raise RuntimeError(built.stderr.decode())
     cases = []

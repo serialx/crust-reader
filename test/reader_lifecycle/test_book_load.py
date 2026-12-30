@@ -156,7 +156,7 @@ inline void logPrintf(const char* level, const char* origin, const char* format,
                '-fsanitize=address,undefined', '-fno-sanitize-recover=all', '-I', str(stubs),
                *[arg for path in includes for arg in ('-I', str(ROOT / path))],
                str(cpp), *[str(ROOT / path) for path in sources], *rust_link_flags(), '-o', str(binary)]
-    built = subprocess.run(command, capture_output=True)
+    built = subprocess.run([sys.executable, ROOT / 'test/host_cxx.py', *command], capture_output=True)
     (output / 'compile.log').write_bytes(built.stdout + built.stderr)
     if built.returncode: raise RuntimeError(built.stderr.decode())
     return binary, command, source

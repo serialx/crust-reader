@@ -34,7 +34,7 @@ add_test(NAME EpubSleepOwner COMMAND ${Python3_EXECUTABLE} ${REPO_ROOT}/test/epu
 add_test(NAME EpubCachePath COMMAND ${Python3_EXECUTABLE} ${REPO_ROOT}/test/epub_legacy/cache_path.py)
 add_test(NAME BookIoGolden COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run.py --oracle $<TARGET_FILE:BookOracle>)
 add_test(NAME BookXtcOptionalSink COMMAND ${XP_FFI_CARGO} test --locked --offline
-  --manifest-path ${REPO_ROOT}/rust/Cargo.toml --target-dir ${CMAKE_CURRENT_BINARY_DIR}/rust
+  --manifest-path ${REPO_ROOT}/rust/Cargo.toml --target-dir ${CMAKE_BINARY_DIR}/rust-test-target
   -p xp-core --test xtc_cover)
 add_executable(BookXtcOracle XtcOracle.cpp
   ${REPO_ROOT}/lib/Xtc/Xtc.cpp ${REPO_ROOT}/lib/Xtc/Xtc/XtcParser.cpp ${REPO_ROOT}/lib/Xtc/Xtc/RustXtcParser.cpp

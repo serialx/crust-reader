@@ -4,6 +4,7 @@ import argparse
 import json
 from pathlib import Path
 import subprocess
+import sys
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
@@ -17,17 +18,18 @@ a.build.mkdir(parents=True, exist_ok=True)
 for mode, source in [('native', a.baseline_source), ('mixed', ROOT)]:
     names = ('PluginEventIo', 'PluginHttpIo') if source.resolve() == ROOT else (
         'PluginEvents', 'PluginHttp', 'PluginLocations')
-    cmd = ['c++', '-std=c++20', '-DXP_SD_FONT_CATALOG', '-O2', '-fsanitize=address',
+    cmd = [sys.executable, ROOT / 'test/host_cxx.py', 'c++', '-std=c++20', '-DXP_SD_FONT_CATALOG', '-O2', '-fsanitize=address',
            '-fno-omit-frame-pointer', '-I'+str(HERE/'stubs'), '-I'+str(ROOT/'src'),
            '-I'+str(ROOT/'rust/crates/xp-ffi/include'), '-I'+str(a.json_include),
            '-I'+str(ROOT/'lib/HttpHeader'), str(HERE/'reader_events.cpp'),
            str(HERE/'HttpGuardLeaves.cpp'), str(ROOT/'test/cmake/xp_ffi_host.cpp'),
            *[str(source/'src/util'/f'{name}.cpp') for name in names],
-           str(a.archive), '-o', str(a.build/mode)]
+           str(a.archive)]
     if source.resolve() == ROOT:
         cmd.extend([str(HERE/'scan/Refresh.cpp'), str(HERE/'scan/Locations.cpp')])
     if mode == 'native':
         cmd.append('-DPLUGIN_READER_NATIVE_ONLY')
+    cmd.extend(['-o', str(a.build/mode)])
     subprocess.run(cmd, check=True)
 for scenario in range(15):
     outputs = []

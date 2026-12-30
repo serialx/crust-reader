@@ -13,7 +13,7 @@ target_compile_definitions(ClippingStoreS3Test PRIVATE CONFIG_IDF_TARGET_ESP32S3
 add_test(NAME clipping_owner_rust
   COMMAND ${XP_FFI_CARGO} test --offline --locked
     --manifest-path ${CMAKE_CURRENT_SOURCE_DIR}/rust/Cargo.toml
-    --target-dir ${CMAKE_CURRENT_BINARY_DIR}/rust-target)
+    --target-dir ${CMAKE_BINARY_DIR}/rust-test-target)
 
 add_executable(ClippingReadFolderPhysical ReadFolderPhysical.cpp)
 target_compile_options(ClippingReadFolderPhysical PRIVATE -UNDEBUG)

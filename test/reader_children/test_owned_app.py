@@ -70,7 +70,7 @@ def main():
             'extern "C" void heap_caps_free(void* ptr) {',
             'extern "C" void observeRustFree(void*);\nextern "C" void heap_caps_free(void* ptr) { observeRustFree(ptr);'))
         command = [str(allocator) if arg == str(ROOT / 'test/cmake/xp_ffi_host.cpp') else arg for arg in command]
-        subprocess.run(command, check=True)
+        subprocess.run([sys.executable, ROOT / 'test/host_cxx.py', *command], check=True)
         for mode in ('refresh', 'chapter-timed', 'menu', 'chapter', 'percent', 'qr', 'text', 'text-overlay', 'clippings', 'clippings-nav', 'clippings-delete', 'clippings-passage', 'clippings-detail', 'clippings-detail-oom', 'clippings-oom', 'bookmarks', 'bookmarks-empty', 'bookmarks-delete', 'bookmarks-delete-fail', 'bookmarks-oom', 'bookmarks-stack-oom', 'bookmarks-rename', 'bookmarks-rename-empty', 'bookmarks-rename-max', 'bookmarks-record-oom', 'bookmarks-rename-fail', 'bookmarks-swipe', 'bookmarks-swipe-absent', 'bookmarks-swipe-outside', 'bookmarks-touch-hold', 'bookmarks-command-oom', 'bookmarks-return-last', 'bookmarks-return-nonlast', 'bookmarks-return-jump', 'bookmarks-return-save', 'bookmarks-return-success'):
             if args.mode and mode not in args.mode:
                 continue
@@ -87,7 +87,7 @@ def main():
         candidate.write_text(replace_once(source,
             '*x = bookmarkPointX; *y = bookmarkPointY; return 1;',
             '*x = childInput.input.touch_x; *y = childInput.input.touch_y; return 1;'))
-        subprocess.run(command, check=True)
+        subprocess.run([sys.executable, ROOT / 'test/host_cxx.py', *command], check=True)
         result = subprocess.run([str(binary), 'bookmarks-swipe', '0', '0'], capture_output=True, text=True)
         assert result.returncode != 0 and 'remove != bookmarkCommands.end()' in result.stderr
         print('Owned Bookmarks swipe release-coordinate negative control rejected')

@@ -5,7 +5,6 @@ import hashlib
 import json
 import re
 import struct
-import subprocess
 import tempfile
 import zipfile
 
@@ -71,7 +70,7 @@ def project(trace, payload_offset, payload_size):
     return '\n'.join(output) + '\n', operations
 
 
-def run(binary, mode, source, logical_fault=0, baseline_map=None):
+def run(oracle, mode, source, logical_fault=0, baseline_map=None):
     physical_fault = 0
     if logical_fault:
         if baseline_map is None:
@@ -81,8 +80,7 @@ def run(binary, mode, source, logical_fault=0, baseline_map=None):
         root = Path(directory)
         (root / 'book').mkdir()
         (root / 'book/chapter.xhtml').write_bytes(source)
-        process = subprocess.run([str(binary), mode, str(physical_fault)], cwd=root,
-                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=20)
+        process = oracle([mode, str(physical_fault)], cwd=root, timeout=20)
         raw = process.stdout.decode(errors='replace')
         if process.returncode:
             return {'status': process.returncode, 'trace': raw, 'files': {}, 'physical_trace': raw,

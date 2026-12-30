@@ -55,7 +55,7 @@ def layers_native(work, lib):
     h8 = load("h8")
     h8.extract(work, h8.SRC)
     exe = work / "native"
-    run(*CXX, "-I", work, "-I", h8.HERE, "-I", h8.SRC, "-I", h8.SRC.parent, "-I", ROOT / "src/components", "-I", ROOT / "lib/GfxRenderer",
+    run(sys.executable, ROOT / "test/host_cxx.py", *CXX, "-I", work, "-I", h8.HERE, "-I", h8.SRC, "-I", h8.SRC.parent, "-I", ROOT / "src/components", "-I", ROOT / "lib/GfxRenderer",
         "-I", ROOT / "lib/Memory", "-I", ROOT / "rust/crates/xp-ffi/include", h8.HERE / "Reference.cpp", lib,
         "-ldl", "-pthread", "-o", exe)
     cases = "".join(line for line in (h8.HERE / "cases.txt").read_text().splitlines(True)
@@ -100,17 +100,9 @@ fn main() {
     return len(expected.splitlines())
 
 
-def saved(work, change=None):
-    """Paint widgets and copies with the shipping saved.rs and text_fit.rs."""
+def saved_native(work):
+    # These inputs never include saved.rs, the only file the dialog faults edit.
     load("h7").extract(work)
-    options = (SRC / "app/epub/option_popup.rs").read_text()
-    # text_fit needs app-test, but the widget uses the shipping window contract.
-    options = options.replace('feature = "app-test"', 'feature = "legacy-widget"')
-    # The doubles stand for the C3 build, so its conditions fall away.
-    source = [re.sub(r"#\[cfg\(all\(.*?\)\)\]\n", "", definition(options, anchor), flags=re.S)
-              for anchor in ("struct Source {", "impl Source {")]
-    (work / "app/option_popup").mkdir(parents=True)
-    (work / "app/option_popup/source.rs").write_text("#[repr(C)]\npub " + "\n".join(source) + "\n")
     access = (ROOT / "src/activities/reader/RustEpubResources.cpp").read_text()
     (work / "access.inc").write_text("#define FREEINK_UC8253_RESIDENT_ONLY 1\n" + "\n".join(
         definition(access, anchor) for anchor in (
@@ -123,6 +115,25 @@ def saved(work, change=None):
     (work / "copy.inc").write_text(replace_once(replace_once(
         copy, "free(storage);", "p33_release(0, static_cast<uint8_t*>(storage));"),
         "free(copy);", "p33_release(0, static_cast<uint8_t*>(copy));"))
+    objects = []
+    for cpp in (HERE / "Saved.cpp", SDK / "src/FreeInkUI.cpp"):
+        obj = work / cpp.with_suffix(".o").name
+        run(sys.executable, ROOT / "test/host_cxx.py", *CXX, "-O1", "-I", work, "-I", ROOT / "lib/Memory",
+            "-I", SDK / "include", "-I", ROOT / "rust/crates/xp-ffi/include", "-pthread", "-c", cpp, "-o", obj)
+        objects.append(obj)
+    return objects
+
+
+def saved(work, objects, change=None):
+    """Paint widgets and copies with the shipping saved.rs and text_fit.rs."""
+    options = (SRC / "app/epub/option_popup.rs").read_text()
+    # text_fit needs app-test, but the widget uses the shipping window contract.
+    options = options.replace('feature = "app-test"', 'feature = "legacy-widget"')
+    # The doubles stand for the C3 build, so its conditions fall away.
+    source = [re.sub(r"#\[cfg\(all\(.*?\)\)\]\n", "", definition(options, anchor), flags=re.S)
+              for anchor in ("struct Source {", "impl Source {")]
+    (work / "app/option_popup").mkdir(parents=True)
+    (work / "app/option_popup/source.rs").write_text("#[repr(C)]\npub " + "\n".join(source) + "\n")
     main = (HERE / "saved.rs").read_text()
     # A module inside `mod app` looks for its file in the directory `app`.
     for file, at in ((SRC / "app/epub/option_popup/saved.rs", "app/option_popup"), (SRC / "app/text_fit.rs", "app"),
@@ -138,9 +149,7 @@ def saved(work, change=None):
     lib, exe = work / "libsaved.a", work / "saved"
     run(*RUSTC, "--cfg", 'feature="app-test"', "--crate-type=staticlib", "-Cpanic=abort", work / "main.rs", "-o", lib,
         capture_output=bool(change))
-    run(*CXX, "-O1", "-I", work, "-I", ROOT / "lib/Memory", "-I", SDK / "include",
-        "-I", ROOT / "rust/crates/xp-ffi/include", HERE / "Saved.cpp",
-        SDK / "src/FreeInkUI.cpp", lib, "-ldl", "-pthread", "-o", exe)
+    run(*CXX, "-O1", *objects, lib, "-ldl", "-pthread", "-o", exe)
     run(exe, stdout=subprocess.DEVNULL if change else None, timeout=60)
 
 
@@ -205,7 +214,7 @@ def frame(work, change=None):
     run(exe, capture_output=bool(change), timeout=30)
 
 
-def progress(work, change=None):
+def progress_native(work):
     """Compare the progress window with the last native ProgressWindow.h and GfxRenderer::alignedWindow."""
     gfx = (ROOT / "lib/GfxRenderer/GfxRenderer.cpp").read_text()
     header = (ROOT / "lib/GfxRenderer/GfxRenderer.h").read_text()
@@ -214,15 +223,21 @@ def progress(work, change=None):
         + definition(gfx, "static inline void rotateCoordinates(").replace("const GfxRenderer::Orientation", "const Orientation")
         .replace("GfxRenderer::", "") + "\n"
         + definition(gfx, "static AlignedMemRect screenRectToAlignedMemRect(").replace("GfxRenderer::", "") + "\n")
+    native = work / "native"
+    run(sys.executable, ROOT / "test/host_cxx.py", *CXX, "-I", work,
+        "-I", HERE.parent / "reference/recorder/components", HERE / "Progress.cpp", "-o", native)
+    return run(native, text=True, capture_output=True, timeout=60).stdout
+
+
+def progress(work, expected, change=None):
     text = (LIST / "progress.rs").read_text()
     if change:
         text = replace_once(text, *change)
     (work / "progress.rs").write_text(re.sub(r"(?<![:\w])(xp_ui|xp_core)::", r"crate::\1::", text))
     (work / "main.rs").write_text((HERE / "progress.rs").read_text())
-    native, exe = work / "native", work / "progress"
-    run(*CXX, "-I", work, "-I", HERE.parent / "reference/recorder/components", HERE / "Progress.cpp", "-o", native)
+    exe = work / "progress"
     run(*RUSTC, work / "main.rs", "-o", exe, capture_output=bool(change))
-    expected, actual = (run(program, text=True, capture_output=True, timeout=60).stdout for program in (native, exe))
+    actual = run(exe, text=True, capture_output=True, timeout=60).stdout
     if change and actual != expected:
         raise subprocess.CalledProcessError(1, (exe,))
     same("ProgressWindow", expected, actual)
@@ -331,11 +346,13 @@ def main():
         lib = loans(work)
         reference = layers_native(work, lib)
         print(f"Matched {layers(work, reference)} steps with the native list")
-        saved(work)
+        objects = saved_native(work)
+        saved(work, objects)
         (work / "frame").mkdir()
         frame(work / "frame")
         (work / "progress").mkdir()
-        print(f"Matched {progress(work / 'progress')} progress windows with the native text")
+        windows = progress_native(work / "progress")
+        print(f"Matched {progress(work / 'progress', windows)} progress windows with the native text")
         fonts()
         if "--faults" not in sys.argv[1:]:
             return
@@ -352,8 +369,9 @@ def main():
             return name, False
 
         jobs = [(lambda copy, change: layers(copy, reference, change), fault) for fault in LAYER_FAULTS]
-        jobs += [(saved, fault) for fault in SAVED_FAULTS] + [(frame, fault) for fault in FRAME_FAULTS]
-        jobs += [(progress, fault) for fault in PROGRESS_FAULTS]
+        jobs += [(lambda copy, change: saved(copy, objects, change), fault) for fault in SAVED_FAULTS]
+        jobs += [(frame, fault) for fault in FRAME_FAULTS]
+        jobs += [(lambda copy, change: progress(copy, windows, change), fault) for fault in PROGRESS_FAULTS]
         results = list(pool.map(reject, enumerate(jobs)))
         for name, rejected in results:
             print("Rejected:" if rejected else "ACCEPTED:", name)

@@ -8,23 +8,25 @@ import hashlib
 import json
 from pathlib import Path
 import re
-import subprocess
+import sys
 import tempfile
 import time
 
 from actual_owner import run as run_owner
 from run import synthetic
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from fork_cases import fork_cases
+
 MODES = ('full', 'suspend', 'resume', 'abandon')
 
 
-def execute(binary, mode, fault, source):
+def execute(oracle, mode, fault, source):
     with tempfile.TemporaryDirectory(prefix='section-physical-fault-') as directory:
         root = Path(directory)
         (root / 'book').mkdir()
         (root / 'book/chapter.xhtml').write_bytes(source)
-        process = subprocess.run([str(binary), mode, str(fault), '--physical'], cwd=root,
-                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=20)
+        process = oracle([mode, str(fault), '--physical'], cwd=root, timeout=20)
         files = {str(path.relative_to(root)): base64.b64encode(path.read_bytes()).decode()
                  for path in sorted((root / 'cache').rglob('*')) if path.is_file()}
         return {'status': process.returncode, 'trace': process.stdout.decode(errors='replace'), 'files': files}
@@ -69,6 +71,11 @@ def main():
     parser.add_argument('--oracle', type=Path, required=True)
     parser.add_argument('--output', type=Path, help='New evidence directory; defaults to a unique directory beside the binary')
     args = parser.parse_args()
+    with fork_cases(args.oracle.resolve(), merge_stderr=True) as oracle:
+        compare(args, oracle)
+
+
+def compare(args, oracle):
     binary = args.oracle.resolve()
     if args.output is None:
         args.output = binary.parent / f'section-physical-{time.time_ns()}'
@@ -78,7 +85,7 @@ def main():
     source = synthetic()
     baselines, schedule = {}, []
     for mode in MODES:
-        baseline = run_owner(binary, mode, source)
+        baseline = run_owner(oracle, mode, source)
         trace = baseline['physical_trace']
         if hashlib.sha256(trace.encode()).hexdigest() != hashes[mode]:
             raise ValueError(f'{mode}: physical baseline differs from accepted mapping')
@@ -96,7 +103,7 @@ def main():
     with gzip.open(args.output / 'records.jsonl.gz', 'wt', compresslevel=1) as capture:
         for index, (mode, operation) in enumerate(schedule):
             fault = operation['physical'] if operation else 0
-            result = execute(binary, mode, fault, source)
+            result = execute(oracle, mode, fault, source)
             record = {'mode': mode, 'operation': operation, 'result': result}
             capture.write(json.dumps(record, separators=(',', ':')) + '\n')
             try:

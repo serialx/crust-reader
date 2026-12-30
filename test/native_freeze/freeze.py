@@ -116,6 +116,8 @@ def run(directory, suite, files, flags, faults, archive=None):
                 *(registry.build(directory, source, side, archive) if suite == 'dict' else []),
                 *([directory / 'layout.o'] if suite == 'reader' and side == 'new' else []),
                 *flags, '-o', binary]
+        if suite == 'dict':
+            args = [sys.executable, ROOT / 'test/host_cxx.py', *args]
         subprocess.run(args, check=True)
         with (directory / f'{side}.txt').open('wb') as out:
             subprocess.run([binary], stdout=out, check=True, cwd=directory)

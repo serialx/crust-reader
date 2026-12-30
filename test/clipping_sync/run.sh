@@ -7,9 +7,9 @@ mkdir -p "$build_dir"
 json_dir="${ARDUINOJSON_DIR:-build/test/_deps/arduinojson-src/src}"
 sdk=freeink-sdk/libs/network/SecureNet
 # Keep the SDK and the fault-injecting client in separate translation units.
-c++ -std=c++20 -Itest/notes/socket -Itest/tls_wire/host -I"$sdk/include" -DSecureHttpClient=WireHttpClient \
+python3 test/host_cxx.py c++ -std=c++20 -Itest/notes/socket -Itest/tls_wire/host -I"$sdk/include" -DSecureHttpClient=WireHttpClient \
   -c test/notes/Loopback.cpp -o "$build_dir/wire.o"
-c++ -std=c++20 -Itest/tls_wire/host -I"$sdk/include" -c "$sdk/src/SecureClient.cpp" -o "$build_dir/client.o"
+python3 test/host_cxx.py c++ -std=c++20 -Itest/tls_wire/host -I"$sdk/include" -c "$sdk/src/SecureClient.cpp" -o "$build_dir/client.o"
 for client in clipping-test app-test; do
   if [ "$client" = clipping-test ]; then
     source=src/clippings/ClippingSync.cpp
@@ -28,7 +28,7 @@ for client in clipping-test app-test; do
   for chip in ESP32C3 ESP32S3; do
     x3=0
     if [ "$chip" = ESP32C3 ]; then x3=1; fi
-    c++ "-DFREEINK_DEVICE_X3=$x3" -Itest/build_scratch/stubs -std=c++20 -Wall -Wextra -Werror -Wno-unused-parameter -fno-exceptions \
+    python3 test/host_cxx.py c++ "-DFREEINK_DEVICE_X3=$x3" -Itest/build_scratch/stubs -std=c++20 -Wall -Wextra -Werror -Wno-unused-parameter -fno-exceptions \
       $flag -DXP_NOTES_WIRE -DXP_APP_TEST -DXP_SD_FONT_CATALOG "-DCONFIG_IDF_TARGET_$chip=1" -I"$json_dir" \
       -Itest/clipping_sync/stubs -Itest/clipping_store/stubs -Itest/library_builder/stubs \
       -Itest -Itest/sdfont_legacy/abi -Itest/reader_lifecycle -Irust/crates/xp-ffi/include \

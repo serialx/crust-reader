@@ -8,6 +8,7 @@ import os
 import pathlib
 import re
 import subprocess
+import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 
@@ -134,7 +135,6 @@ def main():
     if not args.catalog_off:
         parser.error("This immutable oracle needs --catalog-off; catalog_shipping.py tests the shipping composition")
     if args.archive is None:
-        import sys
         sys.path.insert(0, str(ROOT / "test"))
         from rust_host import rust_archive
         args.archive = pathlib.Path(rust_archive(catalog=False))
@@ -152,7 +152,8 @@ def main():
         if not (args.html_root / "src/network/html/FilesPageHtml.generated.h").is_file():
             raise SystemExit(f"missing generated web page headers under {args.html_root}; "
                              "build the xp_test_web_assets target (cmake --build) first")
-        subprocess.run(["c++", "-std=c++20", "-funsigned-char", "-O1", "-g", *instrumentation, "-I" + str(ROOT / "test/web_server/stubs"),
+        subprocess.run([sys.executable, ROOT / "test/host_cxx.py", "c++", "-std=c++20", "-funsigned-char", "-O1", "-g",
+                        *instrumentation, "-I" + str(ROOT / "test/web_server/stubs"),
                         "-I" + str(ROOT / "test/web_server"), "-I" + str(args.html_root),
                         "-I" + str(ROOT),
                         "-I" + str(args.arduinojson), "-I" + str(args.ffi_include),

@@ -7,7 +7,11 @@ import importlib.util
 import json
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from fork_cases import fork_cases
 
 p=argparse.ArgumentParser();p.add_argument('executable');
 p.add_argument('--expected',type=Path);p.add_argument('--failures',type=Path);a=p.parse_args()
@@ -17,7 +21,7 @@ fixtures=importlib.util.module_from_spec(spec);spec.loader.exec_module(fixtures)
 oracle=a.expected or here/'native_oracle/parent-results.txt.gz'
 expected={row['case']:row for row in json.loads(gzip.decompress(oracle.read_bytes()))}
 records=[]
-with tempfile.TemporaryDirectory(prefix='xtc-owner-') as tmp:
+with tempfile.TemporaryDirectory(prefix='xtc-owner-') as tmp, fork_cases(a.executable) as run:
     path=Path(tmp)/'book.xtc'
     for depth in (1,2):
         for length in (0,15,16,22,23,29,30,31,63,127):
@@ -33,7 +37,10 @@ with tempfile.TemporaryDirectory(prefix='xtc-owner-') as tmp:
                 limit=expected[f'{depth}:{length}:{variant_index}:0']['calls']
                 while failure<=limit:
                     case=f'{depth}:{length}:{variant_index}:{failure}'
-                    after=subprocess.check_output([a.executable,path,'candidate',str(failure)])
+                    result = run([path, 'candidate', str(failure)], timeout=None)
+                    sys.stderr.buffer.write(result.stderr)
+                    result.check_returncode()
+                    after = result.stdout
                     row=expected[case]
                     limit=max(limit,row['calls'])
                     matches=(hashlib.sha256(variant).hexdigest()==row['fixture_sha256'] and

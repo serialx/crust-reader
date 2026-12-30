@@ -342,7 +342,10 @@ add_subdirectory(plugin_event_budget)
 add_test(NAME plugin_catalog_credentials
   COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/plugin_catalog/credentials/run.py
     --build ${CMAKE_CURRENT_BINARY_DIR}/plugin_catalog_credentials --json-include ${XP_TEST_ARDUINOJSON_SRC})
-set_tests_properties(plugin_catalog_credentials PROPERTIES TIMEOUT 1800)
+# Share release intermediates only. Cargo publishes the oracle's different
+# feature set to its own target directory, never over the shipping archive.
+set_tests_properties(plugin_catalog_credentials PROPERTIES TIMEOUT 1800
+  ENVIRONMENT "CARGO_BUILD_BUILD_DIR=${reader_root}/shipping")
 
 add_subdirectory(hal_policy)
 set_tests_properties(TrustedTimeTimezone RemoteButtonInputIntegration PROPERTIES

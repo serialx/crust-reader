@@ -13,6 +13,7 @@ from test_popup_resource import definition, native_leaf, replace_once
 ROOT = Path(__file__).resolve().parents[2]
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT / 'test'))
+from fork_cases import fork_cases
 from rust_host import rust_link_flags
 
 
@@ -34,8 +35,9 @@ def main(output):
                '-DENABLE_SERIAL_LOG', '-DLOG_LEVEL=2', '-DXP_FFI_HOST_FAULT_INJECTION',
                '-fsanitize=address,undefined', '-fno-sanitize-recover=all',
                '-I', str(stubs), *[arg for path in includes for arg in ('-I', str(ROOT / path))],
+               '-I', str(ROOT / 'test'),
                str(cpp), *[str(ROOT / path) for path in sources], *rust_link_flags(), '-o', str(binary)]
-    built = subprocess.run(command, capture_output=True)
+    built = subprocess.run([sys.executable, ROOT / "test/host_cxx.py", *command], capture_output=True)
     (output / 'compile.log').write_bytes(built.stdout + built.stderr)
     if built.returncode: raise RuntimeError(built.stderr.decode())
     payload = bytes(range(256)) * 160
@@ -63,18 +65,19 @@ def main(output):
     for index, (path, href, kind, reject, options) in enumerate(cases):
         case = output / str(index); case.mkdir()
         steps = 0
-        for fault in range(10000):
-            captures = []
-            for mode in ('native', 'rust'):
-                ran = subprocess.run([str(binary), mode, path, href, str(kind), str(fault), str(reject)],
-                    cwd=output, env={**os.environ, **options}, capture_output=True, timeout=30)
-                (case / f'{mode}-{fault}.log').write_bytes(ran.stdout + ran.stderr)
-                assert ran.returncode == 0, (index, mode, fault, ran.stderr.decode())
-                captures.append(ran.stdout)
-            assert captures[0] == captures[1], (index, path, href, kind, reject, options, fault)
-            if fault == 0:
-                steps = int(re.search(rb'steps (\d+)', captures[0])[1])
-            if fault >= steps: break
+        with fork_cases(binary, env={**os.environ, **options}) as oracle:
+            for fault in range(10000):
+                captures = []
+                for mode in ('native', 'rust'):
+                    ran = oracle([mode, path, href, str(kind), str(fault), str(reject)],
+                                 cwd=output, timeout=30)
+                    (case / f'{mode}-{fault}.log').write_bytes(ran.stdout + ran.stderr)
+                    assert ran.returncode == 0, (index, mode, fault, ran.stderr.decode())
+                    captures.append(ran.stdout)
+                assert captures[0] == captures[1], (index, path, href, kind, reject, options, fault)
+                if fault == 0:
+                    steps = int(re.search(rb'steps (\d+)', captures[0])[1])
+                if fault >= steps: break
         results.append(dict(path=path, href=href, kind=kind, reject=reject, options=options, physical_faults=steps))
     (output / 'results.json').write_text(json.dumps(dict(command=command, cases=results,
         generated_source_sha256=hashlib.sha256(source.encode()).hexdigest()), indent=2) + '\n')

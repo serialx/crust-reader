@@ -1,6 +1,7 @@
 #include <Epub/Page.h>
 #include <GfxRenderer.h>
 
+#include "../ForkCases.h"
 #include "../reader_section/ReaderSectionFixture.h"
 using Section = ReaderSectionFixture;
 
@@ -53,6 +54,7 @@ void queries(Section& section) {
 }  // namespace
 
 int main(int argc, char** argv) {
+  forkCases(argc, argv);
   if (argc != 3 && argc != 4) return 2;
   const bool physical = argc == 4 && std::string(argv[3]) == "--physical";
   if (argc == 4 && !physical) return 2;

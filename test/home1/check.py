@@ -8,6 +8,7 @@ from tempfile import TemporaryDirectory
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT / "test"))
+from host_cxx import build  # noqa: E402
 from rust_host import cxx_command  # noqa: E402
 
 OLD = HERE / "frozen"
@@ -127,7 +128,7 @@ def run(work, old, deps, faults=False):
               "-I", ROOT / "test/vector_font/legacy", "-I", ROOT / "test/sdfont_legacy/abi", "-I", ROOT / "test/font_cache/legacy", "-I", FFI / "include", "-I", ROOT / "test/support", "-I", ROOT / "src", "-I", ROOT / "src/util", "-I", LIB]
     def probe(name, sources, flags, args=()):
         exe = work / name
-        sp.run([*common, *flags, HERE / (name + ".cpp"), *sources, lib, "-o", exe], check=True)
+        build([*common, *flags, HERE / (name + ".cpp"), *sources, lib, "-o", exe])
         p = sp.run([exe, *args], check=True, capture_output=True)
         return p.stdout, p.stderr
     stubs = ROOT / "test/reader_persistence/stubs"

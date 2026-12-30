@@ -21,6 +21,8 @@
 
 #ifdef READER_IMAGE_ORACLE
 #include <xp_page_paint.h>
+
+#include "../ForkCases.h"
 struct Probe {
   uint32_t format;
   uint16_t width, height;
@@ -126,6 +128,7 @@ void blob(const std::vector<uint8_t>& data) {
 
 int main(int argc, char** argv) {
 #ifdef READER_IMAGE_ORACLE
+  forkCases(argc, argv);
   if (argc == 1) {
     failNativeAllocation = true;
     if (ImageDecoderFactory::getDecoder("a.GIF") || nativeAllocationIndex != 1 || faultHits != 1) return 3;

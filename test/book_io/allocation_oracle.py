@@ -33,7 +33,7 @@ def build(tmp, archive, name):
                    'lib/Xtc/Xtc/RustXtcParser.cpp', 'lib/GfxRenderer/BitmapHelpers.cpp']
     exe = tmp / name
     subprocess.run([
-        *cxx_command(), '-std=c++20', '-O2', '-fno-assume-sane-operator-new', '-I', tmp,
+        sys.executable, ROOT / 'test/host_cxx.py', *cxx_command(), '-std=c++20', '-O2', '-fno-assume-sane-operator-new', '-I', tmp,
         *['-I' + str(ROOT / path) for path in includes], *[ROOT / path for path in sources],
         '-DXP_FFI_HOST_EXTERNAL_HEAP', '-DXP_FFI_HOST_EXTERNAL_ASSETS', '-DXP_BOOK_ALLOCATION_TRACE',
         ROOT / 'test/assets_oracle/Allocation.cpp', *rust_link_flags(archive), '-o', exe

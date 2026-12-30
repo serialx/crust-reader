@@ -5,13 +5,14 @@ import json
 import os
 from pathlib import Path
 import struct
-import subprocess
 import sys
 import tarfile
 import tempfile
 from png_cases import cases, png
 
 ROOT = Path(__file__).resolve().parent
+sys.path.insert(0, str(ROOT.parent))
+from fork_cases import fork_cases
 
 
 def inputs():
@@ -42,7 +43,11 @@ def main():
     report = binary.parent / 'reader-probe-corpus-results.json'
     results, differences = {}, {}
     counts = {}
-    with tempfile.TemporaryDirectory(prefix='reader-probe-corpus-') as temporary:
+    env = {k: v for k, v in os.environ.items() if not k.startswith('READER_IMAGE_')}
+    env['READER_IMAGE_PROBE_TUPLE'] = '1'
+    with (tempfile.TemporaryDirectory(prefix='reader-probe-corpus-') as temporary,
+          fork_cases(binary, env=dict(env, READER_IMAGE_LEGACY='1')) as native,
+          fork_cases(binary, env=env) as reader):
         directory = Path(temporary)
         for key, name, data in inputs():
             group = key.split('/')[0]
@@ -51,13 +56,8 @@ def main():
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(data)
             pair = []
-            for legacy in [True, False]:
-                env = {k: v for k, v in os.environ.items() if not k.startswith('READER_IMAGE_')}
-                env['READER_IMAGE_PROBE_TUPLE'] = '1'
-                if legacy:
-                    env['READER_IMAGE_LEGACY'] = '1'
-                result = subprocess.run([str(binary), str(path), str(directory / 'unused.cache'), '2', '0'],
-                                        env=env, capture_output=True, timeout=10)
+            for legacy, oracle in [(True, native), (False, reader)]:
+                result = oracle([path, directory / 'unused.cache', '2', '0'], timeout=10)
                 assert result.returncode == 0 and len(result.stdout) == 16, (key, legacy, result.returncode,
                                                                             result.stderr.decode(errors='replace'))
                 pair.append(struct.unpack('<IIII', result.stdout))

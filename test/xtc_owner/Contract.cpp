@@ -10,6 +10,8 @@
 #include <iterator>
 #include <sstream>
 
+#include "../ForkCases.h"
+
 static void check(bool yes) {
   if (!yes) std::abort();
 }
@@ -72,6 +74,7 @@ static void run() {
   std::printf("reopen %d\n", int(again));
 }
 int main(int argc, char** argv) {
+  forkCases(argc, argv);
   if (argc == 2 && std::string_view(argv[1]) == "--layout") {
     std::printf(
         "native_parser=%zu rust_parser=%zu file=%zu native_string=%zu small_capacity=%zu native_row=%zu rust_row=%zu "

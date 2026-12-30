@@ -183,7 +183,9 @@ fn native(input: &str) -> String {
     let planes = fs::read_to_string(root.join("test/boot_ui/parent/Planes.inc")).unwrap();
     fs::write(dir.join("planes.inc"), planes).unwrap();
     let exe = dir.join("native");
-    assert!(Command::new("c++")
+    assert!(Command::new("python3")
+        .arg(root.join("test/host_cxx.py"))
+        .arg("c++")
         .arg("-std=c++20")
         .arg("-I")
         .arg(&dir)

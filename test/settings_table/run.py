@@ -125,7 +125,7 @@ def boards(build):
     expected = re.findall(r'^= (\S+ \w+) files=0', text, re.M)
     for family in FAMILIES:
         exe = build / f'board-{family}'
-        subprocess.run([*cxx_command(), f'-I{live}', *flags(include, family), str(HERE / 'Board.cpp'),
+        subprocess.run([sys.executable, ROOT / 'test/host_cxx.py', *cxx_command(), f'-I{live}', *flags(include, family), str(HERE / 'Board.cpp'),
                         '-o', exe], check=True)
         for row in subprocess.check_output([exe, family], text=True).splitlines():
             assert row == expected.pop(0), f'SettingsBoard.cpp: {row}'
@@ -136,13 +136,13 @@ def web(build, archive):
     """Every POST and GET contributes its ordered response, effects and 704 bytes."""
     include = build / 'include'
     host = build / 'host.o'
-    subprocess.run([*cxx_command(), '-std=c++20', '-O1', '-w', '-DXP_SD_FONT_CATALOG', '-DXP_FFI_HOST_FAULT_INJECTION',
+    subprocess.run([sys.executable, ROOT / 'test/host_cxx.py', *cxx_command(), '-std=c++20', '-O1', '-w', '-DXP_SD_FONT_CATALOG', '-DXP_FFI_HOST_FAULT_INJECTION',
                     f"-I{ROOT / 'rust/crates/xp-ffi/include'}", '-c', str(ROOT / 'test/cmake/xp_ffi_host.cpp'),
                     '-o', str(host)], check=True)
 
     def run(family):
         exe = build / f'web-{family}'
-        subprocess.run([*cxx_command(), f"-I{build / 'live'}", *flags(include, family), str(HERE / 'Web.cpp'),
+        subprocess.run([sys.executable, ROOT / 'test/host_cxx.py', *cxx_command(), f"-I{build / 'live'}", *flags(include, family), str(HERE / 'Web.cpp'),
                         str(host), str(archive), '-o', str(exe)], check=True)
         index, *pages = (HERE / 'post-bounds.txt').read_text().strip().split('\n\n')
         scenarios = {name: keys for name, *keys in map(str.split, index.splitlines())}

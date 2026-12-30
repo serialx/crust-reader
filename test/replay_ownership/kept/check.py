@@ -92,13 +92,30 @@ def shipping(work, source):
         for name in ("Use", "Replay")))
 
 
-def run(work, main, archive):
+def link_native(work, fault, main, flags, archive, exe):
+    # The positive build finishes before main() starts any fault. A Rust
+    # change leaves its C++ counterpart intact. Check all generated native
+    # includes before sharing that object, and compile every C++ fault.
+    compiler = os.environ.get("CXX", "c++")
+    if fault and fault[0].suffix == ".rs":
+        for path in work.rglob("*"):
+            if path.is_file() and path.suffix in (".inc", ".h", ".cpp"):
+                assert path.read_bytes() == (work.parent / path.relative_to(work)).read_bytes(), path
+        obj = work.parent / "native.o"
+    else:
+        obj = work / "native.o"
+        subprocess.run([sys.executable, ROOT / "test/host_cxx.py", compiler, *flags,
+                        "-pthread", "-c", main, "-o", obj], check=True)
+    subprocess.run([compiler, "-fsanitize=address,undefined", obj, archive, "-ldl", "-pthread", "-o", exe],
+                   check=True)
+
+
+def run(work, main, archive, fault=None):
     exe = work / "kept"
-    subprocess.run([os.environ.get("CXX", "c++"), "-std=c++20", "-O1", "-Wall", "-Wextra", "-Wno-unused-parameter",
+    link_native(work, fault, main, ["-std=c++20", "-O1", "-Wall", "-Wextra", "-Wno-unused-parameter",
                     "-fsanitize=address,undefined", "-DFREEINK_DEVICE_X3=1", "-DFREEINK_DRIVER_UC8253_X3=1",
                     "-DCONFIG_IDF_TARGET_ESP32C3=1", "-I", work, "-I", HERE, "-I", ROOT / "lib/GfxRenderer",
-                    "-I", ROOT / "lib/Memory", "-I", ROOT / "rust/crates/xp-ffi/include",
-                    main, archive, "-ldl", "-pthread", "-o", exe], check=True)
+                    "-I", ROOT / "lib/Memory", "-I", ROOT / "rust/crates/xp-ffi/include"], archive, exe)
     return subprocess.run([exe], capture_output=True, encoding="utf-8", timeout=60)
 
 
@@ -112,7 +129,7 @@ def build(work, fault=None):
     subprocess.run(["rustc", "--edition=2021", "--crate-type=staticlib", "-Cpanic=abort", *warnings,
                     *library(work, source), work / "probe.rs", "-o", archive], check=True, cwd=ROOT / "rust",
                    env={**os.environ, "WORK": str(work)})
-    return run(work, HERE / "Kept.cpp", archive)
+    return run(work, HERE / "Kept.cpp", archive, fault)
 
 
 def main(build, faults):

@@ -7,7 +7,12 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import sys
 from actual_owner import run as run_owner
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from fork_cases import fork_cases
+
 
 def synthetic():
     paragraphs = ''.join(f'<p id="p{i}">Paragraph {i}: Alpha beta gamma delta epsilon zeta eta theta.</p>' for i in range(36))
@@ -37,12 +42,18 @@ def main():
     args = parser.parse_args()
     if args.record:
         parser.error('The historical golden is immutable; use --capture to retain actual-owner records')
+    with fork_cases(args.oracle.resolve(), merge_stderr=True) as oracle:
+        compare(args, oracle)
+
+
+def compare(args, oracle):
     binary = args.oracle.resolve()
+    source = synthetic()
     cases = []
     baselines = {}
     steps = 0
     for mode in ('full', 'suspend', 'resume', 'abandon'):
-        normal = run_owner(binary, mode, synthetic())
+        normal = run_owner(oracle, mode, source)
         baselines[mode] = normal
         count = int(re.search(r'steps (\d+)', normal['trace'])[1])
         steps += count
@@ -59,7 +70,7 @@ def main():
     capture.parent.mkdir(parents=True, exist_ok=True)
     with gzip.open(capture, 'wt', compresslevel=1) as records:
         for key, mode, fault in cases:
-            actual = (run_owner(binary, mode, synthetic(), fault, baselines[mode]['mapping'])
+            actual = (run_owner(oracle, mode, source, fault, baselines[mode]['mapping'])
                       if fault else baselines[mode])
             # The deterministic projector reconstructs fault-case maps from the full raw trace.
             saved = {name: value for name, value in actual.items() if not fault or name != 'mapping'}

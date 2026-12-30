@@ -10,10 +10,13 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import sys
 import tempfile
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / 'test'))
+from fork_cases import fork_cases
 
 
 def synthetic(cover="png", duplicates=0):
@@ -40,13 +43,17 @@ def synthetic(cover="png", duplicates=0):
     return output.getvalue()
 
 
-def run(binary, data, fail_at=0, options=None):
+def run(binary, data, fail_at=0, options=None, *, oracle=None):
     with tempfile.TemporaryDirectory(prefix='book-io-') as directory:
         root = Path(directory)
         (root / 'book.epub').write_bytes(data)
-        result = subprocess.run([str(binary), 'book.epub', str(fail_at)], cwd=root,
-                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=20,
-                                env={**os.environ, **(options or {})})
+        args = ['book.epub', str(fail_at)]
+        # Environment-controlled failures need their own startup state.
+        if oracle is None or options:
+            result = subprocess.run([str(binary), *args], cwd=root, stdout=subprocess.PIPE,
+                                    stderr=subprocess.STDOUT, timeout=20, env={**os.environ, **(options or {})})
+        else:
+            result = oracle(args, cwd=root, timeout=20)
         # Check the added identity probe and project the folder name onto the
         # path-only capture. Every subsequent operation and file byte still compares.
         prefix = b'io 1 rb book.epub 0 0\nclose book.epub\n'
@@ -144,18 +151,19 @@ def main():
     with gzip.open(Path(__file__).with_name('book-v11.json.gz'), 'rt') as file:
         changes = json.load(file)
     assert expected.keys() | changes.keys() == {key for key, _, _ in cases}, 'case inventory differs'
-    for key, value, fault in cases:
-        actual = run(binary, value, fault, options.get(key))
-        if key in changes:
-            if trace_digest(actual) != changes[key]:
-                raise SystemExit(f'v11 book trace or cache mismatch: {key}')
-            continue
-        if check_data_seek_rejection(actual, expected[key], value, fault):
-            continue
-        if actual != expected[key]:
-            Path('/tmp/book-io-actual.json').write_text(json.dumps(actual, indent=2))
-            Path('/tmp/book-io-expected.json').write_text(json.dumps(expected[key], indent=2))
-            raise SystemExit(f'mismatch: {key}; details /tmp/book-io-{{actual,expected}}.json')
+    with fork_cases(binary, merge_stderr=True) as oracle:
+        for key, value, fault in cases:
+            actual = run(binary, value, fault, options.get(key), oracle=oracle)
+            if key in changes:
+                if trace_digest(actual) != changes[key]:
+                    raise SystemExit(f'v11 book trace or cache mismatch: {key}')
+                continue
+            if check_data_seek_rejection(actual, expected[key], value, fault):
+                continue
+            if actual != expected[key]:
+                Path('/tmp/book-io-actual.json').write_text(json.dumps(actual, indent=2))
+                Path('/tmp/book-io-expected.json').write_text(json.dumps(expected[key], indent=2))
+                raise SystemExit(f'mismatch: {key}; details /tmp/book-io-{{actual,expected}}.json')
     print(f'PASS {len(cases)} cases; {steps + gif_steps} individually failed HAL operations')
 
 

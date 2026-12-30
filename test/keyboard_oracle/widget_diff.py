@@ -38,7 +38,7 @@ XpUiKeyboardLayouts layouts{nullptr,
 '''
 s=recorder+'\nnamespace fui=freeink::ui;\n'+tables+callbacks+main
 p=pathlib.Path(str(work/'widget-diff.cpp'));p.write_text(s)
-subprocess.run(['c++','-std=c++20','-O1','-DFREEINK_UI_COMPONENT_STYLE=0','-I'+str(record.SDK/'include'),'-I'+str(root/'rust/crates/xp-ffi/include'),'-I'+str(root/'test/keyboard_oracle'),str(p),str(record.SDK/'src/FreeInkUI.cpp'),str(work/'target/debug/libkeyboard_model_oracle.a'),'-o',str(work/'widget-diff')],check=True)
+subprocess.run([sys.executable, root / 'test/host_cxx.py', 'c++','-std=c++20','-O1','-DFREEINK_UI_COMPONENT_STYLE=0','-I'+str(record.SDK/'include'),'-I'+str(root/'rust/crates/xp-ffi/include'),'-I'+str(root/'test/keyboard_oracle'),str(p),str(record.SDK/'src/FreeInkUI.cpp'),str(work/'target/debug/libkeyboard_model_oracle.a'),'-o',str(work/'widget-diff')],check=True)
 b=subprocess.check_output([str(work/'widget-diff')]);(work/'rust-widgets.txt').write_bytes(b)
 a=gzip.decompress((record.HERE/'widgets.gz').read_bytes())
 if a!=b:

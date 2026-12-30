@@ -13,6 +13,7 @@ from tempfile import TemporaryDirectory
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
+from kept.check import link_native  # noqa: E402
 from p24 import check as p24  # noqa: E402
 from p24.check import p23, replace_once  # noqa: E402
 from library import APP, OVERLAY, ROOT, library  # noqa: E402
@@ -51,11 +52,10 @@ def build(work, fault=None):
     subprocess.run(["rustc", "--edition=2021", "--crate-type=staticlib", "-Cpanic=abort", *library(work, text),
                     HERE / "probe.rs", "-o", archive], check=True, cwd=ROOT / "rust")
     exe = work / "sources"
-    subprocess.run([os.environ.get("CXX", "c++"), "-std=c++20", "-O1", "-UNDEBUG", "-fsanitize=address,undefined",
+    link_native(work, fault, HERE / "Sources.cpp", ["-std=c++20", "-O1", "-UNDEBUG", "-fsanitize=address,undefined",
                     "-DFREEINK_DEVICE_X3=1", "-DFREEINK_DRIVER_UC8253_X3=1", "-DCONFIG_IDF_TARGET_ESP32C3=1",
                     "-I", work, "-I", p23.HERE, "-I", p24.HERE, "-I", ROOT / "src/components", "-I", ROOT / "lib/Memory",
-                    "-I", ROOT / "lib/GfxRenderer", "-I", ROOT / "rust/crates/xp-ffi/include", HERE / "Sources.cpp",
-                    archive, "-ldl", "-pthread", "-o", exe], check=True)
+                    "-I", ROOT / "lib/GfxRenderer", "-I", ROOT / "rust/crates/xp-ffi/include"], archive, exe)
     return subprocess.run([exe], capture_output=True, encoding="utf-8", timeout=60)
 
 

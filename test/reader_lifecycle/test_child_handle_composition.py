@@ -256,6 +256,7 @@ def main():
         command[command.index('-fsanitize=address,undefined')] = '-fsanitize=address,undefined,vptr'
         command[command.index('-o'):command.index('-o')] = ['-I', str(ROOT / 'src/activities'),
                                                          '-I', str(ROOT / 'src'), str(source)]
+        command = [sys.executable, str(ROOT / 'test/host_cxx.py'), *command]
         (out/'compile.json').write_text(json.dumps(command,indent=2)+'\n')
         subprocess.run(command,check=True)
         cases = [(mode, str(flag)) for mode in MODES for flag in (0,1)]

@@ -19,6 +19,12 @@ add_test(NAME clipping_sync_loopback
           "ARDUINOJSON_DIR=${XP_TEST_ARDUINOJSON_SRC}" sh ${CMAKE_CURRENT_SOURCE_DIR}/run.sh)
 add_test(NAME vocabulary_and_selection
   COMMAND sh ${REPO_ROOT}/test/notes/run.sh)
+# The two notes tests use the same release features. Keep their final
+# archives separate while Cargo reuses the matching dependencies.
+set_tests_properties(vocabulary_and_selection PROPERTIES
+  ENVIRONMENT "CARGO_BUILD_BUILD_DIR=${CMAKE_BINARY_DIR}/dictionary_engine/native-freeze/notes-host")
+set_tests_properties(clipping_sync_loopback PROPERTIES
+  ENVIRONMENT "CARGO_BUILD_BUILD_DIR=${reader_root}/shipping")
 set_tests_properties(clipping_sync_loopback vocabulary_and_selection PROPERTIES RESOURCE_LOCK notes_archive)
 add_test(NAME selection_directory_loan
   COMMAND ${CMAKE_COMMAND} -E env "XP_TEST_RUST_ARCHIVE=${XP_FFI_HOST_ARCHIVE}"

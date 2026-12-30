@@ -91,7 +91,10 @@ struct Output : Print {
   size_t write(uint8_t byte) override { return write(&byte, 1); }
   size_t write(const uint8_t* bytes, size_t length) override { return receive(nullptr, bytes, length) ? length : 0; }
 };
+#include <ForkCases.h>
+
 int main(int argc, char** argv) {
+  forkCases(argc, argv);
   assert(argc == 7);
   const bool native = std::string(argv[1]) == "native";
   const std::string path = argv[2], href = argv[3];

@@ -396,7 +396,7 @@ supplement, exercise and lane records. Pass each recorded ELF to
 [core_set.py](core_set.py) so it can match the image hashes.
 
 ```sh
-python3.13 test/ui_screens/select_cases.py PARENT CANDIDATE 71 --mapped --machines x3
+python3 test/ui_screens/select_cases.py PARENT CANDIDATE 71 --mapped --machines x3
 python3 test/ui_screens/core_set.py reach PARENT CANDIDATE RECORDS LANES \
   --elf UI/firmware.elf --elf SLEEP/firmware.elf --elf LOOP/firmware.elf > REACH
 python3 test/ui_screens/select_cases.py PARENT CANDIDATE 71 \

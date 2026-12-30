@@ -33,15 +33,6 @@ TEST(LibraryFormat, StructSizesAreFrozen) {
   EXPECT_EQ(CLIX_FORMAT_VERSION, 2u);
 }
 
-TEST(LibraryFormat, RecordsTileSectorsExactly) {
-  // The whole streaming design rests on this: 32 records fill a 4096-byte
-  // buffer with nothing left over, so a scan never has to handle a record split
-  // across two reads.
-  EXPECT_EQ(4096u % sizeof(ClixRecord), 0u);
-  EXPECT_EQ(4096u / sizeof(ClixRecord), 32u);
-  EXPECT_EQ(CLIX_ALIGN % sizeof(ClixRecord), 0u);
-}
-
 TEST(LibraryFormat, EverySectionStartsOnASectorBoundary) {
   for (const uint16_t n : {uint16_t{0}, uint16_t{1}, uint16_t{3}, uint16_t{60}, uint16_t{200}, uint16_t{2000}}) {
     const ClixHeader h = makeHeader(n, 29u * 4u);

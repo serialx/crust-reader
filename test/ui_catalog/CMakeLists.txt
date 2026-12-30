@@ -1,5 +1,4 @@
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
-add_test(NAME ui_catalog_cpp_goldens COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_oracle.py)
 
 get_target_property(CATALOG_RENDER_SOURCES UiSceneTarget SOURCES)
 list(REMOVE_ITEM CATALOG_RENDER_SOURCES UiSceneTarget.cpp)

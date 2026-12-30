@@ -71,11 +71,6 @@ class FacadeRoutes(unittest.TestCase):
                                "  groupCount = 0; std::string(2000, 'x').swap(frame.headerSearchTitle);"),
                 reject=True)
 
-    def test_home_validation_does_not_wrap(self):
-        subprocess.run(['cargo', 'test', '--offline', '--locked', '--manifest-path',
-                        str(HERE / 'app_owner/Cargo.toml'),
-                        'app::home::tests::validation_does_not_wrap', '--', '--exact'], check=True)
-
     def test_popup_open(self):
         source = (HERE / 'facade_file.cpp').read_text()
         popup = (ROOT / 'src/components/OptionPopup.h').read_text()

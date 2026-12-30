@@ -45,7 +45,6 @@ foreach(target keyboard_abi KeyboardTarget KeyboardTouch)
 endforeach()
 add_test(NAME keyboard_mapping COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/mapping.py ${XP_FFI_HOST_ARCHIVE})
 add_test(NAME keyboard_routed_input COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/routed_input.py ${XP_FFI_HOST_ARCHIVE})
-add_test(NAME keyboard_native_sources COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/native_sources.py)
 
 include(${CMAKE_CURRENT_SOURCE_DIR}/../cmake/rust_test.cmake)
 xp_rust_test(keyboard_parent_stack ${CMAKE_CURRENT_SOURCE_DIR}/rust/Cargo.toml

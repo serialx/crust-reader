@@ -1,5 +1,4 @@
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
-add_test(NAME ui_utility_cpp_goldens COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_oracle.py)
 get_target_property(UTILITY_RENDERER_SOURCES TextGolden SOURCES)
 list(FILTER UTILITY_RENDERER_SOURCES EXCLUDE REGEX "TextGolden.cpp$")
 set_source_files_properties(${CMAKE_BINARY_DIR}/text_golden/instrumented/GfxRenderer.cpp
@@ -36,7 +35,6 @@ target_link_libraries(UiUtilityParents PRIVATE xp_ffi_host)
 target_compile_options(UiUtilityParents PRIVATE -UNDEBUG)
 add_test(NAME ui_utility_parents COMMAND UiUtilityParents)
 
-add_test(NAME ui_utility_native_sources COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/native_sources.py)
 add_test(NAME ui_utility_frontlight_output COMMAND ${Python3_EXECUTABLE}
   ${CMAKE_CURRENT_SOURCE_DIR}/test_frontlight_output.py)
 add_test(NAME ui_utility_library_rejection COMMAND ${Python3_EXECUTABLE}

@@ -187,8 +187,9 @@ scripts/rust_ports/dynamic.lock scripts/rust_ports/policy.txt scripts/rust_ports
 scripts/rust_ports/fbf-compare.lock scripts/rust_ports/fbf-compare.dynamic.lock
 scripts/check_cached_build.py scripts/pio_check.py scripts/reference_worktree.py test/no_crash_report.py test/test_build_cost_tools.py
 test/ui_screens/core_set.json test/ui_screens/lane_set.json test/ui_screens/core_set.py test/ui_screens/network_heap.py
-test/ui_screens/test_core_set.py test/ui_screens/test_network_heap.py""".split())
-# The last six plan cases or judge finished captures. The store is not here: it decides which capture is used.
+test/ui_screens/test_core_set.py test/ui_screens/test_network_heap.py
+test/ui_screens/batch_proof.py test/ui_screens/test_batch_proof.py test/ui_screens/test_settled.py""".split())
+# These UI tools plan cases, judge finished captures or test the harness. The store is not here: it decides which capture is used.
 ORACLE_INPUTS = {'test/ui_updates/UiUpdateOracle.cpp', 'test/ui_updates/oracle_flags.py'}
 # Direct and transitive test inputs of firmware sources, including guarded includes.
 # test_reach.py checks includes, the Rust production walk and the build scripts.

@@ -241,9 +241,6 @@ add_test(NAME patch_arduino_hwcdc COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_
 add_test(NAME board_features COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_board_features.py)
 add_test(NAME rust_speed COMMAND ${Python3_EXECUTABLE} ${REPO_ROOT}/scripts/rust_speed.py --check)
 add_test(NAME simple_screen_wire_gate COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/simple_screen_wire/test_verify.py)
-add_test(NAME simple_screen_stack_parent COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/stack_routes/test_screen_parent.py)
-add_test(NAME stack_route_guards COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/stack_routes/test_routes.py)
-add_test(NAME stack_compare_routes COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/stack_routes/test_compare_routes.py)
 add_test(NAME stack_routes COMMAND ${Python3_EXECUTABLE} -m unittest discover
   -s ${CMAKE_CURRENT_SOURCE_DIR}/stack_routes -p "test_*.py")
 add_test(NAME rust_display_features COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_rust_display_features.py)

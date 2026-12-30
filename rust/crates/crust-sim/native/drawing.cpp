@@ -264,6 +264,26 @@ extern "C" void xp_strings_assign(std::string* text, size_t i, XpStoreBytes b) {
 
 void selectLanguage() { I18N.setLanguage(static_cast<Language>(settings[Field::language])); }
 void reloadTheme() { UITheme::getInstance().reload(); }
+
+// Compare the return PC with the two function ranges of this linked probe.
+__attribute__((noinline)) static uint32_t chordClock() {
+  call("runtime.now_ms");
+  static uint32_t previous;
+  auto value = sample.loopTick;
+  if (!sample.captured && (contactsAt(value) & powerMask)) {
+    check(sample.consumed < sample.clock.size(), "missing clock call");
+    const auto& entry = sample.clock[sample.consumed++];
+    const auto pc =
+        reinterpret_cast<uintptr_t>(__builtin_return_address(0)) - reinterpret_cast<uintptr_t>(&_mh_execute_header);
+    check(pc >= entry.begin && pc < entry.end, "wrong clock caller or order");
+    value = entry.ms;
+    std::printf("clock call %zu %u\n", sample.consumed, value);
+  }
+  check(value >= previous, "backward clock");
+  previous = value;
+  return value;
+}
+
 void startDrawing(XpAppResources& resources, XpAppRuntime& runtime, XpEpubLeaves& epub) {
   gpio.begin();
   BoardConfig::ACTIVE = BoardConfig::XTEINK_X3;
@@ -331,14 +351,49 @@ void startDrawing(XpAppResources& resources, XpAppRuntime& runtime, XpEpubLeaves
   BIND(epub, leaves, hyphen_language);
   BIND(epub, leaves, build_allocator);
   BIND(epub, leaves, file_position);
-  BIND(epub, leaves, render_physical_operation);
+  epub.render_physical_operation = [](const XpEpubPhysicalOp* op) {
+    call("epub.render_physical_operation");
+    if (op->kind == XP_EPUB_RENDER_CLEANUP && op->value == 1) std::puts("screenshot cleanup");
+    return leaves().render_physical_operation(op);
+  };
   BIND(epub, leaves, file_flush);
   BIND(epub, leaves, storage_write_file_atomic);
   BIND(epub, leaves, render_busy);
   BIND(epub, leaves, input_sources);
   BIND(epub, leaves, input_facts);
   BIND(epub, leaves, has_sync_credentials);
-  BIND(runtime, appRuntime, now_ms);
+  BIND(resources, app, screenshot_file);
+  BIND(resources, app, screenshot_write);
+  BIND(resources, app, screenshot_paint);
+  if (sample.clock.empty()) {
+    BIND(runtime, appRuntime, now_ms);
+    runtime.screenshot_source = [](const char*, bool, void*, XpScreenshotCapture) {
+      unserved("runtime.screenshot_source");
+    };
+    runtime.delay_ms = [](uint32_t) { unserved("runtime.delay_ms"); };
+  } else {
+    runtime.now_ms = chordClock;
+    runtime.screenshot_source = [](const char* path, bool bands, void* context, XpScreenshotCapture capture) {
+      call("runtime.screenshot_source");
+      const auto* shown = renderer.displayedSource();
+      check(bands && shown && !sample.captured, "missing or repeated screenshot source");
+      check(sample.consumed == sample.clock.size(), "unused clock calls");
+      sample.captured = true;
+      std::printf("screenshot begin %s\n", path);
+      appRuntime().screenshot_source(path, bands, context, capture);
+      check(renderer.displayedSource() == shown, "screenshot source not republished");
+      std::puts("screenshot published");
+      if (std::getenv("CRUST_SIM_REPLAY")) observeDisplay();
+    };
+    runtime.delay_ms = [](uint32_t ms) {
+      call("runtime.delay_ms");
+      check(sample.captured && sample.elapsedMs == 0, "unexpected screenshot delay");
+      const auto before = sample.loopTick;
+      sample.elapsedMs += ms;
+      sample.loopTick += ms;
+      std::printf("screenshot delay %u %u\n", before, sample.loopTick);
+    };
+  }
   BIND(runtime, appRuntime, input_poll);
   BIND(runtime, appRuntime, input_mapped_query);
   BIND(runtime, appRuntime, input_power_suppressed);

@@ -37,9 +37,19 @@ struct CaseSamples {
   bool radioRunning, radioStopping, wifi, usb, console;
   unsigned charge, loops, frequency, capacity;
   std::vector<uint8_t> busy;
+  // A synchronous callback can advance the sampled clock inside a turn.
+  uint32_t elapsedMs;
+  struct ClockCall {
+    uintptr_t begin, end;
+    uint32_t ms;
+  };
+  std::vector<ClockCall> clock;
+  size_t consumed;
+  bool captured;
   uint32_t allowSleepAt, loopTick, powerStart;
 };
 extern CaseSamples sample;
+constexpr uint8_t powerMask = 1u << 6;
 uint8_t heldButtons();
 uint8_t pressedButtons();
 uint32_t buttonDuration();
@@ -47,6 +57,7 @@ uint8_t contactsAt(uint32_t);
 extern uint32_t endTick;
 uint8_t releasedButtons();
 void pollButtons();
+uint32_t nextContactTick();
 
 enum class SourceTest { Replay, Refuse, Stale };
 extern SourceTest sourceTest;

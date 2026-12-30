@@ -33,6 +33,8 @@ src/ClippingStore.cpp
 rust/crates/crust-sim/native/files.cpp
 src/activities/settings/RustSettingsDrawing.cpp
 src/components/PopupPresentation.cpp
+src/util/ScreenshotBands.cpp
+src/util/ScreenshotUtil.cpp
 src/activities/settings/SettingsActivity.cpp
 src/activities/util/DialogActivity.cpp
 src/activities/util/FrontlightPanelActivity.cpp

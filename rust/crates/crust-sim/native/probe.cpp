@@ -115,14 +115,24 @@ void boot(const char* samples, const char* image, const char* events, bool refus
   xp_app_event(&event);
   if (!recovery && !refuse) {
     startHome(events);
-    auto tick = [](uint32_t ms) { sample.loopTick = ms; };
+    // Charge elapsed time to the contacts immediately, then to the Rust
+    // simulation clock at the next turn before polling the same stream.
+    auto tick = [](uint32_t ms) { sample.loopTick = ms + sample.elapsedMs; };
     crust_sim_turn(sample.loopTick, sample.loops, renderPower, tick);
     while (sample.loopTick < endTick) {
       const auto before = sample.loopTick;
-      crust_sim_turn(0, 0, renderPower, tick);
-      check(sample.loopTick > before, "loop made no progress");
+      const auto elapsed = sample.elapsedMs;
+      sample.elapsedMs = 0;
+      crust_sim_turn(elapsed, 0, renderPower, tick);
+      if (sample.loopTick == before && sample.captured && (heldButtons() & powerMask)) {
+        sample.loopTick = nextContactTick();
+        sample.elapsedMs = sample.loopTick - before;
+      }
+      // driver.rs consumes the Power release once, without waiting.
+      check(sample.loopTick > before || (sample.captured && (releasedButtons() & powerMask)), "loop made no progress");
     }
   }
+  check(sample.clock.empty() || sample.captured, "missing screenshot or unused clock calls");
   finishDisplay();
 }
 }  // namespace

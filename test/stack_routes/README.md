@@ -329,66 +329,53 @@ Before you add a frame to the text painters,
 the font file open, the popup capture or the plugin toast, plan where the bytes
 come from.
 
-Some routes have a named ceiling, because they were above an ordinary limit
-before the two painter cuts. Now all of them are below it. Their ceilings went
-down with them and still stop growth. Each ceiling is the measured value of its
-route on that image. **Before** is the ceiling from
-before the correction, when the audit missed the font file open. The last
-column is physical stack minus the named ceiling. All values are bytes.
-[bound-conditions.json](data/bound-conditions.json) names the condition of that
-value. The pinned condition must reach the maximum. If several rows tie,
-the report lists each row, target and condition under `replay_ties` in
-`summary.json` and prints the row indices in `replay-stack.json`. A condition
-that only appears below the peak fails the check. In both checks a named
-route is compared with its ceiling only.
+Some routes have a name because they were above an ordinary limit before
+the two painter cuts. Until step 69 each named route had a ceiling of its
+own, the measured value of the route, so that it could not grow by one
+frame. The maintainer retired these ceilings on 30 Dec 2026 because all named
+routes are below the in-memory limit of their task, also with all conditions.
+A named route is now judged by the in-memory limit of its task
+in both checks, 7,392 B on loop and 6,112 B on render. This holds also when
+its deepest ending opens a card font file or shapes Indic text, where a
+route without a name has the limits of the second row above. The audit
+output still calls the limit of a named route `ceiling` (`replay_ceilings`
+in `summary.json`, the `ceiling` column of `release/physical.tsv`).
+[bound-conditions.json](data/bound-conditions.json) names the condition of
+the deepest ending of each named route. The pinned condition must reach
+the maximum. If several rows tie, the report lists each row, target and
+condition under `replay_ties` in `summary.json` and prints the row indices
+in `replay-stack.json`. A condition that only appears below the peak fails
+the check.
 
-| Task and route | Before | Ceiling | Physical margin |
-| --- | ---: | ---: | ---: |
-| Render, section popup over boot splash | 7,264 | 5,872 | 4,368 |
-| Render, direct section start over boot splash | 6,000 | 5,488 | 4,752 |
-| Render, Text Settings option popup | 6,352 | 5,936 | 4,304 |
-| Render, Text Settings option submission from a recorded Settings list | 5,984 | 5,632 | 4,608 |
-| Loop, Wi-Fi poll toast over Menu | 9,024 | 6,944 | 9,440 |
-| Loop, Wi-Fi poll toast over Update | 8,864 | 6,832 | 9,552 |
-| Loop, Wi-Fi poll toast over Transfer | 8,928 | 6,864 | 9,520 |
-| Loop, Wi-Fi poll toast over Catalog or KOReader settings | 8,992 | 6,976 | 9,408 |
-| Loop, Wi-Fi poll toast over Hub or OPDS | 9,104 | 7,024 | 9,360 |
-| Loop, Wi-Fi poll toast over manual sync | 9,040 | 7,024 | 9,360 |
-| Loop, Wi-Fi poll toast over plugin catalog | 9,120 | 7,040 | 9,344 |
-| Loop, Editor return over Hub or OPDS | 7,424 | 6,592 | 9,792 |
-| Loop, Editor return over plugin catalog | 7,440 | 6,608 | 9,776 |
-| Render, option popup over catalog screen | 6,272 | 5,840 | 4,400 |
-| Render, option popup over KOReader settings editor | 6,256 | 5,824 | 4,416 |
-| Loop, joined total of `d1-transfer-nonselection-noop` | — | 7,728 | 8,656 |
+| Task | Named routes | Names | Limit |
+| --- | --- | ---: | ---: |
+| Render | Section popup over boot splash, and the direct section start over boot splash | 2 | 6,112 |
+| Render | Text Settings option popup, and option submission from a recorded Settings list | 2 | 6,112 |
+| Render | Option popup over the catalog screen and over the KOReader settings editor | 2 | 6,112 |
+| Render | Home cover loading through draw, progress or restore | 5 | 6,112 |
+| Loop | Wi-Fi poll toast over Menu, Update, Transfer, Catalog, KOReader settings, Hub, OPDS, manual sync and plugin catalog | 9 | 7,392 |
+| Loop | Editor return over Hub, OPDS and plugin catalog | 3 | 7,392 |
+| Loop | Transfer return or exit through failure, restart or join toast | 39 | 7,392 |
+| Loop | Manual sync joined | 5 | 7,392 |
+| Loop | Joined total of `d1-transfer-nonselection-noop` | 1 | 7,728 |
 
-All ceilings are permanent no-growth exceptions in [budgets.py](budgets.py).
-The joined replay paths approved on 23 Dec 2026 match the full ordered
-task prefix and stored target. A plain name on loop identifies Wi-Fi poll.
+The names are in [budgets.py](budgets.py) and [replay_paths.py](replay_paths.py).
+A joined replay path matches the full ordered task prefix and stored target,
+as approved on 23 Dec 2026. A plain name on loop identifies Wi-Fi poll.
 
 The plugin drain returns to `plugin::drain::drain_all` before it draws a toast,
 so its parser, delivery and exchange frames are gone by then
 ([drain.rs](../../rust/crates/xp-ffi/src/plugin/drain.rs#L108)). All toasts
 before sleep, on entry to manual sync, and over the Wi-Fi picker and
-Recorded List are within the ordinary limits and have no ceiling. What makes
-the toasts in these tables deeper is the caller above the drain: 624 B of
+Recorded List are within the ordinary limits and have no name. What makes
+the named toasts deeper is the caller above the drain: 624 B of
 Wi-Fi poll, or a Transfer or sync result delivered through the activity stack.
 
-The table below summarizes the other approved groups. Each entry in
-[replay_paths.py](replay_paths.py) has its own ceiling in bytes. The
-largest value in a row applies only to the path that measured it.
-
-| Task and group | Paths | Ceiling range | Least physical margin |
-| --- | ---: | ---: | ---: |
-| Loop, Transfer return or exit through failure, restart or join toast | 44 | 6,592–7,024 | 9,360 |
-| Loop, manual sync joined | 5 | 6,912–7,056 | 9,328 |
-| Render, Home cover loading through draw, progress or restore | 7 | 5,808–6,064 | 4,176 |
-
-The Transfer toast in the first table and the 44 return or exit paths
-give 45 separate Transfer ceilings. The inherited labels
-`d1-transfer-nonselection-noop` (6,944 B) and `d1-transfer-child-exit`
-(6,592 B) share only their exact Transfer continuations. Their original
-prefixes still pass the recorded route gate. Only routes present in the image
-appear in the report.
+The Transfer toast and the 39 return or exit paths give 40 Transfer names.
+The inherited labels `d1-transfer-nonselection-noop` and
+`d1-transfer-child-exit` share only their exact Transfer continuations.
+Their original prefixes still pass the recorded route gate. Only routes
+present in the image appear in the report.
 
 A recorded route can also join another replay than the one with its label. That
 joined total has the ordinary limits. Only `d1-transfer-nonselection-noop` has a
@@ -398,15 +385,17 @@ the BMP log keep their own limits of 6,656 B and 8,384 B.
 
 The larger render stack accommodates
 the file-backed glyph lookup during splash recording. The section popup
-through `book_initial_section` and the direct `ReaderSection::begin`
-capture have separate bounds so the longer path cannot hide growth in
-the shorter one. The latter appears as `render/xp_splash_replay/section-start`.
+through `book_initial_section` and the direct `ReaderSection::begin` capture
+have separate names, so the report gives the total of each. The direct
+capture appears as `render/xp_splash_replay/section-start`. Since step 69
+both are judged by the same limit, so the audit no longer stops growth of
+the shorter path below that limit.
 
 `section-open-render-prefix` and `native-textsettings-reject` report the
 initial section and Text Settings routes respectively. Only their replay
-continuations share those ceilings. Other callers of the same exports keep the
+continuations share those names. Other callers of the same exports keep the
 ordinary rule. Inspect `replay_ceilings` in `summary.json` for the
-named exceptions in use.
+named routes in use.
 
 ### Open routes
 
@@ -417,9 +406,10 @@ audit as unexpected.
 The list is not a ceiling. While one of these routes remains, the audit fails
 with exit status 1 and prints one `OPEN:` line. Any other failure prints an
 `UNEXPECTED` line for each problem and exits 2. This covers a new route or
-export above a limit, any failure in memory, a listed route that grows by one byte, and every named
-ceiling. A Python error also exits 1, but without the `OPEN:` line, so read the
-last lines of the report and not only the status.
+export above a limit, any failure in memory, a listed route that grows by one
+byte, and every named route above its limit. A Python error also exits 1, but
+without the `OPEN:` line, so read the last lines of the report and not only
+the status.
 
 A route is the task and its ordered caller chain, stored as a digest, because
 the program counter moves with each build. `end` names the last caller. After an

@@ -675,9 +675,21 @@ step later. Heap outside the network groups is judged at every tier.
 
 The rule:
 
-- Judge free heap and the largest free block at each mark, and the peak in
-  use of each boot. The peak comes from the allocator trace
-  (`eink-qemu run --trace`). Trace both builds, or none.
+- Judge free heap and the largest free block at each settled mark. Charge
+  every live block there, including network blocks. Record a probe inside
+  an exchange or draw under its own name and judge only the settled mark.
+  Require a named end state within a guest time limit. Stop on timeout.
+  The [web and login steps](../../test/ui_screens/lane_kit/settled.py)
+  check the receive frame and completed screen transfers.
+- Keep the raw peak in use of each boot from `eink-qemu run --trace`.
+  Trace both builds or neither. For network cases replay every event with
+  each image's own ELF and judge the peak of the replay. List each omitted
+  event, chain and charge. Only verified lwIP, mDNS or Wi-Fi paths qualify.
+  A size, generic allocator or unknown chain cannot qualify. Keep application
+  callbacks except the three NVS paths of `trustedtime::writeFloor` under
+  `sntp_recv` ([TrustedTime.cpp](../../lib/TrustedTime/TrustedTime.cpp),
+  lines 45–49 and 60–61). Use raw peaks throughout if any reading lacks
+  replay evidence. When both comparisons pass, keep the original class.
 - Record the summed minimum free heap and never judge it. It adds the low
   marks of separate heap regions, so it moves when a block lands in another
   region. If it is lower and the peak is not higher, the class is placement.
@@ -688,6 +700,12 @@ The rule:
   inside the range of the parent passes.
 - A value outside the range is a small rise up to `RISE_LIMIT` in the
   script and a rise above it. Report the bytes of both. Only a rise stops.
+
+A corrupt mark can be a sample during allocation when the flagged block
+belongs to the newest trace event and the next clean mark of the same run
+has no damaged block at that offset. Keep the invalid reading apart,
+exclude it from the count and take the reading again. Stop if either sign
+is missing or the same case fails again.
 
 Take one run per build first. If a network group has a rise, extend to
 three runs per build, then to six parent runs and three candidate runs.
@@ -726,18 +744,19 @@ is in this class when all four hold:
 
 1. The case was repeated. There are at least two parent readings and two
    candidate readings, all with the allocator trace.
-2. The candidate readings are equal at this mark, and at least one parent
-   reading equals them.
-3. On every reading the live requests at the mark (count and bytes), the
-   peak in use of the boot, the recorded minimum and the largest free block
-   are equal.
-4. Between all readings the free heap at this mark differs by at most 64 bytes.
+2. Each complete candidate reading matches a single observed parent reading
+   across all marks, including free, recorded minimum, largest block, boot
+   peaks and live requests with their charges.
+3. The live requests agree in count, size and caller on all readings.
+   Name each changed charge and account for the free byte difference.
+   No new request size, picture, panel record, refresh or file difference
+   is allowed.
+4. The spread of each heap value across all readings is at most 64 bytes.
 
-Give the readings, parent first, and the request whose charged size moved
-if the trace shows it. A difference that no parent reading shows is not in
-this class, however small.
+Give the readings, parent first. Use [batch_proof.py](../../test/ui_screens/batch_proof.py)
+for stock cases. A combination no parent shows stays a difference.
 
-**Fixture time.** Three cases store a time or a counter that the run itself
+**Fixture time.** Four cases store a time or a counter that the run itself
 writes. So a stored file can differ between two runs of one build. Each
 case passes only with its own proof, and only for the field that the table
 names. Take the proof from at least two parent readings that differ in that
@@ -748,6 +767,7 @@ field and two candidate readings.
 | `exercise/x3-epub-png-cover` | The file time in the name of the book's cache folder under `/.crosspoint/`, and with it `recent.json` | The time differs between the parent readings too. Each thumbnail has the same SHA-256 on every reading. `recent.json` is equal on every reading after the time in the folder name is replaced by one value. Every other file, picture, refresh and heap mark is equal. |
 | `exercise/x3-outbox-rotate` | The boot nonce and the event times in the plugin queue file | The raw files differ between the parent readings too. `queue_bytes` in [plugin_service.py](../../test/ui_screens/plugin_service.py) accepts each raw file and returns the same bytes for every reading. Everything else is equal. |
 | `sync/x3-o0-d0-sleep` | The length of the sleep session, 15 or 16 seconds | [sync_lane.py](../../test/ui_screens/sync_lane.py) accepts these two values and compares every other field. Another length is a difference: repeat the case and ask. |
+| `sd-list/x3-cold` | The two minute digits at bytes [112,114) of `/My Clippings.txt` | [batch_proof.py](../../test/ui_screens/batch_proof.py) checks the clock text against the binary clipping timestamp or the next second in each of the four parts. The parent minutes must differ. Every other export byte, checked card file, picture, panel record, refresh and heap value is equal. |
 
 The list is closed. Another case with such a field is a question first
 and then a new row here.

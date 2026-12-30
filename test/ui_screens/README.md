@@ -446,8 +446,8 @@ cases to an X3 step. These counts precede removal of overlaps.
 | --- | --- | --- |
 | Inventory, all of it under `--full` | 2,159 | 3,534 |
 | Guards, in every plan | 66 | 85 |
-| Core set | 514 | 1,382 |
-| Lane set | 57 | 57 |
+| Core set | 500 | 1,368 |
+| Lane set | 60 | 60 |
 
 A line `# runner: SCRIPT for the next N` names the script that captures the next
 N IDs. IDs without such a line belong to `capture.py`.
@@ -530,10 +530,10 @@ machines. It refuses a set that lacks a group on one of them, and it does not as
 in an X3 plan. A recording of X3 alone is enough: the X4 cases are then `unmeasured`, so an X3
 plan does not have them and a plan with X4 has them all.
 
-The step 63 set uses the `ui_oracle` image of `1449dd888`. All 1,623 X3 cases
+The step 68 set uses the `ui_oracle` image of `ab2554063`. All 1,623 X3 cases
 ran on one Mac mini with the BIN, ELF and emulator identity in
-[core_set.json](core_set.json). The 514 chosen cases cover all 97,592 blocks
-and 11,521 functions executed by the matrix. They took 27.2 % of the recorded time.
+[core_set.json](core_set.json). The 500 chosen cases cover all 97,862 blocks
+and 11,490 functions executed by the matrix. They took 26.0 % of the recorded time.
 All 868 X4 cases are `unmeasured` and run when X4 is requested.
 
 The file keeps the step, revision, image hashes and emulator identity of the
@@ -553,7 +553,7 @@ until the next recording.
 ```sh
 python3 test/ui_screens/core_set.py record --build BUILD --emulator-identity EMULATOR_JSON --out OUT --jobs 4
 python3 test/ui_screens/core_set.py derive OUT/records --elf BUILD/firmware.elf \
-  --emulator-identity EMULATOR_JSON --step 63 --revision COMMIT
+  --emulator-identity EMULATOR_JSON --step 68 --revision COMMIT
 ```
 
 - The selector refuses a set that is more than eight steps older than the
@@ -646,10 +646,10 @@ retry. Use a Python-enabled RISC-V GDB for these cases.
 
 The prefixed supplement families (launch, update, sleep, wake, web and the
 others) are captured by other runners, so the core set cannot hold them.
-[lane_set.json](lane_set.json) lists 57 supplement cases for every step.
-Cases already in the guards run there. The step 63 recording used the same
-`ui_oracle` image of `1449dd888` and its sleep and loopback variants.
-The 57 cases reach all 1,967 additional functions in the main image that
+[lane_set.json](lane_set.json) lists 60 supplement cases for every step.
+Cases already in the guards run there. The step 68 recording used the same
+`ui_oracle` image of `ab2554063` and its sleep and loopback variants.
+The 60 cases reach all 2,020 additional functions in the main image that
 the 536 X3 cases in 17 families reached beyond the capture.py matrix.
 The file keeps the functions that each case adds and a digest of each family.
 
@@ -728,7 +728,7 @@ python3 test/ui_screens/lane_kit/lanes.py run --repo . --ui UI --sleep SLEEP --l
 python3 test/ui_screens/core_set.py attach --emulator-identity EMULATOR_JSON --records LANES \
   --label timeout/x3-o0-d0-down -- test/ui_screens/guard_pair.py timeout/x3-o0-d0-down ...
 python3 test/ui_screens/core_set.py derive-lanes RECORDS LANES --elf UI/firmware.elf \
-  --elf SLEEP/firmware.elf --elf LOOP/firmware.elf --step 63 --revision COMMIT
+  --elf SLEEP/firmware.elf --elf LOOP/firmware.elf --step 68 --revision COMMIT
 ```
 
 The selector refuses the list when it is more than eight steps old, when a

@@ -345,6 +345,14 @@ pub(super) struct PercentFrame {
     pub(super) labels: PercentLabels,
     pub(super) controls: percent::Controls,
     pub(super) layout: utility::Layout,
+    // The menu overlay and the fallback dialog borrow this storage in turn.
+    #[cfg(all(
+        feature = "display-uc8253",
+        crust_shipping,
+        not(feature = "simple-band-compare"),
+        target_pointer_width = "64"
+    ))]
+    pub(super) shown: core::mem::MaybeUninit<super::displayed::Record>,
 }
 pub(crate) struct Percent {
     pub(super) leaves: Option<&'static crate::app::epub::abi::XpEpubLeaves>,
@@ -405,6 +413,8 @@ impl Percent {
                 ptr::addr_of_mut!((*frame).labels).write_bytes(0, 1);
                 ptr::addr_of_mut!((*frame).controls).write(percent::Controls::default());
                 ptr::addr_of_mut!((*frame).layout).write(utility::Layout::default());
+                // The wide shown field is MaybeUninit. Its storage stays uninitialized
+                // until the first publication.
                 ptr::addr_of_mut!((*out).result).write(UnsafeCell::new(None));
             })
         }
@@ -414,6 +424,14 @@ impl Percent {
 pub(super) struct QrFrame {
     pub(super) commands: Commands,
     pub(super) layout: utility::Layout,
+    // The four commands and payload stay live alongside their display record.
+    #[cfg(all(
+        feature = "display-uc8253",
+        crust_shipping,
+        not(feature = "simple-band-compare"),
+        target_pointer_width = "64"
+    ))]
+    pub(super) shown: core::mem::MaybeUninit<super::qr::replay::Shown>,
 }
 pub(super) struct QrPublication {
     pub(super) state: utility::State,
@@ -425,6 +443,23 @@ pub(crate) struct Qr {
     pub(super) payload: Text,
     pub(super) result: UnsafeCell<Option<ReaderChildResult>>,
 }
+// Expand the initializer at the allocation site. No intermediate frame on the C3 stack.
+macro_rules! qr_frame {
+    () => {
+        QrFrame {
+            commands: Commands::fixed(4),
+            layout: utility::Layout::default(),
+            #[cfg(all(
+                feature = "display-uc8253",
+                crust_shipping,
+                not(feature = "simple-band-compare"),
+                target_pointer_width = "64"
+            ))]
+            shown: core::mem::MaybeUninit::uninit(),
+        }
+    };
+}
+
 impl Qr {
     pub(super) fn try_new(runtime: &'static abi::Runtime, payload: Text) -> Option<Box<Self>> {
         unsafe {
@@ -440,10 +475,7 @@ impl Qr {
                         },
                         runtime,
                     ),
-                    frame: UnsafeCell::new(QrFrame {
-                        commands: Commands::fixed(4),
-                        layout: utility::Layout::default(),
-                    }),
+                    frame: UnsafeCell::new(qr_frame!()),
                     payload,
                     result: UnsafeCell::new(None),
                 });

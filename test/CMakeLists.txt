@@ -196,6 +196,7 @@ add_test(NAME release_license COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOUR
 add_test(NAME release_assets COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_release_assets.py)
 add_test(NAME build_cost_tools COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_build_cost_tools.py)
 add_test(NAME builtin_font_tables COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_builtin_font_tables.py)
+add_test(NAME font_presets COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_font_presets.py)
 add_test(NAME builtin_header_layout COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_builtin_header_layout.py)
 find_program(NODE_EXECUTABLE node)
 if(NODE_EXECUTABLE)

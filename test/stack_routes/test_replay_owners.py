@@ -27,7 +27,13 @@ class ReplayOwnership(unittest.TestCase):
                 owners.check_sources(root)
             home.write_text(original)
             qr = root / "rust/crates/xp-ffi/src/app/epub/children/qr.rs"
-            qr.write_text(qr.read_text().replace("Self::forget_layout(&self.frame.get_mut().layout);", ""))
+            original = qr.read_text()
+            start = original.index("Self::forget_layout(", original.index("impl Drop for Qr"))
+            end = original.index(");", start) + 2
+            self.assertIn("&self.frame.get_mut().layout", original[start:end])
+            self.assertIn("&self.frame.get_mut().shown", original[start:end])
+            qr.write_text(original[:start] + original[end:])
+            self.assertNotEqual(qr.read_text(), original)
             with self.assertRaisesRegex(ConfigError, "children/qr.rs"):
                 owners.check_sources(root)
 

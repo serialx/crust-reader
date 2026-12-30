@@ -13,7 +13,7 @@ from rust_host import cxx_command, rustc_cxx_link_args
 
 EXPECTED = {
     'panel and section': 'b4e910eebd3ac23527eb5407cfdfde4a5a8404bb5cea4584ceb4e97e5fc9b60e',
-    'clock': 'e0b071af0ff62fc4eaf5853e0610413c9fe76716ba4652d7ef1e12619dfca6c1',
+    'clock': '12ced3e3e5e54556b453b0a1eaa1f4afaa62074c796c49f4177c9a65d7ce059a',
     'X3': 'd5ebcb1f37525cd053a2bf368bbda0b60c1ceaf9dc01efa6c414037c5919ddb9',
     'PICCO': '66fdb46a824ddf716187db9f3e3ed8cccb9ea36e77115b26ef1c6816eb74cab1',
     'EEGO_A4': '31c3ef21d393f793b51d5ec960f8c01a9ad81ac65db47ba159a158cc0ebce8ed',

@@ -37,7 +37,9 @@ The audit also runs its own negative controls. `test_settings_rows.py` removes e
 
 ## Compare two completed audits
 
-Run the same audit tools on both images first. Use the audit output
+Audit each ELF with the tools from the revision that built it. For the
+parent, use the [stored audit](../../.agents/rules/testing-debugging.md#build-size-and-stack).
+Use the audit output
 directories for two default audits or two comparison audits. For two
 release gates give the gate output directories containing
 `stack-gh-release/release/physical.tsv`.

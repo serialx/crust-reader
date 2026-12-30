@@ -35,7 +35,7 @@ SERVED = {
     "epub.path_remove", "epub.path_rename", "epub.cache_lock", "epub.cache_unlock",
     "epub.build_allocator", "epub.hyphen_language", "epub.has_sync_credentials",
     "epub.render_geometry", "epub.render_margins", "epub.render_physical_operation", "epub.render_busy",
-    "epub.input_sources", "epub.input_facts", "runtime.frontlight_present", "runtime.light_state",
+    "epub.input_sources", "epub.input_facts", "runtime.frontlight_present",
     "radio.connected", "radio.connecting", "radio.scanning",
     "radio.probe", "radio.profile", "bus.abi_version", "bus.struct_size", "bus.ctx",
     "bus.cmd", "bus.data8", "bus.txn_begin", "bus.txn_write", "bus.txn_end", "bus.reset",

@@ -36,8 +36,8 @@ def build(tmp, archive, name):
         sys.executable, ROOT / 'test/host_cxx.py', *cxx_command(), '-std=c++20', '-O2', '-fno-assume-sane-operator-new', '-I', tmp,
         *['-I' + str(ROOT / path) for path in includes], *[ROOT / path for path in sources],
         '-DXP_FFI_HOST_EXTERNAL_HEAP', '-DXP_FFI_HOST_EXTERNAL_ASSETS', '-DXP_BOOK_ALLOCATION_TRACE',
-        ROOT / 'test/assets_oracle/Allocation.cpp', *rust_link_flags(archive), '-o', exe
-    ], check=True)
+        ROOT / 'test/assets_oracle/Allocation.cpp', *rust_link_flags(archive.absolute()), '-o', exe
+    ], cwd=tmp, check=True)
     return exe
 
 
@@ -100,7 +100,7 @@ def main():
     args = parser.parse_args()
     expected = {} if args.capture else json.loads(gzip.decompress(GOLDEN.read_bytes()))
     results = {}
-    with tempfile.TemporaryDirectory() as directory:
+    with tempfile.TemporaryDirectory(dir=Path.cwd()) as directory:
         tmp = Path(directory)
         (tmp / 'Logging.h').write_text('#pragma once\n#include <cstdio>\n' + ''.join(
             f'#define LOG_{level}(tag,fmt,...) std::fprintf(stderr,"{level} [%s] " fmt "\\n",tag __VA_OPT__(,) __VA_ARGS__)\n'

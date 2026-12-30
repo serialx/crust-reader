@@ -89,7 +89,7 @@ def main():
     subprocess.run(["cargo", "build", "--manifest-path", ROOT / "rust/Cargo.toml",
                     "--locked", "-p", "xp-ui", "--features", "legacy-reader-oracles",
                     "--target-dir", TARGET], check=True)
-    with tempfile.TemporaryDirectory() as tmp:
+    with tempfile.TemporaryDirectory(dir=Path.cwd()) as tmp:
         work = Path(tmp)
         (work / "lib.rs").write_text("extern crate xp_ui;")
         archive = work / "menu.a"
@@ -106,7 +106,7 @@ def main():
                             "-I", ROOT / "test/font_cache/legacy", "-I", ROOT / "test/sdfont_legacy/abi",
                             "-I", ROOT / "test/vector_font/legacy", HERE / "menu.cpp", archive,
                             "-Wl,-dead_strip" if sys.platform == "darwin" else "-Wl,--gc-sections",
-                            "-o", exe], check=True)
+                            "-o", exe], cwd=work, check=True)
             return subprocess.check_output([exe])
 
         build("-Cpanic=abort")

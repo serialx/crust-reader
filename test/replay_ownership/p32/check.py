@@ -82,7 +82,7 @@ def native_object(work):
                     "-DFREEINK_DEVICE_X3=1", "-DFREEINK_DRIVER_UC8253_X3=1", "-DCONFIG_IDF_TARGET_ESP32C3=1",
                     "-I", work, "-I", HERE, "-I", ROOT / "lib/GfxRenderer", "-I", ROOT / "lib/Memory",
                     "-I", ROOT / "rust/crates/xp-ffi/include", "-c", HERE / "Screens.cpp", "-pthread",
-                    "-o", obj], check=True)
+                    "-o", obj], cwd=work, check=True)
     return obj
 
 
@@ -112,7 +112,7 @@ def build(work, obj, fault=None):
 
 
 if __name__ == "__main__":
-    with TemporaryDirectory() as directory:
+    with TemporaryDirectory(dir=Path.cwd()) as directory:
         obj = native_object(Path(directory))
         result = build(Path(directory), obj)
         if result.returncode:

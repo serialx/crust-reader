@@ -57,7 +57,7 @@ def layers_native(work, lib):
     exe = work / "native"
     run(sys.executable, ROOT / "test/host_cxx.py", *CXX, "-I", work, "-I", h8.HERE, "-I", h8.SRC, "-I", h8.SRC.parent, "-I", ROOT / "src/components", "-I", ROOT / "lib/GfxRenderer",
         "-I", ROOT / "lib/Memory", "-I", ROOT / "rust/crates/xp-ffi/include", h8.HERE / "Reference.cpp", lib,
-        "-ldl", "-pthread", "-o", exe)
+        "-ldl", "-pthread", "-o", exe, cwd=work)
     cases = "".join(line for line in (h8.HERE / "cases.txt").read_text().splitlines(True)
                     if line.split()[0] not in OUTSIDE)
     assert len(cases.splitlines()) > 100
@@ -119,7 +119,7 @@ def saved_native(work):
     for cpp in (HERE / "Saved.cpp", SDK / "src/FreeInkUI.cpp"):
         obj = work / cpp.with_suffix(".o").name
         run(sys.executable, ROOT / "test/host_cxx.py", *CXX, "-O1", "-I", work, "-I", ROOT / "lib/Memory",
-            "-I", SDK / "include", "-I", ROOT / "rust/crates/xp-ffi/include", "-pthread", "-c", cpp, "-o", obj)
+            "-I", SDK / "include", "-I", ROOT / "rust/crates/xp-ffi/include", "-pthread", "-c", cpp, "-o", obj, cwd=work)
         objects.append(obj)
     return objects
 
@@ -225,7 +225,7 @@ def progress_native(work):
         + definition(gfx, "static AlignedMemRect screenRectToAlignedMemRect(").replace("GfxRenderer::", "") + "\n")
     native = work / "native"
     run(sys.executable, ROOT / "test/host_cxx.py", *CXX, "-I", work,
-        "-I", HERE.parent / "reference/recorder/components", HERE / "Progress.cpp", "-o", native)
+        "-I", HERE.parent / "reference/recorder/components", HERE / "Progress.cpp", "-o", native, cwd=work)
     return run(native, text=True, capture_output=True, timeout=60).stdout
 
 
@@ -341,7 +341,7 @@ PROGRESS_FAULTS = (
 
 
 def main():
-    with TemporaryDirectory() as directory, ThreadPoolExecutor(6) as pool:
+    with TemporaryDirectory(dir=Path.cwd()) as directory, ThreadPoolExecutor(6) as pool:
         work = Path(directory)
         lib = loans(work)
         reference = layers_native(work, lib)

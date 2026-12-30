@@ -70,5 +70,5 @@ with traps.open('w') as out:
         print(f'void {name}() {{ std::abort(); }}', file=out)
     print('}', file=out)
 sources.append(traps)
-subprocess.run(['c++', '-std=c++20', '-O1', '-g', '-UNDEBUG', '-DXP_SD_FONT_CATALOG', '-DXP_FFI_HOST_CSS_FAULT_INJECTION=1', '-Wno-deprecated-declarations', '-fsanitize=address,undefined', '-fno-sanitize-recover=all', *[f'-I{x}' for x in includes], *map(str, sources), str(archive), *crypto, '-o', str(a.build / 'oracle')], check=True)
+subprocess.run([sys.executable, ROOT / 'test/host_cxx.py', 'c++', '-std=c++20', '-O1', '-g', '-UNDEBUG', '-DXP_SD_FONT_CATALOG', '-DXP_FFI_HOST_CSS_FAULT_INJECTION=1', '-Wno-deprecated-declarations', '-fsanitize=address,undefined', '-fno-sanitize-recover=all', *[f'-I{x}' for x in includes], *map(str, sources), str(archive), *crypto, '-o', str(a.build / 'oracle')], check=True)
 subprocess.run([str(a.build / 'oracle'), str(ROOT / 'test/epubs/test_hidden.epub')], check=True)

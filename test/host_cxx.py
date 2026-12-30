@@ -29,18 +29,18 @@ def build(command):
     # followed by -o EXE. Compile one unit per key, then link in input order.
     if args[-2] != '-o':
         raise ValueError('expected -o EXE at the end of the host oracle command')
-    inputs = [arg for arg in args[:-2] if not arg.startswith('-') and arg.endswith(('.cpp', '.c', '.a', '.o'))]
-    flags = [arg for arg in args[:-2] if arg not in inputs]
+    # Keep libraries and linker options exactly where the driver put them.
+    flags = [arg for arg in args[:-2] if not arg.startswith(('-Wl,', '-L', '-l'))
+             and (arg.startswith('-') or not arg.endswith(('.cpp', '.c', '.a', '.o')))]
     with tempfile.TemporaryDirectory() as directory:
-        link = []
-        for index, source in enumerate(inputs):
-            if source.endswith(('.a', '.o')):
-                link.append(source)
+        link = args.copy()
+        for index, source in enumerate(args[:-2]):
+            if source.startswith('-') or not source.endswith(('.cpp', '.c')):
                 continue
             obj = Path(directory) / f'{index}.o'
             subprocess.run([*cached, *flags, '-c', source, '-o', obj], check=True, env=env)
-            link.append(obj)
-        subprocess.run([compiler, *flags, *link, *args[-2:]], check=True)
+            link[index] = obj
+        subprocess.run([compiler, *link], check=True)
 
 
 if __name__ == '__main__':

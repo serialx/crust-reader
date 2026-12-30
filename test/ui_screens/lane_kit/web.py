@@ -1,4 +1,5 @@
 from launch import *
+from settled import settle_tls
 import threading,socket,time,http.client,base64,hashlib,json
 def connect(port=19080):
  return socket.create_connection(('127.0.0.1',port),timeout=8)
@@ -75,7 +76,7 @@ def test(q,mode,board,build,split,chunk):
     (q/'replies.json').write_text(json.dumps(rows))
    req('GET','/api/status')
    with connect() as tls:tls.sendall(b'\x16\x03\x01\x00\x01\x00')
-   do('heap:tls')
+   settle_tls(run,do)
    req('GET','/api/status');do('heap:retry')
    clients=[]
    for i in range(3):

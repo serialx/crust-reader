@@ -333,6 +333,7 @@ void startDrawing(XpAppResources& resources, XpAppRuntime& runtime, XpEpubLeaves
   BIND(epub, leaves, file_position);
   BIND(epub, leaves, render_physical_operation);
   BIND(epub, leaves, file_flush);
+  BIND(epub, leaves, storage_write_file_atomic);
   BIND(epub, leaves, render_busy);
   BIND(epub, leaves, input_sources);
   BIND(epub, leaves, input_facts);

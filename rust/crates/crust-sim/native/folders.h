@@ -18,6 +18,7 @@ bool cardClose(XpSdFileSlot*);
 bool cardExists(const char*);
 bool cardRemove(const char*);
 bool cardRename(const char*, const char*);
+bool cardWriteAtomic(const char*, const uint8_t*, size_t);
 bool cardOpenWrite(XpSdFileSlot*, const char*);
 bool cardMkdir(const char*, bool parents);
 bool cardRmdir(const char*);

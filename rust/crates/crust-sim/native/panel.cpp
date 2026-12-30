@@ -6,6 +6,7 @@
 #include <xp_hal.h>
 
 #include <fstream>
+#include <optional>
 
 #include "boot.h"
 
@@ -18,6 +19,7 @@ alignas(XP_DISPLAY_STATE_ALIGN) uint8_t storage[XP_DISPLAY_STATE_BYTES];
 XpDisplaySource* source;
 uint32_t clockMs;
 unsigned refreshes;
+std::optional<EInkDisplay::RefreshMode> grayFallback;
 void byte(char kind, uint8_t value) { events.put(kind).put(static_cast<char>(value)); }
 void submit(const XpDisplayRequest& request) {
   uint32_t result{};
@@ -53,6 +55,10 @@ class Recorder final : public PanelDriver {
   void display(EpdBus&, const uint8_t*, const uint8_t*, RefreshMode, bool) override;
   // Mirror RustPanelDriver requests on the recording bus. The shipping
   // controller owns the waveform, windows, strip order and cleanup.
+  void beginGrayscale(EpdBus&, const uint8_t*, GrayscaleMode mode, RefreshMode fallback, bool off) override {
+    if (mode != GrayscaleMode::Overlay) unserved("gray base mode");
+    resident(XP_DISPLAY_OP_GRAY_BEGIN, static_cast<uint32_t>(mode), off, static_cast<uint32_t>(fallback));
+  }
   void preconditionGrayscale(EpdBus&, uint16_t x, uint16_t y, uint16_t w, uint16_t h) override {
     XpDisplayRequest request{};
     request.struct_size = sizeof(request);
@@ -90,7 +96,7 @@ class Recorder final : public PanelDriver {
     execute(XP_DISPLAY_OP_GRAY_DISPLAY);
     events.flush();
   }
-  void resident(uint32_t operation, uint32_t mode = 0, bool off = false);
+  void resident(uint32_t operation, uint32_t mode = 0, bool off = false, uint32_t arg = 0);
   void begin(EpdBus&) override {
     // The two empty GPIO selects precede the first controller operation on the bus.
     events << "gg";
@@ -128,14 +134,24 @@ void EInkDisplay::displayBuffer(RefreshMode mode, bool off) {
   std::printf("request %u\n", unsigned(mode));
   FreeInkDisplay::displayBuffer(mode, off);
 }
+void EInkDisplay::displayGrayscaleBase(RefreshMode mode, bool off) {
+  // The SDK can fall back to its own nonvirtual displayBuffer. Keep the
+  // requested mode before inversion can promote a fast refresh to half.
+  check(!grayFallback, "nested gray base");
+  grayFallback = mode;
+  FreeInkDisplay::displayGrayscaleBase(mode, off);
+  grayFallback.reset();
+}
 void freeink::Recorder::display(EpdBus&, const uint8_t*, const uint8_t*, freeink::RefreshMode mode, bool off) {
+  if (grayFallback) std::printf("request %u\n", unsigned(*grayFallback));
   resident(XP_DISPLAY_OP_DISPLAY, static_cast<uint32_t>(mode), off);
 }
-void freeink::Recorder::resident(uint32_t operation, uint32_t mode, bool off) {
+void freeink::Recorder::resident(uint32_t operation, uint32_t mode, bool off, uint32_t arg) {
   check(source, "resident source");
   XpDisplayRequest request{};
   request.struct_size = sizeof(request);
   request.mode = mode;
+  request.arg = arg;
   request.operation = operation;
   request.flags = XP_DISPLAY_FLAG_RESIDENT_SOURCE | (off ? XP_DISPLAY_FLAG_TURN_OFF : 0);
   uint32_t result{};

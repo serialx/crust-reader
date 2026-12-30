@@ -124,17 +124,7 @@ void xp_store_mkdir() {
 }
 bool xp_store_write(const char* path, const std::string* data) {
   call(__func__);
-  const auto backup = std::string(path) + ".bak";
-  const auto tmp = std::string(path) + ".tmp";
-  if (!recover(path, backup.c_str())) return false;
-  auto file = volume.open(tmp.c_str(), O_RDWR | O_CREAT | O_TRUNC);
-  if (!file) return false;
-  const bool synced = file.write(data->data(), data->size()) == data->size() && file.sync();
-  const bool closed = file.close();
-  if (!synced || !closed || !publish(path, tmp.c_str(), backup.c_str())) {
-    volume.remove(tmp.c_str());
-    return false;
-  }
+  if (!cardWriteAtomic(path, reinterpret_cast<const uint8_t*>(data->data()), data->size())) return false;
   check(readFile(path) == *data, "reopen published document");
   return true;
 }
@@ -205,6 +195,20 @@ uint32_t cardModified(XpSdFileSlot* slot) {
 bool cardClose(XpSdFileSlot* slot) { return handle(slot)->close(); }
 bool cardRemove(const char* path) { return volume.remove(path); }
 bool cardRename(const char* from, const char* to) { return volume.rename(from, to); }
+bool cardWriteAtomic(const char* path, const uint8_t* bytes, size_t size) {
+  const auto backup = std::string(path) + ".bak";
+  const auto tmp = std::string(path) + ".tmp";
+  if (!recover(path, backup.c_str())) return false;
+  auto file = volume.open(tmp.c_str(), O_RDWR | O_CREAT | O_TRUNC);
+  if (!file) return false;
+  const bool synced = file.write(bytes, size) == size && file.sync();
+  const bool closed = file.close();
+  if (!synced || !closed || !publish(path, tmp.c_str(), backup.c_str())) {
+    volume.remove(tmp.c_str());
+    return false;
+  }
+  return true;
+}
 bool cardOpenWrite(XpSdFileSlot* slot, const char* path) {
   auto& file = *handle(slot);
   file = volume.open(path, O_RDWR | O_CREAT | O_TRUNC);

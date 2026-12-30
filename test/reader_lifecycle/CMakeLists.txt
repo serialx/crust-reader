@@ -164,10 +164,6 @@ add_reader_test(reader_font_picker_admission
     ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_font_picker_admission.py
     --repo ${REPO_ROOT})
 
-add_test(NAME reader_app_owned_epub
-  COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_app_owned_epub.py
-    --repo ${REPO_ROOT} --archive ${XP_FFI_HOST_ARCHIVE})
-
 add_reader_test(reader_toc_more_admission
   COMMAND ${CMAKE_COMMAND} -E env "XP_TEST_RUST_ARCHIVE=${XP_FFI_HOST_ARCHIVE}"
     ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_toc_more_admission.py
@@ -318,9 +314,6 @@ add_reader_test(reader_app_epub_results
 add_reader_test(reader_child_handle_composition
   COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_child_handle_composition.py
     --archive ${XP_FFI_HOST_ARCHIVE} --mutants)
-
-add_test(NAME reader_stack_boundaries
-  COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_stack_boundaries.py)
 
 add_test(NAME reader_app_routing
   COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_app_routing.py

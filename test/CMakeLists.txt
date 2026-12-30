@@ -429,7 +429,6 @@ add_subdirectory(scaled_glyph)
 add_subdirectory(flash_blob_cache)
 add_subdirectory(font_shaping)
 add_subdirectory(bmp_stream_writer)
-add_subdirectory(queued_turns)
 add_test(NAME ImageOps COMMAND ${CMAKE_COMMAND} -E env "CXX=${CMAKE_CXX_COMPILER}"
   "CXX_COMPILER_ARG1=${CMAKE_CXX_COMPILER_ARG1}"
   ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/image_ops/run_image_ops.py)

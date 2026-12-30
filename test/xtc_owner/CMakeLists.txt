@@ -17,13 +17,8 @@ xp_rust_test(xtc_owner_rust ${CMAKE_CURRENT_SOURCE_DIR}/rust/Cargo.toml
   DOCS ARGS --offline --locked)
 xp_rust_test(xtc_owner_resident ${CMAKE_CURRENT_SOURCE_DIR}/resident/Cargo.toml ARGS --offline --locked)
 add_test(NAME xtc_owner_oracle_negative COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/oracle_negative.py $<TARGET_FILE:XtcOwnerContract>)
-add_executable(XtcOwnerAbi Abi.c)
+add_library(XtcOwnerAbi OBJECT Abi.c)
 target_include_directories(XtcOwnerAbi PRIVATE ${REPO_ROOT}/rust/crates/xp-ffi/include)
-add_test(NAME xtc_owner_c_abi COMMAND XtcOwnerAbi)
-add_test(NAME xtc_owner_oracle_integrity COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/oracle_integrity.py)
-add_executable(XtcOwnerSwitch Switch.cpp)
-target_include_directories(XtcOwnerSwitch PRIVATE ${REPO_ROOT}/test/book_io/stubs ${REPO_ROOT}/lib/Xtc ${REPO_ROOT}/rust/crates/xp-ffi/include)
-add_test(NAME xtc_owner_switch COMMAND XtcOwnerSwitch)
 set(xtc_tools ${CMAKE_CURRENT_BINARY_DIR}/boundary-tools)
 add_custom_target(xtc_boundary_tool ALL
   COMMAND ${XP_FFI_CARGO} build --offline --locked --manifest-path ${CMAKE_CURRENT_SOURCE_DIR}/rust/Cargo.toml

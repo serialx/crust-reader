@@ -3,14 +3,14 @@
 import argparse
 from collections import defaultdict
 from fnmatch import fnmatchcase
-import hashlib
+import math
 import json
 from pathlib import Path
 import re
 import subprocess
 
 import core_set
-from capture import DEFAULT_MACHINES, HERE, MACHINES
+from capture import DEFAULT_MACHINES, HERE, MACHINES, save
 from contracts import declared_cases
 import exercise
 import guard_pair
@@ -55,6 +55,7 @@ FAMILIES = {
 KIT = 'integration kit, lanes.py'
 RUNNERS = {
     **core_set.SD_LIST_GUARDS,
+    **dict.fromkeys(guard_pair.BARS, 'guard_pair.py'),
     'exercise/': 'guard_pair.py',
     'service/': 'plugin_service.py',
     'opds/': 'opds_download.py',
@@ -92,6 +93,9 @@ def supplements(groups):
                 if action == 'back-clock' and board == 'x4':
                     continue
                 for dark in (0, 1):
+                    # On X3 these two actions have the same prepared card and steps.
+                    if family == 'wake' and board == 'x3' and (dark, action) in ((0, 'mode7'), (1, 'overlay-missing')):
+                        continue
                     yield f'{family}/{board}-o0-d{dark}-{action}'
     for entry, x3, x4 in [('calibre', 3, 4), ('settings', 3, 7), ('transfer', 3, 4)]:
         for board, count in [('x3', x3), ('x4', x4)]:
@@ -102,6 +106,34 @@ def supplements(groups):
     for board in ('x3', 'x4'):
         for key in ('up', 'down'):
             yield f'timeout/{board}-o0-d0-{key}'
+
+
+def release_sd_ui(suite):
+    """The separate X3 release list with NotoSans on the card. Keep group order for watches_start."""
+    stock = {g['id']: g for g in suite['groups']}
+    rotating = """reader reader-popups reader-text reader-status-book bookmarks toolbar files-open
+        menu-screenshot transfer library home-theme-2 home-theme-3 dictionary files""".split()
+    groups, cases = [], []
+    for name in [*rotating, 'chapters-sd-ui-font', 'xtc-chapters-sd-ui-font', 'settings-root']:
+        if name == 'settings-root':
+            general = stock['general']
+            if general['screens'][0]['steps'] or general['screens'][1]['id'] != 'settings':
+                raise ValueError('Review the SD font Settings entry')
+            group = dict(general, id=name, screens=general['screens'][1:2])
+        else:
+            group = stock[name].copy()
+        group['rotates'] = name in rotating
+        group['settings'] = dict(group.get('settings', {}), uiFontFamilyName='NotoSans')
+        if 'sd-ui-font' not in group['fixture'].split('+'):
+            group['fixture'] += '+sd-ui-font'
+        groups.append(group)
+        # Stock has both chapter lists. Keep one more light XTC run for three executions.
+        if name == 'chapters-sd-ui-font':
+            continue
+        for orientation in range(4 if group['rotates'] else 1):
+            for dark in range(1 if name == 'xtc-chapters-sd-ui-font' else 2):
+                cases.append(f'sdui/x3-o{orientation}-d{dark}-{name}')
+    return dict(groups=groups, cases=cases)
 
 
 def inventory():
@@ -237,27 +269,6 @@ def coverage(commit):
     return mapped_groups(data)
 
 
-# Known supplement consumers. Review indirect consumers and task-card additions separately.
-DEPENDENCIES = {
-    ('sleep-',): ['sleep/', 'warm/', 'wake/', 'custom/'],
-    ('boot', 'crash', 'sd-error'): ['park/', 'custom/'],
-    ('xtc', 'reader', 'toolbar'): ['wake/'],
-    ('files',): ['rename/', 'launch/'],
-    ('image', 'wifi-forget-cancel'): ['return/'],
-    ('display',): ['timeout/', 'launch/'],
-    ('fixture-upd-', 'ota', 'firmware-error', 'font-download', 'status-cache'): ['update/'],
-    ('clock',): ['clock/'],
-    ('opds', 'fixture-opds-'): ['opds/'],
-    ('plugin', 'fixture-plugin-', 'fixture-hub-'): ['plugin/', 'complete/'],
-    ('calibre', 'hotspot', 'transfer'): ['web/'],
-    ('wifi', 'fixture-wifi-'): ['opds/', 'clock/', 'plugin/', 'web/', 'launch/', 'return/'],
-}
-
-
-def bucket(name):
-    return hashlib.sha256(name.encode('utf-8')).digest()[-1] % 8
-
-
 SD_LIST_INPUTS = (
     'rust/crates/xp-ffi/src/app/epub/*', 'rust/crates/xp-ffi/src/app/scene/list*',
     'rust/crates/xp-ffi/src/app/reader*', 'rust/crates/xp-ffi/src/app/sleep*',
@@ -267,36 +278,56 @@ SD_LIST_INPUTS = (
 )
 
 
-def select(changed, maps, step, reviews=(), include=(), full=None, machines=DEFAULT_MACHINES,
-           revisions=(None,)):
-    """Mode, reason, cases, and under 'core' the groups of changed files that run only in part.
+def table(path, header):
+    with path.open() as rows:
+        if rows.readline().rstrip('\n') != header:
+            raise ValueError(f'{path}: expected {header!r}')
+        for number, line in enumerate(rows, 2):
+            fields = line.rstrip('\n').split('\t')
+            if len(fields) != len(header.split('\t')):
+                raise ValueError(f'{path}:{number}: bad row')
+            yield fields
 
-    'core' replaces 'full' when the reach is shared or unknown. It runs the groups named by a
-    review or an include completely. The mapped groups get only guards, core, lane and slice cases.
-    A mapped group without a case on these machines is there in each mode, with the count 0.
-    """
-    index = inventory()
-    universe = set().union(*index.values())
-    guards = set(json.loads((HERE / 'guards.json').read_text()))
-    if guards - universe:
-        raise ValueError(f'undeclared guards: {sorted(guards - universe)}')
-    declared = index
-    index = {group: core_set.on(cases, machines) for group, cases in declared.items()}
-    universe, guards = core_set.on(universe, machines), core_set.on(guards, machines)
-    reviewed = set()
+
+def recorded(reach, costs):
+    """Read core_set.py reach output. A repeat or part is not a different case."""
+    seconds = {}
+    for case, value in table(costs, 'case\tseconds'):
+        price = float(value)
+        if not math.isfinite(price) or price < 0 or case in seconds:
+            raise ValueError(f'Invalid or repeated cost for {case}')
+        seconds[case] = price
+    hits = defaultdict(set)
+    for status, case, function in table(reach, 'status\tcase\tfunction'):
+        if not function or (status, bool(case)) not in [('reached', True), ('not reached', False)]:
+            raise ValueError(f'Invalid reach row: {status} {case} {function}')
+        cases = hits[function]
+        if case:
+            cases.add(re.sub(r'^c\d+\+', '', case).partition('+')[0])
+    return hits, seconds
+
+
+def cover(hits, seconds, groups, held):
+    """First cover every (function, group), then fill up to three distinct cases."""
+    extra = set()
+    for function in sorted(hits):
+        by_group = defaultdict(set)
+        for case in hits[function]:
+            by_group[groups[case]].add(case)
+        for cases in by_group.values():
+            if not cases.intersection(held) and not cases.intersection(extra):
+                extra.add(min(cases, key=lambda n: (seconds[n], n)))
+    for function in sorted(hits):
+        cases = hits[function]
+        missing = min(len(cases), core_set.REPEATS) - len(cases & (held | extra))
+        if missing > 0:
+            extra.update(sorted(cases - held - extra, key=lambda n: (seconds[n], n))[:missing])
+    return extra
+
+
+def explain(changed, maps, index, machines, revisions, notes):
+    """Report unknown paths, stale mappings and group sizes on the planned machines."""
     mapped = set()
-    requested = set(include)
-    for review in reviews:
-        path, _, groups = review.partition('=')
-        if path not in changed or not groups:
-            raise ValueError(f'expected CHANGED_PATH=GROUP[,GROUP...]: {review}')
-        reviewed.add(path)
-        if groups != 'none':
-            requested.update(groups.split(','))
-    if requested - index.keys():
-        raise ValueError(f'unknown groups or families: {sorted(requested - index.keys())}')
-    if absent := sorted(g for g in requested if not index[g]):
-        raise ValueError(f'no case on {" ".join(machines)}: {absent}. Add its machine with --machines')
     reasons = []
     if None in maps:
         reasons.append('coverage map unavailable')
@@ -306,7 +337,7 @@ def select(changed, maps, step, reviews=(), include=(), full=None, machines=DEFA
         groups = {g for table in maps if table for g in table.get(path, [])}
         if '*' in groups or shared_harness(path):
             shared.append(path)
-        elif not groups and path not in reviewed and not host_only(path) and not rust_test(path, revisions):
+        elif not groups and not host_only(path) and not rust_test(path, revisions):
             unresolved.append(path)
         for group in sorted(groups - {'*'}):
             if group.endswith('*'):
@@ -322,35 +353,71 @@ def select(changed, maps, step, reviews=(), include=(), full=None, machines=DEFA
         reasons.append('unknown reach: ' + json.dumps(unresolved))
     if shared:
         reasons.append('shared inputs: ' + json.dumps(shared))
-    mode = 'full' if full else 'core' if reasons else 'cases'
-    if mode != 'core':
-        requested |= mapped
-    for groups in (requested, mapped):
-        for group in groups.copy():
-            if not group.endswith('/'):
-                for prefixes, families in DEPENDENCIES.items():
-                    if group.startswith(prefixes):
-                        groups.update(families)
-    reachable = universe - guards if full else set().union(*(index[g] for g in requested)) - guards
-    core, lanes = set(), set()
-    if mode == 'core':
-        core = core_set.on(core_set.load(declared, step, machines), machines) - guards - reachable
-        lanes = core_set.on(core_set.load_lanes(declared, step, machines), machines) - guards - reachable
-    rotating = {n for n in universe - guards - reachable - core - lanes if bucket(n) == step % 8}
+    for group in sorted(mapped):
+        if index[group]:
+            notes.append(f'mapped: {group} {len(index[group])}')
+        else:
+            notes.append(f'changed file, no case on {" ".join(machines)}: {group}')
+    return ', '.join(reasons) or 'step'
+
+
+def select(changed, maps, step, full=None, machines=DEFAULT_MACHINES, revisions=(None,),
+           *, hits=None, seconds=None, wanted=()):
+    """Maps explain unknown reach. Only recorded execution adds cases to cover."""
+    declared = inventory()
+    index = {group: core_set.on(cases, machines) for group, cases in declared.items()}
+    universe = set().union(*index.values())
+    guards = set(json.loads((HERE / 'guards.json').read_text()))
+    if unknown := guards - set().union(*declared.values()):
+        raise ValueError(f'undeclared guards: {sorted(unknown)}')
+    guards = core_set.on(guards, machines)
     if full or any(fnmatchcase(path, pattern) for path in changed for pattern in SD_LIST_INPUTS):
         guards.update(core_set.on(core_set.SD_LIST_GUARDS, machines))
-    parts = {'guard': sorted(guards), 'reachable': sorted(reachable), 'core': sorted(core), 'lane': sorted(lanes),
-             'slice': sorted(rotating)}
-    chosen = set().union(*parts.values())
-    # The lane set has a few cases of each supplement family, so report those too.
-    partial = {g: (len(index[g] & chosen), len(index[g]), g in mapped) for g in sorted(index)
-               if index[g] - chosen and (g in mapped or g.endswith('/'))} if mode == 'core' else {}
-    partial.update({g: (0, 0, True) for g in sorted(mapped) if not index[g]})
-    return mode, full or ', '.join(reasons), parts, partial
+    data = json.loads((HERE / 'coverage.json').read_text())
+    paired = paired_cases(changed, data, 'full', machines)
+    parts = {'guard': sorted(guards)}
+    if full:
+        parts['reachable'] = sorted(universe - guards)
+        parts['paired'] = paired
+        return 'full', full, parts, []
+
+    notes = []
+    if hits is None:
+        notes.append('No reach table. Using the core set for unknown reach.')
+        hits = {}
+    groups = {case: group for group, cases in declared.items() for case in cases}
+    for case in (*exercise.CASES, *core_set.SD_LIST_GUARDS, *guard_pair.BARS):
+        groups[case] = case.split('/')[0] + '/'
+    if unknown := set(wanted) - groups.keys():
+        raise ValueError(f'Unknown wanted cases: {sorted(unknown)}')
+    recorded_cases = set().union(*hits.values())
+    if outside := recorded_cases - groups.keys():
+        notes.append(f'Outside the paired inventory: {sorted(outside)}')
+        hits = {function: cases & groups.keys() for function, cases in hits.items()}
+    if missing := (recorded_cases & groups.keys()) - set(seconds or ()):
+        raise ValueError(f'Missing costs: {sorted(missing)}')
+
+    held = guards.copy()
+
+    def add(label, cases):
+        parts[label] = sorted(set(cases) - held)
+        held.update(parts[label])
+
+    add('core', core_set.on(core_set.load(declared, step, machines), machines))
+    add('lane', core_set.on(core_set.load_lanes(declared, step, machines), machines))
+    add('paired', paired)
+    if already := held.intersection(wanted):
+        notes.append(f'Wanted cases in earlier sections: {sorted(already)}')
+    add('wanted', wanted)
+    add('cover', cover(hits, seconds, groups, held))
+    notes.extend(f'unreached: {name}' for name in sorted(hits) if not hits[name])
+    notes.append(f'Changed functions reached: {sum(bool(c & held) for c in hits.values())} of {len(hits)}')
+    reason = explain(changed, maps, index, machines, revisions, notes)
+    return 'core', reason, parts, notes
 
 
 def paired_cases(changed, data, mode, machines):
-    """Extra pairs outside the frozen lane recording. A shared change runs them all."""
+    """Path matches for a focused case list. Steps and releases always take every pair."""
     selected = set()
     for row in data['paired']:
         if mode != 'cases' or any(fnmatchcase(path, pattern) for pattern in row['paths'] for path in changed):
@@ -365,40 +432,46 @@ def main():
     parser.add_argument('parent')
     parser.add_argument('candidate')
     parser.add_argument('step', type=int)
-    parser.add_argument('--review', action='append', default=[], metavar='PATH=GROUP[,GROUP...]')
-    parser.add_argument('--include', action='append', default=[], metavar='GROUP_OR_FAMILY')
+    parser.add_argument('--reach', type=Path, help='TSV from core_set.py reach on the recorded parent')
+    parser.add_argument('--costs', type=Path, help='TSV with case and seconds columns')
+    parser.add_argument('--wanted', type=Path, help='card cases, one ID per line, including any required X4 or bars')
     parser.add_argument('--machines', nargs='+', choices=MACHINES, default=DEFAULT_MACHINES,
                         help='plan the cases of these machines (default: x3)')
     parser.add_argument('--full', metavar='REASON', help='force the real full matrix. Required before a release or RC')
+    parser.add_argument('--sd-ui', type=Path, help='write X3 release SD font groups and case IDs as JSON')
     args = parser.parse_args()
     if args.step < 0 or args.full == '':
         parser.error('use a nonnegative step and a nonempty reason')
+    if args.sd_ui and (not args.full or 'x3' not in args.machines):
+        parser.error('--sd-ui requires --full with X3')
     try:
         parent, candidate = revision(args.parent), revision(args.candidate)
         paths = git('diff', '--no-renames', '--name-only', '-z', parent, candidate, '--')
         changed = set(paths.split('\0')) - {''}
-        # The planning checkout can supply new caller evidence for older revisions.
-        data = json.loads((HERE / 'coverage.json').read_text())
-        local = mapped_groups(data)
-        mode, reason, parts, partial = select(changed, [coverage(parent), coverage(candidate), local],
-                                              args.step, args.review, args.include, args.full, args.machines,
-                                              revisions=(parent, candidate))
-        if pairs := paired_cases(changed, data, mode, args.machines):
-            parts['paired'] = pairs
+        if bool(args.reach) != bool(args.costs):
+            parser.error('give --reach and --costs together')
+        if args.full and (args.reach or args.wanted):
+            parser.error('--reach and --wanted are for steps only')
+        if not args.full and not args.reach and any(
+                Path(path).suffix.lower() in ('.c', '.cpp', '.cc', '.h', '.hpp', '.rs', '.s') and not host_only(path)
+                for path in changed):
+            parser.error('source changes need --reach and --costs')
+        hits, seconds = recorded(args.reach, args.costs) if args.reach else (None, None)
+        wanted = args.wanted.read_text().splitlines() if args.wanted else []
+        local = mapped_groups(json.loads((HERE / 'coverage.json').read_text()))
+        mode, reason, parts, notes = select(changed, [coverage(parent), coverage(candidate), local],
+                                            args.step, args.full, args.machines, (parent, candidate),
+                                            hits=hits, seconds=seconds, wanted=wanted)
+        if args.sd_ui:
+            save(args.sd_ui, release_sd_ui(core_set.suite()))
     except (ValueError, OSError, subprocess.CalledProcessError) as exc:
         parser.error(str(exc))
-    if mode != 'cases':
-        print(mode, reason)
-    if mode == 'core':
-        print('# Not the full matrix. Name each group below with --review or --include, or accept it in the hand-back.')
-    named = ' '.join(args.machines)
-    if set(args.machines) != set(MACHINES):
-        print(f'# Cases of {named} only. Use --machines {" ".join(MACHINES)} for both.')
-    for group, (some, count, mapped) in partial.items():
-        if not count:
-            print(f'# changed file, no case on {named}: {group}')
-            continue
-        print(f'# {"changed file, in part" if mapped else "supplement, in part"}: {group} {some} of {count}')
+    print(mode, reason)
+    print('# Base machines:', *args.machines)
+    if mode == 'full':
+        print('# Run the release supplements as well.')
+    for note in notes:
+        print('#', note)
     for label, names in parts.items():
         print(f'[{label}] {len(names)}')
         for script in sorted({runner(n) for n in names}):
@@ -406,14 +479,15 @@ def main():
             if script != 'capture.py':
                 print(f'# runner: {script} for the next {len(some)}')
             print(*some, sep='\n')
-    # Not in the inventory yet: a new member of web/ would invalidate the lane set.
-    print('# In every step also run, each as a parent and candidate pair: guard_pair.py',
-          *(n for n in guard_pair.BARS if core_set.on([n], args.machines)))
-    # These scripts have the same default.
+    if mode == 'full':
+        print('# Additional pairs: guard_pair.py', *sorted(core_set.on(guard_pair.BARS, args.machines)))
+        if 'x3' in args.machines:
+            print('# X3 SD font supplement:', args.sd_ui or 'use --sd-ui FILE for the release list')
+        print('# Release supplements: picture_recovery.py, presentation_faults.py and plugin_toast.py')
+        return
     option = [] if args.machines == DEFAULT_MACHINES else ['--machines', *args.machines]
     print('# After a change of picture decoding, the pixel cache or a dictionary screen: picture_recovery.py', *option)
     print('# After a change of a page kept for a popup, screenshot feedback or sleep: presentation_faults.py', *option)
-    # These have a golden file. As a supplement family they would invalidate the lane set.
     toasts = sorted({name.split('-all-')[0] for name in json.loads((HERE / 'plugin_toast.golden.json').read_text())})
     print('# In every step also run on the candidate: plugin_toast.py', *option, '--cases', *toasts)
 

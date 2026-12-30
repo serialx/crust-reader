@@ -27,7 +27,7 @@ HERE = capture.HERE
 CORE = HERE / 'core_set.json'
 LANES = HERE / 'lane_set.json'
 PLUGIN = HERE / 'coverage.c'
-# One full turn of the rotating eighth. After it the set must come from a new recording.
+# After eight steps the set must come from a new recording.
 MAX_AGE = 8
 REPEATS = 3  # executions of each function in the set, where the matrix has that many
 BLOCK = 16   # bytes
@@ -313,7 +313,8 @@ SD_LIST_GUARDS = {
 def planned(path, index):
     """Case names from select_cases.py output or a plain list."""
     from exercise import CASES
-    known = set(CASES).union(SD_LIST_GUARDS, *index.values())
+    from guard_pair import BARS
+    known = set(CASES).union(BARS, SD_LIST_GUARDS, *index.values())
     names = [line for line in path.read_text().splitlines()
              if line and not line.startswith(('[', '#', 'full ', 'core '))]
     if unknown := sorted(set(names) - known):

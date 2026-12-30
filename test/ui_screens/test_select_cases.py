@@ -1,12 +1,13 @@
 """Host tests for planning and the three integration regression witnesses."""
-import hashlib
 import io
 import json
 import subprocess
 import sys
+import tempfile
 import unittest
 from contextlib import redirect_stdout
 from functools import partial
+from pathlib import Path
 from unittest.mock import patch
 
 import core_set
@@ -18,6 +19,7 @@ import themes
 
 # The rules of a plan do not depend on the machines. These tests take every case.
 select_both = partial(plan.select, machines=plan.MACHINES)
+STEP = json.loads(core_set.CORE.read_text())['step']
 
 
 class SelectionTests(unittest.TestCase):
@@ -41,7 +43,7 @@ class SelectionTests(unittest.TestCase):
         self.assertEqual(len([n for n in self.all if '/' not in n]), 2409 + 2 * 41)
         self.assertEqual(self.index['reader-index-failed'],
                          {'x3-o0-d0-reader-index-failed', 'x3-o0-d1-reader-index-failed'})
-        for family, count in [('launch/', 150), ('complete/', 4), ('update/', 312), ('sleep/', 153), ('wake/', 216)]:
+        for family, count in [('launch/', 150), ('complete/', 4), ('update/', 312), ('sleep/', 153), ('wake/', 214)]:
             self.assertEqual(len(self.index[family]), count)
         self.assertIn('x3-o0-d0-fixture-upd-ota-2-theme2', self.all)
         self.assertNotIn('x4-o0-d0-fixture-upd-ota-2-theme2', self.all)
@@ -54,80 +56,106 @@ class SelectionTests(unittest.TestCase):
         self.assertIn('x3-o3-d1-reader', self.guards)
         self.assertEqual(themes.initial({'id': 'reader'}), 1)
 
-    def test_daily_cards_follow_home_and_overlay(self):
-        paths = ['home_text.rs', 'home/bands.rs', 'home/bands/art.rs', 'home_thumbnail.rs',
-                 'sleep_device/bands/overlay.rs']
-        maps = [plan.mapped_groups(json.loads((plan.HERE / 'coverage.json').read_text()))]
-        daily = {name for name in self.all if '-sleep-daily-' in name}
-        self.assertEqual(len(daily), 8)
-        for path in paths:
-            with self.subTest(path=path):
-                mode, why, parts, _ = plan.select({'rust/crates/xp-ffi/src/app/' + path}, maps, 55)
-                self.assertEqual(mode, 'cases', why)
-                self.assertTrue(daily <= set(parts['reachable']))
+    def test_wake_keeps_both_polarities_and_all_x4_cases(self):
+        names = {n for n in self.index['wake/'] if n.endswith(('-mode7', '-overlay-missing'))}
+        expected = {f'wake/x4-o0-d{dark}-{action}' for dark in (0, 1) for action in ('mode7', 'overlay-missing')}
+        self.assertEqual(names, expected | {'wake/x3-o0-d0-overlay-missing', 'wake/x3-o0-d1-mode7'})
 
-    def test_maps_are_additive_with_callers_and_supplements(self):
-        maps = [{'source': ['files']}, {'source': ['opds']}]
-        mode, _, parts, partial = select_both({'source', 'other'}, maps, 12, ['other=clock'], ['custom/'])
-        self.assertEqual(mode, 'cases')
-        self.assertFalse(partial)
-        reached = set(parts['reachable'])
-        for group in ['files', 'opds', 'opds/', 'clock', 'clock/', 'custom/', 'rename/']:
-            self.assertTrue(self.index[group] - self.guards.keys() <= reached)
-        with self.assertRaises(ValueError):
-            select_both({'source'}, maps, 12, ['source=typo'])
+    def test_release_sd_font_list_keeps_the_stock_chapters_and_one_extra_xtc_run(self):
+        release = plan.release_sd_ui(core_set.suite())
+        self.assertEqual(len(set(release['cases'])), 115)
+        self.assertEqual(len(release['cases']), 115)
+        self.assertEqual([n for n in release['cases'] if n.endswith('-chapters-sd-ui-font')],
+                         ['sdui/x3-o0-d0-xtc-chapters-sd-ui-font'])
+        for group in ('chapters-sd-ui-font', 'xtc-chapters-sd-ui-font'):
+            self.assertTrue({f'x3-o0-d{d}-{group}' for d in (0, 1)} <= self.index[group])
+        for group in release['groups']:
+            self.assertEqual(group['settings']['uiFontFamilyName'], 'NotoSans')
+            self.assertIn('sd-ui-font', group['fixture'].split('+'))
 
-    def test_review_cannot_remove_mapped_cases(self):
-        mode, _, parts, _ = select_both({'docs', 'source'}, [{'source': ['files']}, {}], 3,
-                                        ['docs=none', 'source=none'])
-        self.assertEqual(mode, 'cases')
-        self.assertTrue(self.index['files'] - self.guards.keys() <= set(parts['reachable']))
-
-    def test_unknown_reach_runs_the_core_set(self):
-        core = json.loads(core_set.CORE.read_text())
-        lanes = json.loads(core_set.LANES.read_text())['cases']
-        step = core['step'] + 1
-        for maps, reason in [([{}, {}], 'unknown reach'), ([None, {'f': []}], 'coverage map unavailable'),
-                             ([{'f': ['obsolete']}, {}], 'unavailable group: obsolete'),
-                             ([{'f': ['*', 'clock']}, {}], 'shared inputs')]:
+    def test_fixed_parts_even_for_a_known_map(self):
+        for maps, reason in [([{'f': ['files']}], 'step'), ([{}], 'unknown reach'),
+                             ([None], 'coverage map unavailable'), ([{'f': ['obsolete']}], 'unavailable group'),
+                             ([{'f': ['*', 'clock']}], 'shared inputs')]:
             with self.subTest(reason=reason):
-                mode, why, parts, partial = select_both({'f'}, maps, step)
+                mode, why, parts, _ = plan.select({'f'}, maps, STEP)
                 self.assertEqual(mode, 'core')
                 self.assertIn(reason, why)
+                self.assertEqual(list(parts), ['guard', 'core', 'lane', 'paired', 'wanted', 'cover'])
+                self.assertEqual(set(parts['guard']), core_set.on(self.guards, ['x3']))
+                self.assertEqual(len(parts['paired']), 33)
                 names = [n for part in parts.values() for n in part]
                 self.assertEqual(len(names), len(set(names)))
-                self.assertTrue(set(core['cases']) | lanes.keys() | self.guards.keys() <= set(names))
-                self.assertEqual(set(parts['lane']), lanes.keys() - self.guards.keys())
-                self.assertTrue({n for n in self.all if plan.bucket(n) == step % 8} <= set(names))
-                self.assertLess(len(names), len(self.all))
-        # Each group of a changed file that runs only in part is reported, with its supplements.
-        for group in ('clock', 'clock/'):
-            self.assertEqual(partial[group], (len(self.index[group] & set(names)), len(self.index[group]), True))
-        self.assertFalse(partial['wake/'][2])
-        self.assertNotIn('files', partial)
+                fixed = set(self.guards).union(json.loads(core_set.CORE.read_text())['cases'],
+                                               json.loads(core_set.LANES.read_text())['cases'], plan.exercise.CASES)
+                self.assertEqual(set(names), core_set.on(fixed, ['x3']))
+                self.assertTrue(core_set.on(self.index['files'], ['x3']) - set(names))
 
-    def test_core_plan_runs_named_groups_completely(self):
-        step = json.loads(core_set.CORE.read_text())['step']
-        maps = [{'wifi.rs': ['wifi', 'files'], 'shared': ['*']}, {}]
-        changed = {'wifi.rs', 'shared'}
-        for named in (dict(reviews=['wifi.rs=wifi']), dict(include=['wifi'])):
-            _, _, parts, partial = select_both(changed, maps, step, **named)
-            names = {n for part in parts.values() for n in part}
-            self.assertTrue((self.index['wifi'] | self.index['opds/']) <= names)
-            self.assertNotIn('wifi', partial)
-            self.assertIn('files', partial)
-            self.assertTrue(self.index['files'] - names)
-        # Without the shared file the mapped groups run completely, as before.
-        mode, _, parts, partial = select_both({'wifi.rs'}, maps, step)
-        self.assertEqual((mode, partial), ('cases', {}))
-        self.assertTrue(self.index['wifi'] | self.index['files'] <= {n for p in parts.values() for n in p})
+    def test_prefer_held_then_cheapest_and_fill_to_three(self):
+        groups = dict(a='files', b='files', c='web/', d='web/', e='web/', f='web/')
+        costs = dict(a=9, b=1, c=5, d=3, e=2, f=2)
+        hits = {'one': set('abcdef'), 'two': set('bcdef')}
+        # a is held for one. Only b covers files for two. e wins a tie with f.
+        self.assertEqual(plan.cover(hits, costs, groups, {'a'}), set('bef'))
+        self.assertEqual(plan.cover({'one': set('cdef')}, costs, groups, set()), set('def'))
+        self.assertEqual(plan.cover({'one': set('ab')}, costs, groups, set()), set('ab'))
+        self.assertEqual(plan.cover({'one': set('abcdef')}, costs, groups, set('acd')), set())
+
+    def test_cli_adds_other_group_and_prints_unreached(self):
+        # This X4-only group and the progress bars have no place in the X3 base.
+        case = min(self.index['sleep-png-x4'])
+        bar = plan.guard_pair.BARS[0]
+        with tempfile.TemporaryDirectory() as tmp:
+            reach, costs, wanted, result = [Path(tmp) / n for n in ('reach', 'costs', 'wanted', 'result')]
+            reach.write_text('status\tcase\tfunction\nnot reached\t\tmissing\n'
+                             f'reached\t{case}\tdraw\nreached\tc2+{case}\tdraw\nreached\t{bar}+0\tsend\n')
+            costs.write_text(f'case\tseconds\n{case}\t7\n{bar}\t4\n')
+            wanted.write_text('x4-o0-d0-files\n')
+            args = ['select_cases.py', 'HEAD', 'HEAD', str(STEP), '--reach', str(reach),
+                    '--costs', str(costs), '--wanted', str(wanted)]
+            out = io.StringIO()
+            with patch.object(sys, 'argv', args), redirect_stdout(out):
+                plan.main()
+            text = out.getvalue()
+            self.assertIn('# unreached: missing\n', text)
+            self.assertIn('# Changed functions reached: 2 of 3\n', text)
+            self.assertIn('[wanted] 1\nx4-o0-d0-files\n', text)
+            self.assertIn('[cover] 2\n', text)
+            self.assertIn(case, text.split('[cover]')[1].splitlines())
+            self.assertIn(f'# runner: guard_pair.py for the next 1\n{bar}\n', text)
+            result.write_text(text)
+            self.assertTrue({bar, case} <= core_set.planned(result, self.index))
+
+    def test_card_already_covers_group_and_bad_inputs_fail(self):
+        case = min(self.index['sleep-png-x4'])
+        args = dict(hits={'draw': {case}}, seconds={case: 2}, wanted=[case])
+        _, _, parts, _ = plan.select(set(), [{}], STEP, **args)
+        self.assertEqual(parts['wanted'], [case])
+        self.assertFalse(parts['cover'])
+        with self.assertRaisesRegex(ValueError, 'Missing costs'):
+            plan.select(set(), [{}], STEP, hits=args['hits'], seconds={})
+        with self.assertRaisesRegex(ValueError, 'Unknown wanted'):
+            plan.select(set(), [{}], STEP, wanted=['bad'])
+
+    def test_bad_reach_and_cost_tables_fail(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            reach, costs = Path(tmp) / 'reach', Path(tmp) / 'costs'
+            reach.write_text('status\tcase\tfunction\nreached\t\tmissing\n')
+            costs.write_text('case\tseconds\n')
+            with self.assertRaisesRegex(ValueError, 'Invalid reach row'):
+                plan.recorded(reach, costs)
+            for price in ('nan', 'inf', '-1', '1\nx3-o0-d0-files\t2'):
+                costs.write_text(f'case\tseconds\nx3-o0-d0-files\t{price}\n')
+                with self.assertRaisesRegex(ValueError, 'Invalid or repeated cost'):
+                    plan.recorded(reach, costs)
 
     def test_forced_full_is_the_real_matrix(self):
-        for maps in ([{'f': ['files']}, {}], [{}, {}], [None, {}]):
-            mode, why, parts, partial = select_both({'f'}, maps, 3, full='RC')
-            self.assertEqual((mode, why, partial), ('full', 'RC', {}))
-            self.assertEqual(set(parts['reachable']) | set(parts['guard']), self.all.union(core_set.SD_LIST_GUARDS))
-            self.assertFalse(parts['slice'] or parts['core'] or parts['lane'])
+        for machines in (plan.DEFAULT_MACHINES, plan.MACHINES):
+            mode, why, parts, _ = plan.select({'f'}, [None], 3, full='RC', machines=machines)
+            self.assertEqual((mode, why), ('full', 'RC'))
+            self.assertEqual(set(parts['reachable']) | set(parts['guard']),
+                             core_set.on(self.all.union(core_set.SD_LIST_GUARDS), machines))
+            self.assertEqual(set(parts['paired']), core_set.on(plan.exercise.CASES, machines))
 
     def test_old_core_set_is_refused_but_full_still_works(self):
         step = json.loads(core_set.CORE.read_text())['step'] + core_set.MAX_AGE + 1
@@ -139,36 +167,19 @@ class SelectionTests(unittest.TestCase):
             select_both({'f'}, [{}, {}], step)
         self.assertEqual(select_both({'f'}, [{}, {}], step, full='RC')[0], 'full')
 
-    def test_rotation_exactly_once_in_eight_steps(self):
-        seen = set()
-        for step in range(35, 43):
-            mode, reason, parts, partial = select_both(set(), [{}, {}], step)
-            self.assertEqual((mode, reason, partial), ('cases', '', {}))
-            self.assertEqual(parts['guard'], sorted(self.guards))
-            self.assertFalse(parts['reachable'])
-            self.assertFalse(seen.intersection(parts['slice']))
-            expected = sorted(n for n in self.all - self.guards.keys()
-                              if int(hashlib.sha256(n.encode()).hexdigest(), 16) % 8 == step % 8)
-            self.assertEqual(parts['slice'], expected)
-            seen.update(parts['slice'])
-        self.assertEqual(seen, self.all - self.guards.keys())
-
     def test_plan_names_the_runner_of_each_prefixed_case(self):
-        step = json.loads(core_set.CORE.read_text())['step']
         out = io.StringIO()
-        with patch.object(sys, 'argv', ['select_cases.py', 'HEAD', 'HEAD', str(step), '--include', 'opds/',
-                                        '--machines', 'x3', 'x4']), \
-                patch.object(plan, 'git', side_effect=lambda command, *_: 'f\0' if command == 'diff' else '{}'), \
-                patch.object(plan, 'coverage', return_value={}), redirect_stdout(out):
+        with patch.object(sys, 'argv', ['select_cases.py', 'HEAD', 'HEAD', str(STEP),
+                                        '--machines', 'x3', 'x4']), redirect_stdout(out):
             plan.main()
-        toasts = '# In every step also run on the candidate: plugin_toast.py --machines x3 x4 --cases '
-        self.assertEqual(out.getvalue().splitlines()[-1],
-                         toasts + 'sleep-xtc-gray sleep-xtc-gray-font sleep-xtc-gray-full')
-        self.assertTrue(out.getvalue().splitlines()[-3].endswith(': picture_recovery.py --machines x3 x4'))
-        self.assertTrue(out.getvalue().splitlines()[-2].endswith(': presentation_faults.py --machines x3 x4'))
-        self.assertEqual(out.getvalue().splitlines()[-4].partition(': ')[2].split(),
-                         ['guard_pair.py', *plan.guard_pair.BARS])
-        self.assertFalse(self.all.intersection(plan.guard_pair.BARS))
+        self.assertEqual(out.getvalue().splitlines()[-3:], [
+            '# After a change of picture decoding, the pixel cache or a dictionary screen: '
+            'picture_recovery.py --machines x3 x4',
+            '# After a change of a page kept for a popup, screenshot feedback or sleep: '
+            'presentation_faults.py --machines x3 x4',
+            '# In every step also run on the candidate: plugin_toast.py --machines x3 x4 '
+            '--cases sleep-xtc-gray sleep-xtc-gray-font sleep-xtc-gray-full',
+        ])
         script, left, seen = None, 0, {}
         for line in out.getvalue().splitlines():
             if line.startswith('# runner: '):
@@ -185,43 +196,25 @@ class SelectionTests(unittest.TestCase):
                              ('x3-o0-d0-files', 'capture.py')]:
             self.assertEqual(plan.runner(name), script)
 
-    def test_default_plan_has_no_x4_case_and_the_option_brings_them_back(self):
-        step = json.loads(core_set.CORE.read_text())['step']
-        for mode, maps, options in [('cases', [{'f': ['files']}, {}], {}), ('core', [{}, {}], {}),
-                                    ('full', [{}, {}], dict(full='RC'))]:
-            with self.subTest(mode=mode):
-                found, _, default, _ = plan.select({'f'}, maps, step, **options)
-                _, _, both, _ = select_both({'f'}, maps, step, **options)
-                self.assertEqual(found, mode)
-                names = {n for part in default.values() for n in part}
-                self.assertTrue(names)
-                self.assertFalse([n for n in names if 'x4-' in n])
-                # The same plan, less X4: each section keeps its X3 cases.
-                self.assertEqual(default, {k: [n for n in v if 'x3-' in n] for k, v in both.items()})
-                self.assertTrue({n for n in self.guards if 'x4-' in n} <= {n for part in both.values() for n in part})
-        # The last mode is full, so nothing of X3 or X4 is missing.
-        complete = self.all.union(core_set.SD_LIST_GUARDS)
-        self.assertEqual(names, core_set.on(complete, ['x3']))
-        self.assertEqual({n for part in both.values() for n in part}, complete)
+    def test_mapped_groups_report_inventory_without_changing_sections(self):
+        def output(groups):
+            out = io.StringIO()
+            with patch.object(sys, 'argv', ['select_cases.py', 'HEAD', 'HEAD', str(STEP)]), \
+                    patch.object(plan, 'git', side_effect=lambda cmd, *_: 'f\0' if cmd == 'diff' else 'HEAD'), \
+                    patch.object(plan, 'coverage', return_value={'f': groups}), redirect_stdout(out):
+                plan.main()
+            return out.getvalue().split('[guard]')
+
+        notes, sections = output(['files', 'clock', 'sleep-png-x4'])
+        self.assertEqual([line for line in notes.splitlines() if line.startswith('# mapped:')],
+                         [f'# mapped: {g} {len(core_set.on(self.index[g], ["x3"]))}' for g in ('clock', 'files')])
+        self.assertEqual(sections, output([])[1])
 
     def test_group_without_an_x3_case_is_reported(self):
         maps = [{'f': ['sleep-png-x4', 'files']}, {}]
-        _, _, parts, partial = plan.select({'f'}, maps, 3)
-        self.assertEqual(partial, {'sleep-png-x4': (0, 0, True)})
-        self.assertIn('x3-o0-d1-files', parts['reachable'])
-        self.assertEqual(select_both({'f'}, maps, 3)[3], {})
-        with self.assertRaisesRegex(ValueError, 'no case on x3: .*sleep-png-x4.*--machines'):
-            plan.select({'f'}, maps, 3, include=['sleep-png-x4'])
-
-    def test_default_plan_names_the_option(self):
-        out = io.StringIO()
-        with patch.object(sys, 'argv', ['select_cases.py', 'HEAD', 'HEAD', '46']), \
-                patch.object(plan, 'git', side_effect=lambda command, *_: '' if command == 'diff' else '{}'), \
-                patch.object(plan, 'coverage', return_value={}), redirect_stdout(out):
-            plan.main()
-        lines = out.getvalue().splitlines()
-        self.assertEqual(lines[0], '# Cases of x3 only. Use --machines x3 x4 for both.')
-        self.assertFalse([line for line in lines[1:] if 'x4' in line])
+        _, _, _, notes = plan.select({'f'}, maps, STEP)
+        self.assertIn('changed file, no case on x3: sleep-png-x4', notes)
+        self.assertFalse(any('no case' in n for n in select_both({'f'}, maps, STEP)[3]))
 
     def test_cli_failures(self):
         for rev, step in [('no-such-cut2-revision', '1'), ('HEAD', '-1'), ('HEAD', 'oops')]:

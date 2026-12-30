@@ -20,7 +20,7 @@ class ReachTests(unittest.TestCase):
         mapped = [plan.mapped_groups(COVERAGE)]
         self.assertEqual(plan.select(changed, mapped, STEP), plan.select(set(), mapped, STEP))
 
-    def test_excluded_inputs_still_get_guards_and_rotation(self):
+    def test_excluded_inputs_still_get_the_fixed_plan(self):
         paths = {'AGENTS.md', '.agents/rules/testing-debugging.md', 'docs/crust-differences.md',
                  'rust/test/xp-ffi/tests/model_cell.rs',
                  'test/stack_routes/linked.py', 'test/replay_ownership/h10/probe.rs',
@@ -35,11 +35,11 @@ class ReachTests(unittest.TestCase):
                  'test/ui_screens/test_network_heap.py', 'test/ui_screens/core_set.py',
                  'test/ui_screens/core_set.json', 'test/ui_screens/test_core_set.py'}
         self.assertTrue(all(map(plan.host_only, paths)))
-        result = plan.select(paths, [plan.mapped_groups(COVERAGE)], 38)
-        self.assertEqual(result, plan.select(set(), [{}, {}], 38))
+        result = plan.select(paths, [plan.mapped_groups(COVERAGE)], STEP)
+        self.assertEqual(result, plan.select(set(), [{}, {}], STEP))
         # A real map always takes precedence over the exclusion list.
-        _, _, parts, _ = plan.select(paths, [{'AGENTS.md': ['files']}], 38)
-        self.assertIn('x3-o0-d0-files', parts['reachable'])
+        _, reason, _, _ = plan.select(paths, [{'AGENTS.md': ['obsolete']}], STEP)
+        self.assertIn('unavailable group', reason)
 
     def test_rust_test_module_and_child(self):
         paths = {'rust/crates/xp-ffi/src/app/files/tests.rs',
@@ -74,7 +74,7 @@ class ReachTests(unittest.TestCase):
                      'rust/crates/xp-ffi/src/app/oracle.rs']:
             with self.subTest(path=path):
                 self.assertFalse(plan.host_only(path))
-                mode, reason, _, _ = plan.select({path}, [mapped], STEP, [path + '=none'])
+                mode, reason, _, _ = plan.select({path}, [mapped], STEP)
                 self.assertEqual(mode, 'core')
                 self.assertIn('shared inputs', reason)
         # The compiler cache runs in each firmware build. It stays with the other build scripts.
@@ -98,17 +98,15 @@ class ReachTests(unittest.TestCase):
                 if module.get('full'):
                     self.assertIn('shared inputs', reason)
                 else:
-                    self.assertEqual(mode, 'cases')
+                    self.assertEqual(mode, 'core')
+                    self.assertNotIn('unknown reach', reason)
 
     def test_local_module_supplements_old_maps(self):
         path = 'rust/crates/xp-ffi/src/app/updates/manifest.rs'
-        mode, _, parts, _ = plan.select({path}, [{path: ['bookmarks']}, {}, plan.mapped_groups(COVERAGE)], 38,
-                                        machines=plan.MACHINES)
-        self.assertEqual(mode, 'cases')
-        names = set(parts['reachable'] + parts['guard'])
-        for group in ['bookmarks', 'fixture-upd-font-2-theme3', 'update/', 'web/']:
-            self.assertTrue(plan.inventory()[group] <= names)
-        self.assertTrue(parts['slice'])
+        maps = [{'other': ['bookmarks']}, {}, plan.mapped_groups(COVERAGE)]
+        _, reason, parts, _ = plan.select({path, 'other'}, maps, STEP)
+        self.assertEqual(reason, 'step')
+        self.assertFalse(parts['cover'])
 
 
 # These are host-only references inside otherwise shared source files.

@@ -187,8 +187,9 @@ class Readers:
             for ref in refs:
                 if ref == reader:
                     continue
-                if ref not in self.changed and line.lstrip().startswith(("# ", "//")):
-                    continue  # A comment does not import a reader.
+                if line.lstrip().startswith(("# ", "//")):
+                    if ref not in self.changed or (reader == file and ref.endswith(".md")):
+                        continue  # A comment neither imports a reader nor reads a document.
                 self.edges[ref].setdefault(reader, f"{file}:{number}")
 
     def sources(self, changed_lines):

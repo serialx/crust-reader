@@ -35,7 +35,7 @@ class Selection(unittest.TestCase):
         write("test/CMakeLists.txt", """cmake_minimum_required(VERSION 3.16)
 project(fixture NONE)
 enable_testing()
-foreach(name golden one two source old new right wrong folder suffix directdoc lock ignored)
+foreach(name golden one two source old new right wrong folder suffix directdoc comment lock ignored)
   add_test(NAME ${name} COMMAND python ${CMAKE_CURRENT_SOURCE_DIR}/${name}.py)
 endforeach()
 set_tests_properties(ignored PROPERTIES LABELS mutation)
@@ -62,12 +62,13 @@ add_test(NAME literal COMMAND python ${CMAKE_CURRENT_SOURCE_DIR}/direct.py)
         write("test/folder.py", "read_tree('assets/images')\n")
         write("test/suffix.py", "read_tree('assets/images', '*.md')\n")
         write("test/directdoc.py", "read('assets/images/guide.md')\n")
+        write("test/comment.py", "# See assets/images/guide.md and example.dat\n")
         write("test/lock.py", "import idiom_ratchet\n")
         write("old.dat", "rename me")
         write("rust/wrong/mod.rs", "unchanged")
         write("deleted.dat", "deleted")
         edits = ["test/image.golden", "test/helper.py", "src/layout.cpp", "rust/right/mod.rs",
-                 "assets/images/frame.bin", "assets/images/guide.md", "scripts/idiom.lock", "unread.txt"]
+                 "assets/images/frame.bin", "assets/images/guide.md", "example.dat", "scripts/idiom.lock", "unread.txt"]
         for path in edits:
             write(path, "before")
         commit()
@@ -112,6 +113,12 @@ add_test(NAME literal COMMAND python ${CMAKE_CURRENT_SOURCE_DIR}/direct.py)
             with self.subTest(file=file):
                 result = self.select(paths=["assets/images/" + file])
                 self.assertEqual([line.split(": ")[0] for line in result.splitlines()], names)
+
+    def test_comment_readers(self):
+        docs = self.select(paths=["assets/images/guide.md"])
+        self.assertIn("directdoc:", docs)
+        self.assertNotIn("comment:", docs)
+        self.assertIn("comment:", self.select(paths=["example.dat"]))
 
     def test_rename_and_no_reader(self):
         result = self.select()

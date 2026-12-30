@@ -12,7 +12,7 @@ import unittest
 import zlib
 from contextlib import redirect_stdout
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import call, patch
 
 import core_set
 import select_cases
@@ -468,19 +468,21 @@ void _start(void) {}
                 (root / 'firmware.bin').write_bytes(b'')
                 address = {name: a for a, (_, name) in core_set.functions(elf).items()}
 
-                def run(code, named=None, image=None, others=(), lanes=None):
+                def run(code, named=None, image=None, others=(), lanes=()):
                     records = root / 'records'
                     shutil.rmtree(records, ignore_errors=True)
                     records.mkdir()
                     (records / 'r.json').write_text(json.dumps(dict(
                         case='r', image=image or core_set.image(root), marks=packed(mask(*(address[n] for n in code))))))
-                    if lanes:
-                        (records / 'lane.json').write_text(json.dumps(lanes))
+                    for i, row in enumerate(lanes):
+                        (records / f'lane{i}.json').write_text(json.dumps(row))
                     args = core_set.argparse.Namespace(parent=commits[0], candidate=commits[1], elf=[elf, *others], records=[records],
                                                        plan=None, named=named)
                     with redirect_stdout(io.StringIO()) as out, \
-                            patch.object(core_set, 'HERE', root / 'test/ui_screens'):
+                            patch.object(core_set, 'HERE', root / 'test/ui_screens'), \
+                            patch.object(core_set.capture, 'sha', wraps=core_set.capture.sha) as sha:
                         failed = core_set.unreached(args)
+                    self.assertEqual(sha.call_args_list, [call(path) for path in args.elf])
                     return failed, out.getvalue()
 
                 # `kept` moved to another line and has the same text, so it is not listed.
@@ -514,13 +516,18 @@ void _start(void) {}
                                 str(lane / 'firmware.elf')], check=True, capture_output=True)
                 other = {name: a for a, (_, name) in core_set.functions(lane / 'firmware.elf').items()}
                 self.assertNotEqual(other, address)
-                lanes = dict(case='sleep/x', image=core_set.image(lane), marks=packed(mask(other['added'])))
-                failed, text = run(['caller', 'changed', 'shorter'], lanes=lanes)
+                lane_image = core_set.image(lane)
+                lanes = [dict(case=f'sleep/{i}', image=lane_image, marks=packed(mask(other['added'])))
+                         for i in range(3)]
+                failed, text = run(['caller', 'changed', 'shorter'], lanes=lanes[:1])
                 self.assertTrue(failed)
                 self.assertIn('0 of its other images, 1 of unknown images ignored', text)
-                failed, text = run(['caller', 'changed', 'shorter'], lanes=lanes, others=[lane / 'firmware.elf'])
+                failed, text = run(['caller', 'changed', 'shorter'], lanes=lanes[:1], others=[lane / 'firmware.elf'])
                 self.assertFalse(failed)
                 self.assertIn('1 of its other images, 0 of unknown', text)
+                failed, text = run(['caller', 'changed', 'shorter'], lanes=lanes, others=[lane / 'firmware.elf'])
+                self.assertFalse(failed)
+                self.assertIn('3 of its other images, 0 of unknown', text)
                 with self.assertRaisesRegex(ValueError, 'No record belongs to .*lane'):
                     run(['caller'], others=[lane / 'firmware.elf'])
                 with self.assertRaisesRegex(ValueError, 'No record belongs to the candidate'):

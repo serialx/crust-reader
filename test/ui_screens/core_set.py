@@ -935,7 +935,8 @@ def unreached(args):
     beside, elsewhere = 0, set()
     for other in others:
         rest = functions(other)
-        runs = [r for r in rows.values() if r['image']['firmware.elf'] == capture.sha(other)]
+        other_image = capture.sha(other)
+        runs = [r for r in rows.values() if r['image']['firmware.elf'] == other_image]
         if not runs:
             raise ValueError(f'No record belongs to {other}')
         ran = set().union(*map(finder(rest), map(marks, runs)))

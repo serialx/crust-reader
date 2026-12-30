@@ -10,6 +10,8 @@ struct Radio {
     answers: VecDeque<i32>,
     calls: Vec<(u32, u32)>,
     rows: u32,
+    last_used: bool,
+    attempted_row: bool,
 }
 
 impl EffectHost for Radio {
@@ -23,7 +25,15 @@ impl EffectHost for Radio {
             Call::ScanAppend | Call::HiddenAppend => self.rows += 1,
             Call::RowCount => return self.rows,
             Call::ScanFind => return u32::MAX,
-            Call::EntryReset | Call::ScanRead | Call::RowCredential => return 1,
+            Call::LastCredential => return self.last_used.into(),
+            Call::RowAttempted => return self.attempted_row.into(),
+            Call::CopyAutoCredential if self.rows > 0 => self.attempted_row = true,
+            Call::EntryReset => {
+                self.rows = 0;
+                self.attempted_row = false;
+                return 1;
+            }
+            Call::ScanRead | Call::RowCredential => return 1,
             Call::RowFlags => return u32::from(value == 0 && self.rows > 1),
             _ => {}
         }
@@ -156,5 +166,42 @@ fn scan_failure_at_or_after_five_seconds_is_final() {
         radio.poll(elapsed);
         radio.hidden_only();
         assert_eq!(radio.requests(), 1);
+    }
+}
+
+#[test]
+fn first_saved_network_gets_fifteen_seconds_each_visit_and_second_gets_seven() {
+    let mut radio = Radio {
+        last_used: true,
+        ..Radio::default()
+    };
+    for _ in 0..2 {
+        radio.enter();
+        radio.poll(7001);
+        assert_eq!(radio.published.phase, Phase::AutoConnecting as u8);
+        radio.poll(7999);
+        assert_eq!(radio.published.phase, Phase::AutoConnecting as u8);
+        radio.poll(1);
+        assert_eq!(radio.published.phase, Phase::Scanning as u8);
+
+        radio.answers.push_back(1);
+        radio.poll(0);
+        assert_eq!(radio.published.phase, Phase::AutoConnecting as u8);
+        radio.poll(7000);
+        assert_eq!(radio.published.phase, Phase::AutoConnecting as u8);
+        radio.poll(1);
+        assert_eq!(radio.published.phase, Phase::List as u8);
+
+        radio.run(
+            2,
+            Input {
+                released: model::CONFIRM,
+                ..Input::default()
+            },
+        );
+        radio.poll(15000);
+        assert_eq!(radio.published.phase, Phase::Connecting as u8);
+        radio.poll(1);
+        assert_eq!(radio.published.phase, Phase::Failed as u8);
     }
 }

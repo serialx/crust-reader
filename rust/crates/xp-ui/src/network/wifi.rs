@@ -197,6 +197,7 @@ impl State {
         self.requires_password = u8::from(has_password);
         self.used_saved = 1;
         self.automatic = 1;
+        self.reserved[1] = self.reserved[1].saturating_add(1);
         self.manual_list = 0;
         true
     }
@@ -223,7 +224,8 @@ impl State {
             1 => Operation::ErrorMissing,
             4 => Operation::ErrorGeneral,
             _ => {
-                let timeout = if self.automatic != 0 { 7000 } else { 15000 };
+                let later_auto_attempt = self.automatic != 0 && self.reserved[1] > 1;
+                let timeout = if later_auto_attempt { 7000 } else { 15000 };
                 if now.wrapping_sub(self.connection_at) <= timeout {
                     return Update::default();
                 }

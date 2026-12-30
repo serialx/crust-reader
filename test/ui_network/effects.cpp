@@ -696,6 +696,24 @@ int main() {
           record("state:" + std::to_string(int(a.state)));
           flush();
         }
+  for (uint32_t age : {7000u, 7001u}) {
+    start("wifi-connect-second-" + std::to_string(age));
+    WifiSelectionActivity a;
+    const bool automatic = true;
+    a.startWifiScan(automatic);
+    WiFi.scan = 2;
+    WiFi.rows = {{"alpha", -40, 1}, {"beta", -70, 1}};
+    WIFI_STORE.credentials = {{"alpha", "secret"}, {"beta", "secret"}};
+    a.processWifiScanResults();
+    nowMs = a.connectionStartTime + 15000;
+    a.checkConnectionStatus();
+    ++nowMs;
+    a.checkConnectionStatus();
+    nowMs = a.connectionStartTime + age;
+    a.checkConnectionStatus();
+    record("state:" + std::to_string(int(a.state)));
+    flush();
+  }
   for (int state : {7, 9})
     for (int selection : {0, 1})
       for (int button : {0, 1, 4, 5, 6, 7}) {

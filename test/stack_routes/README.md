@@ -151,8 +151,8 @@ the space left up to 6,656 B. The two labels for the same regular BMP fatal log
 may never exceed 8,384 B. No other loop route gets that exception. A failure
 returns a nonzero status. Check both reports even when the first one fails.
 
-Run `python3 test/stack_routes/test_routes.py` for the small regression tests,
-also registered as `stack_route_guards` in the default host suite. They cover
+Run `python3 test/stack_routes/test_routes.py` for the small regression tests.
+The default host suite runs them through `stack_routes`. They cover
 a folded tail behind a shared body, a deliberately oversized frame, a removed
 edge, an unknown indirect target and the reserve boundaries. The full ELF
 audit stays on demand.

@@ -338,6 +338,65 @@ jobs:
           HOST_TEST_LANE: ${{ github.event_name == 'workflow_dispatch' && 'full' || 'default' }}
         run: test/run_host_tests.sh "$HOST_TEST_LANE" build/test
 
+  release-image:
+    name: Audit release image (x3-x4)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v7
+        with:
+          version: "latest"
+          enable-cache: false
+
+      - name: Install PlatformIO Core
+        run: |
+          uv pip install --system -U https://github.com/pioarduino/platformio-core/archive/refs/tags/v6.1.19.zip
+          # platform-espressif32's builder/main.py imports these unconditionally; its own
+          # penv bootstrap (builder/penv_setup.py) is supposed to install them automatically
+          # but isn't picking them up reliably in this runner image, so pin them explicitly.
+          uv pip install --system -U "littlefs-python>=0.16.0" "fatfs-ng>=0.1.14" "pyyaml>=6.0.2" \
+            "rich-click>=1.8.6" "zopfli>=0.2.2" "intelhex>=2.3.0" "rich>=14.0.0" "urllib3<2" \
+            "cryptography>=45.0.3" "certifi>=2025.8.3" "ecdsa>=0.19.1" "bitstring>=4.3.1" \
+            "reedsolo>=1.5.3,<1.8" "esp-idf-size>=2.0.0" "esp-coredump>=1.14.0"
+
+      - name: Set up Rust
+        id: rust
+        uses: ./.github/actions/setup-rust-esp
+        with:
+          mcu: esp32c3
+
+      - name: Pin pioarduino core inside the platform penv
+        run: |
+          set -euo pipefail
+          # Envs with custom_sdkconfig run a nested `pio run` from
+          # ~/.platformio/penv. Keep that core on the same version as the outer core.
+          # See https://github.com/pioarduino/platform-espressif32/issues/529
+          pio pkg install -e "gh_release"
+          uv pip install --python ~/.platformio/penv/bin/python "pioarduino==6.1.19"
+          ~/.platformio/penv/bin/pio --version
+
+      - name: Build release firmware
+        run: pio run -e "gh_release" -j1
+
+      - name: Ensure patch is available
+        run: command -v patch || (sudo apt-get update && sudo apt-get install -y --no-install-recommends patch)
+
+      - name: Check the size budget and the stack bounds of the release image
+        id: audit
+        run: |
+          export PATH="$HOME/.platformio/packages/toolchain-riscv32-esp/bin:$PATH"
+          python3 scripts/firmware_size.py budget .pio/build/gh_release/firmware.bin
+          python3 test/stack_routes/audit.py --gh-release --elf .pio/build/gh_release/firmware.elf --out build/stack-gh-release
+
   # This job is used as the PR required actions check, allows for changes to other steps in the future without breaking
   # PR requirements.
   test-status:
@@ -347,6 +406,7 @@ jobs:
       - clang-format
       - cppcheck
       - unit-tests
+      - release-image
     if: always()
     runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-latest' || 'boat' }}
     steps:

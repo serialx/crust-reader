@@ -311,7 +311,8 @@ pub unsafe extern "C" fn xp_epub_test_loop(raw: *mut c_void) {
 }
 #[no_mangle]
 pub unsafe extern "C" fn xp_epub_test_loop_observe(raw: *mut c_void, out: *mut Observation) {
-    *out = (&*raw.cast::<EpubSession>()).model(|s| Observation {
+    let owner = &*raw.cast::<EpubSession>();
+    *out = owner.model(|s| Observation {
         radio_released: i32::from(s.facts.radio_released),
         idle_spine: s.idle_prewarm.spine,
         idle_page: s.idle_prewarm.page,
@@ -330,6 +331,9 @@ pub unsafe extern "C" fn xp_epub_test_loop_observe(raw: *mut c_void, out: *mut O
         orientation: i32::from(s.orientation),
         spine: s.current.spine,
     });
+    // Only the stalled final page fixture combines automatic turns and a failed build.
+    let expected = (*out).automatic != 0 && (*out).partial_failed == 0;
+    assert_eq!(owner.app_facts(false).prevent_sleep, u8::from(expected));
 }
 #[no_mangle]
 pub unsafe extern "C" fn xp_epub_test_loop_destroy(raw: *mut c_void) {

@@ -2396,7 +2396,7 @@
       "rust/crates/xp-ffi/src/app/epub/test_support/lifecycle.rs": {"exports": 8, "extern_c_fns": 11, "fn_fields": 11, "raw_fields": 4, "test_lines": 285, "unsafe": 22, "unsafe_fn_types": 11, "unsafe_functions": 11},
       "rust/crates/xp-ffi/src/app/epub/test_support/lifetime.rs": {"exports": 4, "extern_c_fns": 4, "fn_fields": 8, "raw_fields": 4, "test_lines": 135, "unsafe": 12, "unsafe_fn_types": 8, "unsafe_functions": 4},
       "rust/crates/xp-ffi/src/app/epub/test_support/link_text.rs": {"exports": 4, "extern_c_fns": 4, "raw_fields": 1, "test_lines": 56, "unsafe": 4, "unsafe_functions": 4},
-      "rust/crates/xp-ffi/src/app/epub/test_support/loop_owner.rs": {"exports": 4, "extern_c_fns": 10, "fn_fields": 35, "raw_fields": 5, "test_lines": 340, "unsafe": 45, "unsafe_fn_types": 35, "unsafe_functions": 10},
+      "rust/crates/xp-ffi/src/app/epub/test_support/loop_owner.rs": {"exports": 4, "extern_c_fns": 10, "fn_fields": 35, "raw_fields": 5, "test_lines": 343, "unsafe": 45, "unsafe_fn_types": 35, "unsafe_functions": 10},
       "rust/crates/xp-ffi/src/app/epub/test_support/menu.rs": {"exports": 12, "extern_c_fns": 18, "fn_fields": 29, "largest_block": 11, "raw_fields": 6, "test_lines": 298, "unsafe": 48, "unsafe_blocks": 1, "unsafe_fn_types": 29, "unsafe_functions": 18, "unsafe_lines": 1},
       "rust/crates/xp-ffi/src/app/epub/test_support/mod.rs": {"exports": 1, "extern_c_fns": 1, "fn_fields": 67, "raw_fields": 19, "test_lines": 238, "unsafe": 67, "unsafe_fn_types": 67},
       "rust/crates/xp-ffi/src/app/epub/test_support/navigation.rs": {"exports": 11, "extern_c_fns": 11, "test_lines": 159, "unsafe": 11, "unsafe_functions": 11},

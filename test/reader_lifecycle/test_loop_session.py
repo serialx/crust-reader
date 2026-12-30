@@ -202,7 +202,24 @@ def main():
     template = (HERE / 'loop_oracle.cpp').read_text()
     fixture = transformed_fixture(template)
     queue = (HERE / 'queued_turns.inc').read_text()
-    fixture = replace_once(fixture, 'int main() {', queue + '\nint main(int argc, char**) { if (argc > 1) return queuedTurns();')
+    queue += r'''
+static int stalledTurn() {
+  EpubReaderActivity reader;
+  reader.automaticPageTurnActive = true;
+  reader.section->partial = true;
+  reader.section->startOk = false;
+  reader.section->currentPage = reader.section->pageCount - 1;
+  loop_session::Bridge session(reader);
+  reader.loop();
+  XpEpubTestLoopObservation state{};
+  xp_epub_test_loop_observe(session.rust, &state);
+  assert(state.automatic && state.partial_failed);
+  return 0;
+}
+'''
+    fixture = replace_once(fixture, 'int main() {', queue + '''
+int main(int argc, char** argv) {
+  if (argc > 1) return std::string(argv[1]) == "stall" ? stalledTurn() : queuedTurns();''')
     paths = [HERE / name for name in ('loop_oracle.cpp', 'loop_session_fixture.h', 'loop_session_rust.inc',
                                      'overlay_actions_session_fixture.h', 'queued_turns.inc', 'test_loop_session.py')]
     paths.extend(sorted((ROOT / 'rust' / EPUB).rglob('*.rs')))
@@ -241,6 +258,7 @@ def main():
             binary = compile_fixture('candidate', fixture)
             queued = subprocess.check_output([str(binary), 'burst'])
             assert queued.count(b' turn 0 1') == 4 and queued.count(b' turn 1 1') == 5
+            subprocess.run([str(binary), 'stall'], check=True, stdout=subprocess.PIPE)
             candidate = capture('candidate', binary)
             assert candidate.returncode == 0, candidate.stderr.decode(errors='replace')
             actual_events, expected_events = reader_events(candidate.stdout), reader_events(expected)

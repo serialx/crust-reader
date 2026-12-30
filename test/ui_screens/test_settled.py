@@ -29,6 +29,15 @@ class SettlementTests(unittest.TestCase):
             settled.settle_tls(path, do)
         return [e['name'] for e in events]
 
+    def test_missing_trace_cannot_prove_a_quiet_screen(self):
+        from unittest.mock import MagicMock
+        run = MagicMock()
+        snapshot = (run / 'heaps' / 'tls.json')
+        for raw in (b'{"traced":false}', b'{"traced":true,"missing":1}'):
+            snapshot.read_bytes.return_value = raw
+            with self.assertRaisesRegex(ValueError, 'incomplete allocation trace'):
+                list(settled.blocks(run, 'tls'))
+
     def test_busy_and_unequal_probes_are_not_settled(self):
         marks = self.tls([(0, 10, True), (1, 10, True), (2, 10, False), (3, 20, False),
                           (4, 20, False), (5, 20, False)])

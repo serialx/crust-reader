@@ -4,6 +4,8 @@ import json
 
 def blocks(run, mark):
     snapshot = json.loads((run / 'heaps' / (mark + '.json')).read_bytes())
+    if not snapshot.get('traced') or snapshot.get('missing') != 0:
+        raise ValueError(f'{mark}: incomplete allocation trace')
     for region in snapshot['heaps']:
         if region['corrupt']:
             raise ValueError(f'{mark}: corrupt heap')

@@ -56,6 +56,7 @@ def run(board,pol,k,q,build):
    at('details',ok,'wait-log:Details bands=','wait:3');at('installed',ok,'wait:8')
  (q/'steps').write_text('\n'.join(seq)+'\n')
  cmd=[ID['cli'],'run',str(build),'--machine',board,'--qemu',str(Path(ID['qemu']).parent),'--sleep','off','--rtc','2026-01-01T09:00:00','--input-quiet','200','--timeout','90','--out',str(q/'run'),'--script',str(q/'steps'),'--qemu-arg=-plugin',f"--qemu-arg={ID['wire_plugin']},out={q}/wire.txt",'--wifi']
+ if k=='login':cmd.append('--trace')
  for p,target in assets:cmd+=['--put',str(p)+'='+target]
  with open(q/'stdout','w')as out,open(q/'stderr','w')as err:
   if k!='loopremove':rc=fault.run_with_breakpoint(cmd,build,q,out,err,K/'gdb-wrapper','wifi-scan')

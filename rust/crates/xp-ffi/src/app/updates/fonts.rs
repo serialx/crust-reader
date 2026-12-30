@@ -29,7 +29,7 @@ unsafe fn delete_files(name: &CStr) -> bool {
     }
     result
 }
-unsafe fn root(name: &CStr) -> *const c_char {
+unsafe fn root(name: &CStr, fallback: bool) -> *const c_char {
     let find = |p, w| {
         xp_core::font::registry::root(
             p,
@@ -40,7 +40,7 @@ unsafe fn root(name: &CStr) -> *const c_char {
         )
     };
     let r = find(name.as_ptr(), false);
-    if r.is_null() {
+    if fallback && r.is_null() {
         find(ptr::null(), true)
     } else {
         r
@@ -125,28 +125,30 @@ impl Screen {
         self.read_manifest(cat)?;
         let _guard = self.lock();
         for i in 0..cat.count {
-            let loan = &(*self.canvas.cast::<Content>()).catalogue;
+            let loan = self.catalogue();
             let mut f = loan.families[i];
             let name = loan.name(f.name);
-            f.installed = catalog::catalog(self.app.resources.font_owner.get().cast())
-                .families()
-                .iter()
-                .any(|v| v.name() == name);
-            if !f.installed {
+            let local = catalog::catalog(self.app.resources.font_owner.get().cast());
+            let Some(local) = local.find(name) else {
                 continue;
-            }
-            for j in 0..f.count {
-                let file = manifest::File::read(&loan.files, f.start + j);
-                let mut path = [0; 128];
-                xp_update_filename(
-                    root(name),
-                    name.as_ptr(),
-                    loan.name(file.name).as_ptr(),
-                    path.as_mut_ptr(),
-                );
-                if !xp_update_matches(path.as_ptr(), file.size) {
-                    f.update = true;
-                    break;
+            };
+            f.installed = true;
+            f.loose = local.loose && root(name, false).is_null();
+            // The manifest's bitmap files never update a vector family.
+            if !local.vector {
+                for j in 0..f.count {
+                    let file = manifest::File::read(&loan.files, f.start + j);
+                    let mut path = [0; 128];
+                    xp_update_filename(
+                        root(name, true),
+                        name.as_ptr(),
+                        loan.name(file.name).as_ptr(),
+                        path.as_mut_ptr(),
+                    );
+                    if !xp_update_matches(path.as_ptr(), file.size) {
+                        f.update = true;
+                        break;
+                    }
                 }
             }
             (*self.canvas.cast::<Content>())
@@ -261,6 +263,9 @@ impl Screen {
                 } else {
                     let index = self.catalogue().index(row);
                     let Some(f) = self.family(index) else { return };
+                    if f.loose {
+                        return self.wait();
+                    }
                     if f.installed && !f.update {
                         return self.confirm(STR_DELETE, self.catalogue().name(f.name).to_bytes());
                     }
@@ -279,35 +284,47 @@ impl Screen {
         }
     }
     pub(super) fn delete(&self, cancelled: bool) {
-        unsafe {
-            if !cancelled {
-                let i = self
-                    .catalogue()
-                    .index(self.model.with(|m| m.state.list.selected));
-                if let Some(f) = self.family(i) {
-                    let name = self.catalogue().name(f.name);
+        if !cancelled {
+            let i = self
+                .catalogue()
+                .index(self.model.with(|m| m.state.list.selected));
+            if let Some(f) = self.family(i) {
+                let name = self.catalogue().name(f.name);
+                let remaining = unsafe {
                     self.suspend(name);
-                    if delete_files(name) {
-                        {
-                            let _guard = self.app.render_lock();
-                            self.refresh()
-                        }
-                        self.status(i, false);
-                    } else {
-                        self.fail(c"Failed to delete font", c"")
+                    delete_files(name).then(|| {
+                        let _guard = self.app.render_lock();
+                        self.refresh();
+                        let local =
+                            catalog::catalog(self.app.resources.font_owner.get().cast()).find(name);
+                        (local.is_some(), local.is_some_and(|f| f.loose))
+                    })
+                };
+                if let Some((installed, loose)) = remaining {
+                    if loose {
+                        self.change(|data| data.catalogue.families[i as usize].loose = true);
                     }
+                    self.status(i, installed);
+                } else {
+                    let _guard = self.app.render_lock();
+                    self.model.with(|m| {
+                        // Retry reloads the list, even after a previous download.
+                        m.state.family_index = -1;
+                        m.state.service(Event::FontError, 0, 0);
+                    });
+                    self.set_error(c"Failed to delete font", c"")
                 }
             }
-            self.request(false)
         }
+        self.request(false)
     }
     #[inline(never)]
     fn download(&self, i: i32, f: Family) {
+        self.event(Event::FontBegin, i as u32, 0);
+        self.cancel.set(false);
+        self.wait();
+        self.release_caches();
         unsafe {
-            self.event(Event::FontBegin, i as u32, 0);
-            self.cancel.set(false);
-            self.wait();
-            self.release_caches();
             let cat = &mut *self.catalog.get();
             let loan = &(*self.canvas.cast::<Content>()).catalogue;
             let name = loan.name(f.name);
@@ -315,7 +332,7 @@ impl Screen {
             if !font_heap() {
                 return self.fail(self.translate(STR_MEMORY_ERROR), c"");
             }
-            if !xp_update_directory(root(name), name.as_ptr()) {
+            if !xp_update_directory(root(name, true), name.as_ptr()) {
                 return self.fail(c"Failed to create font directory", c"");
             }
             for j in 0..f.count {
@@ -324,7 +341,12 @@ impl Screen {
                 self.wait();
                 let mut path = [0; 128];
                 let part = loan.name(file.name);
-                xp_update_filename(root(name), name.as_ptr(), part.as_ptr(), path.as_mut_ptr());
+                xp_update_filename(
+                    root(name, true),
+                    name.as_ptr(),
+                    part.as_ptr(),
+                    path.as_mut_ptr(),
+                );
                 let mut crc = 0;
                 let status = if cat
                     .url

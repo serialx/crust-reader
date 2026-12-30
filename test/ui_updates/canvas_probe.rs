@@ -8,6 +8,9 @@ unsafe extern "C" fn prepare(
     seed: i32,
     group: i32,
 ) {
+    if seed == 0 && group == 0 && state.kind == FONTS && state.phase == font::FAMILIES {
+        check_loose_hint(*labels);
+    }
     let mut c = Content::new(*labels);
     let cat = &mut c.catalogue;
     cat.strings
@@ -20,8 +23,7 @@ unsafe extern "C" fn prepare(
         count: 2,
         total: 2048,
         mask: 1,
-        installed: false,
-        update: false,
+        ..Default::default()
     };
     cat.families.extend_from_slice(&[
         f,
@@ -49,6 +51,19 @@ unsafe extern "C" fn prepare(
     data.view
         .prepare(&data.catalogue, [c"2.1.0", c"9.9.9"], [5, 2]);
 }
+// Separate from the frozen canvas, which only knows folder families.
+unsafe fn check_loose_hint(labels: [*const c_char; 45]) {
+    let mut c = Content::new(labels);
+    c.catalogue.families.push(manifest::Family {
+        installed: true,
+        loose: true,
+        ..Default::default()
+    });
+    c.catalogue.filter(0);
+    let hints = c.view.chrome(&c.catalogue, 4, 0);
+    assert_eq!(CStr::from_ptr(hints[3]), c"");
+}
+
 #[no_mangle]
 unsafe extern "C" fn check_rows(canvas: Raw, indices: *const u32, n: usize, count: usize) -> bool {
     let d = &*canvas.cast::<Content>();

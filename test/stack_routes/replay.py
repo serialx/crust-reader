@@ -609,7 +609,7 @@ def shown_release_site(work, freed, direct, blocks):
 def function_references(functions, blocks, symbols):
     """Restore the missing objdump annotation for a page-aligned function pointer.
 
-    A zero low immediate disassembles as mv. Require a consecutive pair,
+    A zero low immediate disassembles as mv. Require a straight-line pair,
     the same register throughout, and agreement between nm and the linked graph.
     Keep the original disassembly for instruction and call-site checks.
     """
@@ -618,22 +618,64 @@ def function_references(functions, blocks, symbols):
         match = re.fullmatch(r"([0-9a-f]+000) [0-9a-f]+ [tTwW] (.+)", line)
         if match and functions.get(match[2], {}).get("address") == match[1]:
             targets[int(match[1], 16)] = f" # {match[1]} <{match[2]}>"
-    pair = re.compile(r"^([0-9a-f]+):[ \t]+([0-9a-f]{8})[ \t]+lui[ \t]+(\w+),0x([0-9a-f]{1,5})\n"
-                      r"([0-9a-f]+):[ \t]+([0-9a-f]{8})[ \t]+mv[ \t]+\3,\3$", re.M)
+    upper = re.compile(r"^([0-9a-f]+):[ \t]+([0-9a-f]{8})[ \t]+lui[ \t]+(\w+),0x([0-9a-f]{1,5})$", re.M)
+    instruction = re.compile(r"([0-9a-f]+):\s+([0-9a-f]{4}(?:[0-9a-f]{4})?)\s+([\w.]+)(?:\s+(.+))?")
+    registers = ("zero ra sp gp tp t0 t1 t2 s0 s1 a0 a1 a2 a3 a4 a5 a6 a7 "
+                 "s2 s3 s4 s5 s6 s7 s8 s9 s10 s11 t3 t4 t5 t6").split()
 
-    def annotate(match):
-        # A compressed move also prints as mv. Only accept LUI rd followed
-        # immediately by ADDI rd,rd,0, with the same nonzero destination.
-        pc, upper, _, high, next_pc, lower = match.groups()
-        address = int(high, 16) << 12
-        rd = (int(upper, 16) >> 7) & 31
-        if (not rd or int(next_pc, 16) != int(pc, 16) + 4
-                or int(upper, 16) != (address | rd << 7 | 0x37)
-                or int(lower, 16) != (rd << 15 | rd << 7 | 0x13)):
-            return match[0]
-        return match[0] + targets.get(address, "")
+    def transfer(op):
+        op = op.removeprefix("c.")
+        return op.startswith(("b", "j", ".")) or op in ("call", "tail", "ret", "mret", "sret", "uret", "ecall", "ebreak")
 
-    return {name: pair.sub(annotate, body) if "lui" in body and "mv" in body else body
+    def annotate(body):
+        # A scheduled argument setup may separate the words. Stop at a gap,
+        # a use or definition of rd, or an edge into or out of the sequence.
+        starts = {}
+        for match in upper.finditer(body):
+            pc, word, reg, high = match.groups()
+            address = int(high, 16) << 12
+            rd = (int(word, 16) >> 7) & 31
+            if (address in targets and rd and reg == registers[rd]
+                    and int(word, 16) == (address | rd << 7 | 0x37)):
+                starts[int(pc, 16)] = reg, rd, targets[address]
+        if not starts:
+            return body
+
+        lines = body.split("\n")
+        code = [instruction.fullmatch(line) for line in lines]
+        entries = set()
+        for row in code:
+            if row and transfer(row[3]) and row[4]:
+                # A direct target can follow a register, or # for a resolved jalr.
+                dest = re.search(r"(?:^|[,\s])(?:0x)?([0-9a-f]+)(?:\s+<|$)", row[4])
+                if dest:
+                    entries.add(int(dest[1], 16))
+        for i, row in enumerate(code):
+            if not row or (pc := int(row[1], 16)) not in starts:
+                continue
+            reg, rd, annotation = starts[pc]
+            aliases = {reg, f"x{rd}"}
+            if reg == "s0":
+                aliases.add("fp")
+            pc += 4
+            for j in range(i + 1, len(code)):
+                step = code[j]
+                if not step or int(step[1], 16) != pc or pc in entries or transfer(step[3]):
+                    break
+                word, op, args = step.groups()[1:]
+                if op == "mv" and args == f"{reg},{reg}":
+                    # An overlapping next PC contradicts a four-byte ADDI.
+                    if j + 1 < len(code) and code[j + 1] and int(code[j + 1][1], 16) < pc + 4:
+                        break
+                    if len(word) == 8 and int(word, 16) == (rd << 15 | rd << 7 | 0x13):
+                        lines[j] += annotation
+                    break
+                if aliases.intersection(re.findall(r"\w+", (args or "").partition("#")[0])):
+                    break
+                pc += len(word) // 2
+        return "\n".join(lines)
+
+    return {name: annotate(body) if "lui" in body and "mv" in body else body
             for name, body in blocks.items()}
 
 
@@ -776,7 +818,7 @@ def qualify(out, prefix, native=False, in_memory=False, locations=None):
             continue
         start = anon + "physicalRenderOperation(" if n.startswith("rustEpubResources(") else n.split("::{lambda")[0]
         visitor = one(start, "::_FUN(void*, PresentationRows&)")
-        require("<" + visitor + ">" in blocks[n], f"Missing visitor initializer in {n}")
+        require("<" + visitor + ">" in references[n], f"Missing visitor initializer in {n}")
         visitors[n] = visitor
 
     transfer = one("<xp_ffi::app::sleep_device::Device as xp_ui::boot::sleep::Host>::transfer")

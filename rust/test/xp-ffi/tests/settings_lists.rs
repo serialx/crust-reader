@@ -131,6 +131,21 @@ fn typed_preparation_matches_wire_output_and_failed_publication() {
     }
 }
 #[test]
+fn vancouver_shares_fixed_time_with_phoenix() {
+    use crust_app::settings::clock::zones::TABLE;
+
+    assert_eq!(TABLE.len(), 104);
+    let [pacific, fixed] = [&TABLE[3], &TABLE[5]];
+    assert_eq!([pacific.quarters, fixed.quarters], [-32, -28]);
+    assert_eq!(pacific.rule(0, &mut [0; 10]), c"PST8PDT,M3.2.0,M11.1.0");
+    assert_eq!(fixed.rule(0, &mut [0; 10]), c"MST7");
+    assert_eq!(
+        [pacific.name(), fixed.name()],
+        [c"Los Angeles", c"Phoenix / Vancouver"]
+    );
+}
+
+#[test]
 fn too_many_visible_rows_preserves_publication() {
     // The real timezone resource table is the longest list in this family.
     let count = u16::from(crust_app::settings::clock::zones::COUNT);

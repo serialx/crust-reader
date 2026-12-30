@@ -174,6 +174,24 @@ def font_progress(exe):
         assert actual == start + tail, (case, actual)
 
 
+def font_management(exe):
+    listing = 'fetch 0 19 0'
+    confirm = 'confirm'
+    delete = 'delete 0 ' + b'Installed'.hex()
+    expected = {
+        'ttf-folder': [listing, confirm],
+        'ttf-update-all': [listing, 'fetch 1 10 0', 'status 1 1'],
+        'ttf-loose': [listing],
+        'delete-loose': [listing, confirm, delete, 'status 0 1'],
+        'delete-retry': [listing, confirm, delete, listing],
+    }
+    for case, wanted in expected.items():
+        events = run(exe, case)
+        actual = [confirm if e.startswith('confirm ') else e for e in events
+                  if e.startswith(('fetch ', 'confirm ', 'delete ', 'status '))]
+        assert actual == wanted, (case, actual)
+
+
 def mutations(traces):
     def fault(case, mutation, source, replacement):
         text = '\n'.join(traces[case])
@@ -230,6 +248,7 @@ if __name__ == '__main__':
     with tempfile.TemporaryDirectory() as folder:
         exe = build(Path(folder), Path(sys.argv[1]).resolve().parent / 'deps')
         font_progress(exe)
+        font_management(exe)
         actual = exercise(exe, Path(sys.argv[2]) if len(sys.argv) > 2 else None)
     expected = (HERE / 'j5h.golden').read_text().splitlines()
     for old, new in zip(expected, actual, strict=True):

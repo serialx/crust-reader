@@ -8,6 +8,7 @@ thread_local! {
     pub static CANVAS: Cell<Raw>=const { Cell::new(ptr::null_mut()) };
     pub static CLOCK: Cell<u32> = const { Cell::new(0) };
     static CALLBACK: Cell<u32> = const { Cell::new(0) };
+    static DELETED: Cell<bool> = const { Cell::new(false) };
     static FILE: Cell<usize>=const {Cell::new(0)};
 }
 pub fn scenario(s: &[u8]) -> bool {
@@ -68,18 +69,53 @@ fn transfer(kind: u8) {
 }
 pub mod catalog {
     use super::*;
-    pub struct Installed;
-    impl Installed {
-        pub fn families(&self) -> &'static [&'static CStr] {
-            &[c"Installed", c"Partial", c"Newer"]
+    pub struct Local {
+        name: &'static CStr,
+        pub vector: bool,
+        pub loose: bool,
+    }
+    impl Local {
+        pub fn name(&self) -> &CStr {
+            self.name
         }
     }
-    pub trait Label {
-        fn name(&self) -> &CStr;
-    }
-    impl Label for &CStr {
-        fn name(&self) -> &CStr {
-            self
+    pub struct Installed;
+    impl Installed {
+        pub fn find(&self, name: &CStr) -> Option<&'static Local> {
+            self.families().iter().find(|f| f.name() == name)
+        }
+        pub fn families(&self) -> &'static [Local] {
+            const BITMAP: Local = Local {
+                name: c"Installed",
+                vector: false,
+                loose: false,
+            };
+            const VECTOR: Local = Local {
+                vector: true,
+                ..BITMAP
+            };
+            const LOOSE: Local = Local {
+                loose: true,
+                ..VECTOR
+            };
+            const NEWER: Local = Local {
+                name: c"Newer",
+                ..BITMAP
+            };
+            match CASE.get() {
+                b"ttf-folder" | b"ttf-update-all" => &[VECTOR, NEWER],
+                b"ttf-loose" => &[LOOSE],
+                b"delete-loose" if DELETED.get() => &[LOOSE],
+                _ if DELETED.get() => &[],
+                _ => &[
+                    BITMAP,
+                    Local {
+                        name: c"Partial",
+                        ..BITMAP
+                    },
+                    NEWER,
+                ],
+            }
         }
     }
     pub fn catalog(_: Raw) -> Installed {
@@ -91,7 +127,6 @@ pub mod catalog {
         }
     }
 }
-pub use catalog::Label;
 pub mod settings {
     pub struct NativeHost {
         pub app: &'static super::App,
@@ -187,8 +222,12 @@ pub fn font_get(s: &Screen, _: &[u8], path: &[u8], asset: bool) -> u32 {
     }
     0
 }
-pub fn root(_: &CStr) -> *const c_char {
-    c"/fonts".as_ptr()
+pub fn root(_: &CStr, fallback: bool) -> *const c_char {
+    if !fallback && (scenario(b"ttf-loose") || DELETED.get()) {
+        ptr::null()
+    } else {
+        c"/fonts".as_ptr()
+    }
 }
 #[no_mangle]
 extern "C" fn xp_update_directory(_: *const c_char, _: *const c_char) -> bool {
@@ -223,7 +262,9 @@ extern "C" fn xp_update_magic(_: *const c_char) -> bool {
 }
 pub fn delete_files(n: &CStr) -> bool {
     unsafe { borrowed(c"delete".as_ptr(), 0, n.as_ptr()) }
-    !scenario(b"delete-error")
+    let ok = !matches!(CASE.get(), b"delete-error" | b"delete-retry");
+    DELETED.set(ok);
+    ok
 }
 pub fn xp_update_cache_open(_: Raw) -> bool {
     !scenario(b"cache-error")

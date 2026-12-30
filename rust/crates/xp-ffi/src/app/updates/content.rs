@@ -172,19 +172,12 @@ impl View {
             2 => l[37],
             3 => l[30],
             5 => l[35],
-            4 if !c.indices.is_empty() => {
-                if c.update_all(selected) {
-                    l[38]
-                } else if c
-                    .families
-                    .get(c.index(selected) as usize)
-                    .is_some_and(|f| f.installed && !f.update)
-                {
-                    l[12]
-                } else {
-                    l[15]
-                }
-            }
+            4 if !c.indices.is_empty() => match c.families.get(c.index(selected) as usize) {
+                Some(f) if f.loose => empty,
+                Some(f) if f.installed && !f.update => l[12],
+                _ if c.update_all(selected) => l[38],
+                _ => l[15],
+            },
             _ => empty,
         };
         if matches!(kind, 2 | 3) || (kind == 4 && !self.rows.is_empty()) {
@@ -353,8 +346,7 @@ impl Content {
             count: 2,
             total: 2048,
             mask: 1,
-            installed: false,
-            update: false,
+            ..Default::default()
         };
         c.families.reserve_exact(2);
         c.families.extend_from_slice(&[

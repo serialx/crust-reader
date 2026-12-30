@@ -16,6 +16,7 @@ pub(super) struct Family {
     pub mask: u32,
     pub installed: bool,
     pub update: bool,
+    pub loose: bool,
 }
 #[repr(C)]
 #[derive(Default, Copy, Clone)]

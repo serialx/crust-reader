@@ -522,7 +522,7 @@ app/sleep_device/rows tag displayed function-address 8960ae0f46a39481
 app/startup loan version C-static f14107fd32184320
 app/transfer/paint loan bytes translation 6475dbb477af7552
 app/updates/content loan label translation 5a0b3500df56121d
-app/updates/fonts loan fetch translation 1c96a3d30f867130
+app/updates/fonts loan fetch translation b3c0a252cf532703
 app/updates/mod loan name table b9e7a22145b0e28e
 app/updates/mod loan translate translation dabfb26a4356fc29
 app/usb loan paint table 3b27ffb854882880

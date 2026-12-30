@@ -581,6 +581,8 @@ Use supported variants only. Include new families as they are added.
 **Coverage core set.** A unit takes its affected screens from the selector's
 `# mapped: GROUP N` notes. The counts add no cases to a step. The maps
 also explain unknown and shared paths.
+Use `select_cases.py BASE HEAD STEP --mapped --machines x3` for these notes
+without generating a step plan.
 
 In its recording the [core set](../../test/ui_screens/README.md#coverage-core-set)
 covers each function reached by capture.py in at least three cases (or as

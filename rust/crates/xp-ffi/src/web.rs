@@ -51,6 +51,7 @@ pub(crate) fn address(ap: bool, output: &mut [u8]) -> usize {
 
 // Web file-route policy; synchronous transport and HAL leaves are supplied by C++.
 use crate::system_items::hidden_name as hidden;
+use crate::web_jobs::paths::fat_segment;
 use alloc::vec::Vec;
 use core::ffi::{c_char, c_void};
 
@@ -355,11 +356,12 @@ impl Request<'_> {
             self.send(400, b"Invalid path");
             return Ok(());
         }
-        if path.name().starts_with(b".") || self.sensitive(&path) {
+        let (name, dot) = fat_segment(path.name());
+        if dot || self.sensitive(&path) {
             self.send(403, b"Cannot access system files");
             return Ok(());
         }
-        if hidden(path.name()) {
+        if hidden(name) {
             self.send(403, b"Cannot access protected items");
             return Ok(());
         }
@@ -616,7 +618,7 @@ impl Request<'_> {
     fn delete_item(&self, path: Text, failures: &mut Text) -> Result<()> {
         let failure: Option<&[u8]> = if path.bytes() == b"/" {
             Some(b" (cannot delete root); ")
-        } else if self.sensitive(&path) || hidden(path.name()) {
+        } else if self.sensitive(&path) || hidden(fat_segment(path.name()).0) {
             Some(b" (protected file); ")
         } else if self.fs(Io::Exists, 0, &path) == 0 {
             Some(b" (not found); ")
@@ -724,7 +726,8 @@ impl Request<'_> {
     }
 }
 fn protected(name: &[u8]) -> bool {
-    name.starts_with(b".") || hidden(name)
+    let (opened, dot) = fat_segment(name);
+    dot || hidden(opened)
 }
 fn safe(name: &[u8]) -> bool {
     !name.is_empty()

@@ -462,6 +462,8 @@ add_test(NAME replay_ownership_layers COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURR
 add_test(NAME replay_ownership_xtc COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/replay_ownership/p20/check.py)
 
 if(APPLE)
+  add_test(NAME shipping_card_compare COMMAND ${Python3_EXECUTABLE}
+    ${CMAKE_CURRENT_SOURCE_DIR}/../rust/crates/crust-sim/card_test.py)
   add_library(shipping_card STATIC ../rust/crates/crust-sim/native/card.cpp)
   target_link_libraries(shipping_card PRIVATE shipping_sdfat)
   target_include_directories(shipping_card PRIVATE ../rust/crates/xp-ffi/include)

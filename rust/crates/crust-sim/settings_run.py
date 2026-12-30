@@ -6,6 +6,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+import card
 import ledger
 import wire
 
@@ -129,7 +130,7 @@ def drive(args, name, parts, root, run, busy, initial, final, seed):
     if args.replay:
         pictures(run, events, log)
     ledger.verify_card(image, parts["card"])
-    subprocess.run(["cmp", image, final], check=True)
+    card.compare_images(image, final)
     print(name, "complete", report, flush=True)
 
 

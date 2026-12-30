@@ -34,7 +34,7 @@ Several activities can call the same transport.
   for these callers. No ALPN or explicit session restoration. TLS can stay
   open across HTTP requests. A failed handshake after TCP success gets a
   fresh TLS 1.2 attempt unless cancelled. DNS and initial TCP failures do
-  not. `platformio.ini:81-123` and `scripts/patch_wolfssl.py:7-28,77-105`
+  not. `platformio.ini:81-124` and `scripts/patch_wolfssl.py:7-28,77-105`
   supply the client build settings and buffer patches.
 * [ClientHello captures](hello.json) show legacy 0303, offered 0304/0303,
   X25519 initial share, groups 0019/0018/0017/001d/0015/0100,

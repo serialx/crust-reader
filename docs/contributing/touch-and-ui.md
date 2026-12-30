@@ -155,5 +155,5 @@ before experimenting with a profile.
 
 Check the profile's flash mode, device flags, board dependencies and
 logging options. The shared C3 build enables both device profiles
-(`platformio.ini:346-347`). Button tests exercise common actions. Check
+(`platformio.ini:363-364`). Button tests exercise common actions. Check
 touch zones and gestures on a touch device when scheduled.

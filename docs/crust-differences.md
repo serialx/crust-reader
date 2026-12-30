@@ -407,6 +407,50 @@ for them. In each case, 2.1.0-crust.10 now follows CrossPoint 2.1.0.
   words stayed selected and the hint still said **Look Up**. The cursor
   now rests on one word and the hint says **Select**.
 
+## CrossPoint repairs after 2.1.0
+
+CrossPoint made these repairs after 2.1.0. Crust includes them after
+`2.1.0-crust.10`. In these cases Crust follows the later CrossPoint
+behavior instead of CrossPoint 2.1.0.
+
+- **Automatic page turn.** The reader stays awake while pages turn
+  automatically. The sleep timer starts again when turning stops, even
+  if the reader gets stuck loading the rest of a chapter (19468929).
+- **Wi-Fi scan.** If the radio refuses a scan just after a failed
+  connection, Crust tries again up to three times. Scanning can take
+  about two seconds longer (e0f8fa18).
+- **Wi-Fi connection.** On each visit to Wi-Fi, the first saved network
+  gets 15 seconds to connect. Later automatic attempts get seven seconds
+  each. Manual connections still get 15 seconds (665c2ec2).
+- **End-of-book menu.** While the next-book menu is open, a short press
+  of **Power** assigned to **Footnotes** or **Create clipping** leaves
+  the menu in control (5532bb74).
+- **SD fonts.** The `cjk` preset now includes U+3200 through U+32FF.
+  Convert the font again to include characters such as ㈱, ㉑ and ㋐
+  if the original font has them (b9de0a5d).
+- **Manage Fonts.** A TTF family with the same name as a downloadable
+  font appears as installed and is skipped during updates. Crust asks
+  before deleting a family folder and leaves loose files alone. After
+  a failed deletion, **Retry** reloads the list (36db3175).
+- **System folders.** The web file manager, WebDAV and the Library ignore
+  letter case when checking `XTCache` and `System Volume Information`.
+  The file manager also checks the name without leading spaces or trailing
+  spaces and dots. Books in those folders disappear from the Library on
+  its next scan (8be00a4d).
+- **Browser uploads.** If the browser refuses to open a WebSocket, the
+  Files page retries the upload over HTTP and uses HTTP for the rest of
+  the batch. You can cancel the retry (c23953ee).
+- **Reading position.** When Crust opens an EPUB, text, Markdown or XTC
+  book and cannot read the saved position, it keeps the existing file
+  until you move and the new position saves successfully (56663886).
+- **Time zones.** Vancouver now appears with Phoenix at fixed UTC−7.
+  An earlier **Los Angeles / Vancouver** selection still follows Los
+  Angeles daylight saving time. Choose **Phoenix / Vancouver** for
+  fixed UTC−7 (8e1067ac).
+- **Bluetooth.** Pairing another remote no longer erases the first
+  remote’s keys. If a remote already lost its keys, pair it again
+  (82bb8a3c).
+
 ## Rust and C++
 
 The rewrite is gradual. The [Rust crates](../rust/crates/) divide the work as follows.

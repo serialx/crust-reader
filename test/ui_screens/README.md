@@ -284,7 +284,7 @@ The historical screen recordings used the executables below.
 | eink-qemu 0.9.1, source `133cc53021735c5b48558f72a0a3fc2b4ab92887` | `af12104e0fcd1c9ee22fd7e1db5c9085cde212f50843975cbcb5973a15fa91f7` |
 | QEMU 11.1.2, `v11.1.2-304-gcae7e68ef0` | `7b3d85928d792b1a64adcd550f378a34297c2b30516fb7b50586872ee058bad9` |
 
-The [tracked `ui_oracle` profile](../../platformio.ini#L971) extends `default`
+The [tracked `ui_oracle` profile](../../platformio.ini#L974) extends `default`
 with the full matrix fixtures and SSD1677 refresh logging. It detects X3/X4
 at runtime. Settings, About and Boot show the fixed version string from the
 reference captures. Keep that value when comparing images. Check that
@@ -747,7 +747,8 @@ additional local scripts, includes and external runner fixtures separately.
 
 - Root, docs, .agents and scripts Markdown files are outside the native
   source filter and build hooks in [platformio.ini](../../platformio.ini#L11)
-  lines 11, 144–159 and 820–893. [HTML generation](../../scripts/build_html.py#L16)
+  lines 11, 146–164, 838–840, 861–863, 884–886, 908–911 and 976–986.
+  [HTML generation](../../scripts/build_html.py#L16)
   lines 16–19 and 204–212 takes web assets from src. The
   [translation scan](../../scripts/gen_i18n.py#L284) lines 284–301 takes
   C, C++, headers and Rust under src, lib and rust/crates. It can read

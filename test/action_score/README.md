@@ -1,5 +1,7 @@
 # X3 action scoreboard
 
+The default host lane runs the scoreboard tests as `action_score`.
+
 Use a fresh APFS directory on an Apple Silicon Mac. The observer needs the
 pinned eink-qemu 0.12.0 CLI, QEMU with local clock symbols and plugin headers,
 cc, nm, pkg-config, GLib headers and riscv32-esp-elf-nm. Use the host Python

@@ -1,13 +1,22 @@
 """Complete TXT/Markdown/protection loads and the shared query cap."""
+import argparse
 import json
 import shutil
 import struct
+from pathlib import Path
 from evidence_directory import evidence_directory
 from test_book_load import ROOT, QUERY_CAP, build, capture, healthy_load_trace, persisted_files, restore, values
 
 
 def main(output):
-    binary, command, _ = build(output)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--build-dir', type=Path)
+    args = parser.parse_args()
+    if args.build_dir:
+        binary = args.build_dir.resolve() / 'oracle'
+        command = json.loads((args.build_dir / 'command.json').read_text())
+    else:
+        binary, command, _ = build(output)
     results = []
 
     def pair(case, path, seed, stage, build_missing=True, skip=0, env=None):

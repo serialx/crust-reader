@@ -10,6 +10,8 @@
 
 #include "session_fixture.h"
 
+enum class Fault { None, FreeHeap, RawContact, Framebuffer };
+static Fault fault = Fault::None;
 static unsigned modelDepth;
 static bool publishing;
 static unsigned publicationStep, publicationCount;
@@ -82,7 +84,7 @@ struct {
   size_t free = 32768, block = 16384;
   size_t getFreeHeap() const {
     event("free", free);
-    return free;
+    return fault == Fault::FreeHeap ? 100000 : free;
   }
   size_t getMaxAllocHeap() const {
     event("block", block);
@@ -106,7 +108,7 @@ struct GfxRenderer {
   uint32_t loans = 0;
   bool hasFrameBuffer() const {
     event("framebuffer", framebuffer);
-    return framebuffer;
+    return fault == Fault::Framebuffer || framebuffer;
   }
   uint32_t frameBufferLoanCount() const {
     event("loans", loans);
@@ -130,7 +132,7 @@ struct MappedInputManager {
 static bool rawContact = false;
 bool buttonContactClosed() {
   event("raw", rawContact);
-  return rawContact;
+  return fault != Fault::RawContact && rawContact;
 }
 struct Section {
   bool building = true, complete = false, ok = true, loan = false;
@@ -186,7 +188,19 @@ struct BuildFixture {
 };
 static BuildFixture* activeFixture;
 #include "build_session_rust.inc"
-int main() {
+int main(int argc, char** argv) {
+  if (argc > 2) return 2;
+  if (argc == 2) {
+    if (!std::strcmp(argv[1], "free-heap")) {
+      fault = Fault::FreeHeap;
+    } else if (!std::strcmp(argv[1], "raw-contact")) {
+      fault = Fault::RawContact;
+    } else if (!std::strcmp(argv[1], "framebuffer")) {
+      fault = Fault::Framebuffer;
+    } else {
+      return 2;
+    }
+  }
   for (int pattern = 0; pattern < 8; ++pattern) {
     for (int release = 0; release < 3; ++release) {
       for (int released = 0; released < 2; ++released) {

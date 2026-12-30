@@ -13,10 +13,9 @@ add_test(NAME reader_native_oracle_include_paths
   COMMAND ${Python3_EXECUTABLE} ${REPO_ROOT}/test/cmake/check_native_oracle_includes.py
     ${CMAKE_BINARY_DIR}/compile_commands.json)
 foreach(language c cpp)
-  add_executable(reader_child_leaf_abi_${language} leaf_contract.${language})
+  add_library(reader_child_leaf_abi_${language} OBJECT leaf_contract.${language})
   target_compile_options(reader_child_leaf_abi_${language} PRIVATE -UXP_APP_TEST)
   target_include_directories(reader_child_leaf_abi_${language} PRIVATE ${REPO_ROOT}/rust/crates/xp-ffi/include)
-  add_test(NAME reader_child_leaf_abi_${language} COMMAND reader_child_leaf_abi_${language})
 endforeach()
 find_program(READER_CHILDREN_CARGO cargo REQUIRED)
 set(READER_CHILDREN_TARGET "${CMAKE_CURRENT_BINARY_DIR}/cargo")

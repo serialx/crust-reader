@@ -269,8 +269,14 @@ def main(output):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--success-only', action='store_true',
                         help='CTest success matrix; omit for the full physical-fault campaign')
+    parser.add_argument('--build-dir', type=Path)
     args = parser.parse_args()
-    binary, command, source = build(output)
+    if args.build_dir:
+        args.build_dir = args.build_dir.resolve()
+        args.build_dir.mkdir(parents=True, exist_ok=True)
+    binary, command, source = build(args.build_dir or output)
+    if args.build_dir:
+        (args.build_dir / 'command.json').write_text(json.dumps(command))
     cases = []
     for path in sorted((ROOT / 'test/epubs').glob('*.epub')):
         with zipfile.ZipFile(path) as archive:

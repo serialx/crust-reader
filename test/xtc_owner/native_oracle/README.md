@@ -2,7 +2,7 @@
 
 `parent-results.txt.gz` records 4,490 outputs from the unchanged native parser at
 516386af. Each row pins its synthetic input hash, output length and SHA-256, and
-physical operation count. `provenance.json` pins the actual capture sources.
+physical operation count. `provenance.json` records the actual capture sources.
 `run.py` compares the dormant/active resource owner against these immutable
 expectations; ordinary tests never regenerate them. No allocation-profile value
 is part of an expected output.

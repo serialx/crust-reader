@@ -117,6 +117,12 @@ def main():
             (work / 'render.rs').write_text(production)
             baseline_flags = rust_link_flags()
 
+            def run(case, executable, lifetime):
+                command = [str(executable)] + (['--lifetime'] if lifetime else [])
+                result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+                (work / (case + '.run.log')).write_bytes(result.stdout + result.stderr)
+                return result
+
             def compile_run(case, native_source=native, archive=None, lifetime=False):
                 source = work / (case + '.cpp')
                 source.write_text(fixture(native_source))
@@ -129,10 +135,7 @@ def main():
                 built = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
                 (work / (case + '.compile.log')).write_bytes(built.stdout + built.stderr)
                 assert built.returncode == 0, (case, 'compile failure is not mutant rejection', built.stderr.decode(errors='replace'))
-                command = [str(executable)] + (['--lifetime'] if lifetime else [])
-                result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-                (work / (case + '.run.log')).write_bytes(result.stdout + result.stderr)
-                return result
+                return run(case, executable, lifetime)
 
             baseline = compile_run('baseline')
             assert baseline.returncode == 0, baseline.stderr.decode(errors='replace')
@@ -140,7 +143,7 @@ def main():
                 for index, (actual, original) in enumerate(zip(baseline.stdout.splitlines(), expected.splitlines()), 1):
                     assert actual == original, (index, original, actual)
                 raise AssertionError(('trace length differs', len(expected), len(baseline.stdout)))
-            lifetime = compile_run('lifetime', lifetime=True)
+            lifetime = run('lifetime', work / 'baseline', lifetime=True)
             assert lifetime.returncode == 0, lifetime.stderr.decode(errors='replace')
             print(json.dumps({
                 'test_name': name, 'cases': 5120, 'trace_lines': expected_lines, 'trace_bytes': len(expected),
@@ -202,6 +205,11 @@ def main():
                                   'replacement_count': 1, 'original_source_sha256': digest(native.encode()),
                                   'mutant_source_sha256': digest(wrong_native.encode()), 'returncode': wrong.returncode,
                                   'stderr_sha256': digest(wrong.stderr)}), flush=True)
+
+            # The page loan check builds the same Rust features in both strip modes.
+            if positive_only() and args.mode == 'on':
+                print(f'{name}: 5120 exact cases; native lifetime passed')
+                return
 
             copied_repo = work / 'source'
             copied_rust = copied_repo / 'rust'

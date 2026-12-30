@@ -145,7 +145,9 @@ reader appears. The readers of the counter lock are the tests that name
 its number of tests, the later commits, the changed files, and each rerun
 test with its result. This exception shortens the default host lane and
 no other check. It holds for a unit. A join and the batch tier run the
-whole lane on their last commit. The accepted cost: a reader that the
+whole lane on their last commit. They set `CCACHE_NODIRECT=1` for both the
+build and CTest as explained on [the lane page](../../test/host-test-lanes.md).
+The accepted cost: a reader that the
 search did not find fails one step later, at the join.
 
 The default lane excludes the mutation lane

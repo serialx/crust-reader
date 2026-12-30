@@ -396,6 +396,7 @@ supplement, exercise and lane records. Pass each recorded ELF to
 [core_set.py](core_set.py) so it can match the image hashes.
 
 ```sh
+python3.13 test/ui_screens/select_cases.py PARENT CANDIDATE 71 --mapped --machines x3
 python3 test/ui_screens/core_set.py reach PARENT CANDIDATE RECORDS LANES \
   --elf UI/firmware.elf --elf SLEEP/firmware.elf --elf LOOP/firmware.elf > REACH
 python3 test/ui_screens/select_cases.py PARENT CANDIDATE 71 \
@@ -437,6 +438,9 @@ Maps from both revisions and the planning checkout explain unknown or
 shared paths. Each `# mapped: GROUP N` note gives the number of cases in
 that group on the planned machines. A group with no case there gets a
 separate note. These notes add no cases.
+
+Use `--mapped` in a unit to print just the reason, machines and group notes.
+It needs the step argument but uses neither the step number nor any recordings or sets.
 
 The full matrix runs before each release or RC with `--full REASON`.
 Its `reachable` section includes every inventory case outside the guards.
@@ -557,7 +561,9 @@ it. It does not mean that a check looked at the result. The prefixed supplement
 families have their own short list, the [lane cases](#lane-cases). Release and RC
 qualification runs the full matrix.
 
-**Record and derive.** Use the image of the last confirmed step. The recording
+**Record and derive.** Derive the sets from the recordings of the last
+qualified release. If you make a recording just for this purpose, use
+the image of that release. The recording
 is one run of the capture.py matrix, on X3 unless `--machines` names X4. Keep the records folder (about 60 MB)
 until the next recording.
 
@@ -760,9 +766,18 @@ a new module file still needs review. Module references to `app/` are
 relative to `rust/crates/xp-ffi/src/`. A shared input and an unknown path
 are separate reasons for the core set.
 
-[The host-only list](select_cases.py) suppresses only the unknown-path
-diagnostic. It cannot subtract guards, coverage witnesses or required
-host checks. These rules assume the checked-in build and the
+[The host-only list](select_cases.py) suppresses the unknown-path
+diagnostic and lifts the requirement for reach and cost tables. It cannot
+subtract guards, coverage witnesses or required host checks.
+
+Under `test/`, only sources named by the firmware build or included
+directly or indirectly by firmware sources need the tables. This includes
+the oracle inputs, `test/ui_screens/firmware/` and the paths checked by
+[test_reach.py](test_reach.py). For example, [sdfont.rs](../../rust/crates/xp-ffi/src/sdfont.rs#L2)
+lines 2–3 includes `test/sdfont_legacy/load.rs` without a guard.
+Other test paths can still appear as unknown or shared inputs.
+
+These rules assume the checked-in build and the
 [documented oracle profile](#local-activity-entry-fixtures). Review any
 additional local scripts, includes and external runner fixtures separately.
 

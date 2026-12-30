@@ -9,6 +9,13 @@ For a reduced local run only, configure with `-DCRUST_TEST_ALLOW_NO_PILLOW=ON`
 to register `ui_theme_repeats` when Pillow is missing. This omits the
 rest of the UI tool tests. Leave the option off in CI.
 
+For the whole lane, use a Python with Pillow and pyelftools and keep the
+same `PYTHONPATH` at configure time and at run time. Put the RV32 binutils
+on `PATH` for `firmware_size`. Install Node.js for `webui_plugin_navigation`
+and provide the mbedTLS sources for `settings_store_oracle`. When CMake
+disables a test for a missing tool, CTest names it under “The following
+tests did not run”.
+
 The default and full lanes check the license in the SDK's nested Lucide submodule.
 With `freeink-sdk` initialized, replace `/absolute/path/to/lucide` with a local
 Lucide checkout containing the pinned commit and run this offline from the repository root.
@@ -35,6 +42,9 @@ python3 test/select_tests.py BASE HEAD --build build/test --ctest
 ```
 
 The selector follows file readers and adds tests from [the history map](select_map.tsv).
+A program that names only a folder counts as a reader of Markdown files
+in it only if the program also contains `.md`. A reference in a program
+line starting with `# ` or `//` does not select a changed Markdown file.
 It can miss a tree walk, a path assembled at run time or a dependency through
 a linked archive. Use `--also NAME ...` for card tests and `--failed FILE`
 for previous failures, one name per line. Use the same options for all

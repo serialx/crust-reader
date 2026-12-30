@@ -5,7 +5,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from functools import partial
 from pathlib import Path
 from unittest.mock import patch
@@ -210,6 +210,41 @@ class SelectionTests(unittest.TestCase):
                          [f'# mapped: {g} {len(core_set.on(self.index[g], ["x3"]))}' for g in ('clock', 'files')])
         self.assertEqual(sections, output([])[1])
 
+    def planner(self, path, *options, groups=(), step=STEP):
+        out, err = io.StringIO(), io.StringIO()
+        with patch.object(sys, 'argv', ['select_cases.py', 'HEAD', 'HEAD', str(step), *options]), \
+                patch.object(plan, 'git', side_effect=lambda cmd, *_: path + '\0' if cmd == 'diff' else 'HEAD'), \
+                patch.object(plan, 'coverage', return_value={path: groups}), redirect_stdout(out), redirect_stderr(err):
+            try:
+                plan.main()
+            except SystemExit as exc:
+                self.assertEqual(out.getvalue(), '')
+                self.assertEqual(exc.code, 2)
+        return out.getvalue(), err.getvalue()
+
+    def test_mapped_only_without_records_or_current_sets(self):
+        path = 'src/changed.cpp'
+        groups = ['files', 'sleep-png-x4']
+        for machines in (['x3'], ['x3', 'x4']):
+            _, reason, _, notes = plan.select({path}, [{path: groups}], STEP, machines=machines)
+            out, err = self.planner(path, '--mapped', '--machines', *machines, groups=groups, step=999)
+            self.assertFalse(err)
+            self.assertEqual(out.splitlines(), ['mapped ' + reason, '# Base machines: ' + ' '.join(machines),
+                             *['# ' + n for n in notes if n.startswith(('mapped:', 'changed file,'))]])
+        self.assertIn('source changes need --reach and --costs', self.planner(path, groups=groups)[1])
+        for option in ('--reach', '--costs', '--wanted', '--full', '--sd-ui'):
+            self.assertIn('--mapped cannot be combined', self.planner(path, '--mapped', option, 'file')[1])
+
+    def test_only_firmware_sources_need_records(self):
+        out, err = self.planner('test/xtc_parser/XtcParserTest.cpp')
+        self.assertFalse(err)
+        self.assertIn('core unknown reach:', out)
+        for path in ('src/util/PluginEventIo.cpp', 'src/sync/SyncText.inc', 'rust/crates/xp-ffi/src/sdfont.rs',
+                     'test/sdfont_legacy/load.rs', 'test/ui_screens/firmware/UiOracleEntry.cpp',
+                     'test/ui_updates/UiUpdateOracle.cpp'):
+            with self.subTest(path=path):
+                self.assertIn('source changes need --reach and --costs', self.planner(path)[1])
+
     def test_group_without_an_x3_case_is_reported(self):
         maps = [{'f': ['sleep-png-x4', 'files']}, {}]
         _, _, _, notes = plan.select({'f'}, maps, STEP)
@@ -217,8 +252,9 @@ class SelectionTests(unittest.TestCase):
         self.assertFalse(any('no case' in n for n in select_both({'f'}, maps, STEP)[3]))
 
     def test_cli_failures(self):
-        for rev, step in [('no-such-cut2-revision', '1'), ('HEAD', '-1'), ('HEAD', 'oops')]:
-            result = subprocess.run([sys.executable, '-B', plan.__file__, rev, 'HEAD', step],
+        for rev, step, *options in [('no-such-cut2-revision', '1'), ('no-such-cut2-revision', '1', '--mapped'),
+                                    ('HEAD', '-1'), ('HEAD', 'oops')]:
+            result = subprocess.run([sys.executable, '-B', plan.__file__, rev, 'HEAD', step, *options],
                                     capture_output=True, text=True)
             self.assertEqual(result.returncode, 2)
             self.assertFalse(result.stdout)

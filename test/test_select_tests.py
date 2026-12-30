@@ -35,10 +35,12 @@ class Selection(unittest.TestCase):
         write("test/CMakeLists.txt", """cmake_minimum_required(VERSION 3.16)
 project(fixture NONE)
 enable_testing()
-foreach(name golden one two source old new right wrong folder lock ignored)
+foreach(name golden one two source old new right wrong folder suffix directdoc comment lock ignored)
   add_test(NAME ${name} COMMAND python ${CMAKE_CURRENT_SOURCE_DIR}/${name}.py)
 endforeach()
 set_tests_properties(ignored PROPERTIES LABELS mutation)
+add_test(NAME optional COMMAND python optional.py)
+set_tests_properties(optional PROPERTIES DISABLED TRUE)
 add_custom_command(OUTPUT bin/probe lib.a data.bin COMMAND ${CMAKE_COMMAND} -E true)
 add_custom_target(outputs DEPENDS bin/probe lib.a data.bin)
 add_test(NAME binary.test COMMAND ${CMAKE_BINARY_DIR}/bin/probe --archive=${CMAKE_BINARY_DIR}/lib.a
@@ -60,12 +62,15 @@ add_test(NAME literal COMMAND python ${CMAKE_CURRENT_SOURCE_DIR}/direct.py)
         write("test/right.py", "read('rust/right/mod.rs')\n")
         write("test/wrong.py", "read('rust/wrong/mod.rs')\n")
         write("test/folder.py", "read_tree('assets/images')\n")
+        write("test/suffix.py", "read_tree('assets/images', '*.md')\n")
+        write("test/directdoc.py", "read('assets/images/guide.md')\n")
+        write("test/comment.py", "# See assets/images/guide.md and example.dat\n")
         write("test/lock.py", "import idiom_ratchet\n")
         write("old.dat", "rename me")
         write("rust/wrong/mod.rs", "unchanged")
         write("deleted.dat", "deleted")
         edits = ["test/image.golden", "test/helper.py", "src/layout.cpp", "rust/right/mod.rs",
-                 "assets/images/frame.bin", "scripts/idiom.lock", "unread.txt"]
+                 "assets/images/frame.bin", "assets/images/guide.md", "example.dat", "scripts/idiom.lock", "unread.txt"]
         for path in edits:
             write(path, "before")
         commit()
@@ -99,11 +104,23 @@ add_test(NAME literal COMMAND python ${CMAKE_CURRENT_SOURCE_DIR}/direct.py)
 
     def test_readers(self):
         for path, name in [("test/image.golden", "golden"), ("src/layout.cpp", "source"),
-                           ("rust/right/mod.rs", "right"), ("assets/images/frame.bin", "folder"),
+                           ("rust/right/mod.rs", "right"),
                            ("scripts/idiom.lock", "lock"), ("test/direct.py", "literal"),
                            ("test/unit/test_added.py", "suite")]:
             with self.subTest(path=path):
                 self.assertRegex(self.select(paths=[path]), rf"^{name}: {path} at test/[^:]+:\d+\n\Z")
+
+    def test_folder_readers(self):
+        for file, names in [("guide.md", ["directdoc", "suffix"]), ("frame.bin", ["folder", "suffix"])]:
+            with self.subTest(file=file):
+                result = self.select(paths=["assets/images/" + file])
+                self.assertEqual([line.split(": ")[0] for line in result.splitlines()], names)
+
+    def test_comment_readers(self):
+        docs = self.select(paths=["assets/images/guide.md"])
+        self.assertIn("directdoc:", docs)
+        self.assertNotIn("comment:", docs)
+        self.assertIn("comment:", self.select(paths=["example.dat"]))
 
     def test_rename_and_no_reader(self):
         result = self.select()
@@ -118,6 +135,11 @@ add_test(NAME literal COMMAND python ${CMAKE_CURRENT_SOURCE_DIR}/direct.py)
         result = self.select("--also", "binary.test", "one", "--failed", "failed", paths=[])
         self.assertEqual(result.splitlines(), ["binary.test: task card", "one: task card",
                                                "wrong: failed at failed:1"])
+
+    def test_disabled_notice(self):
+        for mode in ([], ["--why"], ["--targets"], ["--ctest"]):
+            with self.subTest(mode=mode):
+                self.select(*mode, "--also", "optional", paths=[], error="Disabled at configure time: optional")
 
     def test_targets_and_ctest(self):
         args = ["--also", "binary.test"]

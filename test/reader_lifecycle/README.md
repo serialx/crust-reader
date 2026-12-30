@@ -44,7 +44,7 @@ native child widgets' own tests.
 XTC/XTCH, EPUB, TXT, Markdown and fallback paths, with case variants and a long
 path. It checks native factory and resource counts, constructor refresh frequency,
 Rust/native acquisition failures preserving the active owner, invalid path spans,
-and rejection of a missing EPUB service table. These 57 cases use the actual
+and rejection of a missing EPUB service table. These 55 cases use the actual
 Rust ReaderBook with valid v10 cache bytes, physical storage and UI fakes.
 Observers check real bind/close events; native allocation failures are injected.
 Legacy native-book services trap if called.

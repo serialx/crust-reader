@@ -160,21 +160,25 @@ class Store:
 
     def publish(self, entry, path, key, tmp):
         """Move a complete entry to PATH. Return False when a valid one is there."""
+        import errno
+
         path.parent.mkdir(parents=True, exist_ok=True)
         for _ in range(3):
             try:
                 entry.rename(path)
                 return True
-            except OSError:
+            except OSError as error:
                 # rename never replaces a directory with files in it.
                 if not path.exists():
+                    if error.errno in (errno.ENOTEMPTY, errno.EEXIST):
+                        continue  # The entry that blocked the rename was deleted.
                     raise
             if self.valid(path, key):
                 return False
             # A damaged entry, for example from an interrupted deletion.
             with contextlib.suppress(FileNotFoundError):
                 path.rename(tmp / f"damaged-{time.monotonic_ns()}")
-        raise OSError(f"Cannot replace damaged entry: {path}")
+        raise OSError(f"Cannot publish entry after three attempts: {path}")
 
     def entries(self):
         """Yield (name, metadata) of each entry. Skip those deleted meanwhile."""

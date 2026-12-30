@@ -59,6 +59,7 @@ class Test:
     command: list[str]
     environment: list[str]
     location: str
+    disabled: bool = False
 
 
 def configured(build):
@@ -87,7 +88,7 @@ def configured(build):
             if name.endswith("_NOT_BUILT"):
                 command = [str(directory / name.removesuffix("_NOT_BUILT"))]
             location = f"{os.path.relpath(directory)}/CTestTestfile.cmake:1"
-        yield Test(name, command, props.get("ENVIRONMENT", []), location)
+        yield Test(name, command, props.get("ENVIRONMENT", []), location, props.get("DISABLED", False))
 
 
 def statements(text):
@@ -109,11 +110,14 @@ class Readers:
         self.modules = {"/".join(p.split("/")[-2:]) for p in self.files if p.endswith(".py")}
         self.names = defaultdict(list)
         self.folders = defaultdict(list)
+        self.non_docs = defaultdict(list)
         for path in sorted(self.files):
             self.names[Path(path).name].append(path)
             folder = str(Path(path).parent)
             if path in paths and folder != "." and path != "scripts/idiom.lock":
                 self.folders[folder].append(path)
+                if not path.endswith(".md"):
+                    self.non_docs[folder].append(path)
 
     def resolve(self, token, directory):
         if token.startswith("/") and token.startswith(str(Path.cwd()) + "/"):
@@ -154,6 +158,8 @@ class Readers:
 
     def scan(self, text, reader, file, start=1):
         directory = os.path.dirname(file)
+        # Programs often name a directory only to set an import path.
+        folders = self.non_docs if reader == file and ".md" not in text else self.folders
         if file.endswith(".py"):
             self.imports(text, file)
         for number, line in enumerate(text.splitlines(), start):
@@ -171,9 +177,9 @@ class Readers:
                 if folder == "test":
                     glob = re.search(r"""['"]test['"]\s*\)\.r?glob\(['"]([^'"]+)""", line)
                     if glob:
-                        refs.update(p for p in self.folders.get(folder, ()) if Path(p).match(glob[1]))
+                        refs.update(p for p in folders.get(folder, ()) if Path(p).match(glob[1]))
                 elif "/" in folder or f'"{folder}"' in line or f"'{folder}'" in line:
-                    refs.update(self.folders.get(folder, ()))
+                    refs.update(folders.get(folder, ()))
                 if token.split("/")[-1] in {"idiom_ratchet", "idiom_ratchet.py"}:
                     refs.add("scripts/idiom.lock")
             if file.endswith(".rs"):
@@ -182,8 +188,9 @@ class Readers:
             for ref in refs:
                 if ref == reader:
                     continue
-                if ref not in self.changed and line.lstrip().startswith(("# ", "//")):
-                    continue  # A comment does not import a reader.
+                if line.lstrip().startswith(("# ", "//")):
+                    if ref not in self.changed or (reader == file and ref.endswith(".md")):
+                        continue  # A comment neither imports a reader nor reads a document.
                 self.edges[ref].setdefault(reader, f"{file}:{number}")
 
     def sources(self, changed_lines):
@@ -397,6 +404,9 @@ def main():
         names = sorted(selected)
         if unknown := selected.keys() - known.keys():
             parser.error("unknown default-lane test: " + ", ".join(sorted(unknown)))
+        for name in names:
+            if known[name].disabled:
+                print(f"Disabled at configure time: {name}", file=sys.stderr)
         if args.targets:
             for output in targets([known[name] for name in names], args.build):
                 print(output)

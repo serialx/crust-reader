@@ -3,6 +3,7 @@
 #include <MemoryManager.h>
 #include <mach-o/getsect.h>
 #include <mach-o/ldsyms.h>
+#include <xp_sync_exchange.h>
 
 #include "activities/RenderLock.h"
 #include "activities/RustAppResources.h"
@@ -67,6 +68,11 @@ HalPowerManager powerManager;
 HalFrontlight HalFrontlight::instance;
 HalTiltSensor halTiltSensor;
 void HalGPIO::begin() { _deviceType = DeviceType::X3; }
+bool HalGPIO::isXteinkDevice() const {
+  return BoardConfig::ACTIVE.board == BoardConfig::Board::XteinkX3 ||
+         BoardConfig::ACTIVE.board == BoardConfig::Board::XteinkX3Uc8279 ||
+         BoardConfig::ACTIVE.board == BoardConfig::Board::XteinkX4;
+}
 bool HalGPIO::hasEdgeSideButtons() const { return _deviceType == DeviceType::X3; }
 bool HalGPIO::hasTouch() const { return board[XP_SETTINGS_TOUCH]; }
 bool HalGPIO::isUsbConnected() const { return sample.usb; }
@@ -84,11 +90,13 @@ XpHalInputPoll HalGPIO::pollRaw() {
   pollButtons();
   return {&state, heldButtons(), sample.usb};
 }
+XpHalClock* xp_exchange_clock(XpHalClockServices* services) { return halClock.readContext(*services); }
+uint32_t xp_exchange_age() { return halClock.readAgeMs(); }
 bool Rtc::begin() { return board[XP_SETTINGS_CLOCK]; }
 void HalTiltSensor::begin() { state.available = board[XP_SETTINGS_TILT]; }
 uint32_t millis() { return sample.loopTick; }
 // Reader entry and exit log the configured contiguous DRAM budget. This
-// ceiling does not account for live allocations and cannot guide CSS layout.
+// ceiling does not account for live allocations. Check CSS admission against chip logs.
 uint32_t HostEsp::getFreeHeap() const {
   const char* text = std::getenv("CRUST_SIM_HEAP_BYTES");
   if (!text || !*text) unserved("reader heap budget");
@@ -187,6 +195,7 @@ static void observeDisplay() {
 // The probe runs input and render on one thread. A native theme change
 // may only enter between frames. Catch blocking re-entry in either direction.
 static bool nativeLocked, painting;
+bool RenderLock::peek() { return nativeLocked || painting; }
 RenderLock::RenderLock(Mode mode) {
   if (mode != Mode::Blocking) unserved("RenderLock::Try");
   check(!nativeLocked && !painting, "recursive theme lock");
@@ -292,7 +301,13 @@ void startDrawing(XpAppResources& resources, XpAppRuntime& runtime, XpEpubLeaves
   BIND(epub, leaves, log_enabled);
   BIND(epub, leaves, log);
   BIND(epub, leaves, display_source);
-  BIND(epub, leaves, render_physical_query);
+  epub.render_physical_query = [](uint8_t query) {
+    call("epub.render_physical_query");
+    const auto value = leaves().render_physical_query(query);
+    if (query == XP_EPUB_RENDER_FREE_HEAP || query == XP_EPUB_RENDER_MAX_BLOCK)
+      std::printf("reader %s %u\n", query == XP_EPUB_RENDER_FREE_HEAP ? "free" : "block", value);
+    return value;
+  };
   BIND(epub, leaves, input_snapshot);
   BIND(epub, leaves, input_screen_point);
   BIND(epub, leaves, popup_open);
@@ -304,6 +319,24 @@ void startDrawing(XpAppResources& resources, XpAppRuntime& runtime, XpEpubLeaves
   BIND(epub, leaves, text_storage);
   BIND(epub, leaves, child_list_theme);
   BIND(epub, leaves, render_orientation);
+  BIND(epub, leaves, file_seek);
+  BIND(epub, leaves, file_read);
+  BIND(epub, leaves, file_write);
+  BIND(epub, leaves, path_remove);
+  BIND(epub, leaves, path_rename);
+  BIND(epub, leaves, render_margins);
+  BIND(epub, leaves, render_geometry);
+  BIND(epub, leaves, cache_lock);
+  BIND(epub, leaves, cache_unlock);
+  BIND(epub, leaves, hyphen_language);
+  BIND(epub, leaves, build_allocator);
+  BIND(epub, leaves, file_position);
+  BIND(epub, leaves, render_physical_operation);
+  BIND(epub, leaves, file_flush);
+  BIND(epub, leaves, render_busy);
+  BIND(epub, leaves, input_sources);
+  BIND(epub, leaves, input_facts);
+  BIND(epub, leaves, has_sync_credentials);
   BIND(runtime, appRuntime, now_ms);
   BIND(runtime, appRuntime, input_poll);
   BIND(runtime, appRuntime, input_mapped_query);
@@ -313,6 +346,8 @@ void startDrawing(XpAppResources& resources, XpAppRuntime& runtime, XpEpubLeaves
   BIND(runtime, appRuntime, header_back_clear);
   BIND(runtime, appRuntime, display_poll);
   BIND(runtime, appRuntime, diagnostic);
+  BIND(runtime, appRuntime, frontlight_present);
+  BIND(runtime, appRuntime, light_state);
 #undef BIND
   runtime.raw_input_sample = [](XpHalRawInput* out) {
     call("runtime.raw_input_sample");

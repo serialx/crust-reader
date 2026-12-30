@@ -21,12 +21,17 @@ HalFile::HalFile(HalFile&&) = default;
 HalFile& HalFile::operator=(HalFile&&) = default;
 HalFile::operator bool() const { return bool(impl); }
 size_t HalFile::write(uint8_t) { unserved("dictionary file write"); }
-size_t HalFile::write(const uint8_t*, size_t) { unserved("dictionary file write"); }
+size_t HalFile::write(const uint8_t* bytes, size_t count) { return cardWrite(&impl->slot, bytes, count); }
 bool HalFile::isDirectory() const { return impl && directoryIsFolder(&impl->slot); }
 size_t HalFile::getName(char* name, size_t len) { return directoryName(&impl->slot, name, len); }
 void HalFile::rewindDirectory() { directoryRewind(&impl->slot); }
 size_t HalFile::position() const { return cardPosition(&impl->slot); }
 bool HalFile::hasReadError() const { return impl && cardReadError(&impl->slot); }
+bool HalFile::seek(size_t pos) { return seekSet(pos); }
+int HalFile::read(void* buf, size_t count) {
+  return xp_native_sd_file_read(&impl->slot, static_cast<uint8_t*>(buf), count);
+}
+void HalFile::flush() { cardFlush(&impl->slot); }
 bool HalFile::seekSet(size_t offset) { return cardSeek(&impl->slot, offset); }
 size_t HalFile::size() {
   call("HalFile::size");
@@ -73,6 +78,11 @@ bool HalStorage::removeDir(const char* path) { return cardRemoveTree(path); }
 bool String::concat(const char* bytes, size_t size) {
   append(bytes, size);
   return true;
+}
+
+// Same String append as ObfuscationUtils.cpp, without the hardware key and base64 services.
+extern "C" bool xp_store_append(String* dst, const uint8_t* data, size_t size) {
+  return dst->concat(reinterpret_cast<const char*>(data), size);
 }
 
 #undef xp_store_mkdir

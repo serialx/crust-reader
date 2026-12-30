@@ -30,6 +30,7 @@ bool append(void* ctx, const uint8_t* bytes, size_t n) {
 }
 }  // namespace
 
+ko::AccountSlots* ko::binding;
 bool board[XP_SETTINGS_CLOCK + 1];
 
 extern "C" {
@@ -134,8 +135,8 @@ void loadDocuments() {
   call("xp_i18n_select_language");
   selectLanguage();
   call("xp_ko_storage");
-  auto* account = new (ko::xp_ko_storage()) ko::AccountSlots;
-  new (account->slots) ko::Text();
+  ko::binding = new (ko::xp_ko_storage()) ko::AccountSlots;
+  new (ko::binding->slots) ko::Text();
   call("xp_store_begin_load");
   if (xp_store_begin_load(&syncFile, "/.crosspoint/koreader.json", &input, &doc)) unserved("ko::read");
   call("xp_servers_load");

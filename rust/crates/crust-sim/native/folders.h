@@ -9,6 +9,8 @@ bool directoryIsFolder(XpSdFileSlot*);
 size_t directoryName(XpSdFileSlot*, char*, size_t);
 size_t cardPosition(XpSdFileSlot*);
 bool cardReadError(XpSdFileSlot*);
+size_t cardWrite(XpSdFileSlot*, const uint8_t*, size_t);
+void cardFlush(XpSdFileSlot*);
 bool cardSeek(XpSdFileSlot*, size_t);
 uint64_t cardFileSize(XpSdFileSlot*);
 uint32_t cardModified(XpSdFileSlot*);

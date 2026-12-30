@@ -19,14 +19,17 @@ XpDisplaySource* source;
 uint32_t clockMs;
 unsigned refreshes;
 void byte(char kind, uint8_t value) { events.put(kind).put(static_cast<char>(value)); }
+void submit(const XpDisplayRequest& request) {
+  uint32_t result{};
+  call("xp_display_execute");
+  check(xp_display_execute(storage, &bus, &request, &result) == XP_DISPLAY_OK, "controller request");
+}
 void execute(uint32_t op, uint32_t arg = 0) {
   XpDisplayRequest request{};
   request.struct_size = sizeof(request);
   request.operation = op;
   request.arg = arg;
-  uint32_t result{};
-  call("xp_display_execute");
-  check(xp_display_execute(storage, &bus, &request, &result) == XP_DISPLAY_OK, "controller request");
+  submit(request);
 }
 }  // namespace
 void EInkDisplay::begin() {
@@ -48,6 +51,46 @@ class Recorder final : public PanelDriver {
   void deepSleep(EpdBus&) override { unserved("deepSleep"); }
   void setBackgroundHint(bool dark) override { execute(XP_DISPLAY_OP_BACKGROUND, dark); }
   void display(EpdBus&, const uint8_t*, const uint8_t*, RefreshMode, bool) override;
+  // Mirror RustPanelDriver requests on the recording bus. The shipping
+  // controller owns the waveform, windows, strip order and cleanup.
+  void preconditionGrayscale(EpdBus&, uint16_t x, uint16_t y, uint16_t w, uint16_t h) override {
+    XpDisplayRequest request{};
+    request.struct_size = sizeof(request);
+    request.operation = XP_DISPLAY_OP_GRAY_PRECONDITION;
+    request.x = x;
+    request.y = y;
+    request.width = w;
+    request.height = h;
+    submit(request);
+  }
+  GrayscaleCapabilities grayscaleCapabilities(GrayscaleMode mode) const override {
+    const auto caps = xp_display_capabilities(storage, static_cast<uint32_t>(mode));
+    return {caps & XP_DISPLAY_CAP_ABSOLUTE  ? GrayscaleEncoding::AbsolutePlanes
+            : caps & XP_DISPLAY_CAP_OVERLAY ? GrayscaleEncoding::OverlayMasks
+                                            : GrayscaleEncoding::Unsupported,
+            caps & XP_DISPLAY_CAP_COMBINED ? GrayscaleBase::Combined : GrayscaleBase::Separate,
+            bool(caps & XP_DISPLAY_CAP_STRIPS), bool(caps & XP_DISPLAY_CAP_ASYNC_BASE),
+            bool(caps & XP_DISPLAY_CAP_BUSY_STAGING)};
+  }
+  void writeGrayscalePlaneStrip(EpdBus&, GrayPlane plane, const uint8_t* rows, uint16_t y, uint16_t count) override {
+    XpDisplayRequest request{};
+    request.struct_size = sizeof(request);
+    request.operation = XP_DISPLAY_OP_GRAY_STRIP;
+    request.data = rows;
+    request.data_len = count * geometry().widthBytes;
+    request.y = y;
+    request.height = count;
+    request.mode = static_cast<uint32_t>(plane);
+    submit(request);
+  }
+  void cleanupGrayscaleBuffers(EpdBus&, const uint8_t*) override { resident(XP_DISPLAY_OP_GRAY_CLEANUP); }
+  void displayGray(EpdBus&, const uint8_t*, bool off, const unsigned char* lut, bool factory) override {
+    if (off || lut || factory) unserved("gray flags");
+    std::puts("request 3");
+    execute(XP_DISPLAY_OP_GRAY_DISPLAY);
+    events.flush();
+  }
+  void resident(uint32_t operation, uint32_t mode = 0, bool off = false);
   void begin(EpdBus&) override {
     // The two empty GPIO selects precede the first controller operation on the bus.
     events << "gg";
@@ -63,6 +106,7 @@ void EInkDisplay::requestResync(uint8_t count) {
   call("display.dispatch");
   execute(XP_DISPLAY_OP_RESYNC, count);
 }
+bool EInkDisplay::hasResidentBaseline() const { return source != nullptr; }
 bool EInkDisplay::setResidentTextSource(XpDisplaySource* next, bool replace) {
   // A replacement with no deferred baseline is an ordinary install
   // (FreeInkDisplay::setResidentTextSource). The recorder is synchronous.
@@ -85,11 +129,14 @@ void EInkDisplay::displayBuffer(RefreshMode mode, bool off) {
   FreeInkDisplay::displayBuffer(mode, off);
 }
 void freeink::Recorder::display(EpdBus&, const uint8_t*, const uint8_t*, freeink::RefreshMode mode, bool off) {
+  resident(XP_DISPLAY_OP_DISPLAY, static_cast<uint32_t>(mode), off);
+}
+void freeink::Recorder::resident(uint32_t operation, uint32_t mode, bool off) {
   check(source, "resident source");
   XpDisplayRequest request{};
   request.struct_size = sizeof(request);
-  request.mode = static_cast<uint32_t>(mode);
-  request.operation = XP_DISPLAY_OP_DISPLAY;
+  request.mode = mode;
+  request.operation = operation;
   request.flags = XP_DISPLAY_FLAG_RESIDENT_SOURCE | (off ? XP_DISPLAY_FLAG_TURN_OFF : 0);
   uint32_t result{};
   call("xp_display_execute_source");
@@ -151,6 +198,18 @@ void displayBegin(const char* path) {
     byte('C', command);
     events.put(static_cast<char>(n)).put(static_cast<char>(n >> 8));
     events.write(reinterpret_cast<const char*>(p), n);
+  };
+  bus.plane = [](void*, uint8_t command, const uint8_t* data, uint32_t size, uint16_t stride, uint8_t direction,
+                 uint8_t transform) -> uint32_t {
+    call("bus.plane");
+    if (!data || !size || stride != 99 || size % stride || direction != XP_DISPLAY_ROWS_REVERSE || transform)
+      unserved("X3 plane");
+    // Complete one synchronous transfer per strip, as seen at chip select.
+    bus.cmd(nullptr, command);
+    bus.txn_begin(nullptr);
+    for (; size; size -= stride) block(data + size - stride, stride);
+    bus.txn_end(nullptr);
+    return XP_DISPLAY_OK;
   };
   bus.clock_ms = [](void*) {
     call("bus.clock_ms");

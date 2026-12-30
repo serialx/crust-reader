@@ -19,7 +19,13 @@ def compare(work, disk, sdfat):
         shutil.copy(SRC / "library" / name, work / "library")
     shutil.copy(HERE / "bodies.rs", work)
     scan_sources(work)
-    cxx = [*kit.board_flags(), f"-I{kit.NATIVE}", f"-I{ROOT}/src/util"]
+    # I18n.h uses a quoted include, so a firmware header beside it would win
+    # even with the host keys first on the include path. Isolate the wrapper.
+    keys = disk.parent / "xp-ffi-host-i18n"
+    if not (keys / "I18nKeys.h").is_file():
+        raise FileNotFoundError(keys / "I18nKeys.h")
+    shutil.copy(ROOT / "lib/I18n/I18n.h", work)
+    cxx = [*kit.board_flags(work, keys), f"-I{kit.NATIVE}", f"-I{ROOT}/src/util"]
 
     def build(source):
         return kit.compile_object(cxx, source, work)

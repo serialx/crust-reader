@@ -5,6 +5,7 @@ import gzip
 import pathlib
 import re
 import subprocess
+import sys
 
 from http_helpers import helpers
 from legacy import host_args
@@ -30,7 +31,7 @@ a = p.parse_args()
 if not (a.json_include/'ArduinoJson.h').is_file():
     p.error(f"--json-include {a.json_include} has no ArduinoJson.h")
 a.build.mkdir(parents=True, exist_ok=True)
-cmd = ['c++', '-std=c++20', '-DXP_SD_FONT_CATALOG', '-O2']
+cmd = [sys.executable, ROOT / 'test/host_cxx.py', 'c++', '-std=c++20', '-DXP_SD_FONT_CATALOG', '-O2']
 if a.source.resolve() == HERE / 'legacy':
     cmd += host_args()
 includes = [HERE / 'stubs', a.source / 'src', ROOT / 'src', ROOT / 'rust/crates/xp-ffi/include', a.json_include]

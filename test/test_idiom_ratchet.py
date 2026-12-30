@@ -1,6 +1,7 @@
 """Rust source and Cargo diagnostic budgets, without compiling firmware."""
 import json
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -159,11 +160,30 @@ class SourceTests(unittest.TestCase):
 class CommandFixture(unittest.TestCase):
     reason = "// SAFETY(unsafe_code): The host-only driver lends its input bytes for the call.\n"
 
+    @classmethod
+    def setUpClass(cls):
+        # Only the initial commit, report and lock are identical. Each test
+        # mutates a private copy, including its own index and history.
+        tmp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(tmp.cleanup)
+        cls.template = Path(tmp.name)
+        fixture = cls()
+        fixture.paths(cls.template)
+        fixture.initialize()
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.root = Path(tmp.name)
+        self.paths(Path(tmp.name))
+        shutil.copytree(self.template, self.root, dirs_exist_ok=True)
+
+    def paths(self, root):
+        self.root = root
+        self.report = self.root / "clippy.jsonl"
+        self.lock = self.root / ratchet.LOCK
         self.source = self.root / "rust/crates/x/src/lib.rs"
+
+    def initialize(self):
         self.source.parent.mkdir(parents=True)
         (self.root / "scripts").mkdir()
         (self.root / "test").mkdir()
@@ -174,8 +194,6 @@ class CommandFixture(unittest.TestCase):
         self.source.write_text('unsafe fn f() {}')
         self.git("init", "-q")
         self.commit()
-        self.report = self.root / "clippy.jsonl"
-        self.lock = self.root / ratchet.LOCK
         self.diagnostics("old")
         self.run_tool("update", "--clippy", self.report)
 

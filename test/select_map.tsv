@@ -198,16 +198,21 @@ rust/crates/xp-ffi/src/app/epub/book_owner/protection/	reader_protection_name_ha
 rust/crates/xp-ffi/src/app/epub/children/displayed.rs	files_display_slot	MENU73
 rust/crates/xp-ffi/src/app/epub/children/displayed.rs	reader_book_render	5db3c2ab8, 6f921fd39
 rust/crates/xp-ffi/src/app/epub/children/displayed.rs	reader_book_render_release	5db3c2ab8, 6f921fd39
+rust/crates/xp-ffi/src/app/epub/children/displayed.rs	reader_child_slots	R2P74
 rust/crates/xp-ffi/src/app/epub/children/displayed.rs	reader_display_slot	SLOT73
 rust/crates/xp-ffi/src/app/epub/children/end.rs	reader_book_render	5db3c2ab8, 6f921fd39
 rust/crates/xp-ffi/src/app/epub/children/end.rs	reader_book_render_release	5db3c2ab8, 6f921fd39
+rust/crates/xp-ffi/src/app/epub/children/end.rs	reader_child_slots	R2P74
 rust/crates/xp-ffi/src/app/epub/children/end.rs	reader_display_slot	SLOT73
 rust/crates/xp-ffi/src/app/epub/children/list.rs	reader_book_render	5db3c2ab8, 6f921fd39
 rust/crates/xp-ffi/src/app/epub/children/list.rs	reader_book_render_release	5db3c2ab8, 6f921fd39
 rust/crates/xp-ffi/src/app/epub/children/list.rs	reader_display_slot	SLOT73
 rust/crates/xp-ffi/src/app/epub/children/owned.rs	reader_book_render	5db3c2ab8, 6f921fd39
 rust/crates/xp-ffi/src/app/epub/children/owned.rs	reader_book_render_release	5db3c2ab8, 6f921fd39
+rust/crates/xp-ffi/src/app/epub/children/owned.rs	reader_child_slots	R2P74
 rust/crates/xp-ffi/src/app/epub/children/owned.rs	reader_display_slot	SLOT73
+rust/crates/xp-ffi/src/app/epub/children/percent.rs	reader_child_slots	R2P74
+rust/crates/xp-ffi/src/app/epub/children/qr.rs	reader_child_slots	R2P74
 rust/crates/xp-ffi/src/app/epub/children/selection_render/	folder:test/clipping_sync	a55ba8cd8, d552fa843
 rust/crates/xp-ffi/src/app/epub/children/selection_render/	selection_directory_loan	a55ba8cd8, d552fa843
 rust/crates/xp-ffi/src/app/epub/children/selection_render/	ui_screens	repair 2c0fc9748
@@ -325,6 +330,7 @@ rust/crates/xp-ffi/src/inflate.rs	folder:test/inflate_stream	754b6a3a1, bdc9fe54
 rust/crates/xp-ffi/src/lib.rs	files_display_slot	MENU73
 rust/crates/xp-ffi/src/lib.rs	reader_book_render	5db3c2ab8, 6f921fd39
 rust/crates/xp-ffi/src/lib.rs	reader_book_render_release	5db3c2ab8, 6f921fd39
+rust/crates/xp-ffi/src/lib.rs	reader_child_slots	R2P74
 rust/crates/xp-ffi/src/lib.rs	reader_display_slot	SLOT73
 rust/crates/xp-ffi/src/library.rs	folder:test/home1	23fd3a0a4, 7ee540a04
 rust/crates/xp-ffi/src/library.rs	folder:test/library_oracle	23fd3a0a4, e34136e25

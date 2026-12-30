@@ -212,7 +212,12 @@ impl Percent {
             crust_shipping,
             not(feature = "simple-band-compare")
         ))]
-        Self::forget_source(&frame.layout);
+        Self::forget_source(
+            #[cfg(target_pointer_width = "64")]
+            &frame.shown,
+            #[cfg(not(target_pointer_width = "64"))]
+            &frame.layout,
+        );
         frame.layout = utility::Layout::default();
         sample(&mut frame.layout);
         let result = unsafe {
@@ -293,6 +298,10 @@ impl Percent {
         ))]
         {
             use super::displayed;
+            #[cfg(target_pointer_width = "64")]
+            let slot = displayed::slot(&raw mut frame.shown);
+            #[cfg(not(target_pointer_width = "64"))]
+            let slot = displayed::slot(&raw mut frame.layout);
             if unsafe {
                 super::menu_underlay::present(
                     reader.0,
@@ -300,7 +309,7 @@ impl Percent {
                     self,
                     &labels,
                     &view,
-                    super::menu_underlay::Request::Show(displayed::slot(&raw mut frame.layout)),
+                    super::menu_underlay::Request::Show(slot),
                     || {
                         self.publish(frame.controls);
                         (services.refresh)(refresh as u8);
@@ -333,12 +342,23 @@ impl Percent {
         ))]
         let bands = page.and_then(|page| {
             use crate::app::startup::replay::dialog;
+            #[cfg(target_pointer_width = "64")]
+            let slot = {
+                fn checked<T>(storage: *mut T) -> *mut c_void {
+                    crate::require_slot::<dialog::Shown, T>("epub.children.percent");
+                    assert!(!storage.is_null() && storage.cast::<dialog::Shown>().is_aligned());
+                    storage.cast()
+                }
+                checked(&raw mut frame.shown)
+            };
+            #[cfg(not(target_pointer_width = "64"))]
+            let slot = (&raw mut frame.layout).cast();
             let facts = dialog::Operands {
                 kind: dialog::Owner::Percent,
                 owner: core::ptr::from_ref(self).cast_mut().cast(),
                 parent: core::ptr::from_ref(page).cast_mut().cast(),
             };
-            unsafe { dialog::show((&raw mut frame.layout).cast(), &scene, facts) }
+            unsafe { dialog::show(slot, &scene, facts) }
         });
         #[cfg(all(
             feature = "display-uc8253",
@@ -504,9 +524,15 @@ unsafe fn keypad_labels(services: &abi::Resources) -> [abi::Text; 6] {
     not(feature = "simple-band-compare")
 ))]
 impl Percent {
+    #[cfg(not(target_pointer_width = "64"))]
     fn forget_source(layout: &utility::Layout) {
         use crate::app::{scene::shown_list, startup::replay::dialog::Shown};
         shown_list::withdraw(core::ptr::from_ref(layout).cast::<Shown>());
+    }
+
+    #[cfg(target_pointer_width = "64")]
+    fn forget_source(shown: &core::mem::MaybeUninit<super::displayed::Record>) {
+        crate::app::scene::shown_list::withdraw(core::ptr::from_ref(shown));
     }
 }
 #[cfg(all(
@@ -516,6 +542,11 @@ impl Percent {
 ))]
 impl Drop for Percent {
     fn drop(&mut self) {
-        Self::forget_source(&self.frame.get_mut().layout);
+        Self::forget_source(
+            #[cfg(target_pointer_width = "64")]
+            &self.frame.get_mut().shown,
+            #[cfg(not(target_pointer_width = "64"))]
+            &self.frame.get_mut().layout,
+        );
     }
 }

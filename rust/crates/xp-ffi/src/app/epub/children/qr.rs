@@ -152,7 +152,12 @@ impl Qr {
             crust_shipping,
             not(feature = "simple-band-compare")
         ))]
-        Self::forget_layout(&frame.layout);
+        Self::forget_layout(
+            #[cfg(target_pointer_width = "64")]
+            &frame.shown,
+            #[cfg(not(target_pointer_width = "64"))]
+            &frame.layout,
+        );
         frame.layout = utility::Layout::default();
         sample(&mut frame.layout);
         let result = unsafe { self.draw(services, physical) };
@@ -215,8 +220,14 @@ impl Qr {
             crust_shipping,
             not(feature = "simple-band-compare")
         ))]
-        if unsafe { self.show_recorded(services, &mut frame.layout, &view, refresh, &snapshot) } {
-            return Ok(view.command_count);
+        {
+            #[cfg(not(target_pointer_width = "64"))]
+            let storage = &mut frame.layout;
+            #[cfg(target_pointer_width = "64")]
+            let storage = &mut frame.shown;
+            if unsafe { self.show_recorded(services, storage, &view, refresh, &snapshot) } {
+                return Ok(view.command_count);
+            }
         }
         if unsafe { crate::app::scene::paint(services, &view, &paint) } == 0 {
             return Err(Error::Invalid);
@@ -241,7 +252,8 @@ impl Qr {
     unsafe fn show_recorded(
         &self,
         services: &abi::Resources,
-        layout: &mut utility::Layout,
+        #[cfg(not(target_pointer_width = "64"))] layout: &mut utility::Layout,
+        #[cfg(target_pointer_width = "64")] layout: &mut replay::Storage,
         view: &SceneView,
         refresh: Refresh,
         snapshot: &utility::State,
@@ -262,10 +274,16 @@ impl Qr {
     not(feature = "simple-band-compare")
 ))]
 impl Qr {
+    #[cfg(not(target_pointer_width = "64"))]
     fn forget_layout(layout: &utility::Layout) {
         // After the commands are built, their layout storage holds the picture record.
         let record = core::ptr::from_ref(layout).cast::<replay::Shown>();
         crate::app::scene::shown_list::withdraw(record);
+    }
+
+    #[cfg(target_pointer_width = "64")]
+    fn forget_layout(shown: &replay::Storage) {
+        crate::app::scene::shown_list::withdraw(core::ptr::from_ref(shown));
     }
 }
 #[cfg(all(
@@ -275,7 +293,12 @@ impl Qr {
 ))]
 impl Drop for Qr {
     fn drop(&mut self) {
-        Self::forget_layout(&self.frame.get_mut().layout);
+        Self::forget_layout(
+            #[cfg(target_pointer_width = "64")]
+            &self.frame.get_mut().shown,
+            #[cfg(not(target_pointer_width = "64"))]
+            &self.frame.get_mut().layout,
+        );
     }
 }
 
@@ -284,7 +307,7 @@ impl Drop for Qr {
     crust_shipping,
     not(feature = "simple-band-compare")
 ))]
-mod replay {
+pub(super) mod replay {
     use super::*;
     use crate::app::{
         qr_plan,
@@ -307,7 +330,7 @@ mod replay {
 
     /// The activity lends all four commands and the payload until it forgets the layout.
     #[repr(C)]
-    pub(super) struct Shown {
+    pub(in crate::app::epub::children) struct Shown {
         slot: Slot,
         commands: *const [Command; 4],
         payload: abi::Text,
@@ -318,6 +341,9 @@ mod replay {
         assert!(size_of::<Shown>() <= size_of::<utility::Layout>());
         assert!(align_of::<Shown>() <= align_of::<utility::Layout>());
     };
+
+    #[cfg(target_pointer_width = "64")]
+    pub(super) type Storage = core::mem::MaybeUninit<Shown>;
 
     static SCREEN: shown_list::Screen = shown_list::Screen {
         name: "QR",
@@ -357,15 +383,18 @@ mod replay {
 
     #[inline(never)]
     pub(super) unsafe fn show<'a>(
-        layout: *mut utility::Layout,
+        #[cfg(not(target_pointer_width = "64"))] layout: *mut utility::Layout,
+        #[cfg(target_pointer_width = "64")] layout: *mut Storage,
         scene: &'a Scene<'_>,
         payload: abi::Text,
     ) -> Option<Loan<'a>> {
         let app = crate::app::app()?;
         let commands: &[Command; 4] = scene.commands.try_into().ok()?;
         #[cfg(all(crust_shipping, target_pointer_width = "64"))]
-        crate::require_slot::<Shown, utility::Layout>("epub.children.qr");
+        crate::require_slot::<Shown, Storage>("epub.children.qr");
         let shown = layout.cast::<Shown>();
+        #[cfg(target_pointer_width = "64")]
+        assert!(!shown.is_null() && shown.is_aligned());
         ptr::addr_of_mut!((*shown).commands).write(commands);
         ptr::addr_of_mut!((*shown).payload).write(payload);
         let describe = |handle| leaf(app, payload, handle);

@@ -185,6 +185,12 @@ pub(super) fn handoff(parent: &EpubSession, owner: &Menu) {
         services: parent.resources,
         physical: &parent.leaves.child_drawing,
     });
+    #[cfg(target_pointer_width = "64")]
+    let slot = owner
+        .frame
+        .get()
+        .wrapping_byte_add(core::mem::offset_of!(super::owned::MenuFrame, list.shown));
+    #[cfg(not(target_pointer_width = "64"))]
     let slot = unsafe { &raw const (*owner.frame.get()).list.theme };
     install(slot.cast(), nav);
 }
@@ -196,6 +202,9 @@ pub(super) fn handoff_chapters(parent: &EpubSession, owner: &super::owned::Chapt
     let frame = unsafe { &(*owner.frame.get()).list };
     let list = &frame.next.list;
     install(
+        #[cfg(target_pointer_width = "64")]
+        core::ptr::from_ref(&frame.shown).cast(),
+        #[cfg(not(target_pointer_width = "64"))]
         core::ptr::from_ref(&frame.theme).cast(),
         Navigation::Chapters(ChapterNavigation {
             parent,

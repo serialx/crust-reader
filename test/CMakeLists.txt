@@ -474,6 +474,7 @@ if(APPLE)
   target_include_directories(files_card_faults PRIVATE ../rust/crates/xp-ffi/include)
   target_compile_definitions(files_card_faults PRIVATE XP_SD_FONT_CATALOG)
   add_test(NAME files_display_slot COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/files1/slot.py)
+  add_test(NAME reader_display_slot COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/files1/reader_slot.py)
   add_test(NAME files_card_bodies COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/files1/bodies.py
     $<TARGET_FILE:files_card_faults> $<TARGET_FILE:shipping_sdfat>)
   add_test(NAME shipping_x3_boot COMMAND ${Python3_EXECUTABLE}

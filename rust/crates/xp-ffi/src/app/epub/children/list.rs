@@ -262,6 +262,9 @@ impl ListFrame {
                 owner: paint.context,
                 header: core::ptr::null_mut(),
             };
+            #[cfg(target_pointer_width = "64")]
+            let slot = displayed::slot(&raw mut self.shown);
+            #[cfg(not(target_pointer_width = "64"))]
             let slot = displayed::slot(&raw mut self.theme);
             let commands = &self.commands.as_slice()[..usize::from(view.command_count)];
             let titles = drawing.rows.chapter_cuts();

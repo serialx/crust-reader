@@ -192,7 +192,7 @@ def exclusion(chain, mode, target):
         # popup.rs, PopupPresentation.cpp and GfxRenderer.h:266-298.
         # Only OwnedPresentation::visit or the exact renderer splash.
         return "navigation-origin"
-    # epub/children/owned.rs:129-141, files/device/paint.rs:509-516,
+    # epub/children/owned.rs:138-153, files/device/paint.rs:509-516,
     # library_list/session/paint.rs:500-512 and epub/option_popup.rs:430-462,
     # 476-483 require the exact menu/list slot. Selection passes its own
     # dictionary source (epub/children/selection_render.rs:102-110,
@@ -290,7 +290,7 @@ def exclusion(chain, mode, target):
         # and unknown callers stay charged for every list.
         #
         # Only reader children and the EPUB and XTC end pages publish the rest.
-        # A leaving child is dropped, which forgets it (children/owned.rs:123-128,
+        # A leaving child is dropped, which forgets it (children/owned.rs:132-136,
         # percent.rs:512-516). end_close hands it to navigation first (end.rs:51,
         # src/activities/reader/RustEpubResources.cpp: end_close). A replacement
         # drops the reader before the next owner enters (xp-ui/src/app/mod.rs:

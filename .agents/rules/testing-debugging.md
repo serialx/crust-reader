@@ -65,6 +65,10 @@ For batch checks the parent below is the previous confirmed step.
 For an unwanted screen difference follow [case selection](#case-selection).
 Bisect other differences to find the unit and hold or repair it. Confirm the step only after the batch tier passes.
 
+The batch tier stores the step's images, the candidate stack audit and the
+port gate output for comparison in the next step. Keep a separate list of
+checksums for each image, the audit and the port gate output.
+
 With a coordinator, the unit worker reports each batch check as
 “not run in this unit, run at the batch tier”. Without a coordinator,
 the worker runs both tiers against the task parent.

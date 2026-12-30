@@ -3,7 +3,7 @@ e97aa216c59ae878d149e334c28ee41b37c3581f1b02b494628f082f2f93bae6  lib/GfxRendere
 8c93860430444cb3db0da27e82301dd2af79bef0ce8e6b5efafc0d8871aed6db  rust/crates/xp-ffi/src/app/dialog.rs
 6aa3dc98ffc83482a254ebf71aa56afdd0ed3632fad6fd2adfc24aa71426a6ed  rust/crates/xp-ffi/src/app/driver.rs
 02dbd9aef619d99320ce232adcbc6bf7cde16b15bd37656ba1142d12385686d8  rust/crates/xp-ffi/src/app/epub/children/activity.rs
-00f785ce4c6a539f0003b2f1fed40c0b8327701c727d8057a7b3cc6984947ecf  rust/crates/xp-ffi/src/app/epub/children/owned.rs
+6b122360ccae119aa45df0555497f23e76e45648663f20ea23dff46eb320eae9  rust/crates/xp-ffi/src/app/epub/children/owned.rs
 c0c3d7a332b31dceefdbb99dab753fe99cbee7b681de06ddbb5092969d0a8224  rust/crates/xp-ffi/src/app/epub/children/qr.rs
 10e296596f346ba95484b28422c057fb4c19e3ac87225502ef4426cc822b33a3  rust/crates/xp-ffi/src/app/epub/children/selection_render.rs
 c355decb6029c063bf80e7578a0361f7ad451b43ae80ee2955ad0eac239d2f9c  rust/crates/xp-ffi/src/app/epub/children/text.rs

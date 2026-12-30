@@ -63,6 +63,12 @@ XpAppResources resources{};
 XpEpubLeaves epub{};
 XpClippingPhysical clipping{};
 
+bool idleRadio(const char* name) {
+  call(name);
+  if (sample.radioRunning || sample.radioStopping) unserved(name);
+  return false;
+}
+
 void boot(const char* samples, const char* image, const char* events, bool refuse) {
   std::puts("continuous X3 boot");
   readCase(samples);
@@ -83,6 +89,9 @@ void boot(const char* samples, const char* image, const char* events, bool refus
     call("radio.hold");
     if (hold) unserved("radio.hold");
   };
+  radio.scanning = [] { return idleRadio("radio.scanning"); };
+  radio.connected = [] { return idleRadio("radio.connected"); };
+  radio.connecting = [] { return idleRadio("radio.connecting"); };
   radio.profile = &bleturner::kX3Profile;
   call("xp_ble_init");
   bleturner::rust::xp_ble_init(&radio, &config);

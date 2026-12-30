@@ -67,6 +67,9 @@ rust/crates/crust-settings/src/store/	stack_routes	repair 4495c5416
 rust/crates/crust-settings/src/text.rs	stack_routes	repair 4495c5416
 rust/crates/crust-sim/	folder:test/files1	6ee2b6a73, cef180be2, df8a79728
 rust/crates/crust-sim/	stack_routes	repair 4495c5416
+rust/crates/crust-sim/edges.c	shipping_x3_output	READ72A busy samples for the shipping probe
+rust/crates/crust-sim/slice.py	shipping_card_compare	READ72A seed and final card snapshots
+rust/crates/crust-sim/slice.py	shipping_x3_output	READ72A recorded X3 inputs
 rust/crates/crust-sim/native/	folder:test/files1	6ee2b6a73, cef180be2, df8a79728
 rust/crates/crust-sim/native/	stack_routes	repair 4495c5416
 rust/crates/crust-sim/native/include/Arduino.h	stack_routes	repair 4495c5416

@@ -1,12 +1,14 @@
-"""Check X3 Files and broken-book cases against independent chip recordings."""
+"""Check X3 Files and Reader cases against independent chip recordings."""
 import argparse
 import hashlib
+import subprocess
 from pathlib import Path
 import struct
 import tempfile
 
 import ledger
 import settings_run
+import wire
 from ledger import recording
 
 STOCK = [f"x3-o0-d{dark}-{group}" for dark in (0, 1) for group in ("empty-files", "files-sort")]
@@ -15,6 +17,7 @@ CASES = STOCK + [f"x3-o0-d{dark}-{group}" for dark in (0, 1) for group in (
 )]
 BROKEN = [f"x3-o0-d{dark}-broken-book{suffix}" for dark in (0, 1)
           for suffix in ("", "-t0", "-t2", "-t3", "-t4")]
+PAGES = [f"x3-o0-d{dark}-{group}" for dark in (0, 1) for group in ("reader-stylesheets", "reader-indexing")]
 RENAME = [f"x3-o0-d{dark}-files-t{theme}" for dark in (0, 1) for theme in range(4)]
 CANCEL = [f"x3-o0-d{dark}-file-cancel" for dark in (0, 1)]
 
@@ -73,6 +76,43 @@ def free_clusters(path):
         return sum((entry & 0x0fffffff) == 0 for entry, in struct.iter_unpack("<I", fat))
 
 
+def page_shades(tools, events, shot, panel):
+    """Also check each shade of a single X3 text page, before any menu."""
+    from PIL import Image
+
+    with Image.open(shot) as image:
+        if image.mode != "L":
+            raise ValueError("expected an X3 luminance image")
+        pixels = image.transpose(Image.Transpose.ROTATE_90)
+    # The X3 emulator shows ink and paper at 16 and 239. Its two overlay
+    # shades are 81 (both masks) and 118 (MSB only). The existing published
+    # source comparison checks the mono base, including inverted pages.
+    gray = panel["requests"][-1] == "grayscale"
+    palette = {16, 239, 81, 118} if gray else {16, 239}
+    if set(pixels.tobytes()) - palette:
+        raise ValueError("unexpected X3 text shade")
+    if not gray:
+        return
+    _, data = subprocess.check_output([tools / "recorder", events]).split(b"\n", 1)
+    # Every closed interval has already matched the wire. Between the
+    # conditioning pulse and the gray refresh, each strip is sent bottom up.
+    cs = panel["cs"]
+    pulses = [i for i, row in enumerate(cs) if row.startswith("12 ")]
+    masks = {"10": bytearray(), "13": bytearray()}
+    for i in range(pulses[-2] + 1, pulses[-1]):
+        command = cs[i].split()[0]
+        if command in masks:
+            start, end = wire.interval(data, i + 2)
+            strip = data[start + 1:end:2]
+            if not strip or len(strip) % 99:
+                raise ValueError("invalid X3 gray strip")
+            for y in reversed(range(0, len(strip), 99)):
+                masks[command].extend(strip[y:y + 99])
+    for command, shades in (("10", {81}), ("13", {81, 118})):
+        expected = pixels.point(lambda value: 255 if value in shades else 0, "1")
+        ledger.first_difference(f"gray mask {command}", expected.tobytes(), masks[command])
+
+
 def check(args, name, parts):
     final = args.cards / name / "card.img"
     ledger.verify_card(final, parts["card"])
@@ -88,6 +128,9 @@ def check(args, name, parts):
             # This compares all CS intervals and request kinds in order, each marked
             # shot against its source replay, and every sector (including attributes).
             settings_run.check(args, name, parts, root)
+            if name in PAGES:
+                shot, = (args.batch / name / name / "run/shots").glob("*.png")
+                page_shades(args.tools, root / "events", shot, panel)
             # Also compare the native event stream and every observed replay between runs.
             actual = {p.name: digest(p) for p in root.glob("events*")}
             if first is not None and first != actual:
@@ -107,7 +150,7 @@ def main():
     parser.add_argument("cases", nargs="*")
     args = parser.parse_args()
     defaults, allowed, definitions = {
-        "stock": (STOCK, CASES + BROKEN, recording.definitions),
+        "stock": (STOCK, CASES + BROKEN + PAGES, recording.definitions),
         "rename": (RENAME, RENAME, rename_contracts),
         "launch": (CANCEL, CANCEL, cancel_contracts),
     }[args.lane]

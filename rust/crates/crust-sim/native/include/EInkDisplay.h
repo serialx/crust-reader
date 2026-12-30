@@ -9,6 +9,7 @@ class EInkDisplay : public freeink::FreeInkDisplay {
   void setDisplayX3();
   void begin();
   void requestResync(uint8_t);
+  bool hasResidentBaseline() const;
   bool setResidentTextSource(XpDisplaySource*, bool);
   void displayBuffer(RefreshMode, bool);
 };

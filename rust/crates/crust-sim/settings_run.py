@@ -57,7 +57,7 @@ def compare(tools, events, log, panel):
     raw = subprocess.check_output([tools / "recorder", events])
     reset, data = raw.split(b"\n", 1)
     rows = [reset.decode(), *wire.host_rows(memoryview(data))]
-    requests = [("full", "half", "fast")[int(line.split()[1])]
+    requests = [("full", "half", "fast", "grayscale")[int(line.split()[1])]
                 for line in log.splitlines() if line.startswith("request ")]
     for key, actual in (("cs", rows), ("requests", requests)):
         expected = panel[key]

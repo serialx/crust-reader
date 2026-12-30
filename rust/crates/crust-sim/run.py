@@ -30,6 +30,13 @@ TABLES = {
 }
 # Every field outside this set gets an ABI-typed fatal body. Reject new data fields.
 SERVED = {
+    "runtime.light_state",
+    "epub.file_seek", "epub.file_read", "epub.file_write", "epub.file_position", "epub.file_flush",
+    "epub.path_remove", "epub.path_rename", "epub.cache_lock", "epub.cache_unlock",
+    "epub.build_allocator", "epub.hyphen_language", "epub.has_sync_credentials",
+    "epub.render_geometry", "epub.render_margins", "epub.render_physical_operation", "epub.render_busy",
+    "epub.input_sources", "epub.input_facts", "runtime.frontlight_present", "runtime.light_state",
+    "radio.connected", "radio.connecting", "radio.scanning",
     "radio.probe", "radio.profile", "bus.abi_version", "bus.struct_size", "bus.ctx",
     "bus.cmd", "bus.data8", "bus.txn_begin", "bus.txn_write", "bus.txn_end", "bus.reset",
     "detection.ctx", "detection.read", "detection.diagnostic",
@@ -50,7 +57,7 @@ SERVED = {
     "runtime.display_geometry", "runtime.header_back_clear", "runtime.display_poll", "runtime.diagnostic",
     "runtime.power_context", "runtime.tilt_context", "runtime.wifi_active", "runtime.console_service",
     "runtime.battery_capacity_step", "runtime.raw_input_sample", "runtime.memory_diagnostic",
-    "bus.cmd_data", "bus.clock_ms", "bus.delay_ms", "bus.busy_level", "bus.busy_wait", "bus.refresh_wait",
+    "bus.plane", "bus.cmd_data", "bus.clock_ms", "bus.delay_ms", "bus.busy_level", "bus.busy_wait", "bus.refresh_wait",
 }
 
 

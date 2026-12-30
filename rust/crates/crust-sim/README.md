@@ -160,5 +160,54 @@ The checks include the cache directory, the state file and unused space.
 
 The heap snapshot in the Reader logs uses the configured contiguous
 budget as an upper bound for both values. It does not subtract live
-allocations. A page that uses the snapshot to choose a CSS strategy
-needs a live reading. These rows stop before page layout.
+allocations. The damaged book stops before layout.
+
+## Reader pages
+
+For the two stylesheet and two indexing recordings, use the same stock
+runner. Set PAGES to the fresh recording directory and ORACLE to the
+matching image. The step 71 image reports 259128 bytes in the Total
+field of the memory log.
+
+```sh
+python3 rust/crates/crust-sim/files_run.py --tools "$SIM" --heap 259128 \
+  --build "$ORACLE" --recordings "$PAGES" \
+  x3-o0-d0-reader-stylesheets x3-o0-d1-reader-stylesheets \
+  x3-o0-d0-reader-indexing x3-o0-d1-reader-indexing
+```
+
+The shipping EPUB owner creates the cache on the mounted card. The
+probe passes the recorded inputs to the shipping renderer. The X3
+controller uploads two overlay masks in strips for a light page.
+In addition to the mono replay and wire checks, the runner compares
+both masks with the shades of the emulator picture. Dark pages use
+only ink and paper.
+
+Check heap decisions against the chip log. These recordings show both
+distinct stylesheets parsed above the 65536-byte gate and idle page
+prewarming after the draw. The indexing fixture opens the popup by
+chapter size. Keep allocation pressure, timer-dependent popups,
+screenshot chords and overlapping draws on the emulator. The ordinary
+Reader menu still stops at the displayed-record slot on a wide host.
+
+## Record an X3 case on the Mac
+
+Use a fresh output directory on a volume that supports `cp -c`. Use the
+same emulator identity, GDB wrapper and slot pool as the receipt runner.
+The image directory must contain the matching BIN and ELF. For example,
+with these paths set and the C3 objdump on PATH, run under the emulator
+sandbox from the repository root.
+
+```sh
+python3 rust/crates/crust-sim/slice.py --build "$IMAGE" --out "$NEW" \
+  --emulator-identity "$IDENTITY" --gdb "$GDB" --jobs 2 --slots 1 2 3 4 \
+  --cases x3-o0-d0-reader-stylesheets x3-o0-d1-reader-stylesheets
+```
+
+The recorder requires one display bus GPIO read callback with one return
+after the byte conversion. It uses the ELF to build a QEMU plugin for
+that instruction. It saves the busy samples as `<case>.busy`, the receipt
+batch in `slice-p` and the sparse images in `cards/<case>`. Keep all three
+together. A twelve-case Reader sample on the MacBook used about 5.7 CPU
+seconds and 6.4 MB on disk per case. The two images alone have a logical
+size of 4.30 GB. Capture runs separately from the host tests.

@@ -40,12 +40,13 @@ MIRIFLAGS=-Zmiri-strict-provenance cargo +nightly miri test \
 
 ## Production compositions
 
-The native host suite also registers `ReaderResourceComposition_default/strips`
-and `ReaderSessionComposition_default/strips`. They combine the production Rust
-owner with the actual Page codec and extracted C++ physical adapters. The session
-composition enters and renders through the real session without installing a
-legacy Page fixture or RenderCall. Both cover partial allocation failure, source
-rejection, cleanup order and callback reentry during detach. The source-width
+`ReaderSessionComposition_default` and `ReaderSessionComposition_strips` combine
+the production Rust owner with the actual Page codec and extracted C++ physical
+adapters. They enter and render through the real session before running the
+resource checks on the same pages. The strips build also runs these checks
+separately in `ReaderResourceComposition_strips`. They cover partial allocation
+failure, source rejection, cleanup order and callback reentry during detach.
+The source-width
 check passes 758 pixels independently of stride; unsupported stride 95 rejects.
 
 `ReaderRustStripReplay` runs the unchanged `ReaderStripReplay` pixel oracle with

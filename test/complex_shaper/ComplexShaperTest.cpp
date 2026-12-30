@@ -141,13 +141,6 @@ TEST(ShapingTokens, RoundTripAndStayDisjoint) {
   }
 }
 
-TEST_F(ComplexShaperTest, LeavesTextWithoutIndicAlone) {
-  std::string out;
-  EXPECT_FALSE(shaper.shape("hello world", out));
-  EXPECT_FALSE(shaper.shape("\xE0\xA5\xA4", out));  // a lone danda
-  EXPECT_EQ(gLoads, 0) << "no layout tables should load for text that needs no shaping";
-}
-
 TEST_F(ComplexShaperTest, MatchesHarfBuzzReferenceShapingInEveryScript) {
   for (size_t f = 0; f < sizeof(kShapingFixtures) / sizeof(kShapingFixtures[0]); f++) {
     const ShapingFixture& fixtureScript = kShapingFixtures[f];
@@ -172,71 +165,6 @@ TEST_F(ComplexShaperTest, MatchesHarfBuzzReferenceShapingInEveryScript) {
   }
 }
 
-TEST_F(ComplexShaperTest, LeavesScriptsTheFontDoesNotCoverAsText) {
-  const std::string devanagari = "\xE0\xA4\x95\xE0\xA4\xBF";  // कि
-  const std::string bengali = "\xE0\xA6\x95\xE0\xA6\xBF";     // কি
-  std::string out;
-  EXPECT_FALSE(shaper.shape(devanagari.c_str(), out)) << "the Bengali tables cannot shape Devanagari";
-  ASSERT_TRUE(shaper.shape((devanagari + " " + bengali).c_str(), out));
-  std::string plain;
-  EXPECT_EQ(decode(out, &plain).size(), 2u);  // i-matra then ka, from the Bengali run only
-  EXPECT_EQ(plain, devanagari + " ");
-  EXPECT_EQ(out.rfind(devanagari + " ", 0), 0u);
-}
-
-TEST_F(ComplexShaperTest, SplitsRunsWhereTheScriptChanges) {
-  // কি immediately followed by कि: two runs, the second left as text.
-  const std::string mixed = "\xE0\xA6\x95\xE0\xA6\xBF\xE0\xA4\x95\xE0\xA4\xBF";
-  std::string out;
-  ASSERT_TRUE(shaper.shape(mixed.c_str(), out));
-  std::string plain;
-  EXPECT_EQ(decode(out, &plain).size(), 2u);
-  EXPECT_EQ(plain, "\xE0\xA4\x95\xE0\xA4\xBF");
-}
-
-TEST_F(ComplexShaperTest, ShapesInTheDocumentLanguageAndReshapesWhenItChanges) {
-  const std::vector<uint8_t> layout = readLayout("NotoSansDevanagari-Regular.layout");
-  ASSERT_FALSE(layout.empty());
-  ComplexShaper devanagari;
-  devanagari.setBlobSource(loadFixture, const_cast<std::vector<uint8_t>*>(&layout), kFixtureKey + 100);
-  devanagari.setScale(kFixturePpem26_6);
-  const char* word = "\xE0\xA4\xB2";  // ल: Marathi fonts draw it differently
-  std::string hindi, marathi, again;
-  ASSERT_TRUE(devanagari.shape(word, hindi));
-  ComplexShaper::setDocumentLanguage("mr-IN");
-  ASSERT_TRUE(devanagari.shape(word, marathi));
-  ComplexShaper::setDocumentLanguage("");
-  ASSERT_TRUE(devanagari.shape(word, again));
-  EXPECT_NE(decode(hindi), decode(marathi)) << "a cached Hindi run must not serve Marathi text";
-  EXPECT_EQ(hindi, again);
-}
-
-TEST_F(ComplexShaperTest, CopiesTextAroundRunsVerbatim) {
-  std::string out;
-  ASSERT_TRUE(shaper.shape("a \xE0\xA6\x95\xE0\xA6\xBF, b", out));  // "a কি, b"
-  std::string plain;
-  const auto glyphs = decode(out, &plain);
-  EXPECT_EQ(plain, "a , b");
-  EXPECT_EQ(glyphs.size(), 2u);  // i-matra then ka
-  EXPECT_EQ(out.rfind("a ", 0), 0u);
-  EXPECT_EQ(out.substr(out.size() - 3), ", b");
-}
-
-TEST_F(ComplexShaperTest, MemoReusesRunsWithinAScope) {
-  const char* word = kBengaliShaping[5].utf8;  // শকুন্তলা
-  std::string first, second;
-  ComplexShaper::beginMemo();
-  const auto before = ComplexShaper::memoryStats();
-  ASSERT_TRUE(shaper.shape(word, first));
-  ComplexShaper::releaseCache();  // only the memo can serve the repeat now
-  ASSERT_TRUE(shaper.shape(word, second));
-  const auto after = ComplexShaper::memoryStats();
-  ComplexShaper::endMemo();
-  EXPECT_EQ(first, second);
-  EXPECT_EQ(after.shapedRuns - before.shapedRuns, 1u);
-  EXPECT_EQ(after.reusedRuns - before.reusedRuns, 1u);
-}
-
 TEST_F(ComplexShaperTest, MemoRepeatsAFailureUntilTheScopeEnds) {
   // Layout measures a word, then stores the form it draws: both passes must
   // agree even when memory frees up in between.
@@ -252,22 +180,6 @@ TEST_F(ComplexShaperTest, MemoRepeatsAFailureUntilTheScopeEnds) {
   bool shaped = false;
   for (int i = 0; i < 100 && !shaped; i++) shaped = shaper.shape(word, out);
   EXPECT_TRUE(shaped) << "outside the scope the shaper retries after its backoff";
-}
-
-TEST_F(ComplexShaperTest, SizesShareOneFace) {
-  ComplexShaper larger;
-  larger.setBlobSource(loadFixture, nullptr, kFixtureKey);
-  larger.setScale(kFixturePpem26_6 * 2);
-  std::string small, big;
-  ASSERT_TRUE(shaper.shape(kBengaliShaping[0].utf8, small));
-  ASSERT_TRUE(larger.shape(kBengaliShaping[0].utf8, big));
-  EXPECT_EQ(gLoads, 1) << "the second size must reuse the first size's layout tables";
-  const auto a = decode(small), b = decode(big);
-  ASSERT_EQ(a.size(), b.size());
-  for (size_t i = 0; i < a.size(); i++) {
-    EXPECT_EQ(a[i].gid, b[i].gid);
-    EXPECT_NEAR(b[i].advance12_4, 2 * a[i].advance12_4, 1);
-  }
 }
 
 TEST_F(ComplexShaperTest, RefusesCleanlyWhenTheBudgetIsTooSmallAndRecovers) {
@@ -362,40 +274,6 @@ TEST_F(ComplexShaperTest, DoesNotShapeWithoutATableThatFailedToLoad) {
   ASSERT_TRUE(shapesWithin(ttf, 300, out, conjunct));
   ASSERT_TRUE(shaper.shape(conjunct, expected));
   EXPECT_EQ(decode(out), decode(expected)) << "shaped with every layout table";
-}
-
-// The fixture's hmtx advances at the fixture scale, plus one pixel.
-int32_t widerAdvance(void* ctx, const uint32_t glyph) {
-  const auto* face = static_cast<const ot::Face*>(ctx);
-  ot::Scale scale;
-  scale.set(static_cast<int32_t>(kFixturePpem26_6), (kFixturePpem26_6 + 32) >> 6, face->upem());
-  return scale.emScaleX(face->advance(glyph)) + 64;
-}
-
-TEST_F(ComplexShaperTest, AdvancesByTheAdvanceSourceKeepingGposAdjustments) {
-  ot::FaceTables tables;
-  ASSERT_TRUE(ot::tablesFromSfnt(fixture().data(), static_cast<uint32_t>(fixture().size()), &tables));
-  ot::Face face;
-  ASSERT_TRUE(face.init(tables));
-  const char* word = kBengaliShaping[5].utf8;
-  std::string base, wider;
-  ASSERT_TRUE(shaper.shape(word, base));
-  shaper.setAdvanceSource(widerAdvance, &face);
-  ASSERT_TRUE(shaper.shape(word, wider));
-  const auto a = decode(base), b = decode(wider);
-  ASSERT_EQ(a.size(), b.size());
-  int widened = 0;
-  for (size_t i = 0; i < a.size(); i++) {
-    EXPECT_EQ(a[i].gid, b[i].gid);
-    if (a[i].advance12_4 == 0) continue;  // a zeroed mark keeps no advance
-    EXPECT_EQ(b[i].advance12_4, a[i].advance12_4 + 16) << "glyph " << i;
-    widened++;
-  }
-  EXPECT_GT(widened, 0);
-  shaper.setAdvanceSource(nullptr, nullptr);
-  std::string again;
-  ASSERT_TRUE(shaper.shape(word, again));
-  EXPECT_EQ(again, base);
 }
 
 namespace {

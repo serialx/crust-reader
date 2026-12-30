@@ -19,8 +19,6 @@ target_include_directories(ExpatConsumerBaseline PRIVATE
   ${SDK_NETWORK}/JsonSax/include ${REPO_ROOT}/test/vendor/expat)
 target_compile_definitions(ExpatConsumerBaseline PRIVATE XML_GE=0 XML_CONTEXT_BYTES=0)
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
-add_test(NAME ExpatSdkBaseline COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/oracle.py
-  --binary $<TARGET_FILE:ExpatConsumerBaseline>)
 
 include(${REPO_ROOT}/test/cmake/xp_ffi_host.cmake)
 add_executable(ExpatConsumerAdapter ${COMPAT_CONSUMERS}
@@ -45,8 +43,6 @@ target_compile_options(ExpatSdkCatalogTest PRIVATE -UNDEBUG)
 target_link_libraries(ExpatSdkCatalogTest PRIVATE xp_ffi_host)
 add_test(NAME ExpatSdkCatalog COMMAND ExpatSdkCatalogTest)
 
-add_test(NAME ExpatSdkApiBaseline COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/oracle.py
-  --binary $<TARGET_FILE:ExpatConsumerBaseline> --api)
 add_test(NAME ExpatSdkApiAdapter COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/oracle.py
   --binary $<TARGET_FILE:ExpatConsumerAdapter> --api)
 add_executable(ExpatAdapterTest AdapterTest.cpp

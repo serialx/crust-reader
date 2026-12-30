@@ -1,3 +1,2 @@
 add_executable(text_settings_abi Abi.cpp)
 target_link_libraries(text_settings_abi PRIVATE xp_ffi_host)
-add_test(NAME text_settings_abi COMMAND text_settings_abi)

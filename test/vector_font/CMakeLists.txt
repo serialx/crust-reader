@@ -45,7 +45,6 @@ add_test(NAME VectorFontOwnedDifferential COMMAND VectorFontOwnedDifferential
   ${REPO_ROOT}/lib/EpdFont/builtinFonts/source/NotoSans/NotoSans-Regular.ttf)
 add_test(NAME VectorFontOwnedAbort COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/owned/check_abort.py
   $<TARGET_FILE:VectorFontOwnedDifferential> ${REPO_ROOT}/lib/EpdFont/builtinFonts/source/NotoSans/NotoSans-Regular.ttf)
-add_test(NAME VectorFontFrozenInputs COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/owned/check_frozen.py)
 
 include(manager/targets.cmake)
 

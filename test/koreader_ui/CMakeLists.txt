@@ -54,3 +54,5 @@ add_test(NAME koreader_book_lifetime COMMAND koreader_book_lifetime)
 add_test(NAME koreader_popup_recovery COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/popup_recovery.py)
 add_test(NAME koreader_choice_refresh COMMAND ${Python3_EXECUTABLE}
   ${CMAKE_CURRENT_SOURCE_DIR}/choice_refresh.py ${CMAKE_CURRENT_BINARY_DIR})
+set_tests_properties(koreader_choice_refresh PROPERTIES
+  ENVIRONMENT "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/rust-test-target")

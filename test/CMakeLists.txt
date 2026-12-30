@@ -263,7 +263,8 @@ add_test(NAME touch_off_menu_tap COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_S
 add_test(NAME dictionary_side_button_navigation COMMAND ${Python3_EXECUTABLE}
   ${CMAKE_CURRENT_SOURCE_DIR}/test_dictionary_side_button_navigation.py
   WORKING_DIRECTORY ${REPO_ROOT}/rust)
-set_tests_properties(dictionary_side_button_navigation PROPERTIES ENVIRONMENT "CARGO_NET_OFFLINE=true")
+set_tests_properties(dictionary_side_button_navigation PROPERTIES
+  ENVIRONMENT "CARGO_NET_OFFLINE=true;CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/rust-test-target")
 
 # The keyboard probe links an rlib. Use the host archive's compiler even when
 # rustup would select another toolchain inside the rust/ workspace.

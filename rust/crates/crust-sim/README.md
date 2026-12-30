@@ -265,8 +265,23 @@ read each card block touching data and skip only confirmed zero holes.
 They fall back to whole reads if uncertain. Use `--full` to force them.
 
 One pass compares with the first sealed run. Use `--runs 2` for both
-runs and their matching event streams. For now the join always runs
-the sealed `replay.sh` with whole reads and both passes.
+runs and their matching event streams. At the join, read every byte and
+run both passes for each set:
+
+```sh
+python3 rust/crates/crust-sim/reader_sets.py run "$SET" --tools "$SIM" --build "$ORACLE" --full --runs 2
+```
+
+Keep the pinned commits in local history. For each pinned set, `run`
+extracts its recording revision’s `test/` and `scripts/` once into a
+temporary directory shared by the four partitions. This keeps the receipt
+checks and decoders together even when a producer changes. The runner,
+product sources and supplied binaries still come from the candidate.
+Unpinned sets and new captures use the checkout’s recording tools.
+
+The sealed `replay.sh` files use the checkout’s producers. Since step 73
+they stop at `stale receipt source network_heap.py` for these five sets.
+Use the command above to replay them with their original producers.
 
 ## Record an X3 case on the Mac
 

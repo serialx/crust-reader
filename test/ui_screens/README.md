@@ -400,7 +400,7 @@ python3 test/ui_screens/core_set.py reach PARENT CANDIDATE RECORDS LANES \
   --elf UI/firmware.elf --elf SLEEP/firmware.elf --elf LOOP/firmware.elf > REACH
 python3 test/ui_screens/select_cases.py PARENT CANDIDATE 71 \
   --reach REACH --costs COSTS --wanted WANTED > PLAN
-python3 test/ui_screens/select_cases.py BASE_RELEASE CANDIDATE 71 --full RC
+python3 test/ui_screens/select_cases.py BASE_RELEASE CANDIDATE 71 --full RC --sd-ui SD_UI.json
 ```
 
 Use the actual revisions and step number. COSTS is a tab-separated table with
@@ -444,10 +444,17 @@ cases to an X3 step. These counts precede removal of overlaps.
 
 | Planned from | X3 (default) | X3 and X4 |
 | --- | --- | --- |
-| Inventory, all of it under `--full` | 2,159 | 3,534 |
+| Inventory, all of it under `--full` | 2,157 | 3,532 |
 | Guards, in every plan | 66 | 85 |
 | Core set | 500 | 1,368 |
 | Lane set | 60 | 60 |
+
+For X3 qualification, `--sd-ui` writes the separate SD font supplement.
+Use its `groups` in place of the stock groups and capture only its 115
+`cases`, stripping the `sdui/` prefix for capture.py. Keep the original
+group order for the startup check. Stock covers both chapter lists in
+both polarities. The extra light XTC case keeps a third execution of
+three chapter functions in the release recording.
 
 A line `# runner: SCRIPT for the next N` names the script that captures the next
 N IDs. IDs without such a line belong to `capture.py`.
@@ -650,8 +657,12 @@ others) are captured by other runners, so the core set cannot hold them.
 Cases already in the guards run there. The step 68 recording used the same
 `ui_oracle` image of `ab2554063` and its sleep and loopback variants.
 The 60 cases reach all 2,020 additional functions in the main image that
-the 536 X3 cases in 17 families reached beyond the capture.py matrix.
+the 534 X3 cases in 17 families reached beyond the capture.py matrix.
 The file keeps the functions that each case adds and a digest of each family.
+
+The 214 wake cases keep `overlay-missing` in light mode and `mode7` in
+dark mode on X3. The two actions use the same prepared card and steps.
+X4 keeps both actions in both polarities.
 
 **What is weaker.** The list counts functions once, not three times, and no code
 blocks. A family absent from the recording has no lane case. Include required

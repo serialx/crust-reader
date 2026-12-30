@@ -43,7 +43,7 @@ class SelectionTests(unittest.TestCase):
         self.assertEqual(len([n for n in self.all if '/' not in n]), 2409 + 2 * 41)
         self.assertEqual(self.index['reader-index-failed'],
                          {'x3-o0-d0-reader-index-failed', 'x3-o0-d1-reader-index-failed'})
-        for family, count in [('launch/', 150), ('complete/', 4), ('update/', 312), ('sleep/', 153), ('wake/', 216)]:
+        for family, count in [('launch/', 150), ('complete/', 4), ('update/', 312), ('sleep/', 153), ('wake/', 214)]:
             self.assertEqual(len(self.index[family]), count)
         self.assertIn('x3-o0-d0-fixture-upd-ota-2-theme2', self.all)
         self.assertNotIn('x4-o0-d0-fixture-upd-ota-2-theme2', self.all)
@@ -55,6 +55,23 @@ class SelectionTests(unittest.TestCase):
         # The ordinary reader case starts with theme 1 and carries the theme probes.
         self.assertIn('x3-o3-d1-reader', self.guards)
         self.assertEqual(themes.initial({'id': 'reader'}), 1)
+
+    def test_wake_keeps_both_polarities_and_all_x4_cases(self):
+        names = {n for n in self.index['wake/'] if n.endswith(('-mode7', '-overlay-missing'))}
+        expected = {f'wake/x4-o0-d{dark}-{action}' for dark in (0, 1) for action in ('mode7', 'overlay-missing')}
+        self.assertEqual(names, expected | {'wake/x3-o0-d0-overlay-missing', 'wake/x3-o0-d1-mode7'})
+
+    def test_release_sd_font_list_keeps_the_stock_chapters_and_one_extra_xtc_run(self):
+        release = plan.release_sd_ui(core_set.suite())
+        self.assertEqual(len(set(release['cases'])), 115)
+        self.assertEqual(len(release['cases']), 115)
+        self.assertEqual([n for n in release['cases'] if n.endswith('-chapters-sd-ui-font')],
+                         ['sdui/x3-o0-d0-xtc-chapters-sd-ui-font'])
+        for group in ('chapters-sd-ui-font', 'xtc-chapters-sd-ui-font'):
+            self.assertTrue({f'x3-o0-d{d}-{group}' for d in (0, 1)} <= self.index[group])
+        for group in release['groups']:
+            self.assertEqual(group['settings']['uiFontFamilyName'], 'NotoSans')
+            self.assertIn('sd-ui-font', group['fixture'].split('+'))
 
     def test_fixed_parts_even_for_a_known_map(self):
         for maps, reason in [([{'f': ['files']}], 'step'), ([{}], 'unknown reach'),

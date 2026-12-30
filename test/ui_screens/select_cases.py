@@ -10,7 +10,7 @@ import re
 import subprocess
 
 import core_set
-from capture import DEFAULT_MACHINES, HERE, MACHINES
+from capture import DEFAULT_MACHINES, HERE, MACHINES, save
 from contracts import declared_cases
 import exercise
 import guard_pair
@@ -93,6 +93,9 @@ def supplements(groups):
                 if action == 'back-clock' and board == 'x4':
                     continue
                 for dark in (0, 1):
+                    # On X3 these two actions have the same prepared card and steps.
+                    if family == 'wake' and board == 'x3' and (dark, action) in ((0, 'mode7'), (1, 'overlay-missing')):
+                        continue
                     yield f'{family}/{board}-o0-d{dark}-{action}'
     for entry, x3, x4 in [('calibre', 3, 4), ('settings', 3, 7), ('transfer', 3, 4)]:
         for board, count in [('x3', x3), ('x4', x4)]:
@@ -103,6 +106,34 @@ def supplements(groups):
     for board in ('x3', 'x4'):
         for key in ('up', 'down'):
             yield f'timeout/{board}-o0-d0-{key}'
+
+
+def release_sd_ui(suite):
+    """The separate X3 release list with NotoSans on the card. Keep group order for watches_start."""
+    stock = {g['id']: g for g in suite['groups']}
+    rotating = """reader reader-popups reader-text reader-status-book bookmarks toolbar files-open
+        menu-screenshot transfer library home-theme-2 home-theme-3 dictionary files""".split()
+    groups, cases = [], []
+    for name in [*rotating, 'chapters-sd-ui-font', 'xtc-chapters-sd-ui-font', 'settings-root']:
+        if name == 'settings-root':
+            general = stock['general']
+            if general['screens'][0]['steps'] or general['screens'][1]['id'] != 'settings':
+                raise ValueError('Review the SD font Settings entry')
+            group = dict(general, id=name, screens=general['screens'][1:2])
+        else:
+            group = stock[name].copy()
+        group['rotates'] = name in rotating
+        group['settings'] = dict(group.get('settings', {}), uiFontFamilyName='NotoSans')
+        if 'sd-ui-font' not in group['fixture'].split('+'):
+            group['fixture'] += '+sd-ui-font'
+        groups.append(group)
+        # Stock has both chapter lists. Keep one more light XTC run for three executions.
+        if name == 'chapters-sd-ui-font':
+            continue
+        for orientation in range(4 if group['rotates'] else 1):
+            for dark in range(1 if name == 'xtc-chapters-sd-ui-font' else 2):
+                cases.append(f'sdui/x3-o{orientation}-d{dark}-{name}')
+    return dict(groups=groups, cases=cases)
 
 
 def inventory():
@@ -405,9 +436,12 @@ def main():
     parser.add_argument('--machines', nargs='+', choices=MACHINES, default=DEFAULT_MACHINES,
                         help='plan the cases of these machines (default: x3)')
     parser.add_argument('--full', metavar='REASON', help='force the real full matrix. Required before a release or RC')
+    parser.add_argument('--sd-ui', type=Path, help='write X3 release SD font groups and case IDs as JSON')
     args = parser.parse_args()
     if args.step < 0 or args.full == '':
         parser.error('use a nonnegative step and a nonempty reason')
+    if args.sd_ui and (not args.full or 'x3' not in args.machines):
+        parser.error('--sd-ui requires --full with X3')
     try:
         parent, candidate = revision(args.parent), revision(args.candidate)
         paths = git('diff', '--no-renames', '--name-only', '-z', parent, candidate, '--')
@@ -426,6 +460,8 @@ def main():
         mode, reason, parts, notes = select(changed, [coverage(parent), coverage(candidate), local],
                                             args.step, args.full, args.machines, (parent, candidate),
                                             hits=hits, seconds=seconds, wanted=wanted)
+        if args.sd_ui:
+            save(args.sd_ui, release_sd_ui(core_set.suite()))
     except (ValueError, OSError, subprocess.CalledProcessError) as exc:
         parser.error(str(exc))
     print(mode, reason)
@@ -443,6 +479,8 @@ def main():
             print(*some, sep='\n')
     if mode == 'full':
         print('# Additional pairs: guard_pair.py', *sorted(core_set.on(guard_pair.BARS, args.machines)))
+        if 'x3' in args.machines:
+            print('# X3 SD font supplement:', args.sd_ui or 'use --sd-ui FILE for the release list')
         print('# Release supplements: picture_recovery.py, presentation_faults.py and plugin_toast.py')
 
 

@@ -226,6 +226,31 @@ vector or wide-register decoding can change the cached image and panel
 bytes. Light pages between named pictures are checked against both masks
 using the recorded frames. Keep screenshot chords on the emulator.
 
+## Verify and replay a sealed Reader set
+
+Run from the repository root. Set `SET` to the recording directory,
+`SIM` to the candidate shipping-x3 tools and `ORACLE` to the image
+used to record the set. The two early sets read72a and read73 use the
+step 69 image. The sets full73 and r2p74 use the step 72 image.
+
+```sh
+python3 rust/crates/crust-sim/reader_sets.py index "$SET"
+python3 rust/crates/crust-sim/reader_sets.py verify "$SET"
+python3 rust/crates/crust-sim/reader_sets.py run "$SET" --tools "$SIM" --build "$ORACLE" --runs 1
+```
+
+Run `index` once for a new seal and again after copying it to another
+machine. It checks every byte before publishing `blocks/SET.json` beside
+the set. Keep this local list with its matching SHA256SUMS. Its block
+hashes are evidence only together with the seal whose digest it records.
+Both `verify` and `run` check every listed file and the inventory. They
+read each card block touching data and skip only confirmed zero holes.
+They fall back to whole reads if uncertain. Use `--full` to force them.
+
+One pass compares with the first sealed run. Use `--runs 2` for both
+runs and their matching event streams. For now the join always runs
+the sealed `replay.sh` with whole reads and both passes.
+
 ## Record an X3 case on the Mac
 
 Use a fresh output directory on a volume that supports `cp -c`. Use the

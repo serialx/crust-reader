@@ -561,7 +561,9 @@ it. It does not mean that a check looked at the result. The prefixed supplement
 families have their own short list, the [lane cases](#lane-cases). Release and RC
 qualification runs the full matrix.
 
-**Record and derive.** Use the image of the last confirmed step. The recording
+**Record and derive.** Derive the sets from the recordings of the last
+qualified release. If you make a recording just for this purpose, use
+the image of that release. The recording
 is one run of the capture.py matrix, on X3 unless `--machines` names X4. Keep the records folder (about 60 MB)
 until the next recording.
 

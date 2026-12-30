@@ -138,8 +138,10 @@ int main(int argc, char** argv) {
     input.pressed = input.held = XP_UI_RIGHT;
     a.loop();
     assert(events("scan-start:") == 2);
+    WiFi.scan = 0;
     input = {};
     a.loop();
+    assert(a.model.phase == XP_UI_WIFI_PHASE_LIST && a.model.count == 1);
     repaint(a);
     input.pressed = input.held = XP_UI_CONFIRM;
     a.loop();

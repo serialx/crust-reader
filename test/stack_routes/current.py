@@ -655,7 +655,7 @@ def qualify(spec, functions, blocks, att, work, proof, release_edge=None):
             if n in functions:
                 continue
             if n == "Activity::onEnter()" and n in folded:
-                # Activity.cpp:10 and platformio.ini:343-344. LOG_DBG is
+                # Activity.cpp:10 and platformio.ini:384-385. LOG_DBG is
                 # compiled out. The folded entry must be just a return.
                 target = folded[n]
                 assert re.search(r"\bret$", blocks[target].strip()) and not functions[target]["calls"]
@@ -704,7 +704,7 @@ def qualify(spec, functions, blocks, att, work, proof, release_edge=None):
                 band = one("<xp_ffi::app::epub::render_resources::renderer::bands::BandTurn<", ">::query")
                 bind(chain[i-1], band, "rust/crates/xp-ui/src/reader/render.rs:278-279")
                 chain[i] = band
-        # gh_release removes LOG_DBG (platformio.ini:344). Require its empty
+        # gh_release removes LOG_DBG (platformio.ini:385). Require its empty
         # Activity::onEnter and prove that these exact log sites are gone.
         if "Activity::onEnter()" in folded:
             for i, n in enumerate(chain[:-1]):

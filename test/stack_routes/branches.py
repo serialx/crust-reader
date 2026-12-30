@@ -558,7 +558,7 @@ for label, chain in [(k, next(iter(v.values()))["chain"]) for k, v in list(rows.
             report(label.split("/scan ")[0] + "/scan skipped or invalid entry log", cursor + [log])
         else:
             # SleepActivity.cpp:539 is LOG_DBG. Release must have the
-            # empty Activity::onEnter too (Activity.cpp:10, platformio.ini:344).
+            # empty Activity::onEnter too (Activity.cpp:10, platformio.ini:385).
             assert any(" 00000002 T Activity::onEnter()" in text for text in symbols)
             compiled_out[label.split("/scan ")[0] + "/scan skipped or invalid entry log"] = cursor[-1]
     if "/state save HalStorage::writeFile(" in label and put in chain:

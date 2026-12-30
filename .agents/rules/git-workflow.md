@@ -28,6 +28,13 @@ public Crust repository (`serialx/crust-reader`).
 - Push only on the maintainer's explicit instruction, after verifying the
   destination and the revision. An instruction to push covers that push
   only.
+  There is one standing instruction, given on 30 December 2026: after the
+  batch tier has passed, push each confirmed step to `develop` of the public
+  repository. Verify the destination and the revision before each push,
+  and read the result of the CI run of that push. If that run fails, do
+  not confirm the next step until a run of that commit or of a repair
+  commit passes. A tag, a release, a release candidate and every other
+  branch still need the maintainer's instruction each time.
 - Remove the worktree and branch of a merged unit. Copy the transcript first and
   skip locked worktrees, see [VM evidence and waits](testing-debugging.md#vm-evidence-and-waits).
 

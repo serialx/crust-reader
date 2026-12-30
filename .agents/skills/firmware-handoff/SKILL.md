@@ -11,7 +11,10 @@ description: Check a change that can affect the firmware or its build against it
    [stop-and-ask case](../../../AGENTS.md#rules-that-always-apply) was
    crossed without an answer.
 2. **Checks.** Run the [unit tier](../../rules/testing-debugging.md#firmware-checks)
-   on the final commit and no batch check. The coordinator's preparation and integration
+   on the final commit and no batch check. After a later commit of frozen
+   results the host lane needs only the
+   [short rerun](../../rules/testing-debugging.md#short-rerun).
+   The coordinator's preparation and integration
    workers run the batch tier once per integration step. They compare
    the stacked commits with the previous confirmed step. Without a
    coordinator, run both tiers against the task parent.

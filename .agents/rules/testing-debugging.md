@@ -1,8 +1,8 @@
 # Verification
 
 There is no human code review. These checks are the gate. Run them on the
-final commit for each tier. Report a check that could not run as not run,
-with the reason.
+final commit for each tier. The one exception is the [short rerun](#short-rerun)
+of the host lane. Report a check that could not run as not run, with the reason.
 
 ## Testing and verification workflow
 
@@ -26,9 +26,40 @@ or binary identity. Compare image size, static RAM and stack with the
 parent's build. Compare heap and speed with a parent pair. Reproduce a
 failure on the parent before you call it inherited.
 
+<a id="rows-proven-on-the-mac"></a>
+**Rows proven on the Mac.** A row is one case that a
+[host runner](../../rust/crates/crust-sim/README.md) replays on the Mac
+against a recording of what the chip image sent. A row is proven when the
+batch tier of the last confirmed step ran it and every part that the runner
+compares matched. A row that differs at a step is not proven until its
+cause is found.
+
+A unit may use proven rows as its output comparison, in place of the X3
+parent pairs for the cases of the same names. The task card names the
+screen family, the rows, the recording set with the SHA-256 of its list of
+checksums, and the command. The unit runs every named row, not a selection,
+and reports the number of rows and the last line of the runner.
+
+This replaces the parent pair for the output of those cases and nothing
+else. The emulator stays for these:
+
+1. Each selected case that has no proven row: an X3 parent pair as before.
+2. Heap: at least one X3 parent pair for each affected screen, with the
+   entry, a warm repeat and the return, as [Heap](#heap) says.
+3. The [displayed source checks](#displayed-source) of a drawing change.
+4. A wanted change of output: X3 parent pairs for the changed cases, with a
+   list of each differing state, as before.
+
+The stack audit, the port gate, image size and static RAM do not change.
+A change in a file that other screen families use also selects their cases
+as before. Run a row that differs once more. If it differs again, reproduce
+it with an X3 parent pair before you attribute it. A join and the batch
+tier do not change: the batch tier runs the step cases on the emulator with
+paired heap.
+
 | Tier | Who and when | Checks |
 | --- | --- | --- |
-| Unit | The worker on every unit, against the task parent | Formatting, Rust tests, the default host test lane, the `default` build with image size and static RAM, the [port gate](../../scripts/rust_ports/README.md), the stack audit with no ceiling raised, a focused X3 emulator comparison and heap numbers on affected screens. For a change specific to one board family, also build one profile of that family. A unit that changes Rust sources also runs the [feature checks](#feature-checks) of every board. |
+| Unit | The worker on every unit, against the task parent | Formatting, Rust tests, the default host test lane, the `default` build with image size and static RAM, the [port gate](../../scripts/rust_ports/README.md), the stack audit with no ceiling raised, a focused X3 emulator comparison and heap numbers on affected screens. For a change specific to one board family, also build one profile of that family. A unit that changes Rust sources also runs the [feature checks](#feature-checks) of every board. A unit may use [rows proven on the Mac](#rows-proven-on-the-mac) for the output comparison. |
 | Join | The worker that puts several finished units on one branch | Builds, formatting, Rust and host tests, the stack audit, the port gate, the strict ratchet check on the join tip (`python3 scripts/idiom_ratchet.py check`), the [ratchet step check](../../scripts/rust_ports/README.md#moving-rust-code-between-crates) from the previous confirmed step (`python3 scripts/idiom_ratchet.py step BASE HEAD`), which judges each first-parent merge as its own segment, and an emulator comparison only of the screen groups that two or more of its units touch, plus anything a conflict resolution changed |
 | Batch | The coordinator's preparation and integration workers once per integration step, on the stacked commits | All unit checks plus [full static analysis](#code-quality), every board profile in the CI matrix, device_control, the [comparison image](#comparison-image) with its port gate and its stack audit, and [step cases](#case-selection) with paired heap. Run `python3 scripts/check_cached_build.py` once per step. Qualify the full set before release or RC. Run the [mutation lane](#code-quality) when a unit of the step changes an owner that it tests or a sensitivity harness, and once before a release or RC. |
 
@@ -93,6 +124,24 @@ Run the whole default lane once on the last commit of the unit. Name
 that commit and the number of tests in the hand-back. A test that also
 fails on the parent is inherited. Show it on the parent, report it and
 repair it only if the task card says so.
+
+<a id="short-rerun"></a>
+**Short rerun.** There is one exception to the last commit. After the
+whole lane ran on a commit of the unit, later commits of that unit need
+only a short rerun if they change nothing but frozen results and test
+inputs: data files under `test/`, such as pictures, digests, golden files
+and lists of pinned values. A changed test program, script or build file,
+or any file outside `test/`, ends the exception: run the whole lane again
+on the last commit. For the short rerun, run every test that failed in
+the whole run and every test that reads a changed file. Find the readers
+by the name of the file and by the name of its folder, in
+`test/CMakeLists.txt` and in the test programs. In the hand-back name the
+commit of the whole run with its number of tests, the later commits, the
+changed files, and each rerun test with its result. This exception
+shortens the default host lane and no other check. It holds for a unit.
+A join and the batch tier run the whole lane on their last commit. The
+accepted cost: a reader that the search did not find fails one step
+later, at the join.
 
 The default lane excludes the mutation lane
 (`test/run_host_tests.sh mutation build/test`). Run the mutation lane at
@@ -237,32 +286,71 @@ python3 scripts/compare_firmware.py "$BEFORE/firmware.elf" "$AFTER/firmware.elf"
 shasum -a 256 "$AFTER/firmware.bin" "$AFTER/firmware.elf"
 ```
 
-The unit is firmware-identical only if both comparisons report
-`identical firmware` (exit 0). The tool masks nothing. For differences
-(exit 1), it gives a byte count and first offset per section or segment
-using the first file's layout. Input errors exit 2. Run the normal checks
-if proof is missing or even a version string differs.
+There are two proofs. Either one makes the unit firmware-identical.
 
-This proves equality only for `default`. For a change specific to another
+**Whole files.** Both comparisons above report `identical firmware`
+(exit 0). The tool masks nothing. For differences (exit 1), it gives a
+byte count and first offset per section or segment using the first file's
+layout. Input errors exit 2.
+
+**Loaded image.** Use this proof when the BIN is equal and the ELF differs
+only in parts that the chip does not load, such as debug information and
+symbol tables. A moved source line has this effect. All five must hold:
+
+1. The BIN comparison reports `identical firmware`.
+2. The ELF comparison with `--loaded` reports `identical loaded image`
+   (exit 0). It compares the entry point, every allocated section and every
+   load segment. Its second line, `outside loaded image:`, names the other
+   sections that differ.
+3. The stack audit passes on the unit's ELF, and `compare_audits.py`
+   reports `no difference` against the audit of the parent's ELF. The audit
+   reads call-frame information, which the chip does not load. Make both
+   audits with the audit tools of the unit's tree.
+4. The port gate on the unit's build reports `0 errors`, and its inventory,
+   summary and dynamic lines equal those of the parent's build.
+5. Check builds of `ui_oracle` for the parent and the unit have BINs that
+   report `identical firmware`. The emulator runs this image.
+
+```sh
+python3 scripts/compare_firmware.py --loaded "$BEFORE/firmware.elf" "$AFTER/firmware.elf"
+python3 test/stack_routes/compare_audits.py "$BEFORE_AUDIT" "$AFTER_AUDIT" --spare 256
+python3 scripts/compare_firmware.py "$BEFORE_ORACLE/firmware.bin" "$AFTER_ORACLE/firmware.bin"
+```
+
+Do not shape or format source to make an ELF equal. Run the normal checks
+if neither proof holds or even a version string differs.
+
+Each proof shows equality only for the profiles that it compares.
+For a change specific to another
 board family, also compare that family's profile the same way or run the
 normal checks. `CRUST_CHECK_BUILD` affects `default` and `ui_oracle`, no other
 profile.
 
 For a firmware-identical unit, skip the focused emulator comparison and
-heap measurements. Report `skipped, firmware byte-identical to parent`
-with the comparison commands and both SHA-256 hashes. Report image size,
-static RAM and stack numbers as unchanged by proof. Still run formatting,
-Rust tests, the default host lane and the port gate on the built image.
+heap measurements. With the first proof report
+`skipped, firmware byte-identical to parent` with the comparison commands
+and both SHA-256 hashes, and report image size, static RAM and stack
+numbers as unchanged by proof. With the second proof report
+`skipped, loaded image identical to parent` with the commands, the line
+`outside loaded image:`, and the SHA-256 hashes of both BINs, both ELFs
+and both `ui_oracle` BINs. Then report image size and static RAM as
+unchanged by proof, and the stack numbers from the audit comparison.
+With either proof still run formatting, Rust tests, the default host lane
+and the port gate on the built image.
 
 At the batch tier, you may skip the emulator matrix and heap pairs only
-if every unit is firmware-identical and the step tip passes the same
-comparison against the previous confirmed step. Use the same report line
-with the commands and hashes for the step. Run all other batch checks.
+if every unit is firmware-identical by one of the two proofs and the step
+tip passes one of them against the previous confirmed step. Use the report
+line of that proof with the commands and hashes for the step. Run all other
+batch checks.
 
 ### Heap
 
 On the affected screens report free heap, minimum free heap and largest
 block against the parent and explain any loss. There is no fixed threshold.
+At the batch tier the proof of an
+[accepted class](#accepted-classes-at-the-batch-tier) explains a loss in
+that class.
 Measure internal memory and PSRAM separately, including a warm repeat and
 the return to the starting screen. Record board, settings, revisions,
 workload and inputs. These numbers come from the emulator run or from a
@@ -355,6 +443,8 @@ real transfers for changed service flows and ordered effects for persistence.
 Keep explicit card cases. Report a source line for every reduced dimension.
 For a drawing change on a C3 board also run the
 [displayed source checks](#displayed-source).
+A case with a [row proven on the Mac](#rows-proven-on-the-mac) may use
+that row for its output comparison.
 
 **Before a move.** A unit that moves code into another function, file,
 crate or language first shows which cases execute the lines that it will
@@ -516,10 +606,13 @@ on the first pair. Report the table of the script. Stop and report to the
 coordinator if a rise remains.
 
 At the batch tier this stop holds the step. Continue the run even when a
-picture, a refresh, a stored file or a heap mark differs. Record the row,
-repeat it as the rules above say, send the question to the coordinator and
-go on with the other rows. Confirm the step only when every row is equal
-or the coordinator has accepted each difference.
+picture, a refresh, a stored file or a heap mark differs. Record the row
+and repeat it as the rules above say. If the row is in an
+[accepted class](#accepted-classes-at-the-batch-tier) and its proof holds,
+report it with the proof. Otherwise send the question to the coordinator.
+Go on with the other rows. Confirm the step only when every row is equal,
+is in an accepted class with its proof, or the coordinator has accepted
+the difference.
 
 Before a release or RC trace all runs and take three runs per build for
 every network case, also when the first pair is equal (`--release`).
@@ -527,6 +620,47 @@ every network case, also when the first pair is equal (`--release`).
 An X4 logged panel duration that differs by 1-2 ms with identical bytes
 is a known emulator measurement artefact (the BUSY deadline floors to
 whole milliseconds) and is not a difference.
+
+#### Accepted classes at the batch tier
+
+Some rows differ at the batch tier for a reason that is known and is not
+the change. A row in one of the classes below passes without a question to
+the coordinator when its proof holds. Report each such row with the name
+of its class and the proof. Every other differing row stays a question,
+as the paragraphs above say. The classes do not hold in the unit tier or
+in a join.
+
+**Inside the parent range by placement.** A free heap mark of a case
+outside the network groups differs between parent and candidate. The row
+is in this class when all four hold:
+
+1. The case was repeated. There are at least two parent readings and two
+   candidate readings, all with the allocator trace.
+2. The candidate readings are equal at this mark, and at least one parent
+   reading equals them.
+3. On every reading the live requests at the mark (count and bytes), the
+   peak in use of the boot, the recorded minimum and the largest free block
+   are equal.
+4. Between all readings the free heap at this mark differs by at most 64 bytes.
+
+Give the readings, parent first, and the request whose charged size moved
+if the trace shows it. A difference that no parent reading shows is not in
+this class, however small.
+
+**Fixture time.** Three cases store a time or a counter that the run itself
+writes. So a stored file can differ between two runs of one build. Each
+case passes only with its own proof, and only for the field that the table
+names. Take the proof from at least two parent readings that differ in that
+field and two candidate readings.
+
+| Case | What differs | Proof |
+| --- | --- | --- |
+| `exercise/x3-epub-png-cover` | The file time in the name of the book's cache folder under `/.crosspoint/`, and with it `recent.json` | The time differs between the parent readings too. Each thumbnail has the same SHA-256 on every reading. `recent.json` is equal on every reading after the time in the folder name is replaced by one value. Every other file, picture, refresh and heap mark is equal. |
+| `exercise/x3-outbox-rotate` | The boot nonce and the event times in the plugin queue file | The raw files differ between the parent readings too. `queue_bytes` in [plugin_service.py](../../test/ui_screens/plugin_service.py) accepts each raw file and returns the same bytes for every reading. Everything else is equal. |
+| `sync/x3-o0-d0-sleep` | The length of the sleep session, 15 or 16 seconds | [sync_lane.py](../../test/ui_screens/sync_lane.py) accepts these two values and compares every other field. Another length is a difference: repeat the case and ask. |
+
+The list is closed. Another case with such a field is a question first
+and then a new row here.
 
 ### VM evidence and waits
 
@@ -665,6 +799,8 @@ Accept only a known timestamp field inside each run’s own save interval, inclu
 rounding both endpoints down to whole seconds. Keep the raw difference and require every
 other byte, name and screenshot to match.
 See `test/ui_screens/compare.py:12`.
+Three cases with a stored time have a class of their own at the batch
+tier, see [fixture time](#accepted-classes-at-the-batch-tier).
 
 If paired emulator timings exceed the task limit, run three interleaved pairs
 under controlled load. Accept a candidate median in the parent range or

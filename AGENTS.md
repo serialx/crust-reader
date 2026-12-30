@@ -54,7 +54,8 @@ measured checks below are the only gate. Do not skip one silently.
   `revert <task>`.
 - A **coordinator** agent writes one task card per unit: parent revision,
   scope, expected behaviour, budgets and checks. It starts workers, checks
-  each hand-back against the card, merges passing work into `develop` and
+  each hand-back against the card, merges passing work into `develop`,
+  [pushes each confirmed step](.agents/rules/git-workflow.md#coordinator) and
   sends the maintainer a digest. It does not wait for approval.
 - A **worker** agent implements one unit in its own worktree and branch,
   runs the checks and hands back. It does not merge.
@@ -87,6 +88,8 @@ For a screen family that runs on the host, a unit may use
 [reference recordings](docs/decisions/04-recordings.md) in place of a
 parent pair. Until that family has recordings, the checks below apply
 unchanged.
+[Rows proven on the Mac](.agents/rules/testing-debugging.md#rows-proven-on-the-mac)
+says which rows count and what stays on the emulator.
 A recording is evidence for output only. Size, memory and speed
 [still need the parent](.agents/rules/testing-debugging.md#firmware-checks).
 
@@ -99,8 +102,8 @@ Pick the row that matches the files you changed. Commands are in
 | Host-only scripts, tests or diagnostics | The above, plus the affected host tests and the changed commands, including a failure case |
 | Anything that can change the firmware or its build (C, C++, Rust, build flags, partitions, generated inputs, translations, release scripts) | Both tiers of [firmware checks](.agents/rules/testing-debugging.md#firmware-checks) before merge to `develop` |
 
-At either tier, skip emulator and heap checks only with the
-[proof for firmware-identical builds](.agents/rules/testing-debugging.md#firmware-identical-builds).
+At either tier, skip emulator and heap checks only with one of the two
+[proofs for firmware-identical builds](.agents/rules/testing-debugging.md#firmware-identical-builds).
 
 **Unit tier.** On every firmware unit the worker runs formatting, Rust
 tests, the default host test lane, the `default` build with image size and
@@ -109,7 +112,8 @@ change specific to one board family, also build one profile of that family.
 Run the [focused cases](.agents/rules/testing-debugging.md#case-selection)
 against the parent on X3. Combine the task card,
 [coverage map](test/ui_screens/coverage.json) and caller review. Report
-paired heap on every selected case. Record what was deferred and why.
+paired heap on every selected case that ran on the emulator.
+Record what was deferred and why.
 The unit tier ends here. A unit with a coordinator does not build
 device_control or the comparison profile and does not run their gates.
 A unit that changes serial control or comparison code runs
@@ -149,6 +153,8 @@ or RC, also run the full matrix (`--full`) as qualification against the
 previous qualified release.
 If a difference appears, bisect the step to find the unit and hold or
 repair it. Confirm the step only when the batch tier passes.
+A differing row in an [accepted class](.agents/rules/testing-debugging.md#accepted-classes-at-the-batch-tier)
+passes with its proof.
 
 With a coordinator, the unit worker reports each batch check as
 “not run in this unit, run at the batch tier”. If a person gives you a

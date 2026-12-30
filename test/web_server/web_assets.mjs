@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
+import test from 'node:test';
 
 const read = name => readFileSync(new URL('../../src/network/html/' + name, import.meta.url), 'utf8');
 const files = read('FilesPage.html');
@@ -170,6 +171,52 @@ picker.document.getElementById = () => ({checked: false});
 vm.runInContext(section(files, 'async function uploadNextFile()', '\n  uploadNextFile();\n}'), picker);
 await picker.uploadNextFile();
 assert.equal(uploaded, epub);
+
+function refusedSocketPage() {
+  const page = vm.createContext({
+    getWsUrl: () => 'ws://localhost:81/',
+    WebSocket: class { constructor() { throw new Error('Browser refused socket'); } },
+  });
+  vm.runInContext(section(files, 'function uploadFileWebSocket(', 'function uploadFileHTTP('), page);
+  return page;
+}
+
+test('a refused constructor reports a WebSocket connection failure', async () => {
+  await assert.rejects(refusedSocketPage().uploadFileWebSocket(epub), {message: 'WebSocket connection failed'});
+});
+
+for (const outcome of ['success', 'failure', 'cancel', 'superseded']) {
+  test('HTTP retry after a refused WebSocket: ' + outcome, async () => {
+    const page = refusedSocketPage(), events = [];
+    Object.assign(page, {
+      File, files: [epub], currentIndex: 0, failedFiles: [], failedUploadsGlobal: [],
+      useWebSocket: true, useBatchLog: false, convertEnabled: true,
+      operationCancelled: false, uploadGeneration: 1, myGeneration: 1,
+      restoreAfterCancel() { events.push('restore'); },
+      progressFill: {style: {}, classList: {add() {}, remove() {}}}, progressText: {style: {}},
+      document: {getElementById: () => ({checked: false, classList: {remove() {}}})},
+      setTimeout() {}, clearLog() {}, showLog() {}, closeUploadModal() {}, showFailedUploadsBanner() {},
+      reserveAvailableUploadFilename: name => name, usedFileNames: new Set(),
+      ensureEpubTools() {}, ensureDeviceStatus() {}, convertEpubFile: file => file,
+      logError(message) { events.push(message); },
+      async uploadFileHTTP(file) {
+        events.push('HTTP ' + file.name);
+        if (outcome === 'success') return;
+        page.operationCancelled = outcome !== 'failure';
+        if (outcome === 'superseded') ++page.uploadGeneration;
+        throw new Error('HTTP rejected');
+      },
+    });
+    vm.runInContext(section(files, 'async function uploadNextFile()', '\n  uploadNextFile();\n}'), page);
+    await page.uploadNextFile();
+    assert.deepEqual(page.failedFiles.map(f => f.error), outcome === 'failure' ? ['HTTP rejected'] : []);
+    assert.equal(page.useWebSocket, false);
+    const expected = ['HTTP book.epub'];
+    if (outcome === 'failure') expected.push('Upload failed: HTTP rejected');
+    if (outcome === 'cancel') expected.push('restore');
+    assert.deepEqual(events, expected);
+  });
+}
 
 const sent = [];
 const fetchPage = vm.createContext({window: {}, fetch: async (path, request) => {

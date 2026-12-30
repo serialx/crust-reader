@@ -1,6 +1,7 @@
 """Compose actual Section/parser/ProgressMapper borrowers with the Rust book."""
 from pathlib import Path
 import struct
+import sys
 import random
 import zipfile
 from book_facade_composition import facade_source, compile_command
@@ -47,7 +48,7 @@ def section_command(root, work, source, binary, archive=None):
     ]
     position = command.index('-o')
     command[position:position] = [str(root / path) for path in sources]
-    return command
+    return [sys.executable, str(root / 'test/host_cxx.py'), *command]
 
 
 def section_fixture(work, images=False):

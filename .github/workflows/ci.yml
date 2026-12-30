@@ -192,11 +192,26 @@ jobs:
           pio run -e ${{ matrix.env }} | tee pio.log
 
       - name: Check Rust ports and stack bounds on the linked X3 image
+        id: audit
         if: matrix.env == 'default'
         run: |
           export PATH="$HOME/.platformio/packages/toolchain-riscv32-esp/bin:$PATH"
           python3 scripts/check_rust_ports.py --ssd1677-resident
           python3 test/stack_routes/audit.py --elf .pio/build/default/firmware.elf --out build/stack-audit
+
+      - name: Keep the image and the audit output of a failed check
+        if: ${{ failure() && steps.audit.outcome == 'failure' }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: audit-failure-default
+          path: |
+            .pio/build/default/firmware.bin
+            .pio/build/default/firmware.elf
+            .pio/build/default/firmware.map
+            pio.log
+            build/stack-audit
+          if-no-files-found: warn
+          retention-days: 30
 
       - name: Upload firmware artifact
         uses: actions/upload-artifact@v6
@@ -396,6 +411,19 @@ jobs:
           export PATH="$HOME/.platformio/packages/toolchain-riscv32-esp/bin:$PATH"
           python3 scripts/firmware_size.py budget .pio/build/gh_release/firmware.bin
           python3 test/stack_routes/audit.py --gh-release --elf .pio/build/gh_release/firmware.elf --out build/stack-gh-release
+
+      - name: Keep the image and the audit output of a failed check
+        if: ${{ failure() && steps.audit.outcome == 'failure' }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: audit-failure-gh_release
+          path: |
+            .pio/build/gh_release/firmware.bin
+            .pio/build/gh_release/firmware.elf
+            .pio/build/gh_release/firmware.map
+            build/stack-gh-release
+          if-no-files-found: warn
+          retention-days: 30
 
   # This job is used as the PR required actions check, allows for changes to other steps in the future without breaking
   # PR requirements.

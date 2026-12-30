@@ -2632,6 +2632,7 @@
       "test/png_loan/overlay.rs": {},
       "test/png_loan/probe.rs": {"reason": "The host pipeline borrows only the owned plane or one packed row at a time.", "unsafe": 1, "unsafe_impls": 1},
       "test/png_loan/retry.rs": {"extern_c_fns": 4, "largest_block": 29, "reason": "The host observer delegates to System with the original layouts.", "unsafe": 14, "unsafe_blocks": 6, "unsafe_functions": 7, "unsafe_impls": 1, "unsafe_lines": 8},
+      "test/probe_output/output_test.rs": {"reason": "Only this Mac test calls the three argument-free C++ routines, once on the main thread.", "unsafe": 1, "unsafe_extern_blocks": 1},
       "test/reader_children/app.rs": {"extern_c_fns": 5, "largest_block": 10, "unsafe": 8, "unsafe_blocks": 1, "unsafe_functions": 7, "unsafe_lines": 1},
       "test/reader_children/app/epub.rs": {"fn_fields": 2, "raw_fields": 1, "unsafe": 3, "unsafe_fn_types": 2, "unsafe_functions": 1},
       "test/reader_children/bookmark_tests.rs": {"largest_block": 17, "unsafe": 14, "unsafe_blocks": 14, "unsafe_lines": 14},

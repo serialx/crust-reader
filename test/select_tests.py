@@ -93,17 +93,48 @@ def configured(build):
 
 def statements(text):
     """Read literal CMake calls, including multiline lists of sources."""
+    # Each entry marks the true arm of an exact if(APPLE). Nested conditions
+    # do not cancel an enclosing Mac restriction.
+    apple = []
     for match in re.finditer(r"(?im)^[ \t]*(\w+)\s*\((.*?)\)", text, re.S):
         args = re.sub(r"(?m)#.*", "", match[2]).split()
-        if args:
+        kind = match[1].lower()
+        if kind == "if":
+            apple.append(args == ["APPLE"])
+        elif kind in {"else", "elseif"} and apple:
+            apple[-1] = False
+        elif kind == "endif" and apple:
+            apple.pop()
+        elif args:
             line = text.count("\n", 0, match.start()) + 1
-            yield match[1].lower(), [arg.strip('"') for arg in args], line, match[0]
+            yield kind, [arg.strip('"') for arg in args], line, match[0], any(apple)
+
+
+def excluded_by_label(kind, args):
+    """Read literal lane assignments for tests absent from this host's CTest list."""
+    if kind == "set_tests_properties":
+        prop = args.index("PROPERTIES")
+        for key, value in zip(args[prop + 1::2], args[prop + 2::2]):
+            if key == "LABELS" and re.search(EXCLUDED, value):
+                yield from args[:prop]
+    elif kind == "set_property" and args[0] == "TEST" and "PROPERTY" in args:
+        prop = args.index("PROPERTY")
+        if args[prop + 1:prop + 2] == ["LABELS"] and re.search(EXCLUDED, " ".join(args[prop + 2:])):
+            yield from (name for name in args[1:prop] if name not in {"APPEND", "APPEND_STRING"})
+    elif kind == "xp_test_lanes":
+        # test/cmake/test_lanes.cmake lists excluded suites before BINARIES.
+        for arg in args:
+            if arg == "BINARIES":
+                break
+            if arg not in {"MUTATION", "HISTORICAL", "EXHAUSTIVE"}:
+                yield arg
 
 
 class Readers:
     def __init__(self, paths):
         # Each edge records where a program, target or test names its input.
         self.edges = defaultdict(dict)
+        self.mac_only = set()
         self.changed = paths
         self.tracked = git("ls-files", "-z").split("\0")[:-1]
         self.files = set(self.tracked) | paths
@@ -196,6 +227,7 @@ class Readers:
     def sources(self, changed_lines):
         fallback = {}
         excluded = set()
+        mac_excluded = set()
         for file in sorted(self.files):
             path = Path(file)
             if not file.startswith("test/") or not path.is_file() or path.is_symlink():
@@ -204,10 +236,13 @@ class Readers:
                 self.scan(path.read_text(errors="replace"), file, file)
             elif is_cmake(path):
                 text = path.read_text()
-                for kind, args, line, call in statements(text):
+                for kind, args, line, call, apple in statements(text):
                     site = f"{file}:{line}"
+                    mac_excluded.update(excluded_by_label(kind, args))
                     if kind == "add_test":
                         name = args[1] if args[0] == "NAME" else args[0]
+                        if apple and args[0] == "NAME" and "$" not in name:
+                            self.mac_only.add(name)
                         fallback[name] = Test(name, args[3:] if args[0] == "NAME" else args[1:], [], site)
                     elif kind == "set_tests_properties":
                         names = args[:args.index("PROPERTIES")]
@@ -227,6 +262,7 @@ class Readers:
                         self.edges["target:" + arg][site] = f"{file}:{line}"
                         for var in re.findall(r"\$\{(\w+)\}|TARGET_FILE:(\w+)", arg):
                             self.edges["target:" + "".join(var)][site] = f"{file}:{line}"
+        self.mac_only.difference_update(mac_excluded)
         return [test for name, test in fallback.items() if name not in excluded]
 
     def register(self, test):
@@ -278,12 +314,13 @@ class Tie:
     tests: set[str]
 
 
-def history_map(readers, known, configured_tree):
+def history_map(readers, known, configured_tree, *, mac_host=sys.platform == "darwin"):
     """Validate even rows outside this diff so a removed test fails the lane."""
     tracked = sorted(readers.tracked)
     groups = {}
     ties = defaultdict(list)
     unresolved = set()
+    skipped = set()
     for number, raw in enumerate(MAP.read_text().splitlines(), 1):
         if not raw or raw.startswith("#"):
             continue
@@ -309,10 +346,16 @@ def history_map(readers, known, configured_tree):
         else:
             names = {target} if target in known else set()
         if not names:
-            if configured_tree:
+            if not configured_tree:
+                unresolved.add(target)
+            elif not mac_host and not target.startswith("folder:") and target in readers.mac_only:
+                # Keep the empty tie so a broader prefix cannot select other tests.
+                skipped.add(target)
+            else:
                 raise ValueError(f"{site}: no default-lane test for {target!r}")
-            unresolved.add(target)
         ties[prefix].append(Tie(number, target, reason, names))
+    if skipped:
+        print(f"Mac-only map targets skipped: {len(skipped)}", file=sys.stderr)
     if unresolved:
         print(f"CMake text cannot resolve {len(unresolved)} map targets. "
               "Use --build for a full check.", file=sys.stderr)

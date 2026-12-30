@@ -65,5 +65,9 @@ The default lane runs `select_tests` on small fixtures and `select_map`
 on the configured tree. To check every row without selecting a change, run
 `python3 test/select_tests.py HEAD HEAD --build build/test`. Fix the named
 line if a prefix no longer matches a tracked path or a target resolves to
-no default-lane test. Without `--build` the selector uses CMake text and
+no default-lane test. On non-Mac hosts, the configured check counts and
+skips missing names registered by a literal `add_test(NAME ...)` in the
+true branch of `if(APPLE)`, unless a label excludes them from the default
+lane. On a Mac, every target must still resolve in the configured tree.
+Without `--build` the selector uses CMake text and
 warns about unresolved targets because it can miss generated names.

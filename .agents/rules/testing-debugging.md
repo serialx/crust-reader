@@ -237,27 +237,63 @@ python3 scripts/compare_firmware.py "$BEFORE/firmware.elf" "$AFTER/firmware.elf"
 shasum -a 256 "$AFTER/firmware.bin" "$AFTER/firmware.elf"
 ```
 
-The unit is firmware-identical only if both comparisons report
-`identical firmware` (exit 0). The tool masks nothing. For differences
-(exit 1), it gives a byte count and first offset per section or segment
-using the first file's layout. Input errors exit 2. Run the normal checks
-if proof is missing or even a version string differs.
+There are two proofs. Either one makes the unit firmware-identical.
 
-This proves equality only for `default`. For a change specific to another
+**Whole files.** Both comparisons above report `identical firmware`
+(exit 0). The tool masks nothing. For differences (exit 1), it gives a
+byte count and first offset per section or segment using the first file's
+layout. Input errors exit 2.
+
+**Loaded image.** Use this proof when the BIN is equal and the ELF differs
+only in parts that the chip does not load, such as debug information and
+symbol tables. A moved source line has this effect. All five must hold:
+
+1. The BIN comparison reports `identical firmware`.
+2. The ELF comparison with `--loaded` reports `identical loaded image`
+   (exit 0). It compares the entry point, every allocated section and every
+   load segment. Its second line, `outside loaded image:`, names the other
+   sections that differ.
+3. The stack audit passes on the unit's ELF, and `compare_audits.py`
+   reports `no difference` against the audit of the parent's ELF. The audit
+   reads call-frame information, which the chip does not load. Make both
+   audits with the audit tools of the unit's tree.
+4. The port gate on the unit's build reports `0 errors`, and its inventory,
+   summary and dynamic lines equal those of the parent's build.
+5. Check builds of `ui_oracle` for the parent and the unit have BINs that
+   report `identical firmware`. The emulator runs this image.
+
+```sh
+python3 scripts/compare_firmware.py --loaded "$BEFORE/firmware.elf" "$AFTER/firmware.elf"
+python3 test/stack_routes/compare_audits.py "$BEFORE_AUDIT" "$AFTER_AUDIT" --spare 256
+python3 scripts/compare_firmware.py "$BEFORE_ORACLE/firmware.bin" "$AFTER_ORACLE/firmware.bin"
+```
+
+Do not shape or format source to make an ELF equal. Run the normal checks
+if neither proof holds or even a version string differs.
+
+Each proof shows equality only for the profiles that it compares.
+For a change specific to another
 board family, also compare that family's profile the same way or run the
 normal checks. `CRUST_CHECK_BUILD` affects `default` and `ui_oracle`, no other
 profile.
 
 For a firmware-identical unit, skip the focused emulator comparison and
-heap measurements. Report `skipped, firmware byte-identical to parent`
-with the comparison commands and both SHA-256 hashes. Report image size,
-static RAM and stack numbers as unchanged by proof. Still run formatting,
-Rust tests, the default host lane and the port gate on the built image.
+heap measurements. With the first proof report
+`skipped, firmware byte-identical to parent` with the comparison commands
+and both SHA-256 hashes, and report image size, static RAM and stack
+numbers as unchanged by proof. With the second proof report
+`skipped, loaded image identical to parent` with the commands, the line
+`outside loaded image:`, and the SHA-256 hashes of both BINs, both ELFs
+and both `ui_oracle` BINs. Then report image size and static RAM as
+unchanged by proof, and the stack numbers from the audit comparison.
+With either proof still run formatting, Rust tests, the default host lane
+and the port gate on the built image.
 
 At the batch tier, you may skip the emulator matrix and heap pairs only
-if every unit is firmware-identical and the step tip passes the same
-comparison against the previous confirmed step. Use the same report line
-with the commands and hashes for the step. Run all other batch checks.
+if every unit is firmware-identical by one of the two proofs and the step
+tip passes one of them against the previous confirmed step. Use the report
+line of that proof with the commands and hashes for the step. Run all other
+batch checks.
 
 ### Heap
 

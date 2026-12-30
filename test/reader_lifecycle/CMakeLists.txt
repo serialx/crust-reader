@@ -376,15 +376,18 @@ add_test(NAME reader_book_css_target_order
   COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_book_css_files.py ${css_target_order_flag})
 set_tests_properties(reader_book_css_target_order PROPERTIES LABELS esp-toolchains SKIP_RETURN_CODE 77)
 
+set(load_fixture ${CMAKE_CURRENT_BINARY_DIR}/book-load)
 add_test(NAME reader_book_load
   COMMAND ${CMAKE_COMMAND} -E env "XP_TEST_RUST_ARCHIVE=${XP_FFI_HOST_ARCHIVE}"
-    ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_book_load.py --success-only)
+    ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_book_load.py --success-only --build-dir ${load_fixture})
+set_tests_properties(reader_book_load PROPERTIES FIXTURES_SETUP book_load)
 add_test(NAME reader_sync_book
   COMMAND ${CMAKE_COMMAND} -E env "XP_TEST_RUST_ARCHIVE=${XP_FFI_HOST_ARCHIVE}"
     ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_sync_book.py)
 add_test(NAME reader_book_load_routes
   COMMAND ${CMAKE_COMMAND} -E env "XP_TEST_RUST_ARCHIVE=${XP_FFI_HOST_ARCHIVE}"
-    ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_book_load_routes.py)
+    ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_book_load_routes.py --build-dir ${load_fixture})
+set_tests_properties(reader_book_load_routes PROPERTIES FIXTURES_REQUIRED book_load)
 add_test(NAME reader_book_load_oom
   COMMAND ${CMAKE_COMMAND} -E env "XP_TEST_RUST_ARCHIVE=${XP_FFI_HOST_ARCHIVE}"
     ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_book_load_oom.py)

@@ -46,24 +46,38 @@ def main():
     source = args.build / 'values.rs'
     binary = args.build / 'values'
 
-    def check_rust(values, succeeds):
-        source.write_text(f'#[path = "{abi.as_posix()}"] mod abi;\n' + ''.join(
-            f'#[test] fn {name.lower()}() {{ assert_eq!(abi::{name}, {value}); }}\n'
-            for name, value in values.items()))
-        subprocess.run(['rustc', '--test', '--edition=2021', str(source), '-o', str(binary)], check=True)
-        result = subprocess.run([str(binary)], capture_output=True, text=True)
-        assert (result.returncode == 0) == succeeds, result.stdout + result.stderr
-
-    check_rust(c_values, True)
+    groups = {'original': c_values}
     if args.check_mutation:
         # Exercise every dispatcher/event family, including overloaded field 100.
         for enum in re.findall(r'typedef enum \w+ \{(.*?)\}', header.read_text(), re.S):
             name = re.search(r'\b(XP_BOOK_\w+)\s*=', enum)[1]
             changed = dict(c_values)
             changed[name] = str(int(changed[name]) + 1)
-            check_rust(changed, False)
-        check_rust(c_values, True)
-        print('Rejected deliberate drift in every operation/event family')
+            groups['drift_' + name.lower()] = changed
+
+    with source.open('w') as output:
+        output.write(f'#[path = "{abi.as_posix()}"] mod abi;\n')
+        for group, values in groups.items():
+            output.write(f'mod {group} {{\n')
+            for name, value in values.items():
+                output.write(f'#[test] fn {name.lower()}() {{ assert_eq!(crate::abi::{name}, {value}); }}\n')
+            output.write('}\n')
+    subprocess.run(['rustc', '--test', '--edition=2021', str(source), '-o', str(binary)], check=True)
+
+    def check_rust(group):
+        result = subprocess.run([str(binary), group + '::'], capture_output=True, text=True)
+        assert f'running {len(c_values)} tests' in result.stdout, result.stdout
+        if group == 'original':
+            assert result.returncode == 0, result.stdout + result.stderr
+        else:
+            failed = group.removeprefix('drift_')
+            assert result.returncode != 0 and f'{group}::{failed} ... FAILED' in result.stdout, result.stdout
+
+    for group in groups:
+        check_rust(group)
+    if args.check_mutation:
+        check_rust('original')
+        print(f'Rejected deliberate drift in all {len(groups) - 1} operation/event families')
     print(f'Book residual ABI: {len(c_values)} values agree')
 
 

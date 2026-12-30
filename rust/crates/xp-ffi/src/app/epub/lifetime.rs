@@ -228,6 +228,13 @@ impl EpubSession {
                 Some(_) => {}
             }
         }
+        self.model(|state| {
+            state.fallback_spine = if matches!(progress_file, Some((_, true))) {
+                -1
+            } else {
+                state.current.spine
+            };
+        });
         self.load_links(access);
         self.load_cached_bookmarks(access);
         if !self.load_clippings(book) {

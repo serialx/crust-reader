@@ -5,6 +5,23 @@
   "paired": [
     {
       "paths": [
+        "rust/crates/xp-ffi/src/app/epub/lifetime.rs", "rust/crates/xp-ffi/src/app/epub/state.rs",
+        "rust/crates/xp-ffi/src/app/epub/navigation.rs", "rust/crates/xp-ffi/src/app/epub/book_render.rs",
+        "rust/crates/xp-ffi/src/app/epub/persistence.rs"
+      ],
+      "cases": ["exercise/x3-epub-progress-kept"],
+      "reason": "Opening an EPUB preserves unreadable progress across cache migration and first paint."
+    },
+    {
+      "paths": [
+        "rust/crates/xp-ffi/src/app/epub/xtc.rs", "rust/crates/xp-ffi/src/app/epub/xtc/page.rs",
+        "rust/crates/xp-ffi/src/app/epub/persistence.rs", "rust/crates/xp-ui/src/xtc.rs"
+      ],
+      "cases": ["exercise/x3-xtc-progress-kept"],
+      "reason": "Opening an XTC preserves an unreadable saved page on the first paint."
+    },
+    {
+      "paths": [
         "rust/crates/xp-ffi/src/app/library_list*",
         "rust/crates/xp-ffi/src/app/epub/children/displayed.rs",
         "rust/crates/xp-ffi/src/app/scene/list/leaves.rs",

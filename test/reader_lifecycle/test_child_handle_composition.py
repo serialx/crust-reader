@@ -264,7 +264,7 @@ def main():
         cases += [(f'page-fail-{count}-{stage}', '0') for count in (1,2,3) for stage in (0,1)]
         cases += [(x,'0') for x in ('sync-replace','nested-result','nested-failure','capability-reader',
                    'capability-interval','capability-selection','capability-xtc','selection-metadata-failure',
-                   'selection-stack-failure','pending-supersede','selection-pending-shutdown')]
+                   'progress-unread','selection-stack-failure','pending-supersede','selection-pending-shutdown')]
         if args.case: cases=[x for x in cases if x[0]==args.case]
         assert cases, args.case
         historical_source = out / 'historical-selection.cpp'

@@ -12,17 +12,30 @@ use crate::{
 pub struct Pages {
     pub current: crate::boot::XtcState,
     committed: u32,
+    progress_known: bool,
     deferred: Option<u32>,
 }
 
 impl Pages {
-    pub fn restored(mut current: crate::boot::XtcState, count: u32) -> Self {
+    pub fn restored(saved: Option<u32>, count: u32) -> Self {
+        let mut current = crate::boot::XtcState {
+            page: saved.unwrap_or_default(),
+        };
         current.restore(count, false);
         Self {
             committed: current.page,
+            progress_known: saved.is_some(),
             current,
             deferred: None,
         }
+    }
+
+    pub fn needs_progress_lookup(&self, page: u32) -> bool {
+        page == 0 && !self.progress_known
+    }
+
+    pub fn progress_saved(&mut self) {
+        self.progress_known = true;
     }
 
     pub fn retry(&mut self) -> bool {
@@ -328,11 +341,38 @@ fn footer(
 #[cfg(test)]
 mod page_tests {
     use super::Pages;
-    use crate::boot::XtcState;
+
+    #[test]
+    fn unread_progress_needs_a_lookup_only_at_page_zero_until_a_save_succeeds() {
+        let mut pages = Pages::restored(None, 3);
+        assert_eq!(pages.complete(true), Some(0));
+        assert!(pages.needs_progress_lookup(0));
+        assert!(pages.turn(3, 1, false));
+        assert_eq!(pages.complete(true), Some(1));
+        assert!(!pages.needs_progress_lookup(1));
+        // Publishing a page whose write failed does not establish a saved position.
+        assert!(pages.turn(3, -1, false));
+        assert_eq!(pages.complete(true), Some(0));
+        assert!(pages.needs_progress_lookup(0));
+        pages.progress_saved();
+        assert!(!pages.needs_progress_lookup(0));
+    }
+
+    #[test]
+    fn restored_progress_allows_saving_the_first_page_without_a_lookup() {
+        for page in [0, 1] {
+            let mut pages = Pages::restored(Some(page), 3);
+            if page != 0 {
+                assert!(pages.turn(3, -1, false));
+            }
+            assert_eq!(pages.complete(true), Some(0));
+            assert!(!pages.needs_progress_lookup(0));
+        }
+    }
 
     #[test]
     fn queued_turns_commit_the_live_page_and_retry_once() {
-        let mut pages = Pages::restored(XtcState { page: 2 }, 15);
+        let mut pages = Pages::restored(Some(2), 15);
         assert!(pages.turn(15, 1, false));
         assert!(pages.turn(15, 1, false));
         assert_eq!(pages.complete(true), Some(4));
@@ -347,7 +387,7 @@ mod page_tests {
 
     #[test]
     fn stale_progress_clamps_and_end_is_one_past_last() {
-        let mut pages = Pages::restored(XtcState { page: u32::MAX }, 3);
+        let mut pages = Pages::restored(Some(u32::MAX), 3);
         assert_eq!(pages.current.page, 2);
         assert!(pages.turn(3, 10, true));
         assert_eq!(pages.current.page, 3);

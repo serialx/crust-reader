@@ -11,6 +11,7 @@ import fault
 import fixtures
 import opds_download
 import settings_pairs as settings
+import stored_card
 
 FONT = 'exercise/x3-font-download-refused'
 OTA = 'exercise/x3-ota-no-asset'
@@ -21,6 +22,12 @@ CANCEL = 'exercise/x3-firmware-cancel'
 REPLAY = 'exercise/x3-firmware-replay'
 XTC = 'exercise/x3-xtc-gray-full'
 PNG = 'exercise/x3-epub-png-cover'
+EPUB_KEPT = 'exercise/x3-epub-progress-kept'
+XTC_KEPT = 'exercise/x3-xtc-progress-kept'
+PROGRESS = {
+    EPUB_KEPT: ('reader', 'epub_3902228356', 'Page render'),
+    XTC_KEPT: ('xtc', 'xtc_4256044182', 'Rendered page 1/3'),
+}
 # One independent Power+Down capture per stop. Earlier feedback cannot repair
 # or replace the source that the navigation itself left on the panel.
 PICTURES = {
@@ -47,6 +54,8 @@ ACTIVITIES = {
     REPLAY: ['SdFirmwareUpdate', 'SdFirmwareUpdate'],
     XTC: ['XtcReader', 'XtcReader'],
     PNG: ['Home'],
+    EPUB_KEPT: ['EpubReader'],
+    XTC_KEPT: ['XtcReader'],
 }
 CASES = tuple(ACTIVITIES)
 PREVIOUS = b'{"e":"previous"}\n'
@@ -100,6 +109,16 @@ def picture(case, root):
 
 
 def prepare(case, root, port):
+    if case in PROGRESS:
+        fixture, folder, ready = PROGRESS[case]
+        assets = fixtures.prepare(root, fixture)
+        cache = root / folder
+        cache.mkdir()
+        (cache / 'progress.bin').write_bytes(b'x')
+        capture.save(root / 'settings.json', dict(uiTheme=0))
+        capture.save(root / 'state.json', dict(showBootScreen=True))
+        assets.extend((root / name, '/.crosspoint') for name in (folder, 'settings.json', 'state.json'))
+        return assets, ['ready', OK, OK, 'wait-log:' + ready, 'wait-quiet:2', 'shot:first', 'heap:first']
     if case in settings.SLEEP:
         return settings.sleep_card(case, root)
     if case in PICTURES:
@@ -222,6 +241,14 @@ def run(args, cmd, build, root, out, err, run_web):
                                      after=(out.name, 'heap:before', 1)):
             raise RuntimeError(f'Screenshot capture failed in {root}')
         return
+    if case in PROGRESS:
+        # Stabilize the FAT date in the EPUB cache key before the first boot.
+        i = cmd.index('--put')
+        assets = [arg.rsplit('=', 1) for arg in cmd[i+1::2]]
+        image = root / 'input.img'
+        capture.save(root / 'before.json', stored_card.seed(cmd[0], image, assets))
+        subprocess.run(cmd[:i] + ['--sd', image], stdout=out, stderr=err, check=True)
+        return
     if case in (ROTATE, CANCEL, REPLAY, XTC, PNG):
         subprocess.run(cmd, stdout=out, stderr=err, check=True)
         return
@@ -283,6 +310,18 @@ def check(case, root, cli, shots, logs):
         raise ValueError(f'Wrong activity sequence in {root}: {shots}')
     if case in settings.STOPS:
         return settings.check(case, root, shots, logs)
+    if case in PROGRESS:
+        folder = PROGRESS[case][1]
+        files = stored_card.record(root)
+        paths = [path for path in files
+                 if path.startswith('/.crosspoint/' + folder) and path.endswith('/progress.bin')]
+        if len(paths) != 1:
+            raise ValueError(f'Expected one saved page, got {paths}')
+        saved = root / 'saved-progress.bin'
+        subprocess.run([cli, 'sd', 'get', root / 'run/card.img', paths[0], saved], check=True)
+        if saved.read_bytes() != b'x':
+            raise ValueError(f'{case} replaced the unread page with {saved.read_bytes().hex()}')
+        return dict(files=files)
     if case == XTC and shots[0][1] == shots[1][1]:
         raise ValueError('Expected two different grayscale pages')
     if case == PNG and not any('Generated thumb BMP from PNG cover image, success: yes' in e['line'] for e in logs):

@@ -172,6 +172,7 @@ pub(super) struct State {
     pub(super) deferred: DeferredPosition,
     pub(super) history: History,
     pub(super) last_saved: (i32, i32, i32),
+    pub(super) fallback_spine: i32,
     pub(super) idle_prewarm: Position,
     pub(super) idle_offset: u8,
     pub(super) idle_backward: bool,
@@ -240,6 +241,7 @@ impl State {
                 ..BasePublication::default()
             },
             last_saved: (-1, -1, -1),
+            fallback_spine: -1,
             idle_prewarm: Position {
                 spine: -1,
                 page: -1,

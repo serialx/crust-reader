@@ -667,7 +667,7 @@ plugin hub and clock. Build both sides with the same kit.
 
 **Additional X3 pairs.** The selector prints a `[paired]` section outside
 the recorded lane set. The `paired` rows of [coverage.json](coverage.json)
-select the affected cases. A core or full plan includes all 24 on X3.
+select the affected cases. A core or full plan includes all 33 on X3.
 Run each ID with [guard_pair.py](guard_pair.py) and both plain `ui_oracle`
 build folders, including their bootloader and partition files. Use Python
 with pyelftools and give each concurrent pair a separate emulator slot.
@@ -706,7 +706,9 @@ capture screenshot feedback on the error screen.
 Three pairs delete the active test font through the web server, rotate
 an oversized offline queue and make a queue write return zero. The last
 case uses GDB. The web case starts and ends at Home on the X3 band path.
-Two offline pairs use generated books. `exercise/x3-xtc-gray-full` turns
+Four offline pairs use generated books. `exercise/x3-epub-progress-kept`
+and `exercise/x3-xtc-progress-kept` verify that the opening page leaves a
+one-byte `progress.bin` intact. `exercise/x3-xtc-gray-full` turns
 between two 528 × 792 grayscale pages. `exercise/x3-epub-png-cover` waits
 for Home to make a BMP thumbnail from a PNG cover in a recent EPUB.
 Use `--record` for unit checks. Omit it for the batch heap judgement.

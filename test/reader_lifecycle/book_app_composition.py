@@ -61,6 +61,7 @@ void checkChildBookLoan(const std::string& kind, bool held) {
            'PhysicalBook book(void* raw) { auto& observed = readerBooks.at(raw); assert(observed.marker == f().extractor); auto reference = observed.nativeReference.lock(); if (!reference) { reference = testNativeBookReference(raw); assert(reference); observed.nativeReference = reference; } return {reference}; }')
     source = replace_once(source, old, new)
     addition = r'''
+extern "C" uint8_t xp_epub_test_book_turn(void*, uint8_t);
 void bindReaderResults() {
   bindReaderSections();
   leaves.local_calendar = [](XpEpubCalendar*) -> uint8_t {
@@ -103,4 +104,42 @@ void bindReaderResults() {
                           'legacyBook.section.section_page_count = [](void*) -> uint16_t { return compositionPages; };\n'
                           '    legacyBook.section.section_estimated_pages = [](void*) -> int32_t { return compositionPages; };',
                           'setReaderSectionPages(compositionPages);')
+    source = replace_once(source, 'if (mode.starts_with("factory-fail-") ||',
+                          'if (mode == "progress-unread" || mode.starts_with("factory-fail-") ||')
+    source = replace_once(source, '  enterCompositionReader();', r'''
+  if (mode == "progress-unread") {
+    static auto open = leaves.file_open_read;
+    leaves.file_open_read = [](XpAppText path, XpAppText origin) -> void* {
+      if (text(path) != readerCache + "/progress.bin") return open(path, origin);
+      assert(text(origin) == "ERS" && !f().renderDepth);
+      physical("progress-unread"); return nullptr;
+    };
+    static auto exists = resources.path_exists;
+    resources.path_exists = [](XpAppText path) -> uint8_t {
+      if (text(path) != readerCache + "/progress.bin") return exists(path);
+      physical("progress-found", 1); return 1;
+    };
+    f().startAttempt();
+    XpAppEvent event{}; event.kind = XP_APP_NAVIGATE; event.value.navigate.kind = XP_APP_READER;
+    event.value.navigate.value.reader = {wire(f().path), 0};
+    assert(xp_app_test_event_legacy_book(&event, &legacyBook) == XP_APP_ACCEPTED);
+    results.owner = xp_app_test_current_epub();
+    auto calls = [](const char* name) {
+      unsigned count = 0;
+      for (const auto& e : f().events) count += e.name == name;
+      return count;
+    };
+    assert(calls("progress-unread") == 1);
+    paintOwner();
+    assert(calls("progress-save") == 0);
+    assert(calls("progress-found") == 1);
+    for (uint8_t forward : {1, 0}) {
+      assert(xp_epub_test_book_turn(results.owner, forward));
+      paintOwner();
+      assert(calls("progress-save") == 2u - forward && calls("progress-found") == 1);
+    }
+    finishComposition();
+    return 0;
+  }
+  enterCompositionReader();''')
     return source

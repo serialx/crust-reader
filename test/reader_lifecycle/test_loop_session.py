@@ -50,17 +50,23 @@ def project(raw, release):
     assert starts[0] == 0 and len(starts) == 4608 and len(lines) == GOLDENS[release][3]
     starts.append(len(lines))
     counts = collections.Counter()
+    idle_tail = collections.defaultdict(list)
     output = []
     for case, (begin, end) in enumerate(zip(starts, starts[1:])):
         block = lines[begin:end]
         header = HEADER.fullmatch(block[0])
         assert header and tuple(int(header[index]) for index in (1, 2, 3)) == (case // 144, case % 144 // 4, case % 4)
-        phase = int(header[1])
+        phase, action, edge = map(int, header.groups())
+        power = phase == 21 and 32 <= action <= 35
+        if power:
+            counts['end_menu_power'] += 1
+        after_back = None
         output.append(block[0])
         original_index = projected_index = states = depth = attempts = 0
         for index, line in enumerate(block[1:], 1):
             if line.startswith(b'state '):
                 assert depth == attempts == 0
+                after_back = None
                 states += 1
                 output.append(line)
                 continue
@@ -85,6 +91,22 @@ def project(raw, release):
                 counts['discard_scopes'] += 1
             else:
                 values = [(name, a, b)]
+            # The end menu owns the shortcut. Keep the native no-input tail
+            # for this edge and step, except that action 34 still turns.
+            if phase == 21 and name == b'back':
+                after_back = index
+            elif after_back is not None:
+                if action == 1:
+                    idle_tail[edge, states].extend(values)
+                elif power:
+                    distance = index - after_back
+                    if distance <= 2:
+                        assert name == b'release' and a == distance + 1
+                    if action == 34:
+                        if distance <= 2:
+                            values = []
+                    else:
+                        values = idle_tail[edge, states] if distance == 1 else []
             for event, first, second in values:
                 output.append(f'{projected_index} {event.decode()} {first} {second}\n'.encode())
                 projected_index += 1
@@ -96,7 +118,8 @@ def project(raw, release):
     assert counts['heap-free'] == 7102 and counts['heap-max'] == 6820
     assert counts['framebuffer'] == 7524 and counts['font-cache'] == 3309
     assert counts['read-folder'] == 282 and counts['build-start'] == 426
-    assert len(output) == len(lines) + 288
+    assert counts['end_menu_power'] == 16
+    assert len(output) == len(lines) + 288 - 16
     return b''.join(output), dict(counts)
 
 
@@ -132,8 +155,8 @@ def rust_mutants(owner, maintenance):
 # holds the render lock for a queued turn and requests the update before haptics.
 # Pin the entire trace as well as comparing unaffected events against the native reference.
 READER_TRACES = {
-    False: '0e5d85003435a88e268f6d3b990edc42b3e237e36246970112948180fb57a9d1',
-    True: '7fd225ed91cd90df0dcbcc47e9b77456032301029ce09ab5cda59e5d9e3cdd97',
+    False: 'f589d65838216d29148844f3bde90fedb493b6678736b523eaf4430842ee8774',
+    True: 'f410ab903bdc73b29322560aa2efa11bf4878ca6cea76ed63b654dd33e545b68',
 }
 
 
@@ -179,7 +202,24 @@ def main():
     template = (HERE / 'loop_oracle.cpp').read_text()
     fixture = transformed_fixture(template)
     queue = (HERE / 'queued_turns.inc').read_text()
-    fixture = replace_once(fixture, 'int main() {', queue + '\nint main(int argc, char**) { if (argc > 1) return queuedTurns();')
+    queue += r'''
+static int stalledTurn() {
+  EpubReaderActivity reader;
+  reader.automaticPageTurnActive = true;
+  reader.section->partial = true;
+  reader.section->startOk = false;
+  reader.section->currentPage = reader.section->pageCount - 1;
+  loop_session::Bridge session(reader);
+  reader.loop();
+  XpEpubTestLoopObservation state{};
+  xp_epub_test_loop_observe(session.rust, &state);
+  assert(state.automatic && state.partial_failed);
+  return 0;
+}
+'''
+    fixture = replace_once(fixture, 'int main() {', queue + '''
+int main(int argc, char** argv) {
+  if (argc > 1) return std::string(argv[1]) == "stall" ? stalledTurn() : queuedTurns();''')
     paths = [HERE / name for name in ('loop_oracle.cpp', 'loop_session_fixture.h', 'loop_session_rust.inc',
                                      'overlay_actions_session_fixture.h', 'queued_turns.inc', 'test_loop_session.py')]
     paths.extend(sorted((ROOT / 'rust' / EPUB).rglob('*.rs')))
@@ -218,6 +258,7 @@ def main():
             binary = compile_fixture('candidate', fixture)
             queued = subprocess.check_output([str(binary), 'burst'])
             assert queued.count(b' turn 0 1') == 4 and queued.count(b' turn 1 1') == 5
+            subprocess.run([str(binary), 'stall'], check=True, stdout=subprocess.PIPE)
             candidate = capture('candidate', binary)
             assert candidate.returncode == 0, candidate.stderr.decode(errors='replace')
             actual_events, expected_events = reader_events(candidate.stdout), reader_events(expected)

@@ -12,7 +12,6 @@ use xp_core::{
 };
 use xp_ui::{
     app::{Services, Transition},
-    boot::XtcState,
     reader::{self, base::Model, input, values, SKIP_HOLD_MS},
 };
 mod chapters;
@@ -208,10 +207,8 @@ impl Session {
             finish(app);
             return;
         };
-        let mut page = XtcState::default();
         let loaded = crate::book_io::xtc::progress(book.cache.bytes());
-        page.page = loaded.unwrap_or_default();
-        let pages = xp_ui::xtc::Pages::restored(page, book.pages);
+        let pages = xp_ui::xtc::Pages::restored(loaded, book.pages);
         if loaded.is_some() {
             log::message(
                 app.epub,

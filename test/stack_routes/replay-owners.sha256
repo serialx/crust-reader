@@ -15,7 +15,7 @@ ce2f8de1a37f15aebccec327796b2f758ac47b893f0bd752beb019aaef4a3a07  rust/crates/xp
 42fa771dc623bb4a41191261a6ea6b1240ebdb9e60f7866c7e3777de4a6317d5  rust/crates/xp-ffi/src/app/epub/option_popup/rows.rs
 06c652f902ec73d4efd3c025685395803e0722fe5b3212fde2ea6b4a40aba3d0  rust/crates/xp-ffi/src/app/epub/progress_sync.rs
 42433f10260b2db317a637ae3a57014a551babdd1b44dc93b9af69e366191f52  rust/crates/xp-ffi/src/app/files/device/paint.rs
-88ef63ae7d350291700550140af696ba1d69d5eb530a6d621e5b507f6de26457  rust/crates/xp-ffi/src/app/epub/xtc.rs
+6490a1f63b064b978aa85abcc1dd3747857934dd4e700576f8e80429b0ba6d91  rust/crates/xp-ffi/src/app/epub/xtc.rs
 60bff45601979992f1af842b2ddc70b552b45d27d97621173d5a1a5e452fb01a  rust/crates/xp-ffi/src/app/epub/xtc/chapters.rs
 707c4a3a03a5505226470b21b4abfb7bcc7660ea00b535e7c2b80156ea485483  rust/crates/xp-ffi/src/app/epub/xtc/chapters/cuts.rs
 7ac66794709617353df30e10386e59a2d13983d57710d0ce2f8babfaef2436ca  rust/crates/xp-ffi/src/app/epub/xtc/chapters/replay.rs

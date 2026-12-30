@@ -20,6 +20,7 @@ class ExerciseTests(unittest.TestCase):
         paired = select_cases.paired_cases
         x4 = [settings.LIBRARY_X4, settings.X4_SLEEP, settings.FALLBACK_X4, settings.PNG_X4]
         cases = set(exercise.CASES) - set(x4)
+        self.assertEqual(len(cases), 33)
         self.assertEqual(set(paired(set(), data, 'full', ['x3'])), cases)
         self.assertEqual(set(paired(set(), data, 'core', ['x3'])), cases)
         self.assertEqual(paired(set(), data, 'full', ['x4']), x4)
@@ -44,6 +45,9 @@ class ExerciseTests(unittest.TestCase):
             ('rust/crates/xp-ffi/src/app/settings/painted/recorded.rs', exercise.PICTURES),
             ('lib/GfxRenderer/GfxRenderer.h', exercise.PICTURES),
             ('src/activities/RustAppResources.cpp', [exercise.WEB]),
+            ('rust/crates/xp-ffi/src/app/epub/navigation.rs', [exercise.EPUB_KEPT]),
+            ('rust/crates/xp-ffi/src/app/epub/xtc/page.rs', [exercise.XTC, exercise.XTC_KEPT]),
+            ('rust/crates/xp-ffi/src/app/epub/persistence.rs', [exercise.EPUB_KEPT, exercise.XTC_KEPT]),
             ('rust/crates/xp-ui/src/boot/mod.rs', [exercise.XTC]),
             ('rust/crates/xp-ffi/src/xtc_owner/resident.rs', [exercise.XTC]),
             ('rust/crates/xp-core/src/png/mod.rs', [exercise.PNG]),

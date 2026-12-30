@@ -121,7 +121,14 @@ impl EpubSession {
             kind: 255,
             reader: 1,
             remote_input: u8::from(self.accepts_remote_input()),
-            prevent_sleep: 0,
+            prevent_sleep: self.model(|state| {
+                // A failed extension leaves the last partial page waiting for input.
+                let stalled = state.partial_start_failed
+                    && state.facts.section.is_some_and(|facts| {
+                        facts.partial && state.current.page >= i32::from(facts.pages) - 1
+                    });
+                u8::from(state.auto_turn && !stalled)
+            }),
             exclusive_storage: 0,
             skip_delay: 0,
             input_over_page: u8::from(input && self.input_over_page()),

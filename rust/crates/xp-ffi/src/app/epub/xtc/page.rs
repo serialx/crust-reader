@@ -143,12 +143,34 @@ impl Session {
         // the previous page and file intact until the next input retries it.
         let save = self.state.with(|s| s.pages.complete(painted.is_some()));
         if let Some(page) = save {
-            if !super::super::persistence::save_with_close(
-                app.epub,
-                book.cache.bytes(),
-                &page.to_le_bytes(),
-                unsafe { XP_XTC_PHYSICAL.release_progress },
-            ) {
+            let ready = if self.state.with(|s| s.pages.needs_progress_lookup(page)) {
+                let mut path = Text::default();
+                let allocated = path
+                    .assign_parts(&[book.cache.bytes(), b"/progress.bin"])
+                    .is_ok();
+                if allocated && app.resources.exists(&path) {
+                    log::message(
+                        app.epub,
+                        1,
+                        b"XTC",
+                        format_args!("Saved page could not be read; keeping it"),
+                    );
+                    return;
+                }
+                allocated
+            } else {
+                true
+            };
+            if ready
+                && super::super::persistence::save_with_close(
+                    app.epub,
+                    book.cache.bytes(),
+                    &page.to_le_bytes(),
+                    unsafe { XP_XTC_PHYSICAL.release_progress },
+                )
+            {
+                self.state.with(|s| s.pages.progress_saved());
+            } else {
                 log::message(
                     app.epub,
                     1,

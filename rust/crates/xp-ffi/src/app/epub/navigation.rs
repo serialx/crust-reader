@@ -373,6 +373,21 @@ impl EpubSession {
         let Some(_) = self.book(access) else {
             return false;
         };
+        // A fallback page is not evidence that the saved position was page zero.
+        if page == 0 && spine >= 0 && self.model(|state| state.fallback_spine == spine) {
+            let Some(path) = self.cache_path(access, b"/progress.bin") else {
+                return false;
+            };
+            if self.resources.exists(&path) {
+                self.loop_log_formatted(
+                    1,
+                    b"ERS",
+                    format_args!("Saved position could not be read; keeping it"),
+                    &[],
+                );
+                return true;
+            }
+        }
         let mut offset = None;
         if let Some(section) = self.section(access) {
             if spine == self.model(|state| state.current.spine)
@@ -420,6 +435,7 @@ impl EpubSession {
         if !super::persistence::save_progress(self.leaves, cache.bytes(), &data[..size as usize]) {
             return false;
         };
+        self.model(|state| state.fallback_spine = -1);
         self.loop_log_formatted(
             0,
             b"ERS",

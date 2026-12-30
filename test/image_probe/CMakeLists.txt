@@ -8,6 +8,11 @@ FetchContent_Declare(reader_probe_jpegdec
   PATCH_COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/patch_dependency.py
     <SOURCE_DIR> ${REPO_ROOT}/scripts/jpegdec_patches)
 FetchContent_MakeAvailable(reader_probe_jpegdec)
+if(APPLE)
+  # The Mac shipping probe uses this same patched decoder.
+  file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/jpegdec-source.txt"
+       CONTENT "${reader_probe_jpegdec_SOURCE_DIR}/src")
+endif()
 set(PROBE_GOLDEN ${REPO_ROOT}/test/image_golden)
 set(PROBE_CONVERTERS ${REPO_ROOT}/lib/Epub/Epub/converters)
 add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/ReaderImageLeaves.cpp

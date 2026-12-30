@@ -46,6 +46,7 @@ void gpio_hold_dis(int);
 void gpio_hold_en(int);
 int digitalRead(int);
 void delay(int);
+extern "C" void vTaskDelay(uint32_t);
 using TaskHandle_t = void*;
 using SemaphoreHandle_t = void*;
 using QueueHandle_t = void*;

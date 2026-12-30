@@ -3,6 +3,7 @@
 #include <FsLib/FsLib.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <xp_ffi.h>
 #include <xp_sd_physical.h>
 #include <xp_settings.h>
 
@@ -159,6 +160,19 @@ uint8_t xp_native_sd_file_open(XpSdFileSlot* slot, const char* path, uint32_t* s
   *size = file.size();
   return 1;
 }
+bool xp_native_sd_source_identity(const char* path, uint32_t* identity) {
+  call(__func__);
+  auto file = volume.open(path, O_RDONLY);
+  if (!file) return false;
+  // HalFile::sourceIdentity uses the same four little-endian FAT fields on C3.
+  uint16_t date = 0, time = 0;
+  file.getModifyDateTime(&date, &time);
+  const uint64_t size = file.fileSize();
+  const uint32_t fields[]{uint32_t(file.firstCluster()), uint32_t(size), uint32_t(size >> 32),
+                          (uint32_t(date) << 16) | time};
+  *identity = xp_crc32(reinterpret_cast<const uint8_t*>(fields), sizeof(fields));
+  return true;
+}
 int32_t xp_native_sd_file_read(XpSdFileSlot* slot, uint8_t* bytes, size_t length) {
   call(__func__);
   return handle(slot)->read(bytes, length);
@@ -166,6 +180,10 @@ int32_t xp_native_sd_file_read(XpSdFileSlot* slot, uint8_t* bytes, size_t length
 uint8_t xp_native_sd_file_seek(XpSdFileSlot* slot, uint32_t offset) {
   call(__func__);
   return handle(slot)->seekSet(offset);
+}
+void xp_native_sd_file_close(XpSdFileSlot* slot) {
+  call(__func__);
+  handle(slot)->close();
 }
 bool xp_web_sd_open(XpSdFileSlot* slot, const char* path) {
   call(__func__);

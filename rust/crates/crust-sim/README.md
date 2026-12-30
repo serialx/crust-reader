@@ -207,6 +207,25 @@ the orientation and auto-turn pictures. Its light page before the
 menu supplies both overlay masks through the recorded panel frame.
 The case ends with the second popup open.
 
+The stock runner also accepts all four orientations, both polarities
+and the four suite themes for Reader, popups, status and draw-sd-status.
+The bare case uses the group's configured theme. The other themes use
+a suffix. For an R1 recording directory with a list of completed names,
+set ORACLE to the corresponding image directory and run in Bash
+
+```sh
+python3 rust/crates/crust-sim/files_run.py --tools "$SIM" --heap 259128 \
+  --build "$ORACLE" --recordings "$READER" --runs 2 $(cat "$READER/complete.txt")
+```
+
+The SD font cases read the mounted card. For sd-font-reader the shipping
+image converter uses the same patched JPEGDEC sources as the image probe.
+CMake records their directory in `image_probe/jpegdec-source.txt`. Both
+the converter and decoder use the C3 scalar layout for JPEGDEC. Host
+vector or wide-register decoding can change the cached image and panel
+bytes. Light pages between named pictures are checked against both masks
+using the recorded frames. Keep screenshot chords on the emulator.
+
 ## Record an X3 case on the Mac
 
 Use a fresh output directory on a volume that supports `cp -c`. Use the

@@ -92,6 +92,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('bmp', type=Path)
     parser.add_argument('frame', type=Path)
+    parser.add_argument('--fork-cases', action='store_true', help='Use fork-capable host oracles')
     parser.add_argument('--capture', action='store_true')
     parser.add_argument('--output', type=Path, default=ROOT / 'goldens.json.gz')
     parser.add_argument('--differences', type=Path)
@@ -103,20 +104,40 @@ def main():
         directory = Path(tmp)
         for name, data in corpus.items():
             (directory / (name + '.gif')).write_bytes(data)
-        jobs = [(name, mode) for name in corpus for mode in range(8)]
-        def run(job):
-            name, mode = job
-            path = directory / (name + '.gif')
-            command = [str(args.bmp.resolve()), str(path), str(mode)] if mode < 7 else [str(args.frame.resolve()), str(path), str(directory / (name + '.pxc')), '0', '0']
-            try:
-                p = subprocess.run(command, capture_output=True, timeout=args.timeout)
-                status = p.returncode
-                data = p.stdout
-            except subprocess.TimeoutExpired as e:
-                status, data = 'timeout', e.stdout or b''
-            return f'{name}/{mode}', {'exit': status, 'size': len(data), 'sha256': hashlib.sha256(data).hexdigest(), 'prefix': data[:44 if mode < 7 else 64].hex()}
-        with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
-            cases = dict(pool.map(run, jobs))
+
+        def commands():
+            for name in corpus:
+                path = directory / (name + '.gif')
+                for mode in range(7):
+                    yield (name, mode), [path, str(mode)]
+                yield (name, 7), [path, directory / (name + '.pxc'), '0', '0']
+
+        def record(key, result):
+            name, mode = key
+            data = result.stdout or b''
+            status = 'timeout' if isinstance(result, subprocess.TimeoutExpired) else result.returncode
+            return f'{name}/{mode}', {'exit': status, 'size': len(data), 'sha256': hashlib.sha256(data).hexdigest(),
+                                     'prefix': data[:44 if mode < 7 else 64].hex()}
+
+        cases = {}
+        if args.fork_cases:
+            from gif_cases import run_cases
+            for binary, frame in [(args.bmp, False), (args.frame, True)]:
+                jobs = ((key, argv) for key, argv in commands() if (key[1] == 7) == frame)
+                cases.update(run_cases(binary.resolve(), jobs, record, args.timeout))
+        else:
+            # Historical capture binaries predate the fork protocol.
+            def run(job):
+                key, argv = job
+                binary = args.frame if key[1] == 7 else args.bmp
+                try:
+                    result = subprocess.run([binary.resolve(), *argv], capture_output=True, timeout=args.timeout)
+                except subprocess.TimeoutExpired as error:
+                    return record(key, error)
+                return record(key, result)
+
+            with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
+                cases.update(pool.map(run, commands()))
     document = {'revision': 'da609bbfbb3f4a901823582fc0378aaf2ef3a55e', 'corpus': {k: hashlib.sha256(v).hexdigest() for k, v in corpus.items()}, 'cases': cases}
     if args.capture:
         args.output.write_bytes(gzip.compress(json.dumps(document, sort_keys=True).encode(), mtime=0))

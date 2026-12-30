@@ -6,6 +6,8 @@
 #include <cstdlib>
 #include <vector>
 
+#include "../ForkCases.h"
+
 namespace {
 void word(uint32_t value) {
   for (int i = 0; i < 4; ++i) std::putchar((value >> (8 * i)) & 255);
@@ -24,6 +26,7 @@ class Output final : public Print {
 }  // namespace
 
 int main(int argc, char** argv) {
+  forkCases(argc, argv);
   if (argc != 3 && argc != 4) return 2;
   HalFile file;
   if (!file.open(argv[1], "rb")) return 3;

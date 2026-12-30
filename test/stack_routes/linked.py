@@ -207,7 +207,7 @@ def inspect(cfg, env, directory):
 
 def _frames(cfg, prefix, elf, arch, directory):
     # Every function is kept: a leaf or a route step may be any linked function.
-    proc = sp.Popen([prefix + "objdump", "-d", "-C", str(elf)], stdout=sp.PIPE, text=True)
+    proc = _Disassembly(prefix, elf, arch)
     header = re.compile(r"^([0-9a-f]+) <(.+)>:$")
     address = name = None
     lines, frames, selected, raw = [], [], [], []
@@ -779,3 +779,50 @@ def routes(cfg, directory, inspection, leaves, calls, wifi=None):
     )
     require(not unresolved, f"{directory}: unresolved route edges: {unresolved[:3]}")
     return selected, rows
+
+
+def _listing(plain, no_aliases):
+    """Keep the plain listing except where mv hides the target of an address load.
+
+    Index only the labelled zero adds by address. The two listings can have different headers.
+    """
+    add = re.compile(r"\s*([0-9a-f]+):\s+([0-9a-f]+)\s+addi\s+(\w+),\3,0\s+#\s+[0-9a-f]+(?: <.+>)?\s*")
+    move = re.compile(r"\s*([0-9a-f]+):\s+([0-9a-f]{8})\s+mv\s+(\w+),\3\s*")
+    targets = {}
+    for line in no_aliases:
+        if "#" in line and (match := add.fullmatch(line)):
+            targets[int(match[1], 16)] = match
+    for line in plain:
+        if "mv" in line and (alias := move.fullmatch(line)):
+            target = targets.get(int(alias[1], 16))
+            if target and target[3] == alias[3]:
+                require(alias.group(1, 2) == target.group(1, 2),
+                        f"objdump listings disagree: {alias[1]} {alias[2]} and {target[1]} {target[2]}")
+                line = target.string
+        yield line
+
+
+class _Disassembly:
+    """Read plain objdump output and keep targets that RISC-V aliases hide.
+
+    Xtensa needs only the plain listing.
+    """
+
+    def __init__(self, prefix, elf, arch):
+        self.stdout = self
+        self.lines = self._read([prefix + "objdump", "-d", "-C"], str(elf), arch)
+
+    def _read(self, command, elf, arch):
+        with sp.Popen([*command, elf], stdout=sp.PIPE, text=True) as self.plain:
+            if arch == "s3":
+                yield from self.plain.stdout
+            else:
+                with sp.Popen([*command, "-M", "no-aliases", elf], stdout=sp.PIPE, text=True) as expanded:
+                    yield from _listing(self.plain.stdout, expanded.stdout)
+                require(expanded.returncode == 0, f"{elf}: objdump -M no-aliases failed")
+
+    def readline(self):
+        return next(self.lines, "")
+
+    def wait(self):
+        return self.plain.wait()

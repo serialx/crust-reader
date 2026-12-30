@@ -21,6 +21,22 @@ SITES = {"1000": "TextClosed", "1004": "TextClosed", "1006": "Legacy", "100a": "
 
 
 class Delivery(unittest.TestCase):
+    def test_aligned_handler_accepts_only_the_matching_target(self):
+        high = "1000: 420e89b7 lui s3,0x420e8"
+        move = "1004: 00098993 mv s3,s3"
+        load = "1004: 00098993 addi s3,s3,0 # 420e8000 <callback>"
+
+        def bind(low):
+            image = SimpleNamespace(blocks={"owner": high + "\n" + low, "callback": "420e8000 <callback>:"})
+            return rows.handler_initializer(image, "owner", "callback")
+
+        self.assertEqual(bind(move), [high, move])
+        self.assertEqual(bind(load), [high, load])
+        for old, new in (("420e8000", "420e9000"), ("callback", "other"), ("s3,s3", "s3,s4"),
+                         ("00098993", "00198993"), ("1004", "1008"), (",0 #", ",1 #")):
+            with self.subTest(change=new), self.assertRaises(AssertionError):
+                bind(load.replace(old, new))
+
     def test_aligned_handler_requires_exact_load(self):
         high = "1000: 420e89b7 lui s3,0x420e8"
         low = "1004: 00098993 mv s3,s3"

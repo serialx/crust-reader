@@ -235,7 +235,9 @@ def handler_initializer(im, owner, handler):
         high = re.fullmatch(r"(\w+):\s+([0-9a-f]{8})\s+lui\s+(\w+),0x([0-9a-f]+)", first)
         if not high or int(high[4], 16) << 12 != address:
             continue
-        low = re.fullmatch(rf"(\w+):\s+([0-9a-f]{{8}})\s+mv\s+{high[3]},{high[3]}", second)
+        reg = high[3]
+        load = rf"addi\s+{reg},{reg},0 # {address:x} <{re.escape(handler)}>"
+        low = re.fullmatch(rf"(\w+):\s+([0-9a-f]{{8}})\s+(?:mv\s+{reg},{reg}|{load})", second)
         if not low or int(low[1], 16) != int(high[1], 16) + 4:
             continue
         rd = (int(high[2], 16) >> 7) & 31

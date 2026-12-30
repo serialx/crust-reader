@@ -65,6 +65,17 @@ def linked(requests=toolbar.REQUESTS, writers_of=WRITERS):
 
 
 class ToolbarReplay(unittest.TestCase):
+    def test_aligned_table_accepts_only_the_matching_target(self):
+        body = linked()[1][toolbar.ROOT]
+        load = f"addi a2,a2,0 # 3c000000 <{toolbar.LIVE}ONCE>"
+        expanded = body.replace("mv a2,a2", load)
+        self.assertEqual(toolbar.table_address(body, TABLES, "ONCE"), 0x3c000000)
+        self.assertEqual(toolbar.table_address(expanded, TABLES, "ONCE"), 0x3c000000)
+        for old, new in (("3c000000", "3c001000"), ("ONCE", "OTHER"), ("a2,a2", "a2,a1"),
+                         ("00060613", "00160613"), ("24:", "26:"), (",0 #", ",1 #")):
+            with self.subTest(change=new), self.assertRaises(ConfigError):
+                toolbar.table_address(expanded.replace(old, new, 1), TABLES, "ONCE")
+
     def test_table_below_the_page_boundary(self):
         name = toolbar.LIVE + "ONCE"
         body = f"10: 3c001637 lui a2,0x3c001\n14: f8060613 addi a2,a2,-128 # 3c000f80 <{name}>\n"

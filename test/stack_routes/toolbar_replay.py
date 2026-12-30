@@ -148,7 +148,9 @@ def table_address(block, symbols, table):
     low = address - (high << 12)
     # objdump omits the symbol comment at a 4 KiB boundary. Require the
     # consecutive instruction words, with one register for both halves.
-    last = (rf"addi\s+\3,\3,{low} # {address:x} <{re.escape(name)}>" if low else r"mv\s+\3,\3")
+    last = rf"addi\s+\3,\3,{low} # {address:x} <{re.escape(name)}>"
+    if low == 0:
+        last = rf"(?:{last}|mv\s+\3,\3)"
     load = re.compile(rf"^([0-9a-f]+):\s+([0-9a-f]{{8}})\s+lui\s+(\w+),0x{high:x}\n"
                       r"([0-9a-f]+):\s+([0-9a-f]{8})\s+" + last + "$", re.M)
     for match in load.finditer(block):

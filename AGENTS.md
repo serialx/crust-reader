@@ -54,7 +54,8 @@ measured checks below are the only gate. Do not skip one silently.
   `revert <task>`.
 - A **coordinator** agent writes one task card per unit: parent revision,
   scope, expected behaviour, budgets and checks. It starts workers, checks
-  each hand-back against the card, merges passing work into `develop` and
+  each hand-back against the card, merges passing work into `develop`,
+  [pushes each confirmed step](.agents/rules/git-workflow.md#coordinator) and
   sends the maintainer a digest. It does not wait for approval.
 - A **worker** agent implements one unit in its own worktree and branch,
   runs the checks and hands back. It does not merge.

@@ -2,6 +2,7 @@
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 import errno
 import hashlib
 import json
@@ -18,6 +19,7 @@ ZERO = bytes(BLOCK)
 CARD = re.compile(r"cards/[^/]+/(?:input|card)\.img")
 SHA = re.compile(r"[0-9a-f]{64}")
 JOBS = 4
+CHECKOUT = Path(__file__).resolve().parents[3]
 
 
 def inventory(root):
@@ -187,19 +189,22 @@ LEGACY = {
                for suffix in ("", "-popups", "-status-book", "-status-chapter", "-status-cjk", "-status-hidden")],
 }
 # Counts and labels are the success contracts of the sealed replay.sh files.
+# Pin the recording tools even when the current producers happen to match.
+# None means a new set whose receipts still belong to this checkout.
+X74 = "9b56a210789576fbf7e1250108af77c767754be5"
 SETS = {
-    "read72a": (4, "READ72A", "Reader page"),
-    "read73": (18, "MENU73", "Reader"),
-    "full73": (240, "FULL73", "Reader"),
-    "r2p74": (96, "R2P74", "Reader"),
-    "x74": (34, "X74", "Reader"),
+    "read72a": (4, "READ72A", "Reader page", X74),
+    "read73": (18, "MENU73", "Reader", X74),
+    "full73": (240, "FULL73", "Reader", X74),
+    "r2p74": (96, "R2P74", "Reader", X74),
+    "x74": (34, "X74", "Reader", X74),
 }
 
 
 def roster(root, runs):
     if root.name not in SETS:
         raise ValueError(f"unknown Reader set: {root.name}")
-    count, label, family = SETS[root.name]
+    count, label, family, revision = SETS[root.name]
     names = LEGACY.get(root.name)
     if names is None:
         names = (root / "complete.txt").read_text().splitlines()
@@ -215,23 +220,52 @@ def roster(root, runs):
             if not pair[2 * n - 1].startswith(f"{name}\t{n}\t"):
                 raise ValueError(f"recorded roster differs at row {i + 1}, expected {name} run {n}")
         expected.append("".join(pair[:2 * runs]))
-    return names, expected, f"{label} passed {count} {family} rows"
+    return names, expected, f"{label} passed {count} {family} rows", revision
+
+
+@contextmanager
+def generation(revision):
+    if revision is None:
+        yield CHECKOUT
+        return
+    git = ["git", "-C", CHECKOUT, "--no-lazy-fetch"]
+    if not re.fullmatch(r"[0-9a-f]{40}", revision):
+        raise ValueError(f"invalid recording revision {revision}")
+    check = subprocess.run([*git, "merge-base", "--is-ancestor", revision, "HEAD"],
+                           stderr=subprocess.DEVNULL)
+    if check.returncode == 1:
+        raise ValueError(f"recording revision {revision} is not an ancestor of HEAD")
+    if check.returncode:
+        raise ValueError(f"missing recording revision {revision} in {CHECKOUT}")
+    with tempfile.TemporaryDirectory(prefix="reader-generation-") as directory:
+        root = Path(directory)
+        archive = root / "tools.tar"
+        for command in ([*git, "archive", "--output", archive, revision, "test", "scripts"],
+                        ["tar", "-xf", archive, "-C", root]):
+            if subprocess.run(command).returncode:
+                raise ValueError(f"cannot extract recording revision {revision}")
+        yield root
 
 
 def run(root, tools, build, runs):
-    names, expected, message = roster(root, runs)
+    names, expected, message, revision = roster(root, runs)
     runner = Path(__file__).with_name("files_run.py")
 
     def partition(i):
-        command = [sys.executable, "-u", runner, "--tools", tools, "--build", build, "--heap", "259128",
+        command = [sys.executable, "-B", "-u", runner, "--tools", tools, "--build", build, "--heap", "259128",
                    "--recordings", root, "--runs", str(runs), *names[i::JOBS]]
-        result = subprocess.run(command, text=True, capture_output=True)
+        result = subprocess.run(command, text=True, capture_output=True, env=environment)
         if result.returncode:
-            raise ValueError(result.stderr.strip() or f"runner exited {result.returncode} in partition {i}")
+            reason = result.stderr.strip() or f"runner exited {result.returncode} in partition {i}"
+            if revision is None and "stale receipt source" in reason:
+                reason += f"\n{root.name} needs a generation in the reader_sets.py roster"
+            raise ValueError(reason)
         return result.stdout
 
-    with ThreadPoolExecutor(max_workers=JOBS) as pool:
-        outputs = list(pool.map(partition, range(JOBS)))
+    with generation(revision) as source:
+        environment = dict(os.environ, CRUST_SIM_RECORDING_ROOT=str(source))
+        with ThreadPoolExecutor(max_workers=JOBS) as pool:
+            outputs = list(pool.map(partition, range(JOBS)))
     # Reassemble in sealed order, including the runner's human-readable lines.
     streams = [iter(text.splitlines(keepends=True)) for text in outputs]
     for i, (name, target) in enumerate(zip(names, expected)):

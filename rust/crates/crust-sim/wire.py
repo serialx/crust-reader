@@ -5,9 +5,10 @@ import sys
 import zlib
 
 from card import CASE
+from recording_root import ROOT as RECORDING_ROOT
 
 ROOT = Path(__file__).resolve().parents[3]
-REFERENCE = ROOT / "test/reference"
+REFERENCE = RECORDING_ROOT / "test/reference"
 sys.path.insert(0, str(REFERENCE))
 from panel import host_rows
 

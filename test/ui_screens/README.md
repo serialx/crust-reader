@@ -396,6 +396,7 @@ supplement, exercise and lane records. Pass each recorded ELF to
 [core_set.py](core_set.py) so it can match the image hashes.
 
 ```sh
+python3.13 test/ui_screens/select_cases.py PARENT CANDIDATE 71 --mapped --machines x3
 python3 test/ui_screens/core_set.py reach PARENT CANDIDATE RECORDS LANES \
   --elf UI/firmware.elf --elf SLEEP/firmware.elf --elf LOOP/firmware.elf > REACH
 python3 test/ui_screens/select_cases.py PARENT CANDIDATE 71 \
@@ -437,6 +438,9 @@ Maps from both revisions and the planning checkout explain unknown or
 shared paths. Each `# mapped: GROUP N` note gives the number of cases in
 that group on the planned machines. A group with no case there gets a
 separate note. These notes add no cases.
+
+Use `--mapped` in a unit to print just the reason, machines and group notes.
+It needs the step argument but uses neither the step number nor any recordings or sets.
 
 The full matrix runs before each release or RC with `--full REASON`.
 Its `reachable` section includes every inventory case outside the guards.

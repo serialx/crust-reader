@@ -362,10 +362,14 @@ def explain(changed, maps, index, machines, revisions, notes):
 
 
 def select(changed, maps, step, full=None, machines=DEFAULT_MACHINES, revisions=(None,),
-           *, hits=None, seconds=None, wanted=()):
+           *, hits=None, seconds=None, wanted=(), mapped_only=False):
     """Maps explain unknown reach. Only recorded execution adds cases to cover."""
     declared = inventory()
     index = {group: core_set.on(cases, machines) for group, cases in declared.items()}
+    if mapped_only:
+        notes = []
+        reason = explain(changed, maps, index, machines, revisions, notes)
+        return 'mapped', reason, {}, notes
     universe = set().union(*index.values())
     guards = set(json.loads((HERE / 'guards.json').read_text()))
     if unknown := guards - set().union(*declared.values()):
@@ -432,6 +436,7 @@ def main():
     parser.add_argument('parent')
     parser.add_argument('candidate')
     parser.add_argument('step', type=int)
+    parser.add_argument('--mapped', action='store_true', help='report affected screen groups only')
     parser.add_argument('--reach', type=Path, help='TSV from core_set.py reach on the recorded parent')
     parser.add_argument('--costs', type=Path, help='TSV with case and seconds columns')
     parser.add_argument('--wanted', type=Path, help='card cases, one ID per line, including any required X4 or bars')
@@ -440,6 +445,8 @@ def main():
     parser.add_argument('--full', metavar='REASON', help='force the real full matrix. Required before a release or RC')
     parser.add_argument('--sd-ui', type=Path, help='write X3 release SD font groups and case IDs as JSON')
     args = parser.parse_args()
+    if args.mapped and any((args.reach, args.costs, args.wanted, args.full is not None, args.sd_ui)):
+        parser.error('--mapped cannot be combined with --reach, --costs, --wanted, --full or --sd-ui')
     if args.step < 0 or args.full == '':
         parser.error('use a nonnegative step and a nonempty reason')
     if args.sd_ui and (not args.full or 'x3' not in args.machines):
@@ -452,7 +459,7 @@ def main():
             parser.error('give --reach and --costs together')
         if args.full and (args.reach or args.wanted):
             parser.error('--reach and --wanted are for steps only')
-        if not args.full and not args.reach and any(
+        if not args.mapped and not args.full and not args.reach and any(
                 Path(path).suffix.lower() in ('.c', '.cpp', '.cc', '.h', '.hpp', '.rs', '.s') and not host_only(path)
                 for path in changed):
             parser.error('source changes need --reach and --costs')
@@ -461,7 +468,7 @@ def main():
         local = mapped_groups(json.loads((HERE / 'coverage.json').read_text()))
         mode, reason, parts, notes = select(changed, [coverage(parent), coverage(candidate), local],
                                             args.step, args.full, args.machines, (parent, candidate),
-                                            hits=hits, seconds=seconds, wanted=wanted)
+                                            hits=hits, seconds=seconds, wanted=wanted, mapped_only=args.mapped)
         if args.sd_ui:
             save(args.sd_ui, release_sd_ui(core_set.suite()))
     except (ValueError, OSError, subprocess.CalledProcessError) as exc:
@@ -472,6 +479,8 @@ def main():
         print('# Run the release supplements as well.')
     for note in notes:
         print('#', note)
+    if mode == 'mapped':
+        return
     for label, names in parts.items():
         print(f'[{label}] {len(names)}')
         for script in sorted({runner(n) for n in names}):

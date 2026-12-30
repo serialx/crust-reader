@@ -3,35 +3,8 @@
 #include <algorithm>
 #include <cstdint>
 
-// Scaled-glyph rules shared by text drawing and measurement. No dependency on
-// GfxRenderer, so the host tests exercise them directly.
+// Only the reference rasteriser uses this glyph downscaling rule.
 namespace scaledGlyph {
-
-// SUP/SUB glyphs draw at half size.
-constexpr int SUP_SUB_SCALE_NUM = 1;
-constexpr int SUP_SUB_SCALE_DEN = 2;
-
-// Synthesized small caps draw the full-size capitals at this scale.
-constexpr int SMALL_CAPS_SCALE_NUM = 3;
-constexpr int SMALL_CAPS_SCALE_DEN = 4;
-
-// Destination size of n source pixels scaled by scaleNum/scaleDen, rounded up so edge
-// rows and columns aren't clipped.
-constexpr int scaledExtent(const int n, const int scaleNum, const int scaleDen) {
-  return (n * scaleNum + scaleDen - 1) / scaleDen;
-}
-
-// 12.4 fixed-point advance of one glyph: halved for SUP/SUB, scaled for a small cap
-// synthesized from the full-size capital. A small cap from the smaller companion font
-// already has its own size, so its advance is kept.
-constexpr int32_t advanceFP(const int32_t advance, const bool supSub, const bool smallCap,
-                            const bool fromCompanionFont) {
-  if (supSub) return (advance * SUP_SUB_SCALE_NUM + SUP_SUB_SCALE_DEN / 2) / SUP_SUB_SCALE_DEN;
-  if (smallCap && !fromCompanionFont) {
-    return (advance * SMALL_CAPS_SCALE_NUM + SMALL_CAPS_SCALE_DEN / 2) / SMALL_CAPS_SCALE_DEN;
-  }
-  return advance;
-}
 
 // Source pixels [begin, end) that destination pixel dst covers along one axis of length
 // srcLen, scaled by scaleNum/scaleDen <= 1.

@@ -39,6 +39,8 @@ foreach(name golden one two source old new right wrong folder suffix directdoc c
   add_test(NAME ${name} COMMAND python ${CMAKE_CURRENT_SOURCE_DIR}/${name}.py)
 endforeach()
 set_tests_properties(ignored PROPERTIES LABELS mutation)
+add_test(NAME optional COMMAND python optional.py)
+set_tests_properties(optional PROPERTIES DISABLED TRUE)
 add_custom_command(OUTPUT bin/probe lib.a data.bin COMMAND ${CMAKE_COMMAND} -E true)
 add_custom_target(outputs DEPENDS bin/probe lib.a data.bin)
 add_test(NAME binary.test COMMAND ${CMAKE_BINARY_DIR}/bin/probe --archive=${CMAKE_BINARY_DIR}/lib.a
@@ -133,6 +135,11 @@ add_test(NAME literal COMMAND python ${CMAKE_CURRENT_SOURCE_DIR}/direct.py)
         result = self.select("--also", "binary.test", "one", "--failed", "failed", paths=[])
         self.assertEqual(result.splitlines(), ["binary.test: task card", "one: task card",
                                                "wrong: failed at failed:1"])
+
+    def test_disabled_notice(self):
+        for mode in ([], ["--why"], ["--targets"], ["--ctest"]):
+            with self.subTest(mode=mode):
+                self.select(*mode, "--also", "optional", paths=[], error="Disabled at configure time: optional")
 
     def test_targets_and_ctest(self):
         args = ["--also", "binary.test"]

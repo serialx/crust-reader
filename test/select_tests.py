@@ -59,6 +59,7 @@ class Test:
     command: list[str]
     environment: list[str]
     location: str
+    disabled: bool = False
 
 
 def configured(build):
@@ -87,7 +88,7 @@ def configured(build):
             if name.endswith("_NOT_BUILT"):
                 command = [str(directory / name.removesuffix("_NOT_BUILT"))]
             location = f"{os.path.relpath(directory)}/CTestTestfile.cmake:1"
-        yield Test(name, command, props.get("ENVIRONMENT", []), location)
+        yield Test(name, command, props.get("ENVIRONMENT", []), location, props.get("DISABLED", False))
 
 
 def statements(text):
@@ -403,6 +404,9 @@ def main():
         names = sorted(selected)
         if unknown := selected.keys() - known.keys():
             parser.error("unknown default-lane test: " + ", ".join(sorted(unknown)))
+        for name in names:
+            if known[name].disabled:
+                print(f"Disabled at configure time: {name}", file=sys.stderr)
         if args.targets:
             for output in targets([known[name] for name in names], args.build):
                 print(output)

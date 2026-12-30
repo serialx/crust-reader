@@ -201,11 +201,11 @@ add_test(NAME build_cost_tools COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOU
 add_test(NAME builtin_font_tables COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_builtin_font_tables.py)
 add_test(NAME font_presets COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_font_presets.py)
 find_program(NODE_EXECUTABLE node)
-if(NODE_EXECUTABLE)
-  add_test(NAME webui_plugin_navigation COMMAND ${NODE_EXECUTABLE} --test
-    ${CMAKE_CURRENT_SOURCE_DIR}/test_webui_plugin_navigation.cjs)
-else()
-  message(STATUS "Skipping webui_plugin_navigation (requires Node.js)")
+add_test(NAME webui_plugin_navigation COMMAND ${NODE_EXECUTABLE} --test
+  ${CMAKE_CURRENT_SOURCE_DIR}/test_webui_plugin_navigation.cjs)
+if(NOT NODE_EXECUTABLE)
+  set_tests_properties(webui_plugin_navigation PROPERTIES DISABLED TRUE)
+  message(STATUS "Disabled webui_plugin_navigation (requires Node.js)")
 endif()
 add_test(NAME c3_jump_layout COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_c3_jump_layout.py)
 add_test(NAME cost_meter COMMAND ${Python3_EXECUTABLE} -m unittest discover -s ${CMAKE_CURRENT_SOURCE_DIR} -p test_cost.py)
@@ -214,11 +214,12 @@ add_test(NAME simple_band_window COMMAND ${Python3_EXECUTABLE} -m unittest disco
   -s ${CMAKE_CURRENT_SOURCE_DIR}/simple_screen_wire -p test_band_window.py)
 
 # CI runs compare_firmware with pyelftools. It skips firmware_size without RV32 binutils.
+add_test(NAME compare_firmware COMMAND ${Python3_EXECUTABLE} -m unittest discover -s test -p test_compare_firmware.py
+  WORKING_DIRECTORY ${REPO_ROOT})
+add_test(NAME firmware_size COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_firmware_size.py)
 execute_process(COMMAND ${Python3_EXECUTABLE} -c "from elftools.elf.elffile import ELFFile"
   RESULT_VARIABLE elf_status ERROR_QUIET)
 if(elf_status EQUAL 0)
-  add_test(NAME compare_firmware COMMAND ${Python3_EXECUTABLE} -m unittest discover -s test -p test_compare_firmware.py
-    WORKING_DIRECTORY ${REPO_ROOT})
   execute_process(COMMAND ${Python3_EXECUTABLE} -c [[
 from firmware_size import tool_prefix
 import shutil, sys
@@ -226,13 +227,13 @@ prefix = tool_prefix()
 tools = ('as', 'ld', 'objcopy', 'objdump', 'nm', 'readelf')
 sys.exit(not all(shutil.which(prefix + tool) for tool in tools))
 ]] WORKING_DIRECTORY ${REPO_ROOT}/scripts RESULT_VARIABLE binutils_status)
-  if(binutils_status EQUAL 0)
-    add_test(NAME firmware_size COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_firmware_size.py)
-  else()
-    message(STATUS "Skipping firmware_size (requires RV32 binutils)")
+  if(NOT binutils_status EQUAL 0)
+    set_tests_properties(firmware_size PROPERTIES DISABLED TRUE)
+    message(STATUS "Disabled firmware_size (requires RV32 binutils)")
   endif()
 else()
-  message(STATUS "Skipping compare_firmware and firmware_size (requires pyelftools)")
+  set_tests_properties(compare_firmware firmware_size PROPERTIES DISABLED TRUE)
+  message(STATUS "Disabled compare_firmware and firmware_size (requires pyelftools)")
 endif()
 add_test(NAME rust_host_link COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_rust_host.py)
 add_test(NAME patch_arduino_hwcdc COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_patch_arduino_hwcdc.py)

@@ -112,6 +112,14 @@ impl ListPublication {
 pub(super) struct ListFrame {
     pub(super) commands: Commands,
     pub(super) theme: list::Theme,
+    // On a wide host the displayed record outgrows the device's theme loan.
+    #[cfg(all(
+        feature = "display-uc8253",
+        crust_shipping,
+        not(feature = "simple-band-compare"),
+        target_pointer_width = "64"
+    ))]
+    pub(super) shown: core::mem::MaybeUninit<super::displayed::Record>,
     pub(super) next: reader_chrome::ListModel,
     pub(super) next_hits: hits::Layout,
     pub(super) consumed_scroll: i32,
@@ -137,8 +145,12 @@ impl ListFrame {
             crust_shipping,
             not(feature = "simple-band-compare")
         ))]
-        unsafe {
-            return parent.present_list_popup(handle, core::ptr::from_ref(&self.theme).cast());
+        {
+            #[cfg(target_pointer_width = "64")]
+            let slot: *const c_void = core::ptr::from_ref(&self.shown).cast();
+            #[cfg(not(target_pointer_width = "64"))]
+            let slot: *const c_void = core::ptr::from_ref(&self.theme).cast();
+            return unsafe { parent.present_list_popup(handle, slot) };
         }
         #[cfg(not(all(
             feature = "display-uc8253",
@@ -157,12 +169,22 @@ impl ListFrame {
             not(feature = "simple-band-compare")
         ))]
         crate::app::scene::shown_list::withdraw(
+            #[cfg(target_pointer_width = "64")]
+            ptr::from_ref(&self.shown).cast::<super::displayed::Record>(),
+            #[cfg(not(target_pointer_width = "64"))]
             ptr::from_ref(&self.theme).cast::<super::displayed::Record>(),
         );
     }
     pub(super) unsafe fn initialize(out: *mut Self, start: u16) {
         ptr::addr_of_mut!((*out).commands).write(Commands::new(start));
         ptr::addr_of_mut!((*out).theme).write(list::Theme::default());
+        #[cfg(all(
+            feature = "display-uc8253",
+            crust_shipping,
+            not(feature = "simple-band-compare"),
+            target_pointer_width = "64"
+        ))]
+        ptr::addr_of_mut!((*out).shown).write(core::mem::MaybeUninit::uninit());
         ptr::addr_of_mut!((*out).next).write(reader_chrome::ListModel::new(0));
         ptr::addr_of_mut!((*out).next_hits).write(hits::Layout::default());
         ptr::addr_of_mut!((*out).consumed_scroll).write(0);

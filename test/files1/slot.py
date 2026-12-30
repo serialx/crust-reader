@@ -6,7 +6,7 @@ import tempfile
 SRC = Path(__file__).resolve().parents[2] / "rust/crates/xp-ffi/src"
 
 
-def source():
+def shipping_checks():
     lib = (SRC / "lib.rs").read_text()
     owner = (SRC / "app/epub/children/displayed.rs").read_text()
     start = lib.index("const fn fits<")
@@ -16,12 +16,17 @@ def source():
         raise AssertionError("check the actual slot before recording")
     start = owner.index("pub(in crate::app) struct Slot {")
     end = owner.index("\n}", owner.index("impl Slot {", start)) + 2
+    return guards, owner[start:end]
+
+
+def source():
+    guards, checks = shipping_checks()
     # Same size and alignment as the measured shipping X3 Record on macOS.
     return guards + """
 mod app {
     type Raw = *mut core::ffi::c_void;
     type Record = [u64; 15];
-""" + owner[start:end] + """
+""" + checks + """
     pub fn probe() {
         let mut wide = core::mem::MaybeUninit::<Record>::uninit();
         assert_eq!(slot(&raw mut wide).checked(), wide.as_mut_ptr().cast());

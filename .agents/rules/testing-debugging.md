@@ -176,6 +176,19 @@ names the unit and that unit repairs it. A test that also fails on the
 parent is inherited. Show it on the parent, report it and repair it only
 if the task card says so.
 
+**Which tests enter the default lane.** A default-lane test runs shipping code (a shipping source file, or the host archive of the firmware crates),
+compares shipping code with a reference, or checks a tool that a unit, a join, a step or a release runs (selectors, planners, size and stack tools, the scoreboard).
+A test whose code exists only under `test/`, that is none of these, and whose output no other test reads does not enter.
+In the commit adding a test, name in the test or its README one fault it shows that no existing test shows.
+A unit retiring an implementation removes its tests, recorders and frozen inputs in the same unit.
+If a kept test reads their output, keep what it needs and name that reader.
+Beside each check of file lists, counts or layouts, name the rule it enforces.
+Use a build target alone for a compile check. Leave it out of CTest.
+Explain in the hand-back why a new test takes over 5 s cold or a change slows a test by 2 s or more.
+Long sweeps belong in `exhaustive` unless an ordinary change can cause the fault they show.
+After a miss the join adds one line to [`test/select_map.tsv`](../../test/host-test-lanes.md#selecting-tests-for-a-unit).
+The unit or join that removes a test removes its map row.
+
 For the same commit, inputs, interpreter, prerequisites and test counts,
 use the full lane's results at both the join and the batch tier. This
 covers the `replay_ownership` group (currently 35), `idiom_ratchet`, `idiom_sweep`,

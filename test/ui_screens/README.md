@@ -840,8 +840,8 @@ python3 test/ui_screens/compare.py "$CAPTURE_DIR/full-a" \
 python3 -m unittest discover -s test/ui_screens -v
 ```
 
-When several units share a parent, use `gate_store.py capture` in place of
-capture.py. It takes the same selection, reuses the stored captures of the
+For the parent side of a unit pair use `gate_store.py capture` in place of
+capture.py when the store has the case. It takes the same selection, reuses the stored captures of the
 same image, harness and fixtures and writes the same output. See
 [the store](../../scripts/gate.md#the-store) for its key, for the groups that
 it never stores and for repeats, which need `--fresh`.
@@ -938,9 +938,9 @@ port. Host duration and measured busy duration are reported, not equality gates.
 Run comparisons in parallel, including real loopback transfers, web
 and live OPDS. Follow the machine's [slot rules](../../.agents/rules/testing-debugging.md#emulator-comparison).
 Reserve one slot per running emulator, including each concurrent matrix
-shard and both sides of a simultaneous pair. Keep the first result. Before
-attributing a difference to a commit, repeat it once more in the ordinary
-parallel schedule and report whether it repeated.
+shard and both sides of a simultaneous pair. Keep the first result. Follow the [repeat rule](../../.agents/rules/testing-debugging.md#repeat-captures)
+before attributing a difference to a commit. Report whether it repeated and
+whether the parent varies.
 
 Pixels, refresh kinds and counts, and wire bytes are always strict. Judge
 heap marks with [network_heap.py](network_heap.py). It applies the
@@ -1318,8 +1318,9 @@ the ordered panel bytes and the last picture. A lost toast, a toast on a white
 page or a white sleep screen fails the run. After an intended change of these
 pictures, look at the frames and run the cases again with `--update-golden`.
 `select_cases.py` names them in the last line of each plan. Run them at every
-step, and in a unit that changes XTC pages, messages, sleep or the memory that
-Wi-Fi leaves:
+step. For changes to XTC pages, messages, sleep or the memory that Wi-Fi
+leaves, run only [the unit's own cases](../../.agents/rules/testing-debugging.md#case-selection)
+in the unit:
 
 ```sh
 python3 test/ui_screens/plugin_toast.py --build .pio/ui/ui_oracle \
@@ -1345,8 +1346,9 @@ screens, refreshes and activities must equal those of a run with all files, and
 the log must show which file was missing and that the decoder ran. Each case
 also runs with a seeded fault, in which the recovery refuses the decoded bytes;
 that run must show another picture. The `interlaced` case has a GIF that the
-reader cannot decode: every screen must show its empty frame. Run the script in
-a unit that changes picture decoding, the pixel cache or the dictionary screens.
+reader cannot decode: every screen must show its empty frame. For changes to picture
+decoding, the pixel cache or the dictionary screens, run the script at the
+batch tier. In the unit run only [its own cases](../../.agents/rules/testing-debugging.md#case-selection).
 
 ### Pages that must be painted again after a loss
 
@@ -1375,9 +1377,10 @@ python3 test/ui_screens/presentation_faults.py --build .pio/ui/ui_oracle \
 Hold one emulator slot for each job. There are 32 runs on X3. The 62 runs on both
 machines take about three minutes. Each
 case also runs with a seeded fault and passes only if the judge rejects that
-run for the expected reason. Run the script in a unit that changes
-`PresentationSource`, `app/scene/kept.rs`, `app/scene/shown.rs`,
-`ScreenshotBands.cpp` or the sleep rows.
+run for the expected reason. For changes to `PresentationSource`,
+`app/scene/kept.rs`, `app/scene/shown.rs`, `ScreenshotBands.cpp` or the sleep
+rows, run the script at the batch tier. In the unit run only
+[its own cases](../../.agents/rules/testing-debugging.md#case-selection).
 
 ### Screenshots of the dictionary screens
 
@@ -1395,8 +1398,9 @@ python3 test/ui_screens/screenshot_rows.py --build .pio/ui/ui_oracle \
 ```
 
 Hold one emulator slot for each job. There are 18 runs on X3. The 36 runs on both
-machines take about two minutes. Run the
-script in a unit that changes `ScreenshotBands.cpp` or `dictionary_redraw.rs`.
+machines take about two minutes. For changes to
+`ScreenshotBands.cpp` or `dictionary_redraw.rs`, run the script at the batch tier.
+In the unit run only [its own cases](../../.agents/rules/testing-debugging.md#case-selection).
 
 ## Special fixtures
 

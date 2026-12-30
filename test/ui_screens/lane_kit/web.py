@@ -1,5 +1,8 @@
 from launch import *
-from settled import settle_tls
+if __package__:
+ from .settled import settle_tls
+else:
+ from settled import settle_tls
 import threading,socket,time,http.client,base64,hashlib,json
 def connect(port=19080):
  return socket.create_connection(('127.0.0.1',port),timeout=8)

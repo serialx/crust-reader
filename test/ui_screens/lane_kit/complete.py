@@ -1,5 +1,8 @@
 from launch import *
-from settled import check_login
+if __package__:
+ from .settled import check_login
+else:
+ from settled import check_login
 import threading,http.server,os
 base='http://10.0.2.2:18736/'
 hub=base+'h'*(len('https://pluginhub.crosspointreader.com/')-len(base)-1)+'/'

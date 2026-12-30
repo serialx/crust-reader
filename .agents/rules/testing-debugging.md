@@ -447,6 +447,9 @@ python3 test/ui_screens/setup_emulator.py --out EMULATOR_DIR
 
 Take a parent image and parent captures from [the store](../../scripts/gate.md#the-store)
 (`gate_store.py get-image`, `gate.py --store`), and use `--fresh` for repeats.
+A kept candidate recording from the last confirmed step may serve as a
+parent when the staged image, environment, emulator, trace and case contract
+match and the harness hashes or a reviewed diff prove identical capture steps.
 Before you capture a parent again, copy the entries that
 [another machine](../../scripts/gate.md#several-machines) already has:
 

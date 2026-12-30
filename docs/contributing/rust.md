@@ -132,6 +132,10 @@ PlatformIO supplies the GCC linker. The script does not use espup's GCC on `PATH
 
 Run the workspace checks from the repository root as part of the
 [firmware checks](../../.agents/rules/testing-debugging.md).
+Run the full workspace tests on the final commit of a unit that changes
+a firmware input and at the join. Reuse the result on an unchanged batch
+commit. On earlier commits test the changed packages, their consumers and
+fixtures. Include `xp-ffi-tests` for the firmware owner harness.
 
 ```sh
 export RUSTC_BOOTSTRAP=1

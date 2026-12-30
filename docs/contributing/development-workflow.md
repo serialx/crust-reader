@@ -22,7 +22,10 @@ and [stable workflow](../../.github/workflows/release.yml#L4).
 1. Set the base to `M.m.p-crust.n`. Match the CrossPoint version and start
    the Crust revision at 1 for each version. Verify the configured base,
    push the integrated commit to `serialx/crust-reader` and confirm the
-   workflows are on the default branch.
+   workflows are on the default branch. Before tagging a candidate or stable
+   release, require a passing hosted CI run for that exact revision. Check
+   that the `release-image` job itself passed. Record the revision and run.
+   Do not repeat passed jobs by hand.
 2. For a candidate, append `rc` to the tag only. For example, tag the chosen
    commit `2.1.0-crust.1rc` and push that tag. Run **Compile Release Candidate**
    once at the tag with `release_name=2.1.0-crust.1`. Record the run ID, verify

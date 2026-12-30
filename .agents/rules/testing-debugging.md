@@ -53,9 +53,9 @@ paired heap.
 
 | Tier | Who and when | Checks |
 | --- | --- | --- |
-| Unit | The worker on every unit, against the task parent | Formatting, Rust tests, the [host tests of the unit](#host-tests-of-a-unit), the `default` build with image size and static RAM, the [port gate](../../scripts/rust_ports/README.md), the stack audit with no ceiling raised, the [unit's own X3 cases](#case-selection) with paired heap on each. For a change specific to one board family, also build one profile of that family. A unit that changes Rust sources also runs the [feature checks](#feature-checks) of every board. Run all [rows proven on the Mac](#rows-proven-on-the-mac) for each family the unit touches. |
-| Join | The worker that puts several finished units on one branch | Builds, formatting, Rust tests, the whole default host lane, the stack audit, the port gate, the strict ratchet check on the join tip (`python3 scripts/idiom_ratchet.py check`), the [ratchet step check](../../scripts/rust_ports/README.md#moving-rust-code-between-crates) from the previous confirmed step (`python3 scripts/idiom_ratchet.py step BASE HEAD`), which judges each first-parent merge as its own segment, and an emulator comparison only of the screen groups that two or more of its units touch, plus anything a conflict resolution changed |
-| Batch | The coordinator's preparation and integration workers once per integration step, on the stacked commits | All unit checks plus [full static analysis](#code-quality), every board profile in the CI matrix, device_control, the [comparison image](#comparison-image) with its port gate and its stack audit, and [step cases](#case-selection) with paired heap. Run `python3 scripts/check_cached_build.py` once per step. Qualify the full set before release or RC. Run the [mutation lane](#code-quality) when a unit of the step changes an owner that it tests or a sensitivity harness, and once before a release or RC. |
+| Unit | The worker on the last commit of every firmware unit, against the task parent | Formatting, Rust workspace tests, the [host tests of the unit](#host-tests-of-a-unit), the `default` build with image size and static RAM, the [port gate](../../scripts/rust_ports/README.md), the stack audit with no ceiling raised, the [unit's own X3 cases](#case-selection) with paired heap on each. For a change specific to one board family, also build one profile of that family. A Rust source change needs all eight [feature checks](#feature-checks). Run all [rows proven on the Mac](#rows-proven-on-the-mac) for each family the unit touches. |
+| Join | The worker that puts several finished units on one branch | Builds, [code quality checks](#code-quality), Rust workspace tests, firmware report tests, the whole default host lane, the stack audit, the port gate and the [ratchet step check](../../scripts/rust_ports/README.md#moving-rust-code-between-crates) from the previous confirmed step (`python3 scripts/idiom_ratchet.py step BASE HEAD`). It judges each first-parent merge separately. Compare on the emulator only the screen groups that two or more units touch, plus anything a conflict resolution changed. |
+| Batch | The coordinator's preparation and integration workers once per integration step, on the stacked commits | All unit checks plus [selected boards](hardware-resources.md#flash-size), `device_control`, the [comparison checks when required](#comparison-image) and [step cases](#case-selection) with paired heap. Run `python3 scripts/check_cached_build.py` once per step. Qualify the full set before release or RC. Run the [mutation lane](#code-quality) when a unit of the step changes an owner that it tests or a sensitivity harness, and once before a release or RC. |
 
 A join does not repeat the cases each unit already ran. Start the batch
 tier on the join commit at once. The accepted cost: a fault from the
@@ -69,12 +69,11 @@ With a coordinator, the unit worker reports each batch check as
 “not run in this unit, run at the batch tier”. Without a coordinator,
 the worker runs both tiers against the task parent.
 
-`device_control`, the comparison build (`XP_FBF_COMPARE=1`), its port gate
-and its stack audit belong to the batch tier only. A task card names the
-unit checks and no more. For a unit that changes serial control or
-comparison code, use the [feature checks](#feature-checks).
-A unit that renames, moves or removes a function follows the
-[name review](../../test/stack_routes/README.md#names-that-the-audit-pins).
+Build `device_control` at every batch tier. A unit card names only unit
+checks. A unit that changes serial control or comparison code runs the
+matching [feature check](#feature-checks). A unit that renames, moves or
+removes a function follows the [name review](../../test/stack_routes/README.md#names-that-the-audit-pins)
+even on steps without a comparison build.
 
 For the exception to the emulator and heap checks at either tier, see
 [firmware-identical builds](#firmware-identical-builds).
@@ -90,16 +89,38 @@ and the CI dependencies, including QRCode and libc++
 Run from the repository root with clang-format 21 on PATH. Another major
 version can format differently: report the version you used.
 
+Before starting the host lane run the strict idiom lock check, formatting
+and the link and anchor checks for changed documents. Repair failures first.
+Keep the per-merge step check separate.
+
 ```sh
 export RUSTC_BOOTSTRAP=1
+python3 scripts/idiom_ratchet.py check
 ./bin/clang-format-fix
 git diff --exit-code
 (cd rust && cargo fmt --check)
+```
+
+On earlier commits test the changed Rust packages and their consumers
+and fixtures. Include `xp-ffi-tests` for the firmware owner harness.
+On the last commit of a unit that changes a firmware input and at the
+join run `cargo test --locked --workspace` from `rust/`. Reuse the result
+on an unchanged batch commit.
+
+Run both firmware report tests once at the join. A unit that changes
+either tool also runs both.
+
+```sh
 python3 -m unittest discover -s test -p test_firmware_stats.py
 node --test test/firmware_comment.test.js
-(cd rust && cargo test --locked --workspace)
+```
+
+At the join check the test map right after configuring, before the lane.
+Run the whole lane again on a different batch commit.
+
+```sh
 cmake -S test -B build/test -G Ninja -DCMAKE_BUILD_TYPE=Release
-# For the whole lane at the join or on a different batch commit:
+python3 test/select_tests.py HEAD HEAD --build build/test
 CCACHE_NODIRECT=1 test/run_host_tests.sh default build/test
 ```
 
@@ -155,14 +176,40 @@ names the unit and that unit repairs it. A test that also fails on the
 parent is inherited. Show it on the parent, report it and repair it only
 if the task card says so.
 
+**Which tests enter the default lane.** A default-lane test runs shipping code (a shipping source file, or the host archive of the firmware crates),
+compares shipping code with a reference, or checks a tool that a unit, a join, a step or a release runs (selectors, planners, size and stack tools, the scoreboard).
+A test whose code exists only under `test/`, that is none of these, and whose output no other test reads does not enter.
+In the commit adding a test, name in the test or its README one fault it shows that no existing test shows.
+A unit retiring an implementation removes its tests, recorders and frozen inputs in the same unit.
+If a kept test reads their output, keep what it needs and name that reader.
+Beside each check of file lists, counts or layouts, name the rule it enforces.
+Use a build target alone for a compile check. Leave it out of CTest.
+Explain in the hand-back why a new test takes over 5 s cold or a change slows a test by 2 s or more.
+Long sweeps belong in `exhaustive` unless an ordinary change can cause the fault they show.
+After a miss the join adds one line to [`test/select_map.tsv`](../../test/host-test-lanes.md#selecting-tests-for-a-unit).
+The unit or join that removes a test removes its map row.
+
+For the same commit, inputs, interpreter, prerequisites and test counts,
+use the full lane's results at both the join and the batch tier. This
+covers the `replay_ownership` group (currently 35), `idiom_ratchet`, `idiom_sweep`,
+`rust_ports`, `compare_firmware`, `firmware_size`, `ci_release_image`,
+`ui_screens` and `rust_speed`. Report counts, including replay refusals.
+Run skipped or missing checks separately with the required tools.
+A failure may appear one tier later in the same step. The default lane
+runs stack tests through `stack_routes`. To select them alone use
+`ctest --test-dir build/test -R '^stack_routes$'`.
+
 The default lane excludes the mutation lane
 (`test/run_host_tests.sh mutation build/test`). Run the mutation lane at
 the batch tier when a unit of the step changes an owner tested by a test
 with the label `mutation`, or a sensitivity harness. Run the whole lane
 once before a release or RC. Report the number of its tests.
 
-At the batch tier run full static analysis in a clean checkout of the same
-revision. The command is [pio_check.py](../../scripts/pio_check.py), which runs
+CI runs cppcheck on each push to `develop`. Run the command below locally
+when check settings, suppressions or the tool version change, or to
+reproduce a CI failure. Use a clean checkout of the same revision.
+Repair a failed run before confirming the next step.
+[pio_check.py](../../scripts/pio_check.py) runs
 `pio check` in parallel. Like the [CI job](../../.github/workflows/ci.yml#L39),
 reserve a package cache for checks only. Use physical paths (on macOS, `/private/tmp`
 for `/tmp`) so PlatformIO can recognize and skip package headers.
@@ -191,8 +238,7 @@ in a changed file; report the counts.
 A unit that changes code behind `serial-control` or `simple-band-compare`
 runs `cargo check` with that feature on the C3 target. The other features
 are those of the `default` profile (`scripts/build_rust.py:113`). Run the
-line for the code that changed. Each one stands for a build that only the
-batch tier makes.
+line for the code that changed. The batch tier builds the matching image.
 
 ```sh
 export RUSTC_BOOTSTRAP=1
@@ -259,8 +305,10 @@ or `CRUST_CCACHE` names it. On the Mac mini it is in
 change the image, see [repeat less work](../../scripts/gate.md#repeat-less-work).
 
 <a id="comparison-image"></a>
-**Comparison image, batch tier only.** `scripts/gate.py` does not build this
-image, so a passed gate run says nothing about it. Build `default` with
+**Comparison image.** At the batch tier run all three checks if any unit
+changes comparison or serial-control code. Run all three before release.
+When skipped, report comparison stack and ports as untested.
+`scripts/gate.py` does not build this image. Build `default` with
 `-DXP_FBF_COMPARE=1` in a build directory of its own. Then run its port gate
 and its stack audit. The audit takes its reference from the repository. Do not
 give it `--unit-base-audit` with an audit of the current `default` image: that
@@ -274,16 +322,19 @@ python3 test/stack_routes/audit.py --elf .pio/fbf/default/firmware.elf --out bui
   --screen-mode compare
 ```
 
-Keep generated reports out of commits. Read both stack reports, including the
+Keep generated reports out of commits. Read each required stack report, including the
 inherited excesses, and never raise a ceiling. Report
 [stack routes, image size and static RAM](hardware-resources.md) against
 the parent, with a one-line reason for each increase.
 
-At the unit tier, a change specific to one board family also needs a build
-of one profile of that family. At the batch tier build every profile in the
-[CI matrix](../../.github/workflows/ci.yml#L103). For profiles other than
-`default`, a successful candidate build is enough unless you need the
-proof below.
+For a change specific to one board family build one profile of that
+family in the unit. At the batch tier build `default`, one profile of
+each family specifically affected by a unit and every board with less
+than 32,768 B left under [its own ceiling](hardware-resources.md#flash-size)
+in the last complete matrix. Count each profile once. CI builds all ten
+[profiles](../../.github/workflows/ci.yml#L103) on each push. Repair a
+failed build before confirming the next step. Before publishing check
+all ten release files against their own ceilings.
 
 ### Firmware-identical builds
 
@@ -347,7 +398,7 @@ numbers as unchanged by proof. With the second proof report
 `outside loaded image:`, and the SHA-256 hashes of both BINs, both ELFs
 and both `ui_oracle` BINs. Then report image size and static RAM as
 unchanged by proof, and the stack numbers from the audit comparison.
-With either proof still run formatting, Rust tests, the
+With either proof still run formatting, Rust workspace tests on the final commit, the
 [host tests of the tier](#host-tests-of-a-unit) and the port gate on the
 built image. A unit runs its own tests and a join runs the whole lane.
 
@@ -441,9 +492,8 @@ Before capture record revisions, step number, changed files, affected callers,
 groups, supplements, axes, expected changes and omissions. Use the union of
 both revisions' [coverage maps](../../test/ui_screens/coverage.json), task
 cards and actual consumers, including Rust, generated inputs and callbacks.
-Map indirect and unmapped paths by hand. At the batch tier expand an
-uncertain family fully. If its reach is unknown, run the
-[coverage core set](#coverage-core-set).
+Review indirect and unmapped paths. Record unknown reach and use the
+[coverage core set](#coverage-core-set) at the batch tier.
 No timing cap overrides coverage.
 
 **Unit.** Run all [rows proven on the Mac](#rows-proven-on-the-mac) of
@@ -469,10 +519,10 @@ all affected styles for layout, metrics, fonts and installation. Include
 real transfers for changed service flows and ordered effects for persistence.
 Keep explicit card cases. Report a source line for every reduced dimension.
 
-The batch tier runs every other reachable case once per step on the joined
-image under the step rules below. An unwanted difference can first appear
-there. The coordinator runs the differing cases on each unit's last commit
-to find the unit that made the change. That unit repairs it.
+The batch tier runs the step plan on the joined image. An unwanted
+difference can first appear there. The coordinator runs the differing
+cases on each unit's last commit to find the unit that made the change.
+That unit repairs it.
 
 **Before a move.** A unit that moves code into another function, file,
 crate or language first shows which cases execute the lines that it will
@@ -484,35 +534,39 @@ host test. For a function that nothing executes, add a case or a test in
 a first commit of the unit, or name it in the hand-back with the reason.
 Then move the code. The list after the change stays required at both tiers.
 
-**Step.** Recompute that union on the stack, including joins. Repeat its
-cases, or the core plan below, against the previous confirmed step. Always include the fixed
-[guard actions](../../test/ui_screens/guards.json) and the rotating slice.
-Run the [selector](../../test/ui_screens/README.md#planning-a-step) before
-capture. Record caller additions and the reason that it prints for a core
-or full plan.
+**Step.** Run the [selector](../../test/ui_screens/README.md#planning-a-step)
+against the last confirmed step. Pass the parent's reach table (`--reach`),
+case times (`--costs`) and batch card (`--wanted FILE`, one case ID per line).
+Keep the plan and its diagnostics. Run the [guards](../../test/ui_screens/guards.json),
+core set, lane set, all 33 X3 pairs, wanted cases and recorded witnesses.
+For each changed function take one witness from each group whose records
+show it ran. A supplement family counts as one group. Use planned cases
+first, then the cheapest. Fill to three distinct cases where possible.
 
-- For the timeout actions check the saved minutes after Confirm, starting
-  at 30. Down and Up give 31 and 25 on X3, 25 and 31 on X4. Count both
-  Details and Confirm refreshes on OPDS. When X4 is selected, check automatic
-  XTC restart there for DSLEEP and ordered SD operations even when final files match.
-- Include launch and update variants for affected entries, manifest,
-  cache and recovery paths. For service, session, timing, storage or shared
-  transport changes run the full relevant service supplements, including
-  real loopback, installed plugins and simulated clock sync as applicable.
-- Run the entire cold, warm and wake set for changes to sleep, power,
-  restart, storage, persistence or shared lifetimes. For shared rendering,
-  input, allocator, ABI, SDK, build or harness changes run the coverage core
-  set, and name the groups and families that the change affects most.
-  Include expanded themes for changed style consumers.
-- Use the expanded theme set below. For the remaining stock, theme
-  and supplemental cases take the bucket
-  equal to the integration step number modulo 8. The bucket is the integer
-  SHA-256 of the UTF-8 case name without a newline modulo 8. Use a stable
-  suite prefix for supplements. Without a step number run the full set.
-  Record IDs and actual coverage. Identical inputs, probes, builds, traces
-  and assertions may share a capture. A missing required case is not a pass.
+The batch card lists the wanted changes from the units and the following
+cases. The planner does not add these families by itself.
 
-Expand themes 0 through 4 for keyboard-layers, bookmarks, files, koreader,
+- For sleep, power, restart, storage, persistence or shared lifetimes,
+  include the entire cold, warm and wake set.
+- For service, session, timing, storage or shared transport, include the
+  full relevant service supplements, including real loopback, installed
+  plugins and simulated clock sync as applicable.
+- Include launch and update variants for affected entries, manifest, cache
+  and recovery paths and expanded themes for changed style consumers.
+- Include X4 cases and Calibre bars for X4 changes and shared sleep or panel code.
+
+Every step runs the three gray XTC toast cases on the candidate against
+`plugin_toast.golden.json`. Follow the plan's picture recovery and
+presentation fault hints when those paths change. Record IDs and actual
+coverage. Identical inputs, probes, builds, traces and assertions may
+share a capture. A missing required case is not a pass.
+
+For the timeout actions check the saved minutes after Confirm, starting
+at 30. Down and Up give 31 and 25 on X3, 25 and 31 on X4. Count both
+Details and Confirm refreshes on OPDS. When X4 is selected, check automatic
+XTC restart there for DSLEEP and ordered SD operations even when final files match.
+
+Build the inventory with themes 0 through 4 for keyboard-layers, bookmarks, files, koreader,
 library-search, opds, wifi, wifi-populated, general, display, controls,
 reader-settings, reader-text, library-settings, bluetooth, clock, status-cache,
 fixture-settings-home-button, theme-picker, home-theme-0 through 4,
@@ -521,39 +575,32 @@ fixture-opds-browse and both fixture-frontlight groups. Leave out a case that
 Use supported variants only. Include new families as they are added.
 
 <a id="coverage-core-set"></a>
-**Coverage core set.** When a changed file is shared or its reach is unknown,
-the selector plans a `core` set. A unit uses the plan to find its own cases.
-The batch tier runs the plan. It has the
-guards, the groups that you name with `--review` or `--include`, the rotating
-slice, the [core set](../../test/ui_screens/README.md#coverage-core-set) and the
-[lane cases](../../test/ui_screens/README.md#lane-cases). In its
-recording the core set executes each function that any capture.py case executes
-at least three times (or as often as the matrix does), each 16-byte code block
-at least once, and each group at least once on each board.
+**Coverage core set.** A unit takes its affected screens from the selector's
+`# mapped: GROUP N` notes. The counts add no cases to a step. The maps
+also explain unknown and shared paths.
 
-- **This is weaker than the full matrix.** A fault that needs a rare
-  combination of state and no new code can pass the step and appear only at
-  the release. The supplement families (launch, update, sleep, wake, web and
-  the others) have only the cases of the lane set, which reach each recorded function once.
-  If you do not name a family, only its guards, lane cases and slice run. The
-  selector prints the runner of each case. Do not skip the lane cases. The rules above for service, session,
-  timing, sleep, power and storage changes still apply: name those families.
-- **A changed file's own groups run only in part unless you name them.** The
-  selector prints each mapped group that runs in part, with its number of
-  cases. Name it with `--review` or `--include`, or accept it by name in the
-  hand-back. A change with no shared or unknown file keeps all its mapped groups.
-- The selector refuses a core or lane set that is more than eight steps old or
-  that does not match the case matrix, and a core set that lacks a group on a
-  board. Derive the set again,
-  or force the full matrix with `--full REASON`. Never edit the set by hand.
-- With each core plan, list the functions with a changed source line that no
-  selected case executes (`core_set.py unreached`). “Changed” means a line of
-  `git diff` in the line table of the image, also inlined, not a difference in
-  the machine code. For each one add a case that reaches it, or name it in the
-  hand-back with the reason and its host test. Do this at both tiers.
-- A release and an RC run the full matrix, never the core set.
+In its recording the [core set](../../test/ui_screens/README.md#coverage-core-set)
+covers each function reached by capture.py in at least three cases (or as
+many as the matrix has), each 16-byte code block reached at least once,
+and each group on each supported board. The [lane cases](../../test/ui_screens/README.md#lane-cases)
+reach each recorded supplement function at least once. The selector refuses
+either set if older than eight steps or out of date with the matrix, and a
+core set missing a group on a board. Derive the sets again from the last
+qualified release's recordings. Never edit them by hand.
 
-**Before release or RC.** Select with `--full`. Run the complete stock matrix,
+A step runs about a third of the X3 inventory. A fault in unchanged code
+that needs a combination of states absent from the plan can pass the step
+and appear only at release qualification.
+
+Check the plan's `# unreached:` lines. After capture run `core_set.py unreached`
+on the candidate at both tiers. List each function with a changed source
+line that no planned case executes. Count lines of `git diff` in the image's
+line table, including inlined code, even when machine code matches.
+Add a case that reaches each such function or name it in the hand-back
+with the reason and its host test.
+
+**Before release or RC.** Select the full matrix with `--full REASON`.
+Run the complete stock matrix,
 expanded theme families and all launch, update, sleep, restart, failure and service
 supplements on X3 in both polarities with paired heap.
 Include every supplement used since the last qualification. Compare with
@@ -798,10 +845,13 @@ the change before handoff.
 CI builds the release image (`gh_release`) on Linux in every run and checks
 its size budget and its stack bounds. When that check or the check of
 `default` fails, the run keeps the image, the ELF, the map and the audit
-output as an artifact named `audit-failure-…` for 30 days. A unit that
-changes a file under `.github/` names the run that proves each change: a run
-of the changed commands on Linux, and a named run on GitHub for conditions,
-artifacts and runners. After a release, download the `elf-map-…` artifacts
+output as an artifact named `audit-failure-…` for 30 days. Use local Linux
+for changes under `.github/` and to reproduce a failed run. Name the run
+of the changed commands and the GitHub run that proves conditions,
+artifacts and runners. Before tagging, record a passing hosted CI run
+and the exact release revision it tested. Check that `release-image`
+itself passed. Do not repeat passed jobs by hand.
+After a release, download the `elf-map-…` artifacts
 of the release run within their 90 days, check the SHA-256 of each ELF
 against bytes 0xb0 to 0xcf of its published file, and keep the files with
 the release record.
@@ -830,15 +880,15 @@ Preserve ordinary screen behaviour and pixels. Keep native reference sources as 
 text outside include paths and remove unused copies.
 See `test/simple_screen_wire/verify.py:151`.
 
-Where a screen family has recordings, they are its output reference.
-Timing comparisons, paced inputs, release bursts, hardware sessions and
-diagnostic builds stay live comparisons with the parent. Remove a family's
-frozen C++ comparison base and its test features only in the unit that
-moves the family, after its cases pass against the recordings
-([decision 4](../../docs/decisions/04-recordings.md)). Shared clients of
-a reference, the paragraph goldens, the text shaping references and the UI
-comparisons stay until reference data exists for them. A recording never
-replaces a physical check.
+A qualified release's recordings are the output reference for screen
+families, starting with crust.10 ([decision 4](../../docs/decisions/04-recordings.md)).
+Once a family's cases pass against them, the unit moving the family or a
+unit pruning tests may remove its frozen C++ comparison base, recorder and
+test features only if no kept test reads their output. Keep shared clients
+of a reference, paragraph goldens and text shaping references until they
+have reference data. Timing comparisons, paced inputs, release bursts,
+hardware sessions and diagnostic builds stay live comparisons with the parent.
+A recording never replaces a physical check.
 
 When a change moves frozen results on purpose, update them in the same
 unit, in a commit of their own. This includes pictures, digests and golden

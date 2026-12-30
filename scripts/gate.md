@@ -21,8 +21,9 @@ python3 scripts/firmware_size.py budget /tmp/crust/my-unit/release/firmware.bin
 ```
 
 Report the source column for each unit. Report raw bytes and static RAM too.
-At integration, run `budget` on the raw full `gh_release` image. The example
-uses the [Mac release slot](#repeat-less-work) output below. Exit 1 means
+CI checks the raw `gh_release` size and stack on Linux on each push.
+Run `budget` locally at release qualification on the raw full image from
+the [Mac release slot](#repeat-less-work) below. Exit 1 means
 it exceeds the [flash budget](../.agents/rules/hardware-resources.md#flash-size).
 Exit 2 signals an input or tool error. A smaller image does not lower the
 [ceiling](../docs/decisions/05-budgets.md).
@@ -90,9 +91,10 @@ run=/tmp/crust/check-1
 ## Full candidate run
 
 For unit and step runs follow [case selection](../.agents/rules/testing-debugging.md#case-selection).
-Use [selected stages](#select-stages) for builds and whole groups. Run
-supplements and finer selections separately, and at the batch tier also
-device_control and the comparison gates.
+Use [selected stages](#select-stages) or separate commands. Run supplements
+and finer selections separately. Build `device_control` at every batch tier.
+For comparison or serial-control changes and before release, also run
+the [comparison build, port gate and stack audit](../.agents/rules/testing-debugging.md#comparison-image).
 The full example below covers the driver stages only. Replace `HEAD^` with the
 previous confirmed step. Without a coordinator, run both tiers against
 the task parent. For [firmware-identical builds](../.agents/rules/testing-debugging.md#firmware-identical-builds),
@@ -104,34 +106,41 @@ CRUST_CHECK_BUILD=1 python3 scripts/gate.py --out "$run" --parent HEAD^ \
 ```
 
 With `--store` the driver first takes the images of the parent from
-[the store](#the-store) and fails if they are missing. After that the
-default order is
+[the store](#the-store) and fails if they are missing. The driver's default
+order when invoked with all stages is
 `format rust idiom host default ports analysis stack release_stack boards ui_oracle capture compare heap`.
-The host stage includes the Python and Node firmware statistics tests,
-[the gate and store tests](../test/test_gate.py), the unit tests of the capture
-tools (`test/ui_screens/test_*.py`, which need Pillow) and the default
-CMake/CTest lane. The port check follows the verified link map of the current ELF
+Its host stage runs the Python and Node firmware report tests,
+[the gate and store tests](../test/test_gate.py), separate UI discovery
+(`test/ui_screens/test_*.py`, with Pillow) and the default CMake/CTest lane.
+For routine checks follow the [check order](../.agents/rules/testing-debugging.md#code-quality).
+Run the report pair at the join and in a unit changing either tool.
+Keep the gate tests. Use the lane's UI discovery once when the inputs,
+interpreter, prerequisites, counts and commit match.
+The port check follows the verified link map of the current ELF
 and uses the same `--ssd1677-resident` option as the
 [default X4 build hook](check_rust_ports_build.py).
 The ports stage also runs [the log guard](check_service_logs.py). Call the
 EPUB service table through `log_on` and `log_line` in `app/epub/logging.rs`
 so the build's log level applies to every call.
-The next PlatformIO command after the default build is the full static analysis.
-It runs [pio_check.py](pio_check.py), which is `pio check` with `-j` cppcheck
-processes at a time and a [result cache](#repeat-less-work).
-Use `stack` for the unit's linked `default` route and sleep totals. Once per
-step, `release_stack` builds `gh_release` and runs the
+Omit `analysis` and `release_stack` from routine local stages. CI runs
+cppcheck on each push to `develop`. Use `analysis` for changes to check
+settings, suppressions or the tool version, or to reproduce a CI failure.
+It runs [pio_check.py](pio_check.py) with `-j` cppcheck processes at a
+time and a [result cache](#repeat-less-work).
+Use `stack` for the unit's linked `default` route and sleep totals.
+The `release_stack` stage builds `gh_release` and runs the
 [release audit](../test/stack_routes/README.md#qualifying-the-shipped-x3-image).
-If the join already built that image, reuse its ELF and adjacent map in
-the matching checkout with the X3 translation header still in place.
+To reuse that image, supply its ELF and adjacent map in the matching
+checkout with the X3 translation header still in place.
 
 ```sh
 python3 scripts/gate.py --out "$run" --stages release_stack --release-elf .pio/build/gh_release/firmware.elf
 ```
 
-All nine additional [CI boards](../.github/workflows/ci.yml) build in order.
-The UI build regenerates
-the normal translations after the board builds. The full capture uses
+The driver builds all nine additional [CI boards](../.github/workflows/ci.yml)
+by default. At the batch tier pass the [selected profiles](../.agents/rules/hardware-resources.md#flash-size)
+explicitly with `--boards`. Omit the boards stage if only `default` is due.
+The UI build regenerates the normal translations after the board builds. The full capture uses
 [the matrix](../test/ui_screens/matrix.py) on X3 in both polarities.
 `--machines x3 x4` adds X4 to the captures, the comparison and the heap pairs.
 `-j` limits jobs per command, including Cargo, CMake, CTest and the emulator
@@ -398,7 +407,9 @@ own objects across worktrees. Debug data still names `.pio/libdeps/<profile>`.
 For an incremental build, an edit that changes no used translation key and no
 Rust source does not build the Rust library again.
 
-**Release measurements on a Mac.** Run [release_slot.py](release_slot.py)
+**Release measurements on a Mac.** Build and audit the release slot at
+release qualification and when a device session needs that image.
+Run [release_slot.py](release_slot.py)
 from your clean worktree with its pinned SDK and the usual installed C3
 packages. Use Python 3.11 or newer and a new output directory outside the
 worktrees. Pass a commit ID to measure a specific tip. To measure HEAD, run
@@ -424,8 +435,8 @@ fingerprint, Rust version, sizes, hashes, time and cache counts in
 Only a completed manifest identifies a usable result. See `build.log`,
 `cost.jsonl` and `ccache.stats` in the same directory for diagnostics.
 
-Judge `gh_release` image size and static RAM on the slot build. Use a slot
-BIN, ELF and map for the base too. This profile keeps ordinary release flags,
+Judge local `gh_release` size and static RAM with the BIN, ELF and map
+from the same slot for both revisions. This profile keeps ordinary release flags,
 clock and debug paths even with `CRUST_CHECK_BUILD=1`. Moving the build changes
 the whole-ELF hash embedded in the BIN and can change its checksum and seal.
 A matching size across paths does not prove identical firmware.

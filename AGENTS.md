@@ -103,29 +103,32 @@ Pick the row that matches the files you changed. Commands are in
 At either tier, skip emulator and heap checks only with one of the two
 [proofs for firmware-identical builds](.agents/rules/testing-debugging.md#firmware-identical-builds).
 
-**Unit tier.** On every firmware unit the worker runs formatting, Rust
-tests, the [host tests its change reaches](.agents/rules/testing-debugging.md#host-tests-of-a-unit),
+**Unit tier.** On the final commit of every firmware unit run formatting,
+Rust workspace tests, the [host tests its change reaches](.agents/rules/testing-debugging.md#host-tests-of-a-unit),
 the `default` build with image size and
 static RAM against the parent, the port gate and the stack audit. For a
 change specific to one board family, also build one profile of that family.
 Run [the unit's own cases](.agents/rules/testing-debugging.md#case-selection)
 against the parent on X3, with paired heap on each. Use the task card,
 [coverage map](test/ui_screens/coverage.json) and caller review.
-Once per step the join runs the whole default host lane and the batch
-tier runs every other reachable case on the joined image. Repeat the
-whole lane at the batch tier only if the commit changed.
+Once per step the join runs the whole default host lane. The batch tier
+runs the step plan on the joined image. Repeat the whole lane at the
+batch tier only if the commit changed.
 Record what was deferred and why.
 The unit tier ends here. A unit with a coordinator does not build
 device_control or the comparison profile and does not run their gates.
 A unit that changes serial control or comparison code runs
 [`cargo check` with that feature set](.agents/rules/testing-debugging.md#feature-checks)
-instead. A unit that changes Rust sources also checks that the Rust code
-compiles with [every board's feature set](.agents/rules/testing-debugging.md#feature-checks).
+instead. For a Rust source change run all eight [board feature checks](.agents/rules/testing-debugging.md#feature-checks).
+On earlier commits test the changed Rust packages, their consumers and fixtures.
 The task card names the unit checks and no batch check.
 
-**Join.** A join puts several finished units on one branch. It runs the
-builds, formatting, Rust tests, the whole default host lane, the stack
-audit and the port gate. It merges each unit with a merge commit of its own and runs the ratchet
+**Join.** A join puts several finished units on one branch. Before the host
+lane, pass the strict idiom lock check, formatting and the link and anchor
+checks for changed documents. [Check the test map](.agents/rules/testing-debugging.md#code-quality)
+right after configuring. Run the builds, Rust workspace tests, firmware
+report tests, whole default host lane, stack audit and port gate.
+The join merges each unit with a merge commit of its own and runs the ratchet
 step check from the previous confirmed step. The tool judges each merge alone.
 It runs the emulator comparison only for the screen groups that two
 or more of its units touch, plus anything a conflict resolution changed. It
@@ -139,19 +142,23 @@ judges them.
 
 **Batch tier.** The coordinator's preparation and integration workers run
 this tier once per integration step on the stacked commits. Run the unit
-checks plus full static analysis (`pio check`), every board profile in the
-CI matrix, device_control, the comparison port gate and the
-[step cases](.agents/rules/testing-debugging.md#case-selection) with paired
-heap. Run `python3 scripts/check_cached_build.py` once per step.
+checks, [selected boards](.agents/rules/hardware-resources.md#flash-size),
+`device_control` and the [step cases](.agents/rules/testing-debugging.md#case-selection)
+with paired heap. Run `python3 scripts/check_cached_build.py` once per step.
+For comparison or serial-control changes and before release, also build
+the [comparison image](.agents/rules/testing-debugging.md#comparison-image)
+and run its port gate and stack audit. On each push to `develop`, CI
+builds all ten profiles, runs cppcheck and checks the Linux release
+image against its size and stack limits. Repair failures
+before confirming the next step. Keep the scheduled hardware spot checks.
 Run the mutation lane when a unit of the step changes an owner that it
 tests or a sensitivity harness, and once before each release or RC.
-Compare with the previous confirmed step. If a shared file changed,
-these cases are the coverage core set and not the full matrix. This check
-is weaker, also for the changed files' own groups: name those groups or
-accept them in the hand-back. List the functions with a changed source line that
-no case executes, and add a case or name them in the hand-back. Before each release
-or RC, also run the full matrix (`--full`) as qualification against the
-previous qualified release.
+Compare with the previous confirmed step. Run the guards, core set, lane
+set, all paired cases, the batch card's wanted cases and recorded witnesses.
+For each changed function that no case executes, add a case or name the
+function, reason and host test in the hand-back. A step covers about a
+third of the X3 inventory. Before each release or RC run the full matrix
+(`--full REASON`) against the previous qualified release.
 For an unwanted screen difference the coordinator runs the differing cases
 on each unit's last commit to find the unit that must repair it. Bisect
 other differences to find the unit and hold or repair it. Confirm the step only when the batch tier passes.

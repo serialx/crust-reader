@@ -1,0 +1,505 @@
+# Source prefix<TAB>CTest name or folder:test/dir<TAB>why the tests belong here
+# Use a trailing slash for a directory. All rows at the longest matching prefix apply.
+# First-parent merges through a658264c1. A repair follows the merges that missed it.
+# After a join miss add a row with the unit or commit. See host-test-lanes.md.
+lib/AsciiText/	BookGetterOracle	repair e57d4d5ab
+lib/BlePageTurner/src/BleRust.h	folder:test/end_oracle	repair 7cb526695
+lib/BlePageTurner/src/Runtime.cpp	folder:test/end_oracle	repair 7cb526695
+lib/EpdFont/	folder:test/glyph_diff	b8a397c38, fc6c2b1b1
+lib/EpdFont/	folder:test/sdfont_diff	3dd43a321, 401507abe
+lib/EpdFont/scripts/	builtin_font_tables	51b3d0f43, a71d79dbf
+lib/EpdFont/scripts/	folder:test/font_pack	51b3d0f43, a71d79dbf
+lib/Epub/	EpubCachePath	012b89bc0, 95ce90280, 9f6785b32, repair e57d4d5ab
+lib/Epub/	EpubSleepOwner	012b89bc0, 95ce90280, 9f6785b32, repair e57d4d5ab
+lib/Epub/Epub/	folder:test/chapter_html_slim_parser	0d4a7dd8d, 8cfc3eb25, 9918fc557, ae818bc83
+lib/Epub/Epub/	folder:test/section_golden	8cfc3eb25, 9918fc557
+lib/Epub/Epub/	folder:test/ui_catalog	repair a4e53ca97
+lib/Epub/Epub/blocks/	PageGolden	07859e6d8, 9918fc557, f40edbc73
+lib/Epub/Epub/blocks/	folder:test/chapter_html_slim_parser	0d4a7dd8d, 9918fc557, a6c9c77dc, ae818bc83, f40edbc73
+lib/Epub/Epub/converters/	folder:test/chapter_html_slim_parser	0d4a7dd8d, 7ed360e67, a6c9c77dc
+lib/Epub/Epub/converters/	folder:test/section_golden	7ed360e67, a6c9c77dc
+lib/Epub/Epub/parsers/	folder:test/chapter_html_slim_parser	0d4a7dd8d, 9918fc557
+lib/Epub/Epub/parsers/	folder:test/package_golden	33c8ceac2, 9918fc557
+lib/GfxRenderer/	TextDrawGolden	07859e6d8, 3876cd7c7, b8a397c38
+lib/GfxRenderer/	TextGolden	07859e6d8, 3876cd7c7, b8a397c38
+lib/GifSupport/	GifMutations	4aa92b573, 888f6cb1f
+lib/GifToBmpConverter/	GifMutations	4aa92b573, 888f6cb1f
+lib/InflateReader/	folder:test/inflate_small	081322612, 2628613a2
+lib/KOReaderSync/	folder:test/reader_document_id	1fd25c6b7, 24fad2566, 7e144c4f9
+lib/KOReaderSync/	folder:test/sync_golden	24fad2566, 7e144c4f9, ba6860d85, d47ab3b07
+lib/LibraryIndex/	folder:test/files1	7ee540a04, cef180be2
+lib/LibraryIndex/	folder:test/home1	23fd3a0a4, 7ee540a04
+lib/MiniBidi/	folder:test/ui_catalog	repair a4e53ca97
+lib/Serialization/	folder:test/settings_store	547548c78, 674988d06, 6aeb40405, e3aed8395
+lib/Serialization/	ui_screens	repair 2c0fc9748
+lib/Txt/	BookAllocationOracle	0eaca97ec, 9113507cf
+lib/Txt/	BookGetterOracle	9113507cf, repair e57d4d5ab
+lib/Txt/	BookXtcNegativeCopy	0eaca97ec, 9113507cf
+lib/Utf8/	BookGetterOracle	repair e57d4d5ab
+lib/XmlParserUtils/	BookGetterOracle	repair e57d4d5ab
+lib/Xtc/	BookAllocationOracle	0eaca97ec, 9113507cf
+lib/Xtc/	BookGetterOracle	9113507cf, repair e57d4d5ab
+lib/Xtc/	BookXtcNegativeCopy	0eaca97ec, 9113507cf
+lib/Xtc/Xtc/	BookGetterOracle	repair e57d4d5ab
+lib/ZipFile/	folder:test/ui_catalog	repair a4e53ca97
+lib/hal/	PageGolden	07859e6d8, f40edbc73
+lib/hal/	PageGoldenHistoricalImagePaths	07859e6d8, f40edbc73
+lib/miniz/src/MinizConfig.h	folder:test/inflate_stream	754b6a3a1, bdc9fe544
+rust/crates/crust-app/src/scene.rs	simple_screen_stack_parent	repair 4495c5416
+rust/crates/crust-app/src/settings_widgets.rs	simple_screen_stack_parent	repair 4495c5416
+rust/crates/crust-app/src/settings_widgets/	folder:test/settings_border	247fa41e7, d049a715e
+rust/crates/crust-app/src/settings_widgets/	replay_ownership_h1	247fa41e7, 97419d3fc, d049a715e
+rust/crates/crust-app/src/settings_widgets/	simple_screen_stack_parent	repair 4495c5416
+rust/crates/crust-app/src/settings_widgets/root/	simple_screen_stack_parent	repair 4495c5416
+rust/crates/crust-platform/src/display_storage.rs	simple_screen_stack_parent	repair 4495c5416
+rust/crates/crust-platform/src/host.rs	simple_screen_stack_parent	repair 4495c5416
+rust/crates/crust-settings/src/buttons.rs	simple_screen_stack_parent	repair 4495c5416
+rust/crates/crust-settings/src/clock.rs	simple_screen_stack_parent	repair 4495c5416
+rust/crates/crust-settings/src/clock/	folder:test/settings_port	62184cd81, 97419d3fc
+rust/crates/crust-settings/src/clock/	folder:test/static_loans	62184cd81, 97419d3fc
+rust/crates/crust-settings/src/clock/	simple_screen_stack_parent	repair 4495c5416
+rust/crates/crust-settings/src/ids.rs	simple_screen_stack_parent	repair 4495c5416
+rust/crates/crust-settings/src/menu.rs	simple_screen_stack_parent	repair 4495c5416
+rust/crates/crust-settings/src/screen.rs	simple_screen_stack_parent	repair 4495c5416
+rust/crates/crust-settings/src/section.rs	simple_screen_stack_parent	repair 4495c5416
+rust/crates/crust-settings/src/section/	simple_screen_stack_parent	repair 4495c5416
+rust/crates/crust-settings/src/state.rs	simple_screen_stack_parent	repair 4495c5416
+rust/crates/crust-settings/src/store/	simple_screen_stack_parent	repair 4495c5416
+rust/crates/crust-settings/src/text.rs	simple_screen_stack_parent	repair 4495c5416
+rust/crates/crust-sim/	folder:test/files1	6ee2b6a73, cef180be2, df8a79728
+rust/crates/crust-sim/	replay_ownership_h1	97419d3fc, df8a79728
+rust/crates/crust-sim/	simple_screen_stack_parent	repair 4495c5416
+rust/crates/crust-sim/native/	folder:test/files1	6ee2b6a73, cef180be2, df8a79728
+rust/crates/crust-sim/native/	replay_ownership_h1	97419d3fc, df8a79728
+rust/crates/crust-sim/native/	simple_screen_stack_parent	repair 4495c5416
+rust/crates/crust-sim/native/include/Arduino.h	simple_screen_stack_parent	repair 4495c5416
+rust/crates/crust-sim/native/include/EInkDisplay.h	simple_screen_stack_parent	repair 4495c5416
+rust/crates/crust-sim/native/include/HalMemory.h	simple_screen_stack_parent	repair 4495c5416
+rust/crates/crust-sim/native/include/Logging.h	simple_screen_stack_parent	repair 4495c5416
+rust/crates/crust-sim/native/include/MemoryManager.h	simple_screen_stack_parent	repair 4495c5416
+rust/crates/crust-sim/native/include/Print.h	simple_screen_stack_parent	repair 4495c5416
+rust/crates/crust-sim/native/include/SPI.h	simple_screen_stack_parent	repair 4495c5416
+rust/crates/crust-sim/native/include/WString.h	simple_screen_stack_parent	repair 4495c5416
+rust/crates/crust-sim/native/include/WiFi.h	simple_screen_stack_parent	repair 4495c5416
+rust/crates/crust-sim/native/include/common/	simple_screen_stack_parent	repair 4495c5416
+rust/crates/crust-sim/native/include/driver/	simple_screen_stack_parent	repair 4495c5416
+rust/crates/crust-sim/native/include/esp_heap_caps.h	simple_screen_stack_parent	repair 4495c5416
+rust/crates/crust-sim/native/include/esp_intr_alloc.h	simple_screen_stack_parent	repair 4495c5416
+rust/crates/crust-sim/native/include/esp_mac.h	simple_screen_stack_parent	repair 4495c5416
+rust/crates/crust-sim/native/include/esp_memory_utils.h	simple_screen_stack_parent	repair 4495c5416
+rust/crates/crust-sim/native/include/esp_pm.h	simple_screen_stack_parent	repair 4495c5416
+rust/crates/crust-sim/native/include/esp_rom_sys.h	simple_screen_stack_parent	repair 4495c5416
+rust/crates/crust-sim/native/include/esp_sntp.h	simple_screen_stack_parent	repair 4495c5416
+rust/crates/crust-sim/native/include/esp_wifi.h	simple_screen_stack_parent	repair 4495c5416
+rust/crates/crust-sim/native/include/freertos/	simple_screen_stack_parent	repair 4495c5416
+rust/crates/crust-sim/native/include/miniz.h	simple_screen_stack_parent	repair 4495c5416
+rust/crates/crust-sim/native/include/sdkconfig.h	simple_screen_stack_parent	repair 4495c5416
+rust/crates/crust-sim/src/main.rs	simple_screen_stack_parent	repair 4495c5416
+rust/crates/xp-core/	folder:test/i18n_oracle	9440ef4c6, c00500522
+rust/crates/xp-core/	folder:test/ui_catalog	repair a4e53ca97
+rust/crates/xp-core/src/assets/	folder:test/dlg_legacy	83eae3a58, dd4f861fb
+rust/crates/xp-core/src/assets/	rust_ports	5db3c2ab8, dd4f861fb
+rust/crates/xp-core/src/book/	EpubCachePath	012b89bc0, 95ce90280, 9f6785b32, repair e57d4d5ab
+rust/crates/xp-core/src/book/	EpubSleepOwner	012b89bc0, 95ce90280, 9f6785b32, repair e57d4d5ab
+rust/crates/xp-core/src/book_io/	BookAllocationOracle	0eaca97ec, 9113507cf
+rust/crates/xp-core/src/book_io/	BookGetterOracle	9113507cf, repair e57d4d5ab
+rust/crates/xp-core/src/book_io/	BookXtcNegativeCopy	0eaca97ec, 9113507cf
+rust/crates/xp-core/src/css/	folder:test/css_parser	0d4a7dd8d, 1355c17d3
+rust/crates/xp-core/src/epub/	folder:test/package_golden	33c8ceac2, 5db3c2ab8
+rust/crates/xp-core/src/epub/	folder:test/xml_oracle	33c8ceac2, 5db3c2ab8
+rust/crates/xp-core/src/gif/decoder/	GifMutations	4aa92b573, 888f6cb1f
+rust/crates/xp-core/src/glyph/	folder:test/glyph_diff	11be27993, b8a397c38
+rust/crates/xp-core/src/glyph/	folder:test/ui_catalog	repair a4e53ca97
+rust/crates/xp-core/src/i18n.rs	folder:test/i18n_oracle	486dca281, c00500522
+rust/crates/xp-core/src/inflate/	folder:test/inflate_stream	754b6a3a1, bdc9fe544
+rust/crates/xp-core/src/ota.rs	ota_policy_abi	621b4ac5b, 7678f6e0f
+rust/crates/xp-core/src/ota.rs	ota_policy_oracle	621b4ac5b, 7678f6e0f
+rust/crates/xp-core/src/page/	folder:test/chapter_html_slim_parser	9918fc557, ae818bc83
+rust/crates/xp-core/src/page/	folder:test/package_golden	5db3c2ab8, 9918fc557
+rust/crates/xp-core/src/sdfont/	folder:test/sdfont_diff	3dd43a321, 401507abe
+rust/crates/xp-core/src/sdfont/	folder:test/sdfont_pool_diff	401507abe, 888f6cb1f
+rust/crates/xp-core/src/sdfont/	folder:test/static_loans	repair 88a78eb5e
+rust/crates/xp-core/src/section/	folder:test/end_oracle	repair 7cb526695
+rust/crates/xp-core/src/strip.rs	PageGolden	07859e6d8, 8429b8d57
+rust/crates/xp-core/src/strip.rs	PageGoldenComparator	07859e6d8, 8429b8d57
+rust/crates/xp-core/src/sync/	folder:test/reader_document_id	1fd25c6b7, 93d6af979
+rust/crates/xp-core/src/sync/	reader_input_oracle	5db3c2ab8, 93d6af979
+rust/crates/xp-display/include/xp_display.h	display_retained_abi	2de14e650, 3418218d3, b9b4cb67e
+rust/crates/xp-display/include/xp_display.h	rust_display_features	07859e6d8, 2de14e650, 3418218d3, 5598bbec2
+rust/crates/xp-display/src/constants.rs	rust_display_features	07859e6d8, 2de14e650, 5598bbec2
+rust/crates/xp-display/src/constants.rs	ssd1677_abi	2de14e650, 5598bbec2, b9b4cb67e
+rust/crates/xp-display/src/ssd1677.rs	display_trace_extended	07859e6d8, 5598bbec2
+rust/crates/xp-display/src/ssd1677.rs	rust_display_features	07859e6d8, 2de14e650, 5598bbec2
+rust/crates/xp-display/src/tests.rs	display_plane_transport	2de14e650, b9b4cb67e
+rust/crates/xp-display/src/tests.rs	display_retained_abi	2de14e650, b9b4cb67e
+rust/crates/xp-display/src/uc8253.rs	display_plane_transport	2de14e650, b9b4cb67e
+rust/crates/xp-display/src/uc8253.rs	display_retained_abi	2de14e650, b9b4cb67e
+rust/crates/xp-ffi/	reader_book_render	5db3c2ab8, 6f921fd39
+rust/crates/xp-ffi/	reader_book_render_release	5db3c2ab8, 6f921fd39
+rust/crates/xp-ffi/include/xp_book.h	folder:test/chapter_html_slim_parser	0d4a7dd8d, a6c9c77dc
+rust/crates/xp-ffi/include/xp_book.h	folder:test/end_oracle	repair 7cb526695
+rust/crates/xp-ffi/include/xp_book_residual.h	folder:test/ui_catalog	repair a4e53ca97
+rust/crates/xp-ffi/include/xp_dialog.h	folder:test/dlg_legacy	07eaf0615, dd4f861fb
+rust/crates/xp-ffi/include/xp_dialog.h	rust_ports	07eaf0615, dd4f861fb
+rust/crates/xp-ffi/include/xp_epub_session.h	folder:test/home1	23fd3a0a4, 7ee540a04
+rust/crates/xp-ffi/include/xp_epub_session.h	folder:test/reader_children	7ee540a04, 93d6af979, eaa393874, f89f6960a
+rust/crates/xp-ffi/include/xp_files_physical.h	folder:test/end_oracle	repair 7cb526695
+rust/crates/xp-ffi/include/xp_files_physical.h	folder:test/files1	a20534e01, a7013ffaf, cef180be2
+rust/crates/xp-ffi/include/xp_font_registry.h	folder:test/settings_table	0d5002d58, 97419d3fc
+rust/crates/xp-ffi/include/xp_font_registry.h	folder:test/vector_font	0d5002d58, 97419d3fc, bebddf031
+rust/crates/xp-ffi/include/xp_font_registry.h	simple_screen_stack_parent	repair 4495c5416
+rust/crates/xp-ffi/include/xp_ota.h	ota_policy_abi	621b4ac5b, 7678f6e0f
+rust/crates/xp-ffi/include/xp_plugin_physical.h	folder:test/web_wire	637de1cfd, ba85ef0c3
+rust/crates/xp-ffi/include/xp_settings.h	folder:test/home1	97419d3fc, e3aed8395
+rust/crates/xp-ffi/include/xp_settings.h	simple_screen_stack_parent	repair 4495c5416
+rust/crates/xp-ffi/include/xp_sleep_sync.h	folder:test/sync_golden	24fad2566, 7e144c4f9
+rust/crates/xp-ffi/include/xp_sync_exchange.h	folder:test/sync_golden	24fad2566, 7e144c4f9
+rust/crates/xp-ffi/include/xp_ui_boot.h	folder:test/ui_catalog	repair a4e53ca97
+rust/crates/xp-ffi/include/xp_ui_catalog.h	folder:test/ui_catalog	68a371815, repair a4e53ca97
+rust/crates/xp-ffi/include/xp_ui_dictionary.h	folder:test/ui_catalog	repair a4e53ca97
+rust/crates/xp-ffi/include/xp_ui_home.h	folder:test/ui_catalog	repair a4e53ca97
+rust/crates/xp-ffi/include/xp_ui_koreader.h	folder:test/ui_catalog	repair a4e53ca97
+rust/crates/xp-ffi/include/xp_ui_network.h	folder:test/ui_network	223fcf373, c0ca73504
+rust/crates/xp-ffi/include/xp_ui_reader.h	folder:test/reader_chrome	8eb24bca4, efa4f5f6f
+rust/crates/xp-ffi/include/xp_ui_settings.h	folder:test/ui_catalog	repair a4e53ca97
+rust/crates/xp-ffi/include/xp_ui_settings.h	folder:test/ui_settings	1c5a26996, 97419d3fc, f7b0ca389
+rust/crates/xp-ffi/include/xp_ui_text_settings.h	folder:test/chapter_html_slim_parser	9440ef4c6, 97419d3fc
+rust/crates/xp-ffi/include/xp_ui_text_settings.h	folder:test/ui_catalog	repair a4e53ca97
+rust/crates/xp-ffi/include/xp_ui_updates.h	folder:test/ui_updates	4097067f3, 82909b80b, repair b0bc2cbcb
+rust/crates/xp-ffi/include/xp_web.h	folder:test/ui_catalog	repair a4e53ca97
+rust/crates/xp-ffi/include/xp_web.h	folder:test/web_server	31d5cd463, 6d28f06c3, c36edd3d1, c48534c21, d708e1d71, dc21f50f0
+rust/crates/xp-ffi/include/xp_web_physical.h	folder:test/web_wire	7d65fdba8, ba85ef0c3
+rust/crates/xp-ffi/src/app/abi.rs	folder:test/reader_render_resources	5db3c2ab8, b97f9ba65
+rust/crates/xp-ffi/src/app/abi.rs	folder:test/ui_settings	43afe9229, 5db3c2ab8
+rust/crates/xp-ffi/src/app/catalog/	folder:test/opds_client	42323b998, c2fbce657
+rust/crates/xp-ffi/src/app/catalog/	folder:test/web_wire	637de1cfd, 6aeb40405, ba85ef0c3
+rust/crates/xp-ffi/src/app/catalog/	ui_screens	repair 2c0fc9748
+rust/crates/xp-ffi/src/app/catalog/details/page/	folder:test/home1	23fd3a0a4, cf70b83e9
+rust/crates/xp-ffi/src/app/catalog/details/page/	folder:test/reader_persistence	23fd3a0a4, cf70b83e9
+rust/crates/xp-ffi/src/app/catalog/opds/	folder:test/reader_document_id	b39bec613, c2fbce657
+rust/crates/xp-ffi/src/app/catalog/opds/	folder:test/web_wire	23fd3a0a4, 6aeb40405, b39bec613
+rust/crates/xp-ffi/src/app/catalog/opds/	ui_screens	repair 2c0fc9748
+rust/crates/xp-ffi/src/app/catalog/plugins/binding/	folder:test/ui_settings	43afe9229, 5db3c2ab8
+rust/crates/xp-ffi/src/app/catalog/plugins/binding/	folder:test/web_wire	23fd3a0a4, 637de1cfd, ba85ef0c3
+rust/crates/xp-ffi/src/app/catalog/plugins/binding/	ui_screens	repair 2c0fc9748
+rust/crates/xp-ffi/src/app/catalog/shell/	folder:test/ui_network	a24c0da05, dd4f861fb
+rust/crates/xp-ffi/src/app/catalog/shell/	folder:test/ui_settings	5db3c2ab8, cf70b83e9
+rust/crates/xp-ffi/src/app/catalog/shell/	ui_screens	repair 2c0fc9748
+rust/crates/xp-ffi/src/app/clippings/	folder:test/clipping_sync	a55ba8cd8, d552fa843
+rust/crates/xp-ffi/src/app/clippings/	reader_book_render	5db3c2ab8, 6f921fd39
+rust/crates/xp-ffi/src/app/clippings/	ui_screens	repair 2c0fc9748
+rust/crates/xp-ffi/src/app/dialog.rs	folder:test/dlg_legacy	07eaf0615, dd4f861fb
+rust/crates/xp-ffi/src/app/dialog.rs	folder:test/ui_network	97419d3fc, dd4f861fb
+rust/crates/xp-ffi/src/app/dialog/replay/	folder:test/dlg_legacy	07eaf0615, dd4f861fb
+rust/crates/xp-ffi/src/app/dialog/replay/	replay_ownership_dialog	07eaf0615, dd4f861fb
+rust/crates/xp-ffi/src/app/epub/book_owner/	folder:test/bookmark_bytes	24fad2566, 6f921fd39
+rust/crates/xp-ffi/src/app/epub/book_owner/	folder:test/reader_children	93d6af979, eaa393874
+rust/crates/xp-ffi/src/app/epub/book_owner/document/	reader_input_oracle	5db3c2ab8, 93d6af979
+rust/crates/xp-ffi/src/app/epub/book_owner/document/	reader_lifecycle_oracle	5db3c2ab8, 93d6af979
+rust/crates/xp-ffi/src/app/epub/book_owner/protection/	reader_protection_name_hash	0c27a3b58, eaa393874
+rust/crates/xp-ffi/src/app/epub/children/selection_render/	folder:test/clipping_sync	a55ba8cd8, d552fa843
+rust/crates/xp-ffi/src/app/epub/children/selection_render/	selection_directory_loan	a55ba8cd8, d552fa843
+rust/crates/xp-ffi/src/app/epub/children/selection_render/	ui_screens	repair 2c0fc9748
+rust/crates/xp-ffi/src/app/epub/children/text/	simple_screen_stack_parent	repair 4495c5416
+rust/crates/xp-ffi/src/app/epub/children/text/view/	replay_ownership_h1	04d0435df, 97419d3fc
+rust/crates/xp-ffi/src/app/epub/children/text/view/	replay_ownership_settings_lists	04d0435df, 97419d3fc
+rust/crates/xp-ffi/src/app/epub/children/text/view/	simple_screen_stack_parent	repair 4495c5416
+rust/crates/xp-ffi/src/app/epub/loop_owner.rs	reader_loop_oracle	miss of UP69B, added after the held-out reading
+rust/crates/xp-ffi/src/app/epub/loop_owner.rs	reader_loop_oracle_release	miss of UP69B, added after the held-out reading
+rust/crates/xp-ffi/src/app/epub/option_popup/	folder:test/dictionary_ui	97419d3fc, b8d5b94ee
+rust/crates/xp-ffi/src/app/epub/option_popup/	replay_ownership_h1	04d0435df, 97419d3fc
+rust/crates/xp-ffi/src/app/epub/option_popup/	simple_screen_stack_parent	repair 4495c5416
+rust/crates/xp-ffi/src/app/epub/progress_mapping/	reader_book_render	5db3c2ab8, 6f921fd39
+rust/crates/xp-ffi/src/app/epub/progress_mapping/	reader_book_render_release	5db3c2ab8, 6f921fd39
+rust/crates/xp-ffi/src/app/epub/render_resources/	reader_book_render	5db3c2ab8, 6f921fd39
+rust/crates/xp-ffi/src/app/epub/render_resources/	reader_book_render_release	5db3c2ab8, 6f921fd39
+rust/crates/xp-ffi/src/app/epub/status_paint/	folder:test/static_loans	repair 88a78eb5e
+rust/crates/xp-ffi/src/app/epub/status_paint/prepared/	folder:test/static_loans	repair 88a78eb5e
+rust/crates/xp-ffi/src/app/epub/test_support/	folder:test/bookn	5bf0ee12d, 7ee540a04
+rust/crates/xp-ffi/src/app/epub/test_support/	folder:test/reader_children	7ee540a04, 93d6af979, eaa393874, f89f6960a
+rust/crates/xp-ffi/src/app/exchange.rs	folder:test/sync_extensions	24fad2566, 7e144c4f9
+rust/crates/xp-ffi/src/app/exchange.rs	folder:test/sync_golden	24fad2566, 7e144c4f9
+rust/crates/xp-ffi/src/app/exchange/	folder:test/reader_document_id	1fd25c6b7, 24fad2566, 7e144c4f9
+rust/crates/xp-ffi/src/app/exchange/	folder:test/sync_extensions	1fd25c6b7, 24fad2566, 7e144c4f9
+rust/crates/xp-ffi/src/app/files/	folder:test/end_oracle	repair 7cb526695
+rust/crates/xp-ffi/src/app/files/	folder:test/files1	a1c7fc6fc, a20534e01, a7013ffaf, cef180be2
+rust/crates/xp-ffi/src/app/files/	folder:test/files_border	a1c7fc6fc, cef180be2
+rust/crates/xp-ffi/src/app/files/device/	folder:test/end_oracle	repair 7cb526695
+rust/crates/xp-ffi/src/app/files/device/	folder:test/files1	a20534e01, a7013ffaf, cef180be2, df8a79728
+rust/crates/xp-ffi/src/app/files/device/	replay_ownership_h1	23fd3a0a4, df8a79728
+rust/crates/xp-ffi/src/app/frontlight.rs	folder:test/reader_children	35e35e67f, 76ac38449
+rust/crates/xp-ffi/src/app/frontlight.rs	folder:test/static_loans	repair 88a78eb5e
+rust/crates/xp-ffi/src/app/frontlight.rs	folder:test/ui_utility	35e35e67f, 76ac38449
+rust/crates/xp-ffi/src/app/hints.rs	DrawCursor	07eaf0615, 35e35e67f
+rust/crates/xp-ffi/src/app/hints.rs	DrawFacts	07eaf0615, 35e35e67f
+rust/crates/xp-ffi/src/app/hints.rs	folder:test/static_loans	repair 88a78eb5e
+rust/crates/xp-ffi/src/app/home.rs	folder:test/ui_settings	5db3c2ab8, 97419d3fc
+rust/crates/xp-ffi/src/app/home/	folder:test/ui_settings	5db3c2ab8, 97419d3fc
+rust/crates/xp-ffi/src/app/home/	simple_screen_stack_parent	repair 4495c5416
+rust/crates/xp-ffi/src/app/home_books.rs	folder:test/end_oracle	repair 7cb526695
+rust/crates/xp-ffi/src/app/home_platform.rs	folder:test/end_oracle	repair 7cb526695
+rust/crates/xp-ffi/src/app/home_platform/	folder:test/end_oracle	repair 7cb526695
+rust/crates/xp-ffi/src/app/home_platform/	home_app_resources	02b119a73, 95ce90280
+rust/crates/xp-ffi/src/app/keyboard.rs	folder:test/dlg_legacy	07eaf0615, dd4f861fb
+rust/crates/xp-ffi/src/app/keyboard.rs	folder:test/ui_network	97419d3fc, dd4f861fb
+rust/crates/xp-ffi/src/app/ko_settings.rs	folder:test/ui_settings	247fa41e7, 43afe9229
+rust/crates/xp-ffi/src/app/library_list.rs	folder:test/home1	23fd3a0a4, 7ee540a04
+rust/crates/xp-ffi/src/app/library_list/	folder:test/bookn	5bf0ee12d, 7ee540a04
+rust/crates/xp-ffi/src/app/library_list/	folder:test/home1	23fd3a0a4, 7ee540a04
+rust/crates/xp-ffi/src/app/library_list/session/	folder:test/files1	7ee540a04, df8a79728
+rust/crates/xp-ffi/src/app/library_list/session/	replay_ownership_h1	05ad0c2d2, 23fd3a0a4, df8a79728
+rust/crates/xp-ffi/src/app/mod.rs	folder:test/home1	97419d3fc, cf70b83e9
+rust/crates/xp-ffi/src/app/mod.rs	folder:test/ui_settings	43afe9229, 5db3c2ab8, 97419d3fc, cf70b83e9
+rust/crates/xp-ffi/src/app/network_modes/	replay_ownership_h1	247fa41e7, c2fbce657
+rust/crates/xp-ffi/src/app/network_modes/	replay_ownership_settings_lists	247fa41e7, c2fbce657
+rust/crates/xp-ffi/src/app/popup.rs	folder:test/home1	97419d3fc, cf70b83e9
+rust/crates/xp-ffi/src/app/popup.rs	folder:test/reader_persistence	97419d3fc, cf70b83e9
+rust/crates/xp-ffi/src/app/resources.rs	folder:test/static_loans	repair 88a78eb5e
+rust/crates/xp-ffi/src/app/scene/	folder:test/dictionary_ui	97419d3fc, e39fff1b0
+rust/crates/xp-ffi/src/app/scene/	replay_ownership_h1	07eaf0615, 247fa41e7, 97419d3fc
+rust/crates/xp-ffi/src/app/scene/	simple_screen_stack_parent	repair 4495c5416
+rust/crates/xp-ffi/src/app/session_name.rs	folder:test/ui_settings	5db3c2ab8, 97419d3fc
+rust/crates/xp-ffi/src/app/settings.rs	folder:test/static_loans	247fa41e7, 97419d3fc
+rust/crates/xp-ffi/src/app/settings.rs	replay_ownership_h1	247fa41e7, 97419d3fc, c2fbce657, d049a715e
+rust/crates/xp-ffi/src/app/settings/	folder:test/reader_children	76ac38449, 93d6af979
+rust/crates/xp-ffi/src/app/settings/	folder:test/ui_settings	247fa41e7, 43afe9229, 76ac38449, 97419d3fc
+rust/crates/xp-ffi/src/app/settings/	simple_screen_stack_parent	repair 4495c5416
+rust/crates/xp-ffi/src/app/settings/painted/	folder:test/static_loans	247fa41e7, 97419d3fc
+rust/crates/xp-ffi/src/app/settings/painted/	folder:test/ui_settings	247fa41e7, 97419d3fc
+rust/crates/xp-ffi/src/app/settings/painted/	simple_screen_stack_parent	repair 4495c5416
+rust/crates/xp-ffi/src/app/settings/section/	folder:test/settings_port	76ac38449, 97419d3fc
+rust/crates/xp-ffi/src/app/settings/section/	folder:test/ui_settings	247fa41e7, 5db3c2ab8, 76ac38449, 97419d3fc
+rust/crates/xp-ffi/src/app/settings/section/	simple_screen_stack_parent	repair 4495c5416
+rust/crates/xp-ffi/src/app/settings/section/clock/	folder:test/settings_port	76ac38449, 97419d3fc
+rust/crates/xp-ffi/src/app/settings/section/clock/	folder:test/ui_settings	247fa41e7, 76ac38449, 97419d3fc
+rust/crates/xp-ffi/src/app/settings/section/clock/	simple_screen_stack_parent	repair 4495c5416
+rust/crates/xp-ffi/src/app/startup/replay/	folder:test/ui_network	97419d3fc, c2fbce657
+rust/crates/xp-ffi/src/app/startup/replay/	replay_ownership_h1	97419d3fc, c2fbce657
+rust/crates/xp-ffi/src/app/startup/replay/	simple_screen_stack_parent	repair 4495c5416
+rust/crates/xp-ffi/src/app/status_glyphs.rs	folder:test/static_loans	repair 88a78eb5e
+rust/crates/xp-ffi/src/app/transfer.rs	folder:test/web_wire	6aeb40405, b39bec613
+rust/crates/xp-ffi/src/app/transfer.rs	rust_ports	5db3c2ab8, b39bec613
+rust/crates/xp-ffi/src/app/transfer/	simple_screen_stack_parent	repair 0adb49010
+rust/crates/xp-ffi/src/app/transfer/paint/	simple_screen_stack_parent	repair 0adb49010
+rust/crates/xp-ffi/src/app/updates/	folder:test/static_loans	247fa41e7, 62184cd81, repair 88a78eb5e
+rust/crates/xp-ffi/src/app/updates/	folder:test/ui_settings	247fa41e7, 43afe9229, 5db3c2ab8, 76ac38449, cf70b83e9
+rust/crates/xp-ffi/src/app/updates/	folder:test/ui_updates	247fa41e7, 35e35e67f, 62184cd81, c3fea3b0d, cf70b83e9, d3b7a60f0, ed7d6166b
+rust/crates/xp-ffi/src/app/viewer/	reader_book_render	5db3c2ab8, 6f921fd39
+rust/crates/xp-ffi/src/app/viewer/	reader_book_render_release	5db3c2ab8, 6f921fd39
+rust/crates/xp-ffi/src/app/viewer/device/	replay_ownership_popup_sources	07eaf0615, a6c9c77dc, dd4f861fb
+rust/crates/xp-ffi/src/app/viewer/device/	replay_ownership_viewer_passes	07eaf0615, a6c9c77dc, dd4f861fb
+rust/crates/xp-ffi/src/app/wifi/	ui_screens	repair 2c0fc9748
+rust/crates/xp-ffi/src/assets.rs	folder:test/chapter_html_slim_parser	0d4a7dd8d, a6c9c77dc, f40edbc73
+rust/crates/xp-ffi/src/ble_runtime.rs	reader_app_epub_a1	754b6a3a1, 7adae2032
+rust/crates/xp-ffi/src/ble_runtime.rs	reader_settings_records	repair 7cb526695, 97419d3fc
+rust/crates/xp-ffi/src/book.rs	EpubCachePath	012b89bc0, 95ce90280, 9f6785b32, repair e57d4d5ab
+rust/crates/xp-ffi/src/book.rs	EpubSleepOwner	012b89bc0, 95ce90280, 9f6785b32, repair e57d4d5ab
+rust/crates/xp-ffi/src/book_io.rs	BookGetterOracle	repair e57d4d5ab
+rust/crates/xp-ffi/src/book_io.rs	BookLoanOracle	0eaca97ec, eaa393874
+rust/crates/xp-ffi/src/book_io.rs	reader_protection_parity	754b6a3a1, eaa393874
+rust/crates/xp-ffi/src/book_io/	reader_protection_parity	45763beb7, 754b6a3a1
+rust/crates/xp-ffi/src/book_policy.rs	folder:test/chapter_html_slim_parser	0d4a7dd8d, a6c9c77dc
+rust/crates/xp-ffi/src/book_residual.rs	BookRecoveryOracle	012b89bc0, 9113507cf
+rust/crates/xp-ffi/src/book_residual.rs	folder:test/ui_catalog	repair a4e53ca97
+rust/crates/xp-ffi/src/chapter.rs	folder:test/chapter_html_slim_parser	8cfc3eb25, 9918fc557
+rust/crates/xp-ffi/src/chapter.rs	folder:test/section_golden	8cfc3eb25, 9918fc557
+rust/crates/xp-ffi/src/css.rs	folder:test/css_parser	0d4a7dd8d, 1355c17d3
+rust/crates/xp-ffi/src/dictionary/	folder:test/dictionary_engine	8cbdc0957, b386c63ba, c1cb7373b, f4e58d501
+rust/crates/xp-ffi/src/dictionary/	folder:test/html_to_plain_text	b386c63ba, c1cb7373b
+rust/crates/xp-ffi/src/dictionary/	folder:test/ui_catalog	repair a4e53ca97
+rust/crates/xp-ffi/src/dictionary_ui.rs	folder:test/ui_catalog	repair a4e53ca97
+rust/crates/xp-ffi/src/display.rs	display_retained_abi	2de14e650, 3418218d3, b9b4cb67e
+rust/crates/xp-ffi/src/display.rs	rust_display_features	07859e6d8, 2de14e650, 3418218d3, 5598bbec2
+rust/crates/xp-ffi/src/display/	display_trace_extended	07859e6d8, 5598bbec2
+rust/crates/xp-ffi/src/display/	rust_display_features	07859e6d8, 2de14e650, 5598bbec2
+rust/crates/xp-ffi/src/font_catalog.rs	folder:test/settings_table	0d5002d58, 97419d3fc
+rust/crates/xp-ffi/src/font_catalog.rs	folder:test/vector_font	0d5002d58, 97419d3fc
+rust/crates/xp-ffi/src/font_sd.rs	folder:test/static_loans	repair 88a78eb5e
+rust/crates/xp-ffi/src/gif.rs	GifMutations	4aa92b573, 888f6cb1f
+rust/crates/xp-ffi/src/http_transfer/	folder:test/opds_client	754b6a3a1, ac3025725
+rust/crates/xp-ffi/src/http_transfer/	folder:test/tls_wire	ac3025725, b39bec613
+rust/crates/xp-ffi/src/inflate.rs	folder:test/inflate_stream	754b6a3a1, bdc9fe544
+rust/crates/xp-ffi/src/library.rs	folder:test/home1	23fd3a0a4, 7ee540a04
+rust/crates/xp-ffi/src/library.rs	folder:test/library_oracle	23fd3a0a4, e34136e25
+rust/crates/xp-ffi/src/library/	folder:test/end_oracle	repair 7cb526695
+rust/crates/xp-ffi/src/library/	folder:test/files1	7ee540a04, a20534e01, a7013ffaf, cef180be2
+rust/crates/xp-ffi/src/library/	folder:test/home1	23fd3a0a4, 7ee540a04
+rust/crates/xp-ffi/src/net_log.rs	folder:test/web_wire	b39bec613, ba85ef0c3
+rust/crates/xp-ffi/src/notes/	vocabulary_and_selection	a55ba8cd8, b386c63ba
+rust/crates/xp-ffi/src/ota.rs	ota_policy_abi	621b4ac5b, 7678f6e0f
+rust/crates/xp-ffi/src/ota.rs	ota_policy_oracle	621b4ac5b, 7678f6e0f
+rust/crates/xp-ffi/src/page.rs	folder:test/chapter_html_slim_parser	9918fc557, ae818bc83
+rust/crates/xp-ffi/src/page.rs	folder:test/page_codec_diff	4989b7547, 9918fc557
+rust/crates/xp-ffi/src/page_render.rs	PageGolden	07859e6d8, 8429b8d57
+rust/crates/xp-ffi/src/page_render.rs	PageGoldenComparator	07859e6d8, 8429b8d57
+rust/crates/xp-ffi/src/para.rs	folder:test/ui_catalog	repair a4e53ca97
+rust/crates/xp-ffi/src/plugin.rs	folder:test/web_wire	637de1cfd, ba85ef0c3
+rust/crates/xp-ffi/src/plugin/catalog/	ui_screens	repair 2c0fc9748
+rust/crates/xp-ffi/src/plugin/drain/	folder:test/tls_wire	b16ff3f20, b39bec613
+rust/crates/xp-ffi/src/plugin/drain/	folder:test/web_wire	637de1cfd, b39bec613, ba85ef0c3
+rust/crates/xp-ffi/src/plugin/drain/	ui_screens	repair 2c0fc9748
+rust/crates/xp-ffi/src/sdfont.rs	folder:test/sdfont_diff	3dd43a321, 401507abe
+rust/crates/xp-ffi/src/sdfont.rs	folder:test/vector_font	0d5002d58, fc6c2b1b1
+rust/crates/xp-ffi/src/settings.rs	folder:test/settings_store	547548c78, 674988d06, 6aeb40405, e3aed8395
+rust/crates/xp-ffi/src/settings/	folder:test/reader_persistence	23fd3a0a4, 97419d3fc, cf70b83e9, e3aed8395, f4e58d501
+rust/crates/xp-ffi/src/settings/	folder:test/settings_store	23fd3a0a4, 674988d06, 6aeb40405, 76ac38449, 97419d3fc, d47ab3b07, e3aed8395
+rust/crates/xp-ffi/src/settings/	simple_screen_stack_parent	repair 4495c5416
+rust/crates/xp-ffi/src/strip_state.rs	PageGolden	07859e6d8, 8429b8d57
+rust/crates/xp-ffi/src/strip_state.rs	PageGoldenComparator	07859e6d8, 8429b8d57
+rust/crates/xp-ffi/src/sync.rs	folder:test/sync_extensions	1fd25c6b7, 24fad2566
+rust/crates/xp-ffi/src/sync.rs	folder:test/sync_golden	24fad2566, ba6860d85, d47ab3b07
+rust/crates/xp-ffi/src/sync/	folder:test/reader_document_id	1fd25c6b7, 24fad2566, 7e144c4f9
+rust/crates/xp-ffi/src/sync/	folder:test/sync_extensions	1fd25c6b7, 24fad2566, 7e144c4f9
+rust/crates/xp-ffi/src/system_items.rs	folder:test/web_jobs	386e3c451, fc9671c13
+rust/crates/xp-ffi/src/ui_boot.rs	folder:test/ui_catalog	repair a4e53ca97
+rust/crates/xp-ffi/src/ui_catalog.rs	folder:test/ui_catalog	68a371815, repair a4e53ca97
+rust/crates/xp-ffi/src/ui_home.rs	folder:test/ui_catalog	repair a4e53ca97
+rust/crates/xp-ffi/src/ui_koreader.rs	folder:test/ui_catalog	repair a4e53ca97
+rust/crates/xp-ffi/src/ui_reader.rs	RemoteButtonInputIntegration	43afe9229, 8eb24bca4
+rust/crates/xp-ffi/src/ui_reader.rs	reader_prepaint_input	8eb24bca4, repair e59ad8df2
+rust/crates/xp-ffi/src/ui_settings.rs	folder:test/ui_settings	1c5a26996, 97419d3fc
+rust/crates/xp-ffi/src/ui_updates.rs	folder:test/ui_updates	82909b80b, repair b0bc2cbcb
+rust/crates/xp-ffi/src/web.rs	folder:test/ui_catalog	repair a4e53ca97
+rust/crates/xp-ffi/src/web.rs	folder:test/web_jobs	b39bec613, fc9671c13
+rust/crates/xp-ffi/src/web.rs	folder:test/web_server	31d5cd463, 6d28f06c3, c36edd3d1, c48534c21, d708e1d71, dc21f50f0, fc9671c13
+rust/crates/xp-ffi/src/web/	folder:test/ui_catalog	repair a4e53ca97
+rust/crates/xp-ffi/src/web/	folder:test/ui_settings	5db3c2ab8, 97419d3fc
+rust/crates/xp-ffi/src/web/	folder:test/web_server	31d5cd463, 6d28f06c3, 97419d3fc, c36edd3d1, c48534c21, d708e1d71, dc21f50f0
+rust/crates/xp-ffi/src/web/server/	folder:test/settings_store	23fd3a0a4, 6aeb40405, 97419d3fc, d47ab3b07
+rust/crates/xp-ffi/src/web/server/	folder:test/web_wire	23fd3a0a4, 6aeb40405, 7d65fdba8, b39bec613, ba85ef0c3
+rust/crates/xp-ffi/src/web/server/	simple_screen_stack_parent	repair 4495c5416
+rust/crates/xp-ffi/src/web_jobs/	folder:test/web_jobs	386e3c451, fc9671c13
+rust/crates/xp-ffi/src/web_jobs/	folder:test/web_server	b16ff3f20, fc9671c13
+rust/crates/xp-ffi/tests/font_owner_binding.rs	folder:test/ui_network	97419d3fc, fc9671c13
+rust/crates/xp-ffi/tests/font_owner_binding.rs	folder:test/web_server	97419d3fc, fc9671c13
+rust/crates/xp-ffi/tests/font_owner_binding.rs	simple_screen_stack_parent	repair 4495c5416
+rust/crates/xp-ffi/tests/support/	simple_screen_stack_parent	repair 4495c5416
+rust/crates/xp-ui/src/boot/	folder:test/ui_catalog	repair a4e53ca97
+rust/crates/xp-ui/src/catalog/	folder:test/ui_catalog	35e35e67f, 68a371815, repair a4e53ca97
+rust/crates/xp-ui/src/catalog/	folder:test/ui_network	a24c0da05, c0ca73504
+rust/crates/xp-ui/src/dictionary/	folder:test/ui_catalog	repair a4e53ca97
+rust/crates/xp-ui/src/draw.rs	reader_prepaint_input	repair e59ad8df2
+rust/crates/xp-ui/src/draw.rs	ui_runtime_cpp_goldens	3876cd7c7, c0ca73504
+rust/crates/xp-ui/src/home/	folder:test/ui_catalog	repair a4e53ca97
+rust/crates/xp-ui/src/keyboard.rs	folder:test/keyboard_oracle	5db3c2ab8, e6deae698
+rust/crates/xp-ui/src/keyboard_view.rs	folder:test/keyboard_oracle	5db3c2ab8, e6deae698
+rust/crates/xp-ui/src/keyboard_view.rs	rust_ports	5db3c2ab8, dd4f861fb
+rust/crates/xp-ui/src/koreader/	folder:test/ui_catalog	repair a4e53ca97
+rust/crates/xp-ui/src/koreader/	folder:test/ui_settings	5db3c2ab8, f7b0ca389
+rust/crates/xp-ui/src/list.rs	folder:test/ui_catalog	68a371815, repair a4e53ca97
+rust/crates/xp-ui/src/list.rs	ui_runtime_cpp_goldens	3876cd7c7, c0ca73504
+rust/crates/xp-ui/src/network/	folder:test/ui_network	223fcf373, a24c0da05, c0ca73504, fc9671c13
+rust/crates/xp-ui/src/network/	folder:test/ui_settings	223fcf373, 247fa41e7, 5db3c2ab8
+rust/crates/xp-ui/src/network/	reader_prepaint_input	repair e59ad8df2
+rust/crates/xp-ui/src/network/wifi_owner/	rust_ports	5db3c2ab8, b39bec613
+rust/crates/xp-ui/src/network/wifi_owner/	ui_screens	repair 2c0fc9748
+rust/crates/xp-ui/src/network/wifi_physical/	ui_screens	repair 2c0fc9748
+rust/crates/xp-ui/src/reader/	reader_base_publication	8eb24bca4, 93d6af979, efa4f5f6f
+rust/crates/xp-ui/src/reader/	reader_input_oracle	5db3c2ab8, 8eb24bca4, 93d6af979
+rust/crates/xp-ui/src/reader/	reader_prepaint_input	8eb24bca4, repair e59ad8df2
+rust/crates/xp-ui/src/settings/	folder:test/ui_catalog	68a371815, repair a4e53ca97
+rust/crates/xp-ui/src/settings/	folder:test/ui_network	223fcf373, 97419d3fc, c0ca73504
+rust/crates/xp-ui/src/settings/	folder:test/ui_settings	1c5a26996, 223fcf373, 247fa41e7, 5db3c2ab8, 76ac38449, 97419d3fc, f7b0ca389
+rust/crates/xp-ui/src/settings/root/	folder:test/ui_settings	5db3c2ab8, 97419d3fc
+rust/crates/xp-ui/src/settings/root/	simple_screen_stack_parent	repair 4495c5416
+rust/crates/xp-ui/src/tests.rs	reader_prepaint_input	repair e59ad8df2
+rust/crates/xp-ui/src/tests.rs	ui_runtime_cpp_goldens	3876cd7c7, c0ca73504
+rust/crates/xp-ui/src/tests/pages.rs	simple_screen_stack_parent	repair 4495c5416
+rust/crates/xp-ui/src/text_settings/	folder:test/chapter_html_slim_parser	9440ef4c6, 97419d3fc
+rust/crates/xp-ui/src/text_settings/	folder:test/text_settings	9440ef4c6, 97419d3fc
+rust/crates/xp-ui/src/text_settings/	folder:test/ui_catalog	repair a4e53ca97
+rust/crates/xp-ui/src/updates/	folder:test/ui_catalog	35e35e67f, 4097067f3, repair b0bc2cbcb
+rust/crates/xp-ui/src/updates/	folder:test/ui_updates	247fa41e7, 35e35e67f, 4097067f3, 82909b80b, repair b0bc2cbcb, c0ca73504
+rust/crates/xp-ui/src/utility/	folder:test/static_loans	repair 88a78eb5e
+rust/crates/xp-ui/src/utility/	folder:test/ui_utility	35e35e67f, 987b63793
+rust/crates/xp-ui/src/utility/owner/	folder:test/ui_settings	5db3c2ab8, 97419d3fc
+rust/crates/xp-ui/src/utility/owner/	simple_screen_stack_parent	repair 4495c5416
+rust/crates/xp-ui/src/utility/view/	folder:test/static_loans	repair 88a78eb5e
+rust/test/	folder:test/home1	23fd3a0a4, 7ee540a04
+rust/test/	replay_ownership_details	23fd3a0a4, 7ee540a04
+rust/test/dictionary_engine/	folder:test/dictionary_engine	b386c63ba, c1cb7373b
+rust/test/dictionary_engine/	folder:test/html_to_plain_text	b386c63ba, c1cb7373b
+rust/test/xp-ffi/tests/settings_codec.rs	simple_screen_stack_parent	repair 4495c5416
+rust/test/xp-ffi/tests/settings_geometry.rs	simple_screen_stack_parent	repair 4495c5416
+rust/test/xp-ffi/tests/settings_lists.rs	folder:test/settings_port	62184cd81, 97419d3fc
+rust/test/xp-ffi/tests/settings_lists.rs	folder:test/static_loans	247fa41e7, 62184cd81, 97419d3fc
+rust/test/xp-ffi/tests/settings_lists.rs	simple_screen_stack_parent	repair 4495c5416
+rust/test/xp-ffi/tests/settings_live.rs	simple_screen_stack_parent	repair 4495c5416
+rust/test/xp-ffi/tests/settings_root.rs	folder:test/settings_border	247fa41e7, d049a715e
+rust/test/xp-ffi/tests/settings_root.rs	replay_ownership_h1	247fa41e7, 97419d3fc, d049a715e
+rust/test/xp-ffi/tests/settings_root.rs	simple_screen_stack_parent	repair 4495c5416
+rust/test/xp-ffi/tests/settings_schema.rs	simple_screen_stack_parent	repair 4495c5416
+rust/test/xp-ffi/tests/settings_subtitles.rs	simple_screen_stack_parent	repair 4495c5416
+rust/test/xp-ffi/tests/settings_text.rs	simple_screen_stack_parent	repair 4495c5416
+rust/test/xp-ffi/tests/settings_visits.rs	simple_screen_stack_parent	repair 4495c5416
+scripts/border_budget.py	simple_screen_stack_parent	repair 4495c5416
+scripts/build_rust.py	display_retained_abi	2de14e650, 3418218d3
+scripts/build_rust.py	display_ultrachip_abi	2de14e650, 3418218d3
+scripts/gate_store.py	simple_screen_stack_parent	repair 4495c5416
+scripts/gen_i18n.py	folder:test/ui_catalog	repair a4e53ca97
+scripts/idiom_ratchet.py	folder:test/ui_settings	247fa41e7, 5db3c2ab8, cf70b83e9
+scripts/idiom_ratchet.py	folder:test/ui_updates	247fa41e7, 35e35e67f, cf70b83e9
+scripts/idiom_ratchet.py	simple_screen_stack_parent	repair 4495c5416
+scripts/reader_chain_guard.py	folder:test/end_oracle	repair 7cb526695
+scripts/release_slot.py	folder:test/end_oracle	repair 7cb526695
+scripts/rust_display_features.py	display_retained_abi	2de14e650, 3418218d3
+scripts/rust_display_features.py	display_trace_extended	07859e6d8, 5598bbec2
+scripts/rust_speed.py	HomeListBands	35e35e67f, 97419d3fc
+scripts/rust_speed.py	SdGlyphLists	35e35e67f, 97419d3fc
+scripts/rust_speed.py	simple_screen_stack_parent	repair 4495c5416
+src/CrossPointSettings.cpp	folder:test/end_oracle	repair 7cb526695
+src/CrossPointSettings.cpp	folder:test/settings_store	0e89b1bc2, 547548c78, 6aeb40405, 97419d3fc
+src/CrossPointSettings.cpp	folder:test/text_settings	6aeb40405, 97419d3fc
+src/CrossPointSettings.h	folder:test/end_oracle	repair 7cb526695
+src/CrossPointState.cpp	folder:test/settings_store	547548c78, 6aeb40405
+src/OpdsBrowserStores.cpp	folder:test/settings_store	674988d06, 6aeb40405
+src/OpdsServerStore.cpp	folder:test/settings_store	547548c78, 674988d06, 6aeb40405
+src/RecentPhysical.cpp	folder:test/home1	23fd3a0a4, e3aed8395
+src/RecentPhysical.cpp	folder:test/settings_store	23fd3a0a4, e3aed8395
+src/SdCardFontSystem.cpp	folder:test/end_oracle	repair 7cb526695
+src/SdCardFontSystem.cpp	folder:test/settings_store	0e89b1bc2, 97419d3fc
+src/SdCardFontSystem.cpp	folder:test/vector_font	0d5002d58, 97419d3fc
+src/SdCardFontSystem.h	folder:test/vector_font	0d5002d58, 97419d3fc
+src/SettingsBoard.cpp	folder:test/settings_port	76ac38449, 97419d3fc
+src/SettingsBoard.cpp	folder:test/settings_store	76ac38449, 97419d3fc
+src/WifiCredentialStore.cpp	folder:test/settings_store	547548c78, 6aeb40405, e3aed8395
+src/activities/boot_sleep/	folder:test/dictionary_ui	2a65242ae, 97419d3fc
+src/activities/boot_sleep/	replay_ownership_settings_lists	2a65242ae, 97419d3fc, c2fbce657
+src/activities/boot_sleep/	simple_screen_stack_parent	repair 4495c5416
+src/activities/browser/	folder:test/reader_document_id	b39bec613, c2fbce657
+src/activities/browser/	folder:test/ui_network	a24c0da05, c2fbce657
+src/activities/browser/	ui_screens	repair 2c0fc9748
+src/activities/home/	folder:test/end_oracle	repair 7cb526695
+src/activities/home/	folder:test/files1	a20534e01, a7013ffaf, cef180be2
+src/activities/library/	folder:test/home1	23fd3a0a4, 7ee540a04
+src/activities/library/	replay_ownership_details	23fd3a0a4, 7ee540a04
+src/activities/network/	folder:test/reader_document_id	b39bec613, c2fbce657
+src/activities/network/	folder:test/ui_network	a24c0da05, c2fbce657
+src/activities/network/	ui_screens	repair 2c0fc9748
+src/activities/plugins/	folder:test/ui_catalog	68a371815, repair a4e53ca97
+src/activities/plugins/	folder:test/web_wire	637de1cfd, ba85ef0c3
+src/activities/settings/	folder:test/chapter_html_slim_parser	9440ef4c6, 97419d3fc, ae818bc83
+src/activities/settings/	folder:test/ui_catalog	repair a4e53ca97
+src/activities/settings/	folder:test/ui_settings	1c5a26996, 76ac38449, 97419d3fc, cf70b83e9, f7b0ca389
+src/activities/util/	folder:test/ui_settings	76ac38449, bd7216f43, cf70b83e9
+src/activities/util/	folder:test/ui_updates	repair b0bc2cbcb, cf70b83e9
+src/activities/util/	replay_ownership_h1	07eaf0615, 23fd3a0a4, cf70b83e9
+src/components/	folder:test/ui_catalog	68a371815, repair a4e53ca97
+src/components/	replay_ownership_dialog	05ad0c2d2, 07eaf0615, f4d33191f
+src/components/	replay_ownership_h1	05ad0c2d2, 07eaf0615, cf70b83e9
+src/components/themes/	DrawCursor	07eaf0615, cf70b83e9
+src/components/themes/	folder:test/ui_catalog	repair a4e53ca97
+src/components/themes/	replay_ownership_h1	05ad0c2d2, 07eaf0615, cf70b83e9
+src/components/themes/lyra/	DrawCursor	07eaf0615, cf70b83e9
+src/components/themes/lyra/	DrawFacts	07eaf0615, cf70b83e9
+src/components/themes/lyra/	folder:test/ui_catalog	repair a4e53ca97
+src/components/themes/roundedraff/	DrawCursor	07eaf0615, cf70b83e9
+src/components/themes/roundedraff/	DrawFacts	07eaf0615, cf70b83e9
+src/components/themes/roundedraff/	folder:test/ui_catalog	repair a4e53ca97
+src/main.cpp	folder:test/settings_store	674988d06, d47ab3b07
+src/main.cpp	folder:test/ui_settings	43afe9229, cf70b83e9
+src/network/	folder:test/reader_document_id	7d65fdba8, b39bec613
+src/network/	folder:test/web_wire	7d65fdba8, b39bec613, ba85ef0c3
+src/sync/	folder:test/reader_document_id	1fd25c6b7, 24fad2566, 7e144c4f9
+src/sync/	folder:test/sync_extensions	1fd25c6b7, 24fad2566, 7e144c4f9
+src/vocabulary/	vocabulary_and_selection	a55ba8cd8, b386c63ba

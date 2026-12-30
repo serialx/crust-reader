@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Find default-lane host tests that name a changed file or one of its readers."""
+"""Find default-lane host tests through file readers and the history map."""
 import argparse
 import ast
+from bisect import bisect_left
 from collections import defaultdict, deque
 from dataclasses import dataclass
 from fnmatch import fnmatch
@@ -103,7 +104,8 @@ class Readers:
         # Each edge records where a program, target or test names its input.
         self.edges = defaultdict(dict)
         self.changed = paths
-        self.files = set(git("ls-files", "-z").split("\0")[:-1]) | paths
+        self.tracked = git("ls-files", "-z").split("\0")[:-1]
+        self.files = set(self.tracked) | paths
         self.modules = {"/".join(p.split("/")[-2:]) for p in self.files if p.endswith(".py")}
         self.names = defaultdict(list)
         self.folders = defaultdict(list)
@@ -258,6 +260,81 @@ class Readers:
                     queue.append((reader, first or site))
 
 
+MAP = Path("test/select_map.tsv")
+
+
+@dataclass
+class Tie:
+    line: int
+    target: str
+    reason: str
+    tests: set[str]
+
+
+def history_map(readers, known, configured_tree):
+    """Validate even rows outside this diff so a removed test fails the lane."""
+    tracked = sorted(readers.tracked)
+    groups = {}
+    ties = defaultdict(list)
+    unresolved = set()
+    for number, raw in enumerate(MAP.read_text().splitlines(), 1):
+        if not raw or raw.startswith("#"):
+            continue
+        site = f"{MAP}:{number}"
+        fields = raw.split("\t")
+        if len(fields) != 3 or any(not field or field != field.strip() for field in fields):
+            raise ValueError(f"{site}: expected prefix, test and reason separated by tabs")
+        prefix, target, reason = fields
+        index = bisect_left(tracked, prefix)
+        if index == len(tracked) or not tracked[index].startswith(prefix):
+            raise ValueError(f"{site}: no tracked path starts with {prefix!r}")
+        if target.startswith("folder:"):
+            folder = target.removeprefix("folder:")
+            if not folder.startswith("test/") or any(
+                    part in {"", ".", ".."} for part in folder.split("/")):
+                raise ValueError(f"{site}: expected folder:test/DIR")
+            if folder not in groups:
+                # Use the same transitive readers as a file change, including
+                # tests registered outside the folder that import its helpers.
+                groups[folder] = {name for path in tracked if path.startswith(folder + "/")
+                                  for name, _ in readers.find(path)}
+            names = groups[folder]
+        else:
+            names = {target} if target in known else set()
+        if not names:
+            if configured_tree:
+                raise ValueError(f"{site}: no default-lane test for {target!r}")
+            unresolved.add(target)
+        ties[prefix].append(Tie(number, target, reason, names))
+    if unresolved:
+        print(f"CMake text cannot resolve {len(unresolved)} map targets. "
+              "Use --build for a full check.", file=sys.stderr)
+    return ties
+
+
+def select(readers, paths, ties, why):
+    selected = defaultdict(list)
+    unseen = []
+    for path in sorted(paths):
+        found = list(readers.find(path))
+        for name, site in found:
+            label = "reader " if why else ""
+            selected[name].append(f"{label}{path} at {site}")
+        prefix = max((p for p in ties if path.startswith(p)), key=len, default=None)
+        mapped = False
+        if prefix:
+            for tie in ties[prefix]:
+                cause = f"{path} at {MAP}:{tie.line}"
+                if why:
+                    cause = f"map {cause} ({prefix} -> {tie.target}, {tie.reason})"
+                for name in tie.tests:
+                    selected[name].append(cause)
+                    mapped = True
+        if not found and not mapped:
+            unseen.append(path)
+    return selected, unseen
+
+
 def targets(tests, build):
     outputs = set()
     root = build.resolve()
@@ -292,6 +369,7 @@ def main():
     parser.add_argument("--failed", type=Path, help="one previously failed test name per line")
     parser.add_argument("--paths-from", type=Path, help="limit the diff to paths listed one per line")
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--why", action="store_true", help="show reader and map causes with line numbers")
     mode.add_argument("--targets", action="store_true", help="print Ninja targets relative to BUILD")
     mode.add_argument("--ctest", action="store_true", help="print a command for the selected tests")
     args = parser.parse_args()
@@ -308,14 +386,8 @@ def main():
         known = {test.name: test for test in tests}
         for test in tests:
             readers.register(test)
-        selected = defaultdict(list)
-        unseen = []
-        for path in sorted(paths):
-            found = list(readers.find(path))
-            if not found:
-                unseen.append(path)
-            for name, site in found:
-                selected[name].append(f"{path} at {site}")
+        ties = history_map(readers, known, args.build is not None)
+        selected, unseen = select(readers, paths, ties, args.why)
         for name in args.also:
             selected[name].append("task card")
         if args.failed:

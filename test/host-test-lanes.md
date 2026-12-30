@@ -35,6 +35,8 @@ python3 test/select_tests.py BASE HEAD --build build/test --ctest
 ```
 
 The selector follows file readers and adds tests from [the history map](select_map.tsv).
+A program that names only a folder counts as a reader of Markdown files
+in it only if the program also contains `.md`.
 It can miss a tree walk, a path assembled at run time or a dependency through
 a linked archive. Use `--also NAME ...` for card tests and `--failed FILE`
 for previous failures, one name per line. Use the same options for all

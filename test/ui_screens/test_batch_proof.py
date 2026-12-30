@@ -2,7 +2,7 @@
 from collections import Counter
 from pathlib import Path
 import unittest
-from unittest.mock import patch
+from unittest.mock import mock_open, patch
 
 import batch_proof as proof
 from session_clock import RTC
@@ -37,6 +37,34 @@ class BatchProofTests(unittest.TestCase):
         for bad in [b'09:02 AM', b'09:00 PM', b'09:00']:
             with self.assertRaises(ValueError):
                 export(bad)
+
+    def test_cache_time_must_match_book_and_recent_list(self):
+        entry = bytearray(32)
+        entry[:11] = b'ORACLE~1EPU'
+        entry[22:26] = (1234).to_bytes(4, 'little')
+        entry[28:32] = (1655).to_bytes(4, 'little')
+        clip = bytearray(125)
+        clip[:3] = b'\x04\x01\x00'
+        clip[3:7] = (36).to_bytes(4, 'little')  # First string, then two empty ones.
+        clip[67:71] = RTC.to_bytes(4, 'little')
+        folder = '/.crosspoint/epub_3902228356_1655_1234/'
+        other = '/.crosspoint/epub_3902228356_1655_1235/'
+
+        def check(folders, recent):
+            files = [(proof.card.CLIP, bytes(clip), None),
+                     ('/My Clippings.txt', bytes(109) + b'09:00 AM', None),
+                     ('/.crosspoint/recent.json', recent.encode(), None)]
+            files.extend((path + 'cover', b'picture', None) for path in folders)
+            with patch.object(Path, 'open', mock_open(read_data=bytes(entry))), \
+                    patch.object(proof.card, 'files35', return_value=files):
+                proof.clipping_files(Path('part'), RTC)
+
+        check([folder], folder)
+        for folders in ([other], [folder, other]):
+            with self.subTest(folders=folders), self.assertRaisesRegex(ValueError, 'Unexpected book cache'):
+                check(folders, folder)
+        with self.assertRaisesRegex(ValueError, 'Book cache time missing from recent list'):
+            check([folder], '[]')
 
     def test_differing_parents_and_strict_other_output(self):
         roots = [Path(str(i)) for i in range(4)]

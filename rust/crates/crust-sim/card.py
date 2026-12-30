@@ -11,6 +11,26 @@ sys.path.insert(0, str(HERE.parents[2] / "test/ui_screens"))
 from lane_kit.B.E.fat35 import image_files
 
 SETTINGS = "/.crosspoint/settings.json"
+PIECE = 1024 * 1024
+
+
+def compare_images(image, final):
+    """Compare all bytes, including unused sectors and unwritten regions."""
+    offset = 0
+    first = None
+    with image.open("rb") as work, final.open("rb") as reference:
+        while True:
+            left, right = work.read(PIECE), reference.read(PIECE)
+            if len(left) != len(right):
+                raise ValueError(f"{image} and {final} differ in size: "
+                                 f"{image.stat().st_size} and {final.stat().st_size} bytes")
+            if not left:
+                break
+            if left != right and first is None:
+                first = offset + next(i for i, (a, b) in enumerate(zip(left, right)) if a != b)
+            offset += len(left)
+    if first is not None:
+        raise ValueError(f"{image} and {final} differ at offset {first} (byte {first + 1})")
 
 
 def inventory(image):

@@ -7,6 +7,8 @@
 #include <cstdint>
 #include <cstdlib>
 
+#include "output.h"
+
 namespace {
 constexpr size_t span = 16384;
 #define DATA(symbol)               \
@@ -29,10 +31,11 @@ const Page pages[] = {
 void missing(int signal, siginfo_t* info, void*) {
   for (const auto& page : pages) {
     if (uintptr_t(info->si_addr) - uintptr_t(page.base) < span) {
-      write(STDOUT_FILENO, page.message, page.size);
+      flushOutput(page.message, page.size);
       _exit(86);
     }
   }
+  flushOutput();
   _exit(128 + signal);
 }
 }  // namespace
@@ -41,7 +44,7 @@ extern "C" void protect_data() {
   struct sigaction action{};
   action.sa_sigaction = missing;
   action.sa_flags = SA_SIGINFO;
-  sigemptyset(&action.sa_mask);
+  sigfillset(&action.sa_mask);
   if (sigaction(SIGBUS, &action, nullptr) || sigaction(SIGSEGV, &action, nullptr)) std::abort();
   for (const auto& page : pages) {
     if (mprotect(page.base, span, PROT_NONE)) std::abort();

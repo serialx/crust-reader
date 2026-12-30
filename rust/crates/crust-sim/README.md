@@ -37,6 +37,8 @@ settings select defaults. Refusal of a write and an exhausted FAT must
 preserve the file. Holding Up with Power selects recovery. The recovery
 and write refusal probes end after the splash.
 
+An external SIGKILL can discard the last buffered lines of the probe transcript.
+
 Two ordinary starts must have identical transcripts, bus events and
 replays. The Rust verifier checks the ordered setup and render entries
 and the loop task separately. The chip preempts a panel transfer. The

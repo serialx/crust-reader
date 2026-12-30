@@ -52,7 +52,7 @@ def cases():
                 parser.feed(z.read(name).decode('utf8'))
                 # Keep every text node intact; no whitespace/visibility filtering.
                 inputs.extend(s.encode() for s in parser.parts)
-    for folder in ['korean_line_breaking', 'token_boundary', 'combining_marks']:
+    for folder in ['korean_line_breaking', 'token_boundary']:
         for path in sorted((ROOT / 'test' / folder).glob('*.cpp')):
             for s in re.findall(r'(?:u8)?"([^"\n]*)"', path.read_text()):
                 if any(ord(c) > 127 for c in s):

@@ -4,6 +4,7 @@ import hashlib
 import json
 from pathlib import Path
 import subprocess
+import sys
 
 HERE = Path(__file__).resolve().parent
 
@@ -82,7 +83,7 @@ def check(args, flags, parent=False):
     if (args.source / 'test/settings_store/LegacyCodec.cpp').is_file():
         sources.append(HERE / 'LegacyCodec.cpp')
     exe = build/'save'
-    compiler = ['c++', '-std=c++20', '-O2', '-DXP_SD_FONT_CATALOG', '-DFREEINK_CAP_FRONTLIGHT=1',
+    compiler = [sys.executable, HERE.parent / 'host_cxx.py', 'c++', '-std=c++20', '-O2', '-DXP_SD_FONT_CATALOG', '-DFREEINK_CAP_FRONTLIGHT=1',
                 '-DFREEINK_CAP_HAPTIC=1', '-DFREEINK_CAP_WARMLIGHT=1', '-DFREEINK_DEVICE_PICCO=1',
                 '-I'+str(build), *flags]
     subprocess.run([*compiler, *(['-DSAVE_PARENT'] if parent else []), *map(str,sources), '-o',exe], check=True)

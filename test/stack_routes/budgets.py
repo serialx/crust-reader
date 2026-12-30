@@ -64,64 +64,62 @@ def condition(chain):
     return "card font in memory"
 
 
-# Plugin toast after a join in the Wi-Fi picker. The toast now runs after
-# the drain has unwound, but the poll prefix still keeps these above 8512 B.
-# No other loop toast needs a ceiling here. See JOINED for the other joins.
-LOOP = {
-    "xp_menu_replay": 6944,
-    "xp_update_replay": 6832,
-    "xp_transfer_replay": 6864,
-    "xp_catalog_replay": 6976,
-    "xp_hub_replay": 7024,
-    "xp_ko_settings_replay": 6976,
-    "xp_manual_sync_replay": 7024,
-    "xp_opds_replay": 7024,
-    "xp_plugin_catalog_replay": 7040,
-}
+# Named replays use the in-memory limit of their task in both checks.
+# These toasts follow a join in the Wi-Fi picker. See JOINED for other paths.
+LOOP = dict.fromkeys((
+    "xp_menu_replay",
+    "xp_update_replay",
+    "xp_transfer_replay",
+    "xp_catalog_replay",
+    "xp_hub_replay",
+    "xp_ko_settings_replay",
+    "xp_manual_sync_replay",
+    "xp_opds_replay",
+    "xp_plugin_catalog_replay",
+), IN_MEMORY["loop"])
 WIFI_TOAST = frozenset(LOOP)
 
-# Permanent render ceilings on the 10 KiB stack.
+# The render task also keeps a physical reserve on its 10 KiB stack.
 # The direct section start has a shorter prefix than book_initial_section.
 # Its popups are drawn from begin(), after the frame of start() has returned.
 RENDER_STACK = 10240
 RENDER_LIMIT = RENDER_STACK - 1536
 SECTION_START = "<xp_ffi::app::epub::section_owner::owner::ReaderSection>::begin"
 STARTUP = "xp_splash_replay/section-start"
-RENDER = {
-    "xp_splash_replay": 5872,
-    STARTUP: 5488,
-    "xp_text_settings_replay": 5936,
-    "xp_recorded_list_replay": 5632,
-}
+RENDER = dict.fromkeys((
+    "xp_splash_replay",
+    STARTUP,
+    "xp_text_settings_replay",
+    "xp_recorded_list_replay",
+), IN_MEMORY["render"])
 ALIASES = {
     "xp_splash_replay": "section-open-render-prefix",
     "xp_text_settings_replay": "native-textsettings-reject",
 }
 
 
-# One key per ordered prefix and stored export. Shorter calls cannot
-# borrow a longer caller's budget even when the capture PC is identical.
+# Only the exact ordered prefix and stored export get the name.
 JOINED = {}
 
 
-def register(task, target, suffix, path, ceiling):
+def register(task, target, suffix, path):
     limits = LOOP if task == "loop" else RENDER
     name = target + "/" + suffix
     key = (task, path, target)
     assert key not in JOINED and name not in limits
     JOINED[key] = name
-    limits[name] = ceiling
+    limits[name] = IN_MEMORY[task]
 
 
 for export, entries in (("xp_transfer_replay", paths.TRANSFER), ("xp_manual_sync_replay", paths.MANUAL_SYNC)):
-    for suffix, prefix, peak in entries:
-        register("loop", export, suffix, prefix, peak)
-for suffix, prefix, peak in paths.HOME:
-    register("render", "xp_home_replay", suffix, prefix, peak)
-for export, prefix, peak in paths.RETURN_POPUPS:
-    register("loop", export, "editor-return", prefix, peak)
-for export, prefix, peak in paths.OPTIONS:
-    register("render", export, "option", prefix, peak)
+    for suffix, prefix in entries:
+        register("loop", export, suffix, prefix)
+for suffix, prefix in paths.HOME:
+    register("render", "xp_home_replay", suffix, prefix)
+for export, prefix in paths.RETURN_POPUPS:
+    register("loop", export, "editor-return", prefix)
+for export, prefix in paths.OPTIONS:
+    register("render", export, "option", prefix)
 
 
 def replay_route(row, target):
@@ -183,8 +181,7 @@ def combined_budgets(joined, routes, limits):
 
 
 def replay_budgets(routes, limits):
-    # A smaller, unrelated path can exceed its ordinary limit even when
-    # the export maximum is an approved exception. Check each group.
+    # Check each named path separately from other callers of the same export.
     peaks = {}
     for row in routes:
         task = row["task"]

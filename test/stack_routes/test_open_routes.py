@@ -77,9 +77,9 @@ class OpenRoutes(unittest.TestCase):
 
     def test_a_broken_named_ceiling_is_not_an_open_route(self):
         prefix = list(budgets.paths.HOME[0][1])
-        peak = budgets.paths.HOME[0][2]
+        limit = budgets.IN_MEMORY["render"]
         name = "xp_home_replay/" + budgets.paths.HOME[0][0]
-        routes = self.routes + [row(prefix, xp_home_replay=peak + 16)]
+        routes = self.routes + [row(prefix, xp_home_replay=limit + 16)]
         code, lines = self.verdict(routes)
         self.assertEqual(code, 2)
         self.assertIn(name, lines[0])

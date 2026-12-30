@@ -187,8 +187,25 @@ Check heap decisions against the chip log. These recordings show both
 distinct stylesheets parsed above the 65536-byte gate and idle page
 prewarming after the draw. The indexing fixture opens the popup by
 chapter size. Keep allocation pressure, timer-dependent popups,
-screenshot chords and overlapping draws on the emulator. The ordinary
-Reader menu still stops at the displayed-record slot on a wide host.
+screenshot chords and overlapping draws on the emulator.
+
+For the ordinary Reader, popups and bookmark status cases, use the
+same stock runner. In Bash, set READER to the directory with their
+recordings. This checks all 18 cases twice.
+
+```sh
+python3 rust/crates/crust-sim/files_run.py --tools "$SIM" --heap 259128 \
+  --build "$ORACLE" --recordings "$READER" --runs 2 \
+  x3-{o0-d0,o0-d1,o1-d0}-reader{,-popups,-status-book,-status-chapter,-status-cjk,-status-hidden}
+```
+
+The wide list owns its displayed record. The clock formatter uses the
+sampled RTC. Bookmark writes use the same mounted card and temporary
+file publication as the other documents. Each status row checks the
+page before and after adding the bookmark. The popup case names only
+the orientation and auto-turn pictures. Its light page before the
+menu supplies both overlay masks through the recorded panel frame.
+The case ends with the second popup open.
 
 ## Record an X3 case on the Mac
 

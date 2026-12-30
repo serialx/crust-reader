@@ -690,6 +690,10 @@ The rule:
   `sntp_recv` ([TrustedTime.cpp](../../lib/TrustedTime/TrustedTime.cpp),
   lines 45–49 and 60–61). Use raw peaks throughout if any reading lacks
   replay evidence. When both comparisons pass, keep the original class.
+  A step that changes network code, an lwIP, mDNS, Wi-Fi or TLS option,
+  or the SDK revision also judges the raw peaks of its network cases.
+  Run the judge a second time without the ELF arguments. The replay
+  cannot see a change in the paths it omits.
 - Record the summed minimum free heap and never judge it. It adds the low
   marks of separate heap regions, so it moves when a block lands in another
   region. If it is lower and the peak is not higher, the class is placement.

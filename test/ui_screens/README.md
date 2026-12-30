@@ -998,6 +998,9 @@ and identifies each excluded event by boot, site and charge. Unknown paths
 stay charged. A summary without replay evidence uses the raw peak for both
 sides of the entire comparison. Re-read old traces with their ELFs before
 using kept readings for a new batch.
+If the step changes network code, an lwIP, mDNS, Wi-Fi or TLS option, or
+the SDK revision, run the judge a second time without the ELF arguments
+to check the raw peaks of all network cases for changes the replay omits.
 
 The web and complete login lanes need traced images. For a check build,
 stage the plain UI image with [guard_pair.trace_build](guard_pair.py)

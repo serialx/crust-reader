@@ -42,13 +42,19 @@ The batch tier runs every proven row twice on the final commit of the
 step and reads every byte of each stored set. If another merge follows,
 repeat the run on the new final commit.
 
-Read each stored set with the tools from the revision that recorded it.
-For [sealed Reader sets](../../rust/crates/crust-sim/README.md#verify-and-replay-a-sealed-reader-set),
-`reader_sets.py run` uses the revision named for each set in the
-[roster](../../rust/crates/crust-sim/reader_sets.py). Use `--full --runs 2`
-at the batch tier. Add each new set to the roster in the unit that records
-it. Settings, Files/Grid/launch and damaged Reader rows are outside the
-roster and use archived copies of their recording tools.
+Read each stored set with recording tools whose producer files match
+the digests in its receipts. For each
+[sealed Reader set](../../rust/crates/crust-sim/README.md#verify-and-replay-a-sealed-reader-set),
+the [roster](../../rust/crates/crust-sim/reader_sets.py) names a revision
+with matching tools. `reader_sets.py run` takes the tools from that
+revision. The [source check](../../test/reference/recording.py) rejects
+the tools if any producer file differs. Never weaken or bypass this
+check to read an older set.
+
+Use `--full --runs 2` at the batch tier. Add each new set to the roster in
+the unit that records it. Settings, Files/Grid/launch and damaged Reader
+rows are outside the roster and use archived copies of their recording
+tools.
 
 A unit that changes a file listed in
 [`PRODUCERS`](../../test/reference/recording.py) also runs at least one

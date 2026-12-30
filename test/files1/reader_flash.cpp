@@ -1,4 +1,5 @@
-// The Mac shaper uses the shipping cache over one NOR partition per boot.
+// The stub cache tests cannot catch a Mac flash backend that allows a write
+// or erase over a live mapping, corrupting the glyphs of a valid Reader row.
 #include <FlashBlobCache.h>
 #include <Fnv1a.h>
 

@@ -197,6 +197,24 @@ names the unit and that unit repairs it. A test that also fails on the
 parent is inherited. Show it on the parent, report it and repair it only
 if the task card says so.
 
+When a unit adds, moves or removes a test registration or a row of
+[`test/select_map.tsv`](../../test/select_map.tsv), report for each
+affected test whether it is registered inside `if(APPLE)`.
+
+If a Linux machine or container is available, the join also configures
+the host tests on Linux. Run `select_map`, `select_tests` and the tests
+selected by the command below. Use the previous confirmed step for
+`BASE` and run the CTest command it prints.
+
+```sh
+python3 test/select_tests.py BASE HEAD --build build/test --ctest
+```
+
+If a selected test needs a missing build product, you may report it as
+`not run on Linux in this join: needs a build product`. If Linux is
+unavailable, report the check as not run. The hosted lane after the push
+is then the first Linux run.
+
 **Which tests enter the default lane.** A default-lane test runs shipping code (a shipping source file, or the host archive of the firmware crates),
 compares shipping code with a reference, or checks a tool that a unit, a join, a step or a release runs (selectors, planners, size and stack tools, the scoreboard).
 A test whose code exists only under `test/`, that is none of these, and whose output no other test reads does not enter.

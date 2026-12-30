@@ -120,8 +120,12 @@ static void compare(GfxRenderer& r, const EpdFontFamily& family, uint32_t cp, co
                     int den = 2, int scale = 384, bool solid = false, bool scanning = false) {
   constexpr int W = 64, H = 48, STRIDE = 8, GUARD = 16;
   constexpr int SIZE = STRIDE * H + 2 * GUARD;
-  std::array<uint8_t, SIZE> expected{}, actual{}, inactive{};
-  for (int i = 0; i < SIZE; ++i) expected[i] = actual[i] = inactive[i] = uint8_t(i * 53 + 0xa5);
+  static constexpr auto pattern = [] {
+    std::array<uint8_t, SIZE> bytes{};
+    for (int i = 0; i < SIZE; ++i) bytes[i] = uint8_t(i * 53 + 0xa5);
+    return bytes;
+  }();
+  auto expected = pattern, actual = pattern, inactive = pattern;
   const auto old = r.frameBuffer;
   r.panelWidth = W;
   r.panelHeight = H;
@@ -198,7 +202,7 @@ static void compare(GfxRenderer& r, const EpdFontFamily& family, uint32_t cp, co
       }
     require(false, "Pixel difference");
   }
-  for (int i = 0; i < SIZE; ++i) require(inactive[i] == uint8_t(i * 53 + 0xa5), "Inactive buffer modified");
+  require(inactive == pattern, "Inactive buffer modified");
   for (auto bbox : {std::array<int, 4>{x, y, x + glyph->width - 1, y + glyph->height - 1},
                     std::array<int, 4>{x, y, x - 1, y - 1}}) {
     require(bool(xp_glyph_intersects_strip(&target, bbox[0], bbox[1], bbox[2], bbox[3])) ==

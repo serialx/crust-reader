@@ -362,17 +362,19 @@ impl EpubSession {
         if self.handle_back() {
             return;
         }
-        if u32::from(settings.short_power) == values::POWER_CREATE_CLIPPING
+        if !end_menu
+            && u32::from(settings.short_power) == values::POWER_CREATE_CLIPPING
             && self.loop_released(POWER)
             && !self.loop_released(DOWN)
         {
             self.start_clip_selection(-1, -1, SELECTION_CLIP);
             return;
         }
-        if (!end_menu && self.mapped_query(Query::HomeAction) == values::HOME_FOOTNOTES)
-            || (u32::from(settings.short_power) == values::POWER_FOOTNOTES
-                && self.loop_released(POWER)
-                && !self.loop_released(DOWN))
+        if !end_menu
+            && (self.mapped_query(Query::HomeAction) == values::HOME_FOOTNOTES
+                || (u32::from(settings.short_power) == values::POWER_FOOTNOTES
+                    && self.loop_released(POWER)
+                    && !self.loop_released(DOWN)))
         {
             self.loop_footnotes();
             return;

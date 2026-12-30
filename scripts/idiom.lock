@@ -1490,7 +1490,7 @@
       "rust/crates/xp-ffi/src/app/epub/children/menu_underlay.rs": {"extern_c_fns": 1, "largest_block": 33, "raw_fields": 1, "unsafe": 18, "unsafe_blocks": 13, "unsafe_functions": 5, "unsafe_lines": 35},
       "rust/crates/xp-ffi/src/app/epub/children/menu_view.rs": {"largest_block": 41, "unsafe": 9, "unsafe_blocks": 8, "unsafe_functions": 1, "unsafe_lines": 17},
       "rust/crates/xp-ffi/src/app/epub/children/mod.rs": {"test_lines": 15},
-      "rust/crates/xp-ffi/src/app/epub/children/owned.rs": {"largest_block": 274, "raw_fields": 2, "unsafe": 25, "unsafe_blocks": 18, "unsafe_functions": 7, "unsafe_lines": 118, "unsafe_statements": 39},
+      "rust/crates/xp-ffi/src/app/epub/children/owned.rs": {"largest_block": 274, "raw_fields": 2, "unsafe": 25, "unsafe_blocks": 18, "unsafe_functions": 7, "unsafe_lines": 118, "unsafe_statements": 38},
       "rust/crates/xp-ffi/src/app/epub/children/parent.rs": {"largest_block": 35, "unsafe": 3, "unsafe_blocks": 2, "unsafe_functions": 1, "unsafe_lines": 8},
       "rust/crates/xp-ffi/src/app/epub/children/percent.rs": {"extern_c_fns": 2, "largest_block": 69, "test_lines": 4, "unsafe": 45, "unsafe_blocks": 32, "unsafe_fn_types": 4, "unsafe_functions": 9, "unsafe_lines": 63, "unsafe_statements": 3},
       "rust/crates/xp-ffi/src/app/epub/children/physical.rs": {"fn_fields": 7, "largest_block": 24, "test_lines": 46, "unsafe": 23, "unsafe_blocks": 3, "unsafe_fn_types": 18, "unsafe_functions": 2, "unsafe_lines": 3},

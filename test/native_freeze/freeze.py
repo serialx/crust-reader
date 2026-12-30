@@ -118,7 +118,7 @@ def run(directory, suite, files, flags, faults, archive=None):
                 *flags, '-o', binary]
         if suite == 'dict':
             args = [sys.executable, ROOT / 'test/host_cxx.py', *args]
-        subprocess.run(args, check=True)
+        subprocess.run(args, cwd=directory if suite == 'dict' else None, check=True)
         with (directory / f'{side}.txt').open('wb') as out:
             subprocess.run([binary], stdout=out, check=True, cwd=directory)
     reference = directory / 'old.txt'
@@ -177,7 +177,7 @@ def main():
             run(directory, 'dict', dictionary(), [
                 '-DXP_FFI_HOST_EXTERNAL_HEAP', '-I', ROOT / 'src/util', '-I', ROOT / 'src/vocabulary',
                 '-I', ROOT / 'test/dictionary_engine/stubs', '-I', ROOT / 'lib/Utf8',
-                *rust_link_flags(str(archive))], ['order', 'tie', 'capacity', 'renamed', 'selection', 'offset', 'truncate', 'clear', 'extra',
+                *rust_link_flags(str(archive.absolute()))], ['order', 'tie', 'capacity', 'renamed', 'selection', 'offset', 'truncate', 'clear', 'extra',
                                                     'release', 'replace', 'size', 'early-page', 'reserve-twice', 'swap-drops'], archive)
 
 

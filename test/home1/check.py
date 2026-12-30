@@ -1,4 +1,5 @@
 """Compare card bytes, ordered HAL effects, logs and names against fd624d61d."""
+from contextlib import chdir
 from pathlib import Path
 import shutil
 import subprocess as sp
@@ -128,7 +129,8 @@ def run(work, old, deps, faults=False):
               "-I", ROOT / "test/vector_font/legacy", "-I", ROOT / "test/sdfont_legacy/abi", "-I", ROOT / "test/font_cache/legacy", "-I", FFI / "include", "-I", ROOT / "test/support", "-I", ROOT / "src", "-I", ROOT / "src/util", "-I", LIB]
     def probe(name, sources, flags, args=()):
         exe = work / name
-        build([*common, *flags, HERE / (name + ".cpp"), *sources, lib, "-o", exe])
+        with chdir(work.parent):
+            build([*common, *flags, HERE / (name + ".cpp"), *sources, lib, "-o", exe])
         p = sp.run([exe, *args], check=True, capture_output=True)
         return p.stdout, p.stderr
     stubs = ROOT / "test/reader_persistence/stubs"
@@ -176,7 +178,7 @@ def main():
     target = ROOT / "build/home1"
     sp.run(["cargo", "build", "--locked", "--target-dir", target, "-p", "xp-core", "-p", "xp-ui", "-p", "crust-app", "-p", "crust-sys"],
            cwd=ROOT / "rust", check=True)
-    with TemporaryDirectory() as directory:
+    with TemporaryDirectory(dir=Path.cwd()) as directory:
         tmp = Path(directory)
         for name in ("original", "rust", "mutated"):
             (tmp / name).mkdir()

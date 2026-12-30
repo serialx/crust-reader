@@ -20,12 +20,13 @@ def extracted(path, signatures):
 
 def run_cpp(source, reject=False, extra=()):
     archive = Path(os.environ.get('XP_FFI_HOST_ARCHIVE', ROOT / 'rust/target/release/libxp_ffi.a'))
-    with tempfile.TemporaryDirectory() as directory:
+    # Compile inside the private folder so ccache sees the same relative source path.
+    with tempfile.TemporaryDirectory(dir=Path.cwd()) as directory:
         out = Path(directory)
         (out / 'probe.cpp').write_text(source)
         subprocess.run([sys.executable, ROOT / 'test/host_cxx.py', 'c++', '-std=c++20', '-DXP_SD_FONT_CATALOG', '-pthread', '-UNDEBUG', '-fsanitize=address,undefined',
-                        '-I' + str(ROOT / 'rust/crates/xp-ffi/include'), str(out / 'probe.cpp'), *extra,
-                        str(ROOT / 'test/cmake/xp_ffi_host.cpp'), str(archive), '-o', str(out / 'probe')], check=True)
+                        '-I' + str(ROOT / 'rust/crates/xp-ffi/include'), 'probe.cpp', *extra,
+                        str(ROOT / 'test/cmake/xp_ffi_host.cpp'), str(archive.absolute()), '-o', str(out / 'probe')], cwd=out, check=True)
         result = subprocess.run([str(out / 'probe')], capture_output=True, timeout=15)
         if reject:
             assert result.returncode != 0, 'deliberate regression passed'

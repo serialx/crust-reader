@@ -105,7 +105,7 @@ def link_native(work, fault, main, flags, archive, exe):
     else:
         obj = work / "native.o"
         subprocess.run([sys.executable, ROOT / "test/host_cxx.py", compiler, *flags,
-                        "-pthread", "-c", main, "-o", obj], check=True)
+                        "-pthread", "-c", main, "-o", obj], cwd=work, check=True)
     subprocess.run([compiler, "-fsanitize=address,undefined", obj, archive, "-ldl", "-pthread", "-o", exe],
                    check=True)
 
@@ -114,7 +114,7 @@ def run(work, main, archive, fault=None):
     exe = work / "kept"
     link_native(work, fault, main, ["-std=c++20", "-O1", "-Wall", "-Wextra", "-Wno-unused-parameter",
                     "-fsanitize=address,undefined", "-DFREEINK_DEVICE_X3=1", "-DFREEINK_DRIVER_UC8253_X3=1",
-                    "-DCONFIG_IDF_TARGET_ESP32C3=1", "-I", work, "-I", HERE, "-I", ROOT / "lib/GfxRenderer",
+                    "-DCONFIG_IDF_TARGET_ESP32C3=1", "-I", ".", "-I", HERE, "-I", ROOT / "lib/GfxRenderer",
                     "-I", ROOT / "lib/Memory", "-I", ROOT / "rust/crates/xp-ffi/include"], archive, exe)
     return subprocess.run([exe], capture_output=True, encoding="utf-8", timeout=60)
 
@@ -133,7 +133,7 @@ def build(work, fault=None):
 
 
 def main(build, faults):
-    with TemporaryDirectory() as directory:
+    with TemporaryDirectory(dir=Path.cwd()) as directory:
         result = build(Path(directory))
         if result.returncode:
             raise SystemExit(result.stdout + result.stderr)

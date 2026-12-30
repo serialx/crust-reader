@@ -1,8 +1,8 @@
 # Verification
 
 There is no human code review. These checks are the gate. Run them on the
-final commit for each tier. Report a check that could not run as not run,
-with the reason.
+final commit for each tier. The one exception is the [short rerun](#short-rerun)
+of the host lane. Report a check that could not run as not run, with the reason.
 
 ## Testing and verification workflow
 
@@ -124,6 +124,24 @@ Run the whole default lane once on the last commit of the unit. Name
 that commit and the number of tests in the hand-back. A test that also
 fails on the parent is inherited. Show it on the parent, report it and
 repair it only if the task card says so.
+
+<a id="short-rerun"></a>
+**Short rerun.** There is one exception to the last commit. After the
+whole lane ran on a commit of the unit, later commits of that unit need
+only a short rerun if they change nothing but frozen results and test
+inputs: data files under `test/`, such as pictures, digests, golden files
+and lists of pinned values. A changed test program, script or build file,
+or any file outside `test/`, ends the exception: run the whole lane again
+on the last commit. For the short rerun, run every test that failed in
+the whole run and every test that reads a changed file. Find the readers
+by the name of the file and by the name of its folder, in
+`test/CMakeLists.txt` and in the test programs. In the hand-back name the
+commit of the whole run with its number of tests, the later commits, the
+changed files, and each rerun test with its result. This exception
+shortens the default host lane and no other check. It holds for a unit.
+A join and the batch tier run the whole lane on their last commit. The
+accepted cost: a reader that the search did not find fails one step
+later, at the join.
 
 The default lane excludes the mutation lane
 (`test/run_host_tests.sh mutation build/test`). Run the mutation lane at

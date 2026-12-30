@@ -259,21 +259,6 @@ NUL variants, mismatches, and 4,096-byte matching/nonmatching values. The extrac
 tracks the request scratch itself, so outgoing ETag header temporaries are not
 mistaken for retained request data.
 
-`discovery_budget.py` extracts the production discovery reply and checks frozen
-original-C++ results under a focused ESP32 Arduino 3.3.11 String model. It models
-the target SSO threshold, allocation rounding, live requested bytes, failed
-concat, invalidating StringSumHelper sums, and the final copy. Goldens come from
-`7722739c`; each row contains packet bytes, allocation requests, peak requested bytes, and
-requested bytes live at send. The 36,936
-cases cover 513 live-byte budgets and eight allocation failure positions plus
-no injected failure, ports 81/65535, empty/long hostnames, the actual 30-character
-station hostname, and a 29-character variant. This models String requests, not
-physical allocator fragmentation or socket allocations. Run it with:
-
-```sh
-python3 test/web_server/discovery_budget.py --build build/web-discovery-budget
-```
-
 Four HTTP-pump cases dispatch registered fetch/relay handlers from the transport
 callback, re-enter suspend/resume, and then pump discovery again. AP and station
 IP stubs differ (`192.0.2.2` and `192.0.2.1`); a deliberate AP-to-station source

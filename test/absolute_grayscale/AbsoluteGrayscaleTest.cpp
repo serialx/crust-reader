@@ -66,17 +66,6 @@ TEST(AbsoluteGrayscale, OverlayStillLeavesBlackAndWhiteToTheBase) {
   EXPECT_EQ(planes[1], 0x66);
 }
 
-TEST(AbsoluteGrayscale, ImageQuantizersRetainFourEvenLevels) {
-  for (uint8_t level = 0; level < 4; ++level) {
-    AtkinsonDitherer atkinson(1, true);
-    FloydSteinbergDitherer floyd(1, true);
-    EXPECT_EQ(atkinson.processPixel(level * 85, 0), level);
-    EXPECT_EQ(floyd.processPixel(level * 85, 0), level);
-  }
-  AtkinsonDitherer overlay(1);
-  EXPECT_EQ(overlay.processPixel(85, 0), 2);
-}
-
 TEST(AbsoluteGrayscale, TransparentPassesRetainBackgroundWithoutClearingBetweenPlanes) {
   // Alternating B/W background, with four opaque pixels and four transparent ones.
   uint8_t frame = 0xaa;

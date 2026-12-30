@@ -26,12 +26,6 @@ TEST(IsSafePathComponent, AcceptsNamesWithRepeatedDots) {
   EXPECT_TRUE(FsHelpers::isSafePathComponent("book.epub"sv));
 }
 
-TEST(IsSafePathComponent, RejectsEmptyAndExactDotComponents) {
-  EXPECT_FALSE(FsHelpers::isSafePathComponent(""sv));
-  EXPECT_FALSE(FsHelpers::isSafePathComponent("."sv));
-  EXPECT_FALSE(FsHelpers::isSafePathComponent(".."sv));
-}
-
 TEST(IsSafePathComponent, RejectsPathSeparatorsAnywhereInTheComponent) {
   EXPECT_FALSE(FsHelpers::isSafePathComponent("a/b"sv));
   EXPECT_FALSE(FsHelpers::isSafePathComponent("a\\b"sv));

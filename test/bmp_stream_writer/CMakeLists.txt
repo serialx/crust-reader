@@ -1,11 +1,6 @@
-# The last C++ user of the ditherers. The firmware does not use it any more.
-add_executable(BmpStreamWriterTest
-  BmpStreamWriterTest.cpp
-  BmpStreamWriter.cpp
-)
+add_executable(BmpStreamWriterTest BmpStreamWriterTest.cpp)
 
 target_include_directories(BmpStreamWriterTest PRIVATE
-  ${CMAKE_CURRENT_SOURCE_DIR}/stubs
   ${REPO_ROOT}/lib/GfxRenderer
   ${REPO_ROOT}/test/bmp_to_bmp/reference
   ${REPO_ROOT}/lib/Memory

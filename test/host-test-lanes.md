@@ -22,3 +22,38 @@ With [ccache](https://ccache.dev) on PATH, [compiler_cache.cmake](cmake/compiler
 A unit uses ccache's default direct mode to build and run its [selected tests](../.agents/rules/testing-debugging.md#host-tests-of-a-unit). It builds only what they need. This mode can reuse an old object when a new header shadows an older header of the same name. A join runs the whole lane, and the batch tier repeats it only on a different commit. A worker without a coordinator runs the whole lane once on the last commit. Run the whole lane with `CCACHE_NODIRECT=1` in the environment of both the build and CTest so ccache runs the preprocessor for every compile. CI installs no ccache and compiles everything.
 
 Some tests abort on purpose. The entry point starts CTest through [no_crash_report.py](no_crash_report.py), so these processes do not start the system crash reporter (macOS and Linux). Exit codes and signals do not change. To get a crash report, run the test binary directly or use `ctest` without the entry point.
+
+## Selecting tests for a unit
+
+After configuring the tree, run the [selector](select_tests.py) from the
+repository root. Replace `BASE` with the unit's parent.
+
+```sh
+python3 test/select_tests.py BASE HEAD --build build/test --why
+python3 test/select_tests.py BASE HEAD --build build/test --targets
+python3 test/select_tests.py BASE HEAD --build build/test --ctest
+```
+
+The selector follows file readers and adds tests from [the history map](select_map.tsv).
+It can miss a tree walk, a path assembled at run time or a dependency through
+a linked archive. Use `--also NAME ...` for card tests and `--failed FILE`
+for previous failures, one name per line. Use the same options for all
+three commands. Build the listed targets before printing the CTest command.
+The target list covers paths in commands and test environments. If a test
+opens an unnamed output, add the missing target and rerun it.
+
+After a miss at the join, add a line to the map. Separate the source path
+prefix, test and reason with tabs. Give the unit or commit that showed
+the link. Use a trailing slash for a directory. For each changed path,
+all rows with the longest matching prefix apply. Keep the tests from the
+reader search too. A test can be a single default-lane CTest name or
+`folder:test/dir` for all default-lane tests that read a file in that
+folder or its subfolders, including through imports and includes.
+`--why` shows the reader and map lines that selected each test.
+
+The default lane runs `select_tests` on small fixtures and `select_map`
+on the configured tree. To check every row without selecting a change, run
+`python3 test/select_tests.py HEAD HEAD --build build/test`. Fix the named
+line if a prefix no longer matches a tracked path or a target resolves to
+no default-lane test. Without `--build` the selector uses CMake text and
+warns about unresolved targets because it can miss generated names.

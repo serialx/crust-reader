@@ -1018,6 +1018,9 @@ For a repeated offline stock placement or an X3 clipping minute difference,
 use [batch_proof.py](batch_proof.py) only at the batch tier. Supply the
 distinct case roots containing the stock manifest or the four SD directories.
 Pass all readings, parent first, with matching ELFs for stock cases.
+For `sd-list/x3-cold`, the proof checks the two export minute digits against
+the clipping clock and replaces the file time in the sole book cache folder
+name and in `recent.json` only if it matches the book's FAT entry on that card.
 
 ```sh
 python3 test/ui_screens/batch_proof.py x3-o0-d0-sleep-cover-8 \

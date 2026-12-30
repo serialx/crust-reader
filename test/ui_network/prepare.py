@@ -6,7 +6,7 @@ ROOT = Path(__file__).resolve().parents[2]
 HERE = Path(__file__).resolve().parent
 METHODS = {
     'UsbDriveActivity': ['onEnter', 'onExit', 'loop', 'restartToHome'],
-    'WifiSelectionActivity': ['startWifiScan', 'processWifiScanResults', 'appendHiddenNetworkEntry',
+    'WifiSelectionActivity': ['startWifiScan', 'requestScan', 'processWifiScanResults', 'appendHiddenNetworkEntry',
         'selectNetwork', 'hasAttemptedAutoSsid', 'tryAutoConnectCredential',
         'tryNextSavedNetworkFromScan', 'handleAutoConnectFailure',
         'showNetworkListFromAutoConnect', 'attemptConnection', 'checkConnectionStatus', 'loop', 'onComplete'],

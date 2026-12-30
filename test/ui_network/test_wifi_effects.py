@@ -11,7 +11,8 @@ def run(s,archive=None):
   subprocess.run(args+['-o',str(p/'test')],check=True)
   return subprocess.check_output([str(p/'test')]).decode()
 def normalize(text):
- return '\n'.join(line for line in text.splitlines() if line not in ['viewport-reset','reset-ui','clear-flash'])
+ return '\n'.join(line for line in text.splitlines() if line not in ['viewport-reset','reset-ui','clear-flash']
+                  and not line.startswith('DBG:WIFI:Scan failed, retrying ('))
 for core in [False,True]:
  original=run(prepare_wifi_effects.source(core))
  candidate=run(prepare_wifi_effects.candidate(core),sys.argv[1])

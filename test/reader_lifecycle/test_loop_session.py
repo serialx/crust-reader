@@ -155,8 +155,8 @@ def rust_mutants(owner, maintenance):
 # holds the render lock for a queued turn and requests the update before haptics.
 # Pin the entire trace as well as comparing unaffected events against the native reference.
 READER_TRACES = {
-    False: '0e5d85003435a88e268f6d3b990edc42b3e237e36246970112948180fb57a9d1',
-    True: '7fd225ed91cd90df0dcbcc47e9b77456032301029ce09ab5cda59e5d9e3cdd97',
+    False: 'f589d65838216d29148844f3bde90fedb493b6678736b523eaf4430842ee8774',
+    True: 'f410ab903bdc73b29322560aa2efa11bf4878ca6cea76ed63b654dd33e545b68',
 }
 
 

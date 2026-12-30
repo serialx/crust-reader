@@ -38,6 +38,23 @@ card names each family, its rows, the recording set with the SHA-256 of
 its list of checksums, and the command. Report the number of rows and the
 last line of the runner.
 
+The batch tier runs every proven row twice on the final commit of the
+step and reads every byte of each stored set. If another merge follows,
+repeat the run on the new final commit.
+
+Read each stored set with the tools from the revision that recorded it.
+For [sealed Reader sets](../../rust/crates/crust-sim/README.md#verify-and-replay-a-sealed-reader-set),
+`reader_sets.py run` uses the revision named for each set in the
+[roster](../../rust/crates/crust-sim/reader_sets.py). Use `--full --runs 2`
+at the batch tier. Add each new set to the roster in the unit that records
+it. Settings, Files/Grid/launch and damaged Reader rows are outside the
+roster and use archived copies of their recording tools.
+
+A unit that changes a file listed in
+[`PRODUCERS`](../../test/reference/recording.py) also runs at least one
+proven row from every stored set with that set's tracked command.
+Report the last line for each set.
+
 On the emulator the unit runs only its [own cases](#case-selection):
 
 1. Every case that must show a wanted change of output. List each differing state.

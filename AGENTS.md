@@ -149,6 +149,8 @@ or RC, also run the full matrix (`--full`) as qualification against the
 previous qualified release.
 If a difference appears, bisect the step to find the unit and hold or
 repair it. Confirm the step only when the batch tier passes.
+A differing row in an [accepted class](.agents/rules/testing-debugging.md#accepted-classes-at-the-batch-tier)
+passes with its proof.
 
 With a coordinator, the unit worker reports each batch check as
 “not run in this unit, run at the batch tier”. If a person gives you a

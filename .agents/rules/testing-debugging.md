@@ -299,6 +299,9 @@ batch checks.
 
 On the affected screens report free heap, minimum free heap and largest
 block against the parent and explain any loss. There is no fixed threshold.
+At the batch tier the proof of an
+[accepted class](#accepted-classes-at-the-batch-tier) explains a loss in
+that class.
 Measure internal memory and PSRAM separately, including a warm repeat and
 the return to the starting screen. Record board, settings, revisions,
 workload and inputs. These numbers come from the emulator run or from a
@@ -552,10 +555,13 @@ on the first pair. Report the table of the script. Stop and report to the
 coordinator if a rise remains.
 
 At the batch tier this stop holds the step. Continue the run even when a
-picture, a refresh, a stored file or a heap mark differs. Record the row,
-repeat it as the rules above say, send the question to the coordinator and
-go on with the other rows. Confirm the step only when every row is equal
-or the coordinator has accepted each difference.
+picture, a refresh, a stored file or a heap mark differs. Record the row
+and repeat it as the rules above say. If the row is in an
+[accepted class](#accepted-classes-at-the-batch-tier) and its proof holds,
+report it with the proof. Otherwise send the question to the coordinator.
+Go on with the other rows. Confirm the step only when every row is equal,
+is in an accepted class with its proof, or the coordinator has accepted
+the difference.
 
 Before a release or RC trace all runs and take three runs per build for
 every network case, also when the first pair is equal (`--release`).
@@ -563,6 +569,32 @@ every network case, also when the first pair is equal (`--release`).
 An X4 logged panel duration that differs by 1-2 ms with identical bytes
 is a known emulator measurement artefact (the BUSY deadline floors to
 whole milliseconds) and is not a difference.
+
+#### Accepted classes at the batch tier
+
+Some rows differ at the batch tier for a reason that is known and is not
+the change. A row in one of the classes below passes without a question to
+the coordinator when its proof holds. Report each such row with the name
+of its class and the proof. Every other differing row stays a question,
+as the paragraphs above say. The classes do not hold in the unit tier or
+in a join.
+
+**Inside the parent range by placement.** A free heap mark of a case
+outside the network groups differs between parent and candidate. The row
+is in this class when all four hold:
+
+1. The case was repeated. There are at least two parent readings and two
+   candidate readings, all with the allocator trace.
+2. The candidate readings are equal at this mark, and at least one parent
+   reading equals them.
+3. On every reading the live requests at the mark (count and bytes), the
+   peak in use of the boot, the recorded minimum and the largest free block
+   are equal.
+4. Between all readings the free heap at this mark differs by at most 64 bytes.
+
+Give the readings, parent first, and the request whose charged size moved
+if the trace shows it. A difference that no parent reading shows is not in
+this class, however small.
 
 ### VM evidence and waits
 

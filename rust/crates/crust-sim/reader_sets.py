@@ -198,6 +198,7 @@ SETS = {
     "full73": (240, "FULL73", "Reader", X74),
     "r2p74": (96, "R2P74", "Reader", X74),
     "x74": (34, "X74", "Reader", X74),
+    "r3h75": (8, "R3H75", "Reader", "eb606f3f835385d810154f49b578438eaf5a85c1"),
 }
 
 

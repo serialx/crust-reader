@@ -7,6 +7,7 @@ import struct
 import tempfile
 
 import ledger
+import reader_inputs
 import settings_run
 import wire
 from ledger import recording
@@ -27,7 +28,10 @@ READER_THEMES = {
 READER = [f"x3-o{orientation}-d{dark}-{group}" + ("" if theme == default else f"-t{theme}")
           for group, default in READER_THEMES.items() for orientation in range(4)
           for dark in (0, 1) for theme in range(4)]
-READER.extend(f"x3-o0-d{dark}-{group}" for dark in (0, 1) for group in ("sd-font-reader", "chapters-sd-ui-font", "reader-index-failed"))
+READER.extend(f"x3-o0-d{dark}-{group}" for dark in (0, 1) for group in (
+    "sd-font-reader", "chapters-sd-ui-font", "reader-index-failed",
+    "indic-builtin", "indic-large-font", "table-book", "xtc-damaged",
+))
 RENAME = [f"x3-o0-d{dark}-files-t{theme}" for dark in (0, 1) for theme in range(4)]
 CANCEL = [f"x3-o0-d{dark}-file-cancel" for dark in (0, 1)]
 
@@ -217,6 +221,7 @@ def check(args, name, parts):
             # This compares all CS intervals and request kinds in order, each marked
             # shot against its source replay, and every sector (including attributes).
             settings_run.check(args, name, parts, root)
+            reader_inputs.check(name, args.batch / name / name / "run", root / "log")
             if name in PAGES:
                 shot, = (args.batch / name / name / "run/shots").glob("*.png")
                 page_shades(args.tools, root / "events", shot, panel)

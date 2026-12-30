@@ -16,6 +16,7 @@ from test_popup_resource import definition, replace_once
 ROOT = Path(__file__).resolve().parents[2]
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT / 'test'))
+from fork_cases import fork_cases
 from rust_host import rust_link_flags
 
 
@@ -105,8 +106,8 @@ def main(output):
                '-DENABLE_SERIAL_LOG', '-DLOG_LEVEL=2', '-DXP_FFI_HOST_FAULT_INJECTION',
                '-fsanitize=address,undefined', '-fno-sanitize-recover=all', '-I', str(stubs),
                *[arg for path in includes for arg in ('-I', str(ROOT / path))],
-               str(cpp), *[str(ROOT / path) for path in sources], *rust_link_flags(), '-o', str(binary)]
-    built = subprocess.run(command, capture_output=True)
+               '-I', str(ROOT / 'test'), str(cpp), *[str(ROOT / path) for path in sources], *rust_link_flags(), '-o', str(binary)]
+    built = subprocess.run([sys.executable, ROOT / "test/host_cxx.py", *command], capture_output=True)
     (output / 'compile.log').write_bytes(built.stdout + built.stderr)
     if built.returncode: raise RuntimeError(built.stderr.decode())
     files = {'a.css': b'p { margin-top: 4px; }', 'b.css': b'p { margin-top: 4px; }',
@@ -140,41 +141,42 @@ def main(output):
             options['CSS_TARGET_PERMUTATION'] = str(permutation_path)
         steps = 0
         required_discovery_steps = 0
-        for fault in range(10000):
-            captures = []
-            args[2] = str(fault)
-            for mode in ('native', 'rust'):
-                cache = output / 'cache'
-                if cache.exists(): shutil.rmtree(cache)
-                cache.mkdir()
-                if name in ('partial', 'old-cache-error'):
-                    (cache / 'css_rules.cache').write_bytes(b'previous cache remains intact')
-                ran = subprocess.run([str(binary), mode, *args], cwd=output, env={**os.environ, **options}, capture_output=True, timeout=60)
-                (case / f'{mode}-{fault}.log').write_bytes(ran.stdout + ran.stderr)
-                assert ran.returncode == 0, (name, mode, fault, ran.stderr.decode())
-                captured = {str(p.relative_to(cache)): p.read_bytes().hex() for p in sorted(cache.rglob('*')) if p.is_file()}
-                captures.append((ran.stdout, captured))
-            if discover and 0 < fault <= required_discovery_steps:
-                # Native discovery used to parse/save an incomplete stylesheet list.
-                before, after = captures[0][0], captures[1][0]
-                marker = b' FAIL\n'
-                assert marker in before and marker in after
-                assert before.split(marker, 1)[0] == after.split(marker, 1)[0]
-                assert b'result 2\n' in after and b'CSS files to parse:' not in after
-                assert int(re.search(rb'steps (\d+)', after)[1]) == fault
-                assert captures[1][1] == {}, (name, fault, captures[1][1])
-            else:
-                assert captures[0] == captures[1], (name, fault)
-            if fault == 0:
-                steps = int(re.search(rb'steps (\d+)', captures[0][0])[1])
-                if discover:
-                    with zipfile.ZipFile(output / 'book.epub') as archive:
-                        end = archive.start_dir + sum(46 + len(row.filename.encode()) + len(row.extra)
-                                                      + len(row.comment) for row in archive.infolist())
-                    # The final end probe is retained; only declared entries are required.
-                    required_discovery_steps = int(re.search(
-                        rb'io (\d+) seek book.epub ' + str(end).encode() + rb' 0\n', captures[0][0])[1]) - 1
-            if fault >= steps: break
+        with fork_cases(binary, env={**os.environ, **options}) as oracle:
+            for fault in range(10000):
+                captures = []
+                args[2] = str(fault)
+                for mode in ('native', 'rust'):
+                    cache = output / 'cache'
+                    if cache.exists(): shutil.rmtree(cache)
+                    cache.mkdir()
+                    if name in ('partial', 'old-cache-error'):
+                        (cache / 'css_rules.cache').write_bytes(b'previous cache remains intact')
+                    ran = oracle([mode, *args], cwd=output, timeout=60)
+                    (case / f'{mode}-{fault}.log').write_bytes(ran.stdout + ran.stderr)
+                    assert ran.returncode == 0, (name, mode, fault, ran.stderr.decode())
+                    captured = {str(p.relative_to(cache)): p.read_bytes().hex() for p in sorted(cache.rglob('*')) if p.is_file()}
+                    captures.append((ran.stdout, captured))
+                if discover and 0 < fault <= required_discovery_steps:
+                    # Native discovery used to parse/save an incomplete stylesheet list.
+                    before, after = captures[0][0], captures[1][0]
+                    marker = b' FAIL\n'
+                    assert marker in before and marker in after
+                    assert before.split(marker, 1)[0] == after.split(marker, 1)[0]
+                    assert b'result 2\n' in after and b'CSS files to parse:' not in after
+                    assert int(re.search(rb'steps (\d+)', after)[1]) == fault
+                    assert captures[1][1] == {}, (name, fault, captures[1][1])
+                else:
+                    assert captures[0] == captures[1], (name, fault)
+                if fault == 0:
+                    steps = int(re.search(rb'steps (\d+)', captures[0][0])[1])
+                    if discover:
+                        with zipfile.ZipFile(output / 'book.epub') as archive:
+                            end = archive.start_dir + sum(46 + len(row.filename.encode()) + len(row.extra)
+                                                          + len(row.comment) for row in archive.infolist())
+                        # The final end probe is retained; only declared entries are required.
+                        required_discovery_steps = int(re.search(
+                            rb'io (\d+) seek book.epub ' + str(end).encode() + rb' 0\n', captures[0][0])[1]) - 1
+                if fault >= steps: break
         if name == 'tied-18':
             trace = (case / 'rust-0.log').read_text()
             assert 'Parsing CSS file: b.css' in trace

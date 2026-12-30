@@ -5,6 +5,9 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+
+#include "../ForkCases.h"
+
 namespace {
 size_t bookAllocationAttempts = 0;
 void* bookNothrowAllocate(size_t size, bool array) noexcept {
@@ -56,6 +59,7 @@ int cacheUpgrade() {
 }
 
 int main(int argc, char** argv) {
+  forkCases(argc, argv);
   if (argc == 2 && std::string(argv[1]) == "--upgrade") return cacheUpgrade();
   if (argc != 3) return 2;
   if (const char* heap = std::getenv("BOOK_FREE_HEAP")) ESP.freeHeap = std::strtoul(heap, nullptr, 10);

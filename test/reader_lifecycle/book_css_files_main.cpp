@@ -1,4 +1,5 @@
 #include <Epub/css/CssParser.h>
+#include <ForkCases.h>
 
 #include <fstream>
 #include <iterator>
@@ -41,6 +42,7 @@ extern "C" uint32_t xp_epub_test_css_files(const XpAppResources*, const XpEpubLe
                                            const XpAppText*, size_t, XpAppText, uint8_t, uint8_t);
 extern "C" size_t xp_test_live_allocations();
 int main(int argc, char** argv) {
+  forkCases(argc, argv);
   assert(argc >= 9);
   const std::string mode = argv[1], path = argv[2], cache = argv[3], base = argv[7];
   const bool discover = std::stoul(argv[5]) != 0, partial = std::stoul(argv[6]) != 0;

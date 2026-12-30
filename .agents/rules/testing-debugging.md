@@ -867,15 +867,15 @@ Preserve ordinary screen behaviour and pixels. Keep native reference sources as 
 text outside include paths and remove unused copies.
 See `test/simple_screen_wire/verify.py:151`.
 
-Where a screen family has recordings, they are its output reference.
-Timing comparisons, paced inputs, release bursts, hardware sessions and
-diagnostic builds stay live comparisons with the parent. Remove a family's
-frozen C++ comparison base and its test features only in the unit that
-moves the family, after its cases pass against the recordings
-([decision 4](../../docs/decisions/04-recordings.md)). Shared clients of
-a reference, the paragraph goldens, the text shaping references and the UI
-comparisons stay until reference data exists for them. A recording never
-replaces a physical check.
+A qualified release's recordings are the output reference for screen
+families, starting with crust.10 ([decision 4](../../docs/decisions/04-recordings.md)).
+Once a family's cases pass against them, the unit moving the family or a
+unit pruning tests may remove its frozen C++ comparison base, recorder and
+test features only if no kept test reads their output. Keep shared clients
+of a reference, paragraph goldens and text shaping references until they
+have reference data. Timing comparisons, paced inputs, release bursts,
+hardware sessions and diagnostic builds stay live comparisons with the parent.
+A recording never replaces a physical check.
 
 When a change moves frozen results on purpose, update them in the same
 unit, in a commit of their own. This includes pictures, digests and golden

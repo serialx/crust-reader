@@ -20,3 +20,11 @@ still apply.
 
 **Enforcement.** Compare outputs in the family tests. Check coverage and
 changes to recordings by reading.
+
+Amended 2026-12-30: recordings of a qualified release are reference data
+for screen families, starting with crust.10. The unit moving a family or
+a unit pruning tests may remove its frozen C++ comparison base, recorder
+and test features once the family's cases pass against those recordings
+and no kept test reads their output. Keep shared clients of a reference,
+paragraph goldens and text shaping references until reference data exists
+for them. A recording never replaces a physical check.

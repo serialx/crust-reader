@@ -111,7 +111,7 @@ mod library {
     subprocess.run([*rustc, "--crate-type=staticlib", "--extern", f"xp_ui={work / 'libxp_ui.rlib'}",
                     *library(work, text),
                     work / "probe.rs", "-o", archive], check=True, cwd=ROOT / "rust", env=env)
-    return record.run(work, HERE / "Screens.cpp", archive)
+    return record.run(work, HERE / "Screens.cpp", archive, fault)
 
 
 if __name__ == "__main__":

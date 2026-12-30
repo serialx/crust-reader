@@ -57,12 +57,8 @@ FAULTS = (
 )
 
 
-def build(work, fault=None):
-    text = {name: path.read_text() for name, path in MODULES.items()}
-    if fault:
-        text[fault[0]] = replace_once(text[fault[0]], *fault[1:])
-    for name, module in text.items():
-        (work / f"{name}.rs").write_text(module)
+def native_object(work):
+    # Each fault edits a Rust module. The native receipt and painters are identical.
     renderer = (ROOT / "lib/GfxRenderer/GfxRenderer.h").read_text()
     start = renderer.index("  const PresentationSource* presentationSource() const {")
     (work / "publication.inc").write_text(renderer[start:renderer.index("#endif", start)])
@@ -80,6 +76,22 @@ def build(work, fault=None):
         definition(listing, name) + ";" for name in ("struct Popup {", "struct Receipt {")) + "\n};\n")
     # The renderer, popup and list world of the kept screens.
     (work / "world.inc").write_text((HERE.parent / "kept/Harness.h").read_text())
+    obj = work / "Screens.o"
+    subprocess.run([sys.executable, ROOT / "test/host_cxx.py", os.environ.get("CXX", "c++"), "-std=c++20", "-O1", "-Wall", "-Wextra", "-Wno-unused-parameter",
+                    "-Wno-unused-function", "-Wno-unused-variable", "-fsanitize=address,undefined",
+                    "-DFREEINK_DEVICE_X3=1", "-DFREEINK_DRIVER_UC8253_X3=1", "-DCONFIG_IDF_TARGET_ESP32C3=1",
+                    "-I", work, "-I", HERE, "-I", ROOT / "lib/GfxRenderer", "-I", ROOT / "lib/Memory",
+                    "-I", ROOT / "rust/crates/xp-ffi/include", "-c", HERE / "Screens.cpp", "-pthread",
+                    "-o", obj], check=True)
+    return obj
+
+
+def build(work, obj, fault=None):
+    text = {name: path.read_text() for name, path in MODULES.items()}
+    if fault:
+        text[fault[0]] = replace_once(text[fault[0]], *fault[1:])
+    for name, module in text.items():
+        (work / f"{name}.rs").write_text(module)
     (work / "allocate.rs").write_text(definition((APP / "stable_owner.rs").read_text(), "pub(crate) unsafe fn allocate<T>("))
     (work / "geometry.rs").write_text((APP / "epub/band_geometry.rs").read_text())
     (work / "source.rs").write_text((APP / "presentation_source.rs").read_text())
@@ -94,18 +106,15 @@ def build(work, fault=None):
                     *library(work, lambda path: text["kept"] if path == MODULES["kept"] else path.read_text()),
                     work / "probe.rs", "-o", archive], check=True, cwd=ROOT / "rust")
     exe = work / "kept"
-    subprocess.run([os.environ.get("CXX", "c++"), "-std=c++20", "-O1", "-Wall", "-Wextra", "-Wno-unused-parameter",
-                    "-Wno-unused-function", "-Wno-unused-variable", "-fsanitize=address,undefined",
-                    "-DFREEINK_DEVICE_X3=1", "-DFREEINK_DRIVER_UC8253_X3=1", "-DCONFIG_IDF_TARGET_ESP32C3=1",
-                    "-I", work, "-I", HERE, "-I", ROOT / "lib/GfxRenderer", "-I", ROOT / "lib/Memory",
-                    "-I", ROOT / "rust/crates/xp-ffi/include", HERE / "Screens.cpp", archive, "-ldl", "-pthread",
-                    "-o", exe], check=True)
+    subprocess.run([os.environ.get("CXX", "c++"), "-fsanitize=address,undefined", obj, archive, "-ldl",
+                    "-pthread", "-o", exe], check=True)
     return subprocess.run([exe], capture_output=True, encoding="utf-8", timeout=60)
 
 
 if __name__ == "__main__":
     with TemporaryDirectory() as directory:
-        result = build(Path(directory))
+        obj = native_object(Path(directory))
+        result = build(Path(directory), obj)
         if result.returncode:
             raise SystemExit(result.stdout + result.stderr)
         print(result.stdout, end="")
@@ -113,7 +122,7 @@ if __name__ == "__main__":
             def reject(index):
                 copy = Path(directory) / str(index)
                 copy.mkdir()
-                return build(copy, FAULTS[index][1:]).returncode
+                return build(copy, obj, FAULTS[index][1:]).returncode
 
             with ThreadPoolExecutor(4) as pool:
                 for fault, code in zip(FAULTS, pool.map(reject, range(len(FAULTS)))):

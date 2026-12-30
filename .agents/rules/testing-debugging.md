@@ -303,6 +303,12 @@ unset for normal development. It also affects `ui_oracle`, so set it for both
 images there too. Release profiles ignore it and keep their configured
 versions.
 
+For each stack audit, use the tools from the revision that built the ELF.
+Use the audit that the parent's batch tier stored with its images. Check
+the audit's list of checksums before use. If there is no stored audit,
+run the parent's tools in a checkout of the parent with its generated
+files. Say in the hand-back which parent audit you compared.
+
 Firmware and host builds use a compiler cache only when `ccache` is on PATH
 or `CRUST_CCACHE` names it. On the Mac mini it is in
 `/tmp/crust/keep/ccache/bin`. Put that directory on PATH. The cache does not
@@ -371,8 +377,8 @@ symbol tables. A moved source line has this effect. All five must hold:
    sections that differ.
 3. The stack audit passes on the unit's ELF, and `compare_audits.py`
    reports `no difference` against the audit of the parent's ELF. The audit
-   reads call-frame information, which the chip does not load. Make both
-   audits with the audit tools of the unit's tree.
+   reads call-frame information, which the chip does not load. Use
+   [each revision's own audit tools](#build-size-and-stack).
 4. The port gate on the unit's build reports `0 errors`, and its inventory,
    summary and dynamic lines equal those of the parent's build.
 5. Check builds of `ui_oracle` for the parent and the unit have BINs that

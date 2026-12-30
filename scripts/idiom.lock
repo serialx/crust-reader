@@ -2461,6 +2461,7 @@
       "rust/crates/xp-ui/src/koreader/tests.rs": {"forbid": 1},
       "rust/crates/xp-ui/src/network/legacy_wifi.rs": {"largest_block": 77, "reason": "The host Wi-Fi oracle lends its callback context for one view.", "test_lines": 136, "unsafe": 23, "unsafe_blocks": 18, "unsafe_functions": 5, "unsafe_lines": 28, "unsafe_statements": 3},
       "rust/crates/xp-ui/src/network/modes_owner/tests.rs": {"largest_block": 10, "raw_fields": 1, "unsafe": 6, "unsafe_blocks": 5, "unsafe_impls": 1, "unsafe_lines": 5},
+      "rust/crates/xp-ui/src/network/wifi/tests.rs": {},
       "rust/crates/xp-ui/src/network/wifi_owner/test_host.rs": {"extern_c_fns": 2, "largest_block": 39, "raw_fields": 1, "unsafe": 31, "unsafe_blocks": 24, "unsafe_functions": 5, "unsafe_impls": 2, "unsafe_lines": 25, "unsafe_statements": 2},
       "rust/crates/xp-ui/src/network/wifi_owner/tests.rs": {"largest_block": 24, "unsafe": 22, "unsafe_blocks": 22, "unsafe_lines": 22, "unsafe_statements": 1},
       "rust/crates/xp-ui/src/network/wifi_physical/tests.rs": {"extern_c_fns": 2, "largest_block": 12, "unsafe": 10, "unsafe_blocks": 8, "unsafe_functions": 2, "unsafe_lines": 7},

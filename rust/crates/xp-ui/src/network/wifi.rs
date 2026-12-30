@@ -88,8 +88,8 @@ pub struct State {
     pub flash_index: i32,
     pub flash_ticks: u8,
     pub ui_invalidated: u8,
-    pub reserved: [u8; 2],
-    pub connection_at: u32,
+    pub reserved: [u8; 2],  // Scan retries left, automatic attempts this visit.
+    pub connection_at: u32, // Start time of the current scan request or connection.
     pub generation: u32,
     pub count: u16,
     pub real_count: u16,
@@ -197,6 +197,7 @@ impl State {
         self.requires_password = u8::from(has_password);
         self.used_saved = 1;
         self.automatic = 1;
+        self.reserved[1] = self.reserved[1].saturating_add(1);
         self.manual_list = 0;
         true
     }
@@ -223,7 +224,8 @@ impl State {
             1 => Operation::ErrorMissing,
             4 => Operation::ErrorGeneral,
             _ => {
-                let timeout = if self.automatic != 0 { 7000 } else { 15000 };
+                let later_auto_attempt = self.automatic != 0 && self.reserved[1] > 1;
+                let timeout = if later_auto_attempt { 7000 } else { 15000 };
                 if now.wrapping_sub(self.connection_at) <= timeout {
                     return Update::default();
                 }
@@ -757,8 +759,13 @@ impl State {
         self.paint(c);
         c.call(Call::ClearScan, 0);
         c.call(Call::WifiSta, 0);
+        self.reserved[0] = 3;
+        self.request_scan(c);
+    }
+    fn request_scan(&mut self, c: &mut impl EffectHost) {
         c.call(Call::Disconnect, 0);
         c.call(Call::Delay, 100);
+        self.connection_at = c.call(Call::Now, 0);
         c.call(Call::ScanBegin, 0);
     }
     fn check_scan(&mut self, c: &mut impl EffectHost) {
@@ -767,6 +774,15 @@ impl State {
             return;
         }
         if result == -2 {
+            // A pending join can make the radio refuse a scan immediately.
+            let elapsed = c.call(Call::Now, 0).wrapping_sub(self.connection_at);
+            if self.reserved[0] != 0 && elapsed < 5000 {
+                if elapsed >= 500 {
+                    self.reserved[0] -= 1;
+                    self.request_scan(c);
+                }
+                return;
+            }
             c.call(Call::ScanReserve, 0);
             self.real_count = 0;
             c.call(Call::HiddenAppend, 0);
@@ -1037,3 +1053,6 @@ const _: () = {
     assert!(Operation::ErrorMissing as u32 == 22);
     assert!(Operation::ErrorTimeout as u32 == 23);
 };
+
+#[cfg(test)]
+mod tests;

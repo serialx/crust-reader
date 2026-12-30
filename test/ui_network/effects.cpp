@@ -340,6 +340,12 @@ struct WifiSelectionActivity : Activity {
   std::vector<std::string> autoAttemptedSsids;
   int savePromptSelection = 0, forgetPromptSelection = 0;
   uint32_t connectionStartTime = 0;
+  static constexpr uint8_t SCAN_RETRIES = 3;
+  static constexpr unsigned long SCAN_RETRY_DELAY_MS = 500;
+  static constexpr unsigned long SCAN_REFUSED_WITHIN_MS = 5000;
+  uint8_t scanRetriesLeft = 0;
+  unsigned long scanRequestedAt = 0;
+
   static constexpr uint32_t CONNECTION_TIMEOUT_MS = 15000, AUTO_CONNECTION_TIMEOUT_MS = 7000;
   struct {
     int selected = 0, visibleRows = 4;
@@ -358,6 +364,7 @@ struct WifiSelectionActivity : Activity {
   }
   void promptHiddenSsid() { record("keyboard-ssid"); }
   void startWifiScan(bool = false);
+  void requestScan();
   void processWifiScanResults();
   void appendHiddenNetworkEntry();
   void selectNetwork(int);
@@ -628,6 +635,41 @@ int main() {
     }
     flush();
   }
+  for (int refused : {1, 2, 3, 4}) {
+    start("wifi-scan-refused-" + std::to_string(refused));
+    WifiSelectionActivity a;
+    const bool automatic = true;
+    a.startWifiScan(automatic);
+    WiFi.scan = -2;
+    for (int i = 0; i < refused; ++i) {
+      nowMs += 499;
+      a.processWifiScanResults();
+      if (i == 3) break;
+      ++nowMs;
+      a.processWifiScanResults();
+    }
+    if (refused < 4) {
+      WiFi.scan = 1;
+      WiFi.rows = {{"alpha", -70, 1}};
+      WIFI_STORE.credentials = {{"alpha", "secret"}};
+      a.processWifiScanResults();
+    }
+    record("state:" + std::to_string(int(a.state)));
+    record("rows:" + std::to_string(a.networks.size()));
+    flush();
+  }
+  {
+    start("wifi-scan-failed-late");
+    WifiSelectionActivity a;
+    const bool automatic = true;
+    a.startWifiScan(automatic);
+    WiFi.scan = -2;
+    nowMs += 5000;
+    a.processWifiScanResults();
+    record("state:" + std::to_string(int(a.state)));
+    record("rows:" + std::to_string(a.networks.size()));
+    flush();
+  }
   for (int result : {-2, -1, 0}) {
     start("wifi-scan-result-" + std::to_string(result));
     WifiSelectionActivity a;
@@ -654,6 +696,24 @@ int main() {
           record("state:" + std::to_string(int(a.state)));
           flush();
         }
+  for (uint32_t age : {7000u, 7001u}) {
+    start("wifi-connect-second-" + std::to_string(age));
+    WifiSelectionActivity a;
+    const bool automatic = true;
+    a.startWifiScan(automatic);
+    WiFi.scan = 2;
+    WiFi.rows = {{"alpha", -40, 1}, {"beta", -70, 1}};
+    WIFI_STORE.credentials = {{"alpha", "secret"}, {"beta", "secret"}};
+    a.processWifiScanResults();
+    nowMs = a.connectionStartTime + 15000;
+    a.checkConnectionStatus();
+    ++nowMs;
+    a.checkConnectionStatus();
+    nowMs = a.connectionStartTime + age;
+    a.checkConnectionStatus();
+    record("state:" + std::to_string(int(a.state)));
+    flush();
+  }
   for (int state : {7, 9})
     for (int selection : {0, 1})
       for (int button : {0, 1, 4, 5, 6, 7}) {

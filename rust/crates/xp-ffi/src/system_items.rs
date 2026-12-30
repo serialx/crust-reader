@@ -1,6 +1,6 @@
 //! System item names shared by directory listings and path guards.
 pub(crate) fn hidden_name(name: &[u8]) -> bool {
-    name == b"System Volume Information" || name == b"XTCache"
+    name.eq_ignore_ascii_case(b"System Volume Information") || name.eq_ignore_ascii_case(b"XTCache")
 }
 
 /// # Safety

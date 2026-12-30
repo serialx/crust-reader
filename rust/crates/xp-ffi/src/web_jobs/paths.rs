@@ -12,7 +12,7 @@ pub(super) fn alias(s: &[u8]) -> bool {
 }
 // SdFat skips leading spaces and drops trailing dots and spaces.
 // Keep the leading dot flag even for names made entirely of dots.
-pub(super) fn fat_segment(segment: &[u8]) -> (&[u8], bool) {
+pub(crate) fn fat_segment(segment: &[u8]) -> (&[u8], bool) {
     let mut first = 0;
     let mut last = segment.len();
     while first < last && segment[first] == b' ' {

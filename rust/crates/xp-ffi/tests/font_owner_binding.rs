@@ -55,6 +55,11 @@ mod system_items;
 #[allow(unexpected_cfgs)]
 mod web;
 #[cfg(feature = "sd-font-catalog")]
+#[path = "../src/web_jobs"]
+mod web_jobs {
+    pub(crate) mod paths;
+}
+#[cfg(feature = "sd-font-catalog")]
 #[path = "support/font_web.rs"]
 mod web_cases;
 
@@ -517,9 +522,6 @@ unsafe extern "C" fn xp_native_sd_inspect(
     *italic = false;
     true
 }
-
-#[cfg(feature = "sd-font-catalog")]
-unused_native!(xp_plugin_path_candidate(path: *const u8, len: usize) -> bool);
 
 #[test]
 #[should_panic(expected = "directory_next on a slot with no HAL handle")]

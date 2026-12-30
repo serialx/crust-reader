@@ -214,7 +214,7 @@ def prefixes(routes, graph, entries, immediate=()):
             if n.startswith("enterDeepSleep(") and path[1:2] != ("SleepNetwork::join(bool)",):
                 continue
             # Only event 2 reaches apply() and sends ConnectedDetails.
-            # See network/wifi.rs:592-643,730 and wifi_owner/mod.rs:422,466.
+            # See network/wifi.rs:595-646,733 and wifi_owner/mod.rs:422,466.
             if "xp_ffi::plugin::drain::after_join" in path:
                 if "wifi::EffectHost>::call" in n and "wifi::State>::apply::" not in parent:
                     continue

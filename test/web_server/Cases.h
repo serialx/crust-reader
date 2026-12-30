@@ -917,9 +917,9 @@ int main() {
       record("system-name-listing", [&](auto& app) {
         SETTINGS.showHiddenFiles = showHidden;
         const std::pair<const char*, bool> names[] = {
-            {"XTCache", true},  {"System Volume Information", true},   {"XTCacheArchive", false},
-            {"xtcache", false}, {"System Volume Information ", false}, {".hidden", false},
-            {"ordinary", false}};
+            {"XTCache", true},   {"System Volume Information", true},   {"XTCacheArchive", false},
+            {"xtcache", true},   {"System Volume Information ", false}, {".hidden", false},
+            {"ordinary", false}, {"SYSTEM VOLUME INFORMATION", true}};
         for (const auto& [name, system] : names) host::add("/" + std::string(name), "", true);
         app.handleFileListData();
         std::string body;
@@ -937,6 +937,45 @@ int main() {
           }
         }
       });
+    using Server = CrossPointWebServer;
+    const struct {
+      void (Server::*handle)() const;
+      std::map<std::string, String> args;
+      const char* reply;
+    } cases[] = {
+        {&Server::handleDownload,
+         {{"path", "/books/ XTCache "}},
+         "response:403:text/plain:Cannot access protected items"},
+        {&Server::handleDownload, {{"path", "/books/ .hidden"}}, "response:403:text/plain:Cannot access system files"},
+        {&Server::handleCreateFolder,
+         {{"path", "/books"}, {"name", "System Volume Information. ."}},
+         "response:403:text/plain:Cannot create protected item"},
+        {&Server::handleRename,
+         {{"path", "/books/a.epub"}, {"name", "xtcache"}},
+         "response:403:text/plain:Cannot rename to protected name"},
+        {&Server::handleRename,
+         {{"path", "/books/XTCache."}, {"name", "a.epub"}},
+         "response:403:text/plain:Cannot rename protected item"},
+        {&Server::handleMove,
+         {{"path", "/books/ XTCache"}, {"dest", "/dest"}},
+         "response:403:text/plain:Cannot move protected item"},
+        {&Server::handleMove,
+         {{"path", "/books/a.epub"}, {"dest", "/SYSTEM VOLUME INFORMATION"}},
+         "response:403:text/plain:Cannot move into protected folder"},
+        {&Server::handleDelete,
+         {{"paths", R"(["/books/ xtcache."])"}},
+         "response:500:text/plain:Failed to delete some items: /books/ xtcache. (protected file); "},
+    };
+    for (const auto& [handle, args, reply] : cases) {
+      record("system-name-handler", [&](auto& app) {
+        app.server->args = args;
+        (app.*handle)();
+        if (std::find(host::trace.begin(), host::trace.end(), reply) == host::trace.end()) {
+          std::cerr << "missing reply: " << reply << '\n';
+          std::abort();
+        }
+      });
+    }
     return 0;
   }
   if (std::getenv("WEB_COMPLETION_CHECK")) {

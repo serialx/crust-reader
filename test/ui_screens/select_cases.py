@@ -190,6 +190,16 @@ test/ui_screens/core_set.json test/ui_screens/lane_set.json test/ui_screens/core
 test/ui_screens/test_core_set.py test/ui_screens/test_network_heap.py""".split())
 # The last six plan cases or judge finished captures. The store is not here: it decides which capture is used.
 ORACLE_INPUTS = {'test/ui_updates/UiUpdateOracle.cpp', 'test/ui_updates/oracle_flags.py'}
+# Direct and transitive test inputs of firmware sources, including guarded includes.
+# test_reach.py checks includes, the Rust production walk and the build scripts.
+TEST_INPUTS = (
+    'test/image_golden/legacy/', 'test/notes/legacy/facade.rs', 'test/plugin_policy/edges/',
+    'test/plugin_policy/scan/', 'test/reader_lifecycle/legacy_utils.inc', 'test/sdfont_legacy/',
+    'test/settings_grid/Injection.h', 'test/support/StoreWire.h', 'test/sync_credentials/',
+    'test/sync_extensions/sleep.rs', 'test/sync_golden/ProgressAdapter.inc',
+    'test/sync_golden/bridge.rs', 'test/sync_golden/legacy/protocol.rs',
+    'test/web_server/net_freeze/exchange/',
+)
 # Public test files that fixtures.py stages on the emulator's card.
 FIXTURE_INPUTS = ('test/text_golden/fonts/', 'test/epubs/', 'test/page_image_pin/fixtures/')
 
@@ -203,6 +213,12 @@ def host_only(path):
         return True
     parts = path.split('/')
     return len(parts) >= 3 and parts[0] == 'test' and parts[1] in HOST_SUITES
+
+
+def needs_reach(path):
+    if not path.startswith('test/'):
+        return not host_only(path)
+    return path in ORACLE_INPUTS or path.startswith('test/ui_screens/firmware/') or path.startswith(TEST_INPUTS)
 
 
 # Only the conventional out-of-line tests module and its children. The
@@ -460,7 +476,7 @@ def main():
         if args.full and (args.reach or args.wanted):
             parser.error('--reach and --wanted are for steps only')
         if not args.mapped and not args.full and not args.reach and any(
-                Path(path).suffix.lower() in ('.c', '.cpp', '.cc', '.h', '.hpp', '.rs', '.s') and not host_only(path)
+                Path(path).suffix.lower() in ('.c', '.cpp', '.cc', '.h', '.hpp', '.inc', '.rs', '.s') and needs_reach(path)
                 for path in changed):
             parser.error('source changes need --reach and --costs')
         hits, seconds = recorded(args.reach, args.costs) if args.reach else (None, None)

@@ -235,6 +235,16 @@ class SelectionTests(unittest.TestCase):
         for option in ('--reach', '--costs', '--wanted', '--full', '--sd-ui'):
             self.assertIn('--mapped cannot be combined', self.planner(path, '--mapped', option, 'file')[1])
 
+    def test_only_firmware_sources_need_records(self):
+        out, err = self.planner('test/xtc_parser/XtcParserTest.cpp')
+        self.assertFalse(err)
+        self.assertIn('core unknown reach:', out)
+        for path in ('src/util/PluginEventIo.cpp', 'src/sync/SyncText.inc', 'rust/crates/xp-ffi/src/sdfont.rs',
+                     'test/sdfont_legacy/load.rs', 'test/ui_screens/firmware/UiOracleEntry.cpp',
+                     'test/ui_updates/UiUpdateOracle.cpp'):
+            with self.subTest(path=path):
+                self.assertIn('source changes need --reach and --costs', self.planner(path)[1])
+
     def test_group_without_an_x3_case_is_reported(self):
         maps = [{'f': ['sleep-png-x4', 'files']}, {}]
         _, _, _, notes = plan.select({'f'}, maps, STEP)

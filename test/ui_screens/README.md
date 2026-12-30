@@ -764,9 +764,18 @@ a new module file still needs review. Module references to `app/` are
 relative to `rust/crates/xp-ffi/src/`. A shared input and an unknown path
 are separate reasons for the core set.
 
-[The host-only list](select_cases.py) suppresses only the unknown-path
-diagnostic. It cannot subtract guards, coverage witnesses or required
-host checks. These rules assume the checked-in build and the
+[The host-only list](select_cases.py) suppresses the unknown-path
+diagnostic and lifts the requirement for reach and cost tables. It cannot
+subtract guards, coverage witnesses or required host checks.
+
+Under `test/`, only sources named by the firmware build or included
+directly or indirectly by firmware sources need the tables. This includes
+the oracle inputs, `test/ui_screens/firmware/` and the paths checked by
+[test_reach.py](test_reach.py). For example, [sdfont.rs](../../rust/crates/xp-ffi/src/sdfont.rs#L2)
+lines 2–3 includes `test/sdfont_legacy/load.rs` without a guard.
+Other test paths can still appear as unknown or shared inputs.
+
+These rules assume the checked-in build and the
 [documented oracle profile](#local-activity-entry-fixtures). Review any
 additional local scripts, includes and external runner fixtures separately.
 

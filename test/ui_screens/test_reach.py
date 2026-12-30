@@ -132,6 +132,11 @@ TEST_MODULES = {
 }
 
 
+def check_test_input(path, target):
+    if target.startswith('test/') and not plan.needs_reach(target):
+        raise ValueError(f'{path} reads unlisted test input {target}')
+
+
 def check_includes(path, text):
     # Cargo builds a crate's tests/ directory as separate integration tests.
     if re.fullmatch(r'rust/crates/[^/]+/tests/.+\.rs', path):
@@ -149,6 +154,26 @@ def check_includes(path, text):
             local = '"' in match[1] and (ROOT / relative).is_file()
             if plan.host_only(target) or (local and plan.host_only(relative)):
                 raise ValueError(f'{path} reads excluded input {target}')
+            # Skip the new list check for proven test modules. rust/test/ is outside test/.
+            if relative.startswith('rust/test/') or plan.rust_test(path, (None,)):
+                continue
+            if local or (relative.startswith('test/') and literal.startswith('../')):
+                check_test_input(path, relative)
+            else:
+                check_test_input(path, target)
+
+
+def check_build_inputs(path, text):
+    # Also handle adjacent components in Path joins and os.path.join.
+    manifest = Path(path).name == 'Cargo.toml'
+    if not manifest:
+        text = re.sub(r"""['"]\s*[/,]\s*['"]""", '/', text)
+    for target in re.findall(r"""['"]((?:\.\.?/)*test(?:/[\w./-]*)?)['"]""", text):
+        if manifest:
+            target = posixpath.normpath(posixpath.join(path.parent.relative_to(ROOT).as_posix(), target))
+        else:
+            target = target.lstrip('./')
+        check_test_input(path, target if target != 'test' else 'test/')
 
 
 def check_reader(path, text):
@@ -191,6 +216,8 @@ class BuildInputTests(unittest.TestCase):
         from scripts import idiom_ratchet
         production = idiom_ratchet.snapshot()['production']['files']
         self.assertEqual([path for path in production if plan.RUST_TEST.fullmatch(path)], [])
+        for path in production:
+            check_test_input('Rust production walk', path)
 
     def test_native_and_rust_includes(self):
         guarded = set()
@@ -198,14 +225,14 @@ class BuildInputTests(unittest.TestCase):
             src = ROOT / 'rust/crates/xp-ui/src'
             self.assertIn('#[cfg(test)]\nmod ' + module + ';', (src / owner).read_text())
             guarded.add(src / path)
-        for directory in ['src', 'lib', 'rust/crates', 'test/ui_screens/firmware', 'test/ui_updates/UiUpdateOracle.cpp']:
+        for directory in ['src', 'lib', 'rust/crates', 'test/ui_screens/firmware', 'test/ui_updates/UiUpdateOracle.cpp',
+                          *plan.TEST_INPUTS]:
             base = ROOT / directory
             for path in [base] if base.is_file() else base.rglob('*'):
-                if path in guarded or path.suffix not in {'.cpp', '.c', '.cc', '.h', '.hpp', '.inc', '.rs', '.html'}:
+                if path in guarded or path.suffix.lower() not in {'.cpp', '.c', '.cc', '.h', '.hpp', '.inc', '.rs', '.html', '.s'}:
                     continue
                 text = path.read_text(errors='replace')
-                if path.name == 'UiUpdateOracle.cpp' or any(token in text for token in ('test/', '.md', 'scripts/')):
-                    check_includes(path.relative_to(ROOT).as_posix(), text)
+                check_includes(path.relative_to(ROOT).as_posix(), text)
 
     def test_only_crate_integration_tests_can_read_host_goldens(self):
         line = 'include_str!("../../../../test/ui_settings/theme-facts.golden")'
@@ -223,6 +250,15 @@ class BuildInputTests(unittest.TestCase):
                     check_includes(path, source)
 
     def test_new_dependency_is_rejected(self):
+        for path, line in [
+                ('src/util/x.cpp', '#include "../../test/new_folder/x.h"'),
+                ('rust/crates/xp-ffi/src/x.rs', '#[path = "../../../../test/new_folder/x.rs"]'),
+                ('rust/crates/xp-ffi/src/x.rs', 'include!("../../../../test/new_folder/x.rs")'),
+                ('test/sdfont_legacy/x.h', '#include "../new_folder/y.h"')]:
+            with self.assertRaisesRegex(ValueError, path + ' reads unlisted test input test/new_folder/'):
+                check_includes(path, line)
+        with self.assertRaisesRegex(ValueError, 'test/new_folder'):
+            check_build_inputs('build', 'open("test/new_folder")')
         for line in ['#include "../test/stack_routes/new.h"', 'include_bytes!("../../docs/new.md")',
                      'include_str!("../../scripts/gate.py")',
                      '#[path = "../../../test/ui_network/new.rs"]', '<!--#include file="../test/boot_ui/page" -->']:
@@ -246,12 +282,15 @@ class BuildInputTests(unittest.TestCase):
                     section = line
                 if not line.startswith('#') and section not in ('[[test]]', '[[example]]'):
                     check_reader(manifest, line)
+                    check_build_inputs(manifest, line)
 
     def test_build_and_fixture_readers(self):
         ini = (ROOT / 'platformio.ini').read_text()
         self.assertEqual(set(re.findall(r'test/[\w./-]+', ini)),
                          plan.ORACLE_INPUTS | {'test/ui_screens/firmware/UiOracleEntry.cpp',
                                                'test/ui_screens/firmware/UiOracleOverride.h'})
+        for target in re.findall(r'test/[\w./-]+', ini):
+            check_test_input('platformio.ini', target)
         config = ini
         for target in plan.ORACLE_INPUTS:
             config = config.replace(target, '')
@@ -264,6 +303,15 @@ class BuildInputTests(unittest.TestCase):
         readers = [ROOT / path for path in scripts]
         readers.extend(m.with_name('build.rs') for m in (ROOT / 'rust/crates').rglob('Cargo.toml')
                        if m.with_name('build.rs').exists())
+        for path in readers:
+            text = path.read_text()
+            if path.name == 'register_unit_tests_target.py':
+                # Only the custom host target points CMake at test/ and build/test.
+                for line in ('BUILD_DIR = os.path.join(PROJECT_DIR, "build", "test")',
+                             'TEST_SRC_DIR = os.path.join(PROJECT_DIR, "test")'):
+                    self.assertEqual(text.count(line), 1)
+                    text = text.replace(line, '')
+            check_build_inputs(path, text)
         for folder in (plan.HERE, ROOT / 'test/panel_reference'):
             readers.extend(p for p in folder.glob('*.py') if not p.name.startswith('test_')
                            and p.name not in ('select_cases.py', 'core_set.py', 'network_heap.py'))

@@ -10,10 +10,12 @@
 
 #include "BleRust.h"
 #include "boot.h"
+#include "output.h"
 #include "xp_epub_session.h"
 
 extern "C" [[noreturn]] void unserved(const char* name) {
   std::printf("stop %s\n", name);
+  flushOutput();
   std::_Exit(86);
 }
 
@@ -118,7 +120,7 @@ void boot(const char* samples, const char* image, const char* events, bool refus
 
 extern "C" void protect_data();
 int main(int argc, char** argv) {
-  std::setbuf(stdout, nullptr);
+  startOutput();
   protect_data();
 #include "callbacks.inc"
   check(argc == 2 || argc == 5, "boot case, image and events");

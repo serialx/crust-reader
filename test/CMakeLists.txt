@@ -478,6 +478,10 @@ if(APPLE)
   add_test(NAME shipping_x3_boot COMMAND ${Python3_EXECUTABLE}
     ${CMAKE_CURRENT_SOURCE_DIR}/../rust/crates/crust-sim/run.py ${CMAKE_CURRENT_BINARY_DIR}/shipping-x3
     $<TARGET_FILE:shipping_card> $<TARGET_FILE:shipping_sdfat>)
+  add_test(NAME shipping_x3_output COMMAND ${Python3_EXECUTABLE}
+    ${CMAKE_CURRENT_SOURCE_DIR}/probe_output/output_test.py ${CMAKE_CURRENT_BINARY_DIR}/shipping-x3/probe)
+  set_tests_properties(shipping_x3_boot PROPERTIES FIXTURES_SETUP shipping_probe)
+  set_tests_properties(shipping_x3_output PROPERTIES FIXTURES_REQUIRED shipping_probe)
 endif()
 
 xp_test_lanes()

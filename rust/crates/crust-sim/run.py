@@ -98,7 +98,7 @@ def link(out, archive, libraries, objects):
     if not table.exists() or table.read_text() != definitions:
         table.write_text(definitions)
     binary = out / "probe"
-    for name in ["probe", "documents", "samples", "fonts"]:
+    for name in ["probe", "output", "documents", "samples", "fonts"]:
         objects.append(kit.compile_object(cxx, NATIVE / f"{name}.cpp", out))
     (out / "trace.s").write_text("\n".join(kit.traces(platform.machine())) + "\n")
     subprocess.run(["clang", "-c", out / "trace.s", "-o", out / "trace.o"], check=True)

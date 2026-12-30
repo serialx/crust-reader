@@ -64,6 +64,11 @@ rust/crates/crust-sim/native/drawing.cpp
 rust/crates/crust-sim/native/panel.cpp
 src/activities/RustActivityAdapter.cpp
 src/FontShaping.cpp
+rust/crates/crust-sim/native/shape_flash.cpp
+lib/Xtc/Xtc/RustXtcParser.cpp
+lib/Xtc/Xtc.cpp
+src/activities/reader/KOReaderUiActivity.cpp
+src/activities/reader/XtcPhysical.cpp
 """.split()
 
 
@@ -82,17 +87,20 @@ xp_native_restore_navigation xp_settings_calibrate xp_settings_clear xp_settings
 xp_settings_prepare_restart xp_settings_restart xp_settings_wifi_active sampleReaderChildTheme xp_boot_failed xp_boot_forget
 xp_boot_panic xp_end_delete xp_end_error xp_end_forget xp_end_insert xp_end_keys xp_end_labels xp_end_lock
 xp_end_name xp_end_new xp_end_release xp_end_reserve xp_end_rows xp_end_search xp_end_source xp_end_target
-xp_end_unlock xp_home_cache xp_home_close xp_home_epub xp_home_index xp_home_is_open xp_home_parser
+xp_end_unlock xp_home_cache xp_home_close xp_home_epub xp_home_index xp_home_is_open
 xp_home_read xp_home_release_parser xp_home_seek xp_home_size xp_home_xtc
 xp_native_button_home xp_native_font_diagnostic
 xp_native_header_clock xp_native_pending_baseline xp_native_prepared_close
 xp_native_prepared_lines xp_native_prepared_open xp_native_prepared_reserve xp_native_reader_white
-xp_native_shape_can_map xp_native_shape_log xp_native_shape_map
-xp_native_shape_unmap xp_native_toolbar_prepare
+xp_native_shape_log xp_native_toolbar_prepare
+xp_xtc_panel xp_xtc_read_prefix xp_reader_rect
+xp_xtc_image_exists xp_xtc_image_open_source xp_xtc_image_open_output xp_xtc_image_available xp_xtc_image_read xp_xtc_image_write
 xp_prepare_join_network
 xp_store_mkdir xp_store_log xp_store_acquire xp_store_release xp_store_exists xp_store_read xp_store_write xp_store_init xp_store_destroy
 """.split()
 TO_KIT = """
+xp_home_parser xp_xtc_footer
+xp_native_shape_can_map xp_native_shape_map xp_native_shape_unmap
 xp_native_page_jpeg xp_native_page_jpeg_log
 xp_assets_platform_alloc xp_assets_platform_free
 xp_native_page_image_file xp_native_page_image_write xp_native_page_image_log xp_native_page_image_codec_log
@@ -174,6 +182,7 @@ def build(out, keys, build_dir):
     jpeg = Path((build_dir / "image_probe/jpegdec-source.txt").read_text().strip())
     flags = [*cxx, f"-I{jpeg}", "-DNO_SIMD", "-include", NATIVE / "include/JpegScalar.h"]
     objects = [allocator, protection_index(cxx, out),
+               compile_object([*cxx, "-DFLASH_BLOB_CACHE_EXTERNAL_BACKEND"], ROOT / "lib/EpdFont/FlashBlobCache.cpp", out),
                compile_object(flags, jpeg / "JPEGDEC.cpp", out),
                compile_object(flags, ROOT / "lib/Epub/Epub/converters/JpegToFramebufferConverter.cpp", out)]
     return objects + [compile_object(cxx, ROOT / path, out) for path in SOURCES]

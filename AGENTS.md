@@ -87,6 +87,8 @@ For a screen family that runs on the host, a unit may use
 [reference recordings](docs/decisions/04-recordings.md) in place of a
 parent pair. Until that family has recordings, the checks below apply
 unchanged.
+[Rows proven on the Mac](.agents/rules/testing-debugging.md#rows-proven-on-the-mac)
+says which rows count and what stays on the emulator.
 A recording is evidence for output only. Size, memory and speed
 [still need the parent](.agents/rules/testing-debugging.md#firmware-checks).
 
@@ -109,7 +111,8 @@ change specific to one board family, also build one profile of that family.
 Run the [focused cases](.agents/rules/testing-debugging.md#case-selection)
 against the parent on X3. Combine the task card,
 [coverage map](test/ui_screens/coverage.json) and caller review. Report
-paired heap on every selected case. Record what was deferred and why.
+paired heap on every selected case that ran on the emulator.
+Record what was deferred and why.
 The unit tier ends here. A unit with a coordinator does not build
 device_control or the comparison profile and does not run their gates.
 A unit that changes serial control or comparison code runs

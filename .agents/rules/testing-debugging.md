@@ -26,9 +26,40 @@ or binary identity. Compare image size, static RAM and stack with the
 parent's build. Compare heap and speed with a parent pair. Reproduce a
 failure on the parent before you call it inherited.
 
+<a id="rows-proven-on-the-mac"></a>
+**Rows proven on the Mac.** A row is one case that a
+[host runner](../../rust/crates/crust-sim/README.md) replays on the Mac
+against a recording of what the chip image sent. A row is proven when the
+batch tier of the last confirmed step ran it and every part that the runner
+compares matched. A row that differs at a step is not proven until its
+cause is found.
+
+A unit may use proven rows as its output comparison, in place of the X3
+parent pairs for the cases of the same names. The task card names the
+screen family, the rows, the recording set with the SHA-256 of its list of
+checksums, and the command. The unit runs every named row, not a selection,
+and reports the number of rows and the last line of the runner.
+
+This replaces the parent pair for the output of those cases and nothing
+else. The emulator stays for these:
+
+1. Each selected case that has no proven row: an X3 parent pair as before.
+2. Heap: at least one X3 parent pair for each affected screen, with the
+   entry, a warm repeat and the return, as [Heap](#heap) says.
+3. The [displayed source checks](#displayed-source) of a drawing change.
+4. A wanted change of output: X3 parent pairs for the changed cases, with a
+   list of each differing state, as before.
+
+The stack audit, the port gate, image size and static RAM do not change.
+A change in a file that other screen families use also selects their cases
+as before. Run a row that differs once more. If it differs again, reproduce
+it with an X3 parent pair before you attribute it. A join and the batch
+tier do not change: the batch tier runs the step cases on the emulator with
+paired heap.
+
 | Tier | Who and when | Checks |
 | --- | --- | --- |
-| Unit | The worker on every unit, against the task parent | Formatting, Rust tests, the default host test lane, the `default` build with image size and static RAM, the [port gate](../../scripts/rust_ports/README.md), the stack audit with no ceiling raised, a focused X3 emulator comparison and heap numbers on affected screens. For a change specific to one board family, also build one profile of that family. A unit that changes Rust sources also runs the [feature checks](#feature-checks) of every board. |
+| Unit | The worker on every unit, against the task parent | Formatting, Rust tests, the default host test lane, the `default` build with image size and static RAM, the [port gate](../../scripts/rust_ports/README.md), the stack audit with no ceiling raised, a focused X3 emulator comparison and heap numbers on affected screens. For a change specific to one board family, also build one profile of that family. A unit that changes Rust sources also runs the [feature checks](#feature-checks) of every board. A unit may use [rows proven on the Mac](#rows-proven-on-the-mac) for the output comparison. |
 | Join | The worker that puts several finished units on one branch | Builds, formatting, Rust and host tests, the stack audit, the port gate, the strict ratchet check on the join tip (`python3 scripts/idiom_ratchet.py check`), the [ratchet step check](../../scripts/rust_ports/README.md#moving-rust-code-between-crates) from the previous confirmed step (`python3 scripts/idiom_ratchet.py step BASE HEAD`), which judges each first-parent merge as its own segment, and an emulator comparison only of the screen groups that two or more of its units touch, plus anything a conflict resolution changed |
 | Batch | The coordinator's preparation and integration workers once per integration step, on the stacked commits | All unit checks plus [full static analysis](#code-quality), every board profile in the CI matrix, device_control, the [comparison image](#comparison-image) with its port gate and its stack audit, and [step cases](#case-selection) with paired heap. Run `python3 scripts/check_cached_build.py` once per step. Qualify the full set before release or RC. Run the [mutation lane](#code-quality) when a unit of the step changes an owner that it tests or a sensitivity harness, and once before a release or RC. |
 
@@ -394,6 +425,8 @@ real transfers for changed service flows and ordered effects for persistence.
 Keep explicit card cases. Report a source line for every reduced dimension.
 For a drawing change on a C3 board also run the
 [displayed source checks](#displayed-source).
+A case with a [row proven on the Mac](#rows-proven-on-the-mac) may use
+that row for its output comparison.
 
 **Before a move.** A unit that moves code into another function, file,
 crate or language first shows which cases execute the lines that it will

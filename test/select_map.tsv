@@ -114,7 +114,6 @@ rust/crates/xp-core/src/ota.rs	ota_policy_oracle	621b4ac5b, 7678f6e0f
 rust/crates/xp-core/src/page/	folder:test/chapter_html_slim_parser	9918fc557, ae818bc83
 rust/crates/xp-core/src/page/	folder:test/package_golden	5db3c2ab8, 9918fc557
 rust/crates/xp-core/src/sdfont/	folder:test/sdfont_diff	3dd43a321, 401507abe
-rust/crates/xp-core/src/sdfont/	folder:test/sdfont_pool_diff	401507abe, 888f6cb1f
 rust/crates/xp-core/src/sdfont/	folder:test/static_loans	repair 88a78eb5e
 rust/crates/xp-core/src/section/	folder:test/end_oracle	repair 7cb526695
 rust/crates/xp-core/src/strip.rs	PageGolden	07859e6d8, 8429b8d57
@@ -392,7 +391,6 @@ rust/crates/xp-ui/src/tests.rs	reader_prepaint_input	repair e59ad8df2
 rust/crates/xp-ui/src/tests.rs	ui_runtime_cpp_goldens	3876cd7c7, c0ca73504
 rust/crates/xp-ui/src/tests/pages.rs	stack_routes	repair 4495c5416
 rust/crates/xp-ui/src/text_settings/	folder:test/chapter_html_slim_parser	9440ef4c6, 97419d3fc
-rust/crates/xp-ui/src/text_settings/	folder:test/text_settings	9440ef4c6, 97419d3fc
 rust/crates/xp-ui/src/text_settings/	folder:test/ui_catalog	repair a4e53ca97
 rust/crates/xp-ui/src/updates/	folder:test/ui_catalog	35e35e67f, 4097067f3, repair b0bc2cbcb
 rust/crates/xp-ui/src/updates/	folder:test/ui_updates	247fa41e7, 35e35e67f, 4097067f3, 82909b80b, repair b0bc2cbcb, c0ca73504
@@ -434,7 +432,6 @@ scripts/rust_speed.py	SdGlyphLists	35e35e67f, 97419d3fc
 scripts/rust_speed.py	stack_routes	repair 4495c5416
 src/CrossPointSettings.cpp	folder:test/end_oracle	repair 7cb526695
 src/CrossPointSettings.cpp	folder:test/settings_store	0e89b1bc2, 547548c78, 6aeb40405, 97419d3fc
-src/CrossPointSettings.cpp	folder:test/text_settings	6aeb40405, 97419d3fc
 src/CrossPointSettings.h	folder:test/end_oracle	repair 7cb526695
 src/CrossPointState.cpp	folder:test/settings_store	547548c78, 6aeb40405
 src/OpdsBrowserStores.cpp	folder:test/settings_store	674988d06, 6aeb40405

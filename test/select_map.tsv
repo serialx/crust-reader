@@ -70,6 +70,7 @@ rust/crates/crust-sim/	stack_routes	repair 4495c5416
 rust/crates/crust-sim/edges.c	reader_screenshot	X74 screenshot clock and feedback evidence
 rust/crates/crust-sim/edges.c	shipping_x3_output	READ72A busy samples for the shipping probe
 rust/crates/crust-sim/reader_sets.py	reader_sets	SEAL74 sparse cards and recorded output
+rust/crates/crust-sim/recording_root.py	reader_sets	GEN74 recording tools for pinned Reader sets
 rust/crates/crust-sim/settings_run.py	reader_screenshot	X74 screenshot clock and feedback evidence
 rust/crates/crust-sim/shot_clock.py	reader_screenshot	X74 screenshot clock and feedback evidence
 rust/crates/crust-sim/slice.py	reader_screenshot	X74 screenshot clock and feedback evidence

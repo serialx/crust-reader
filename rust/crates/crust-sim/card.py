@@ -5,9 +5,11 @@ import struct
 import sys
 import zlib
 
+from recording_root import ROOT
+
 HERE = Path(__file__).resolve().parent
 CASE = HERE / "x3-o0-d0-boot"
-sys.path.insert(0, str(HERE.parents[2] / "test/ui_screens"))
+sys.path.insert(0, str(ROOT / "test/ui_screens"))
 from lane_kit.B.E.fat35 import image_files
 
 SETTINGS = "/.crosspoint/settings.json"

@@ -3,7 +3,8 @@ import argparse
 from pathlib import Path
 import sys
 
-ROOT = Path(__file__).resolve().parents[3]
+from recording_root import ROOT
+
 sys.path.insert(0, str(ROOT / "test/reference"))
 import importlib.util
 import recording

@@ -149,12 +149,97 @@ class ReaderResults(unittest.TestCase):
             name = command[-1]
             return sets.subprocess.CompletedProcess(command, 0, f"{name} complete\n{name}\t1\t1\n")
 
-        with patch.object(sets.subprocess, "run", side_effect=replay), redirect_stdout(io.StringIO()):
+        with patch.dict(sets.SETS, read72a=(*sets.SETS["read72a"][:3], None)), \
+                patch.object(sets.subprocess, "run", side_effect=replay), redirect_stdout(io.StringIO()):
             sets.run(self.root, "tools", "build", 1)
             self.results.write_text(self.results.read_text().replace("\t1\t1", "\t1\t2", 1))
             with self.assertRaisesRegex(ValueError, self.rows[0]):
                 sets.run(self.root, "tools", "build", 1)
 
+    def test_revision_must_be_a_local_ancestor(self):
+        for code, reason in ((128, "missing recording revision"), (1, "not an ancestor")):
+            with self.subTest(code=code), patch.object(sets.subprocess, "run") as git:
+                git.return_value.returncode = code
+                with self.assertRaisesRegex(ValueError, reason) as failure:
+                    sets.run(self.root, "tools", "build", 1)
+                self.assertIn(sets.X74, str(failure.exception))
+                git.assert_called_once_with(
+                    ["git", "-C", sets.CHECKOUT, "--no-lazy-fetch", "merge-base", "--is-ancestor",
+                     sets.X74, "HEAD"], stderr=sets.subprocess.DEVNULL)
+
+    def test_pinned_replay(self):
+        # Supply a tiny archive instead of relying on the history of the CI checkout.
+        # Run real Python partitions with the candidate's ledger and a fixture receipt.
+        checkout = self.root.parent / "candidate"
+        sim = checkout / "rust/crates/crust-sim"
+        sim.mkdir(parents=True)
+        for module in ("ledger.py", "recording_root.py"):
+            (sim / module).write_bytes(Path(sets.__file__).with_name(module).read_bytes())
+        runner = sim / "files_run.py"
+        runner.write_text("""import sys
+import ledger
+ledger.recording.check_source()
+name = sys.argv[-1]
+print(name, "complete")
+print(name, 1, 1, sep="\\t")
+""")
+        source = self.root.parent / "fixture"
+        reference = source / "test/reference"
+        reference.mkdir(parents=True)
+        (reference / "reference.py").touch()
+        (reference / "recording.py").write_text("""from pathlib import Path
+import sys
+sys.path.insert(0, str(Path(__file__).parents[1] / "ui_screens"))
+import receipts
+definitions = None
+def check_source():
+    if receipts.read != 1:
+        raise ValueError("stale receipt source receipts.py")
+""")
+        ui = source / "test/ui_screens"
+        ui.mkdir()
+        for module in ("guard_pair.py", "stored_card.py"):
+            (ui / module).touch()
+        (ui / "capture.py").write_text("sha = None")
+        receipt = ui / "receipts.py"
+        receipt.write_text("read = 1")
+        (source / "scripts").mkdir()
+        directories = []
+        execute = sets.subprocess.run
+
+        def fixture(command, **kwargs):
+            if command[0] != "git":
+                return execute(command, **kwargs)
+            if "archive" in command:
+                self.assertEqual(command[-3:], [sets.X74, "test", "scripts"])
+                output = command[command.index("--output") + 1]
+                directories.append(output.parent)
+                return execute(["tar", "-cf", output, "-C", source, "test", "scripts"])
+            return sets.subprocess.CompletedProcess(command, 0)
+
+        with patch.object(sets, "__file__", str(sim / "reader_sets.py")), \
+                patch.object(sets.subprocess, "run", side_effect=fixture), redirect_stdout(io.StringIO()):
+            sets.run(self.root, "tools", "build", 1)
+            self.assertEqual(len(directories), 1)
+            self.assertFalse(directories[0].exists())
+            receipt.write_text("read = 2")
+            with self.assertRaisesRegex(ValueError, "stale receipt source receipts.py"):
+                sets.run(self.root, "tools", "build", 1)
+            runner.write_text("raise RuntimeError('candidate runner')")
+            with self.assertRaisesRegex(ValueError, "candidate runner"):
+                sets.run(self.root, "tools", "build", 1)
+            self.assertEqual(len(directories), 3)
+            self.assertFalse(any(path.exists() for path in directories))
+
+    def test_unpinned_uses_checkout(self):
+        def stale(command, **kwargs):
+            self.assertEqual(kwargs["env"]["CRUST_SIM_RECORDING_ROOT"], str(sets.CHECKOUT))
+            return sets.subprocess.CompletedProcess(command, 1, "", "stale receipt source receipts.py")
+
+        with patch.dict(sets.SETS, read72a=(*sets.SETS["read72a"][:3], None)), \
+                patch.object(sets.subprocess, "run", side_effect=stale):
+            with self.assertRaisesRegex(ValueError, "stale receipt source receipts.py\nread72a needs a generation"):
+                sets.run(self.root, "tools", "build", 1)
 
 if __name__ == "__main__":
     unittest.main()

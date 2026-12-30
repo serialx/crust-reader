@@ -45,56 +45,53 @@ lib/ZipFile/	folder:test/ui_catalog	repair a4e53ca97
 lib/hal/	PageGolden	07859e6d8, f40edbc73
 lib/hal/	PageGoldenHistoricalImagePaths	07859e6d8, f40edbc73
 lib/miniz/src/MinizConfig.h	folder:test/inflate_stream	754b6a3a1, bdc9fe544
-rust/crates/crust-app/src/scene.rs	simple_screen_stack_parent	repair 4495c5416
-rust/crates/crust-app/src/settings_widgets.rs	simple_screen_stack_parent	repair 4495c5416
+rust/crates/crust-app/src/scene.rs	stack_routes	repair 4495c5416
+rust/crates/crust-app/src/settings_widgets.rs	stack_routes	repair 4495c5416
 rust/crates/crust-app/src/settings_widgets/	folder:test/settings_border	247fa41e7, d049a715e
-rust/crates/crust-app/src/settings_widgets/	replay_ownership_h1	247fa41e7, 97419d3fc, d049a715e
-rust/crates/crust-app/src/settings_widgets/	simple_screen_stack_parent	repair 4495c5416
-rust/crates/crust-app/src/settings_widgets/root/	simple_screen_stack_parent	repair 4495c5416
-rust/crates/crust-platform/src/display_storage.rs	simple_screen_stack_parent	repair 4495c5416
-rust/crates/crust-platform/src/host.rs	simple_screen_stack_parent	repair 4495c5416
-rust/crates/crust-settings/src/buttons.rs	simple_screen_stack_parent	repair 4495c5416
-rust/crates/crust-settings/src/clock.rs	simple_screen_stack_parent	repair 4495c5416
+rust/crates/crust-app/src/settings_widgets/	stack_routes	repair 4495c5416
+rust/crates/crust-app/src/settings_widgets/root/	stack_routes	repair 4495c5416
+rust/crates/crust-platform/src/display_storage.rs	stack_routes	repair 4495c5416
+rust/crates/crust-platform/src/host.rs	stack_routes	repair 4495c5416
+rust/crates/crust-settings/src/buttons.rs	stack_routes	repair 4495c5416
+rust/crates/crust-settings/src/clock.rs	stack_routes	repair 4495c5416
 rust/crates/crust-settings/src/clock/	folder:test/settings_port	62184cd81, 97419d3fc
 rust/crates/crust-settings/src/clock/	folder:test/static_loans	62184cd81, 97419d3fc
-rust/crates/crust-settings/src/clock/	simple_screen_stack_parent	repair 4495c5416
-rust/crates/crust-settings/src/ids.rs	simple_screen_stack_parent	repair 4495c5416
-rust/crates/crust-settings/src/menu.rs	simple_screen_stack_parent	repair 4495c5416
-rust/crates/crust-settings/src/screen.rs	simple_screen_stack_parent	repair 4495c5416
-rust/crates/crust-settings/src/section.rs	simple_screen_stack_parent	repair 4495c5416
-rust/crates/crust-settings/src/section/	simple_screen_stack_parent	repair 4495c5416
-rust/crates/crust-settings/src/state.rs	simple_screen_stack_parent	repair 4495c5416
-rust/crates/crust-settings/src/store/	simple_screen_stack_parent	repair 4495c5416
-rust/crates/crust-settings/src/text.rs	simple_screen_stack_parent	repair 4495c5416
+rust/crates/crust-settings/src/clock/	stack_routes	repair 4495c5416
+rust/crates/crust-settings/src/ids.rs	stack_routes	repair 4495c5416
+rust/crates/crust-settings/src/menu.rs	stack_routes	repair 4495c5416
+rust/crates/crust-settings/src/screen.rs	stack_routes	repair 4495c5416
+rust/crates/crust-settings/src/section.rs	stack_routes	repair 4495c5416
+rust/crates/crust-settings/src/section/	stack_routes	repair 4495c5416
+rust/crates/crust-settings/src/state.rs	stack_routes	repair 4495c5416
+rust/crates/crust-settings/src/store/	stack_routes	repair 4495c5416
+rust/crates/crust-settings/src/text.rs	stack_routes	repair 4495c5416
 rust/crates/crust-sim/	folder:test/files1	6ee2b6a73, cef180be2, df8a79728
-rust/crates/crust-sim/	replay_ownership_h1	97419d3fc, df8a79728
-rust/crates/crust-sim/	simple_screen_stack_parent	repair 4495c5416
+rust/crates/crust-sim/	stack_routes	repair 4495c5416
 rust/crates/crust-sim/native/	folder:test/files1	6ee2b6a73, cef180be2, df8a79728
-rust/crates/crust-sim/native/	replay_ownership_h1	97419d3fc, df8a79728
-rust/crates/crust-sim/native/	simple_screen_stack_parent	repair 4495c5416
-rust/crates/crust-sim/native/include/Arduino.h	simple_screen_stack_parent	repair 4495c5416
-rust/crates/crust-sim/native/include/EInkDisplay.h	simple_screen_stack_parent	repair 4495c5416
-rust/crates/crust-sim/native/include/HalMemory.h	simple_screen_stack_parent	repair 4495c5416
-rust/crates/crust-sim/native/include/Logging.h	simple_screen_stack_parent	repair 4495c5416
-rust/crates/crust-sim/native/include/MemoryManager.h	simple_screen_stack_parent	repair 4495c5416
-rust/crates/crust-sim/native/include/Print.h	simple_screen_stack_parent	repair 4495c5416
-rust/crates/crust-sim/native/include/SPI.h	simple_screen_stack_parent	repair 4495c5416
-rust/crates/crust-sim/native/include/WString.h	simple_screen_stack_parent	repair 4495c5416
-rust/crates/crust-sim/native/include/WiFi.h	simple_screen_stack_parent	repair 4495c5416
-rust/crates/crust-sim/native/include/common/	simple_screen_stack_parent	repair 4495c5416
-rust/crates/crust-sim/native/include/driver/	simple_screen_stack_parent	repair 4495c5416
-rust/crates/crust-sim/native/include/esp_heap_caps.h	simple_screen_stack_parent	repair 4495c5416
-rust/crates/crust-sim/native/include/esp_intr_alloc.h	simple_screen_stack_parent	repair 4495c5416
-rust/crates/crust-sim/native/include/esp_mac.h	simple_screen_stack_parent	repair 4495c5416
-rust/crates/crust-sim/native/include/esp_memory_utils.h	simple_screen_stack_parent	repair 4495c5416
-rust/crates/crust-sim/native/include/esp_pm.h	simple_screen_stack_parent	repair 4495c5416
-rust/crates/crust-sim/native/include/esp_rom_sys.h	simple_screen_stack_parent	repair 4495c5416
-rust/crates/crust-sim/native/include/esp_sntp.h	simple_screen_stack_parent	repair 4495c5416
-rust/crates/crust-sim/native/include/esp_wifi.h	simple_screen_stack_parent	repair 4495c5416
-rust/crates/crust-sim/native/include/freertos/	simple_screen_stack_parent	repair 4495c5416
-rust/crates/crust-sim/native/include/miniz.h	simple_screen_stack_parent	repair 4495c5416
-rust/crates/crust-sim/native/include/sdkconfig.h	simple_screen_stack_parent	repair 4495c5416
-rust/crates/crust-sim/src/main.rs	simple_screen_stack_parent	repair 4495c5416
+rust/crates/crust-sim/native/	stack_routes	repair 4495c5416
+rust/crates/crust-sim/native/include/Arduino.h	stack_routes	repair 4495c5416
+rust/crates/crust-sim/native/include/EInkDisplay.h	stack_routes	repair 4495c5416
+rust/crates/crust-sim/native/include/HalMemory.h	stack_routes	repair 4495c5416
+rust/crates/crust-sim/native/include/Logging.h	stack_routes	repair 4495c5416
+rust/crates/crust-sim/native/include/MemoryManager.h	stack_routes	repair 4495c5416
+rust/crates/crust-sim/native/include/Print.h	stack_routes	repair 4495c5416
+rust/crates/crust-sim/native/include/SPI.h	stack_routes	repair 4495c5416
+rust/crates/crust-sim/native/include/WString.h	stack_routes	repair 4495c5416
+rust/crates/crust-sim/native/include/WiFi.h	stack_routes	repair 4495c5416
+rust/crates/crust-sim/native/include/common/	stack_routes	repair 4495c5416
+rust/crates/crust-sim/native/include/driver/	stack_routes	repair 4495c5416
+rust/crates/crust-sim/native/include/esp_heap_caps.h	stack_routes	repair 4495c5416
+rust/crates/crust-sim/native/include/esp_intr_alloc.h	stack_routes	repair 4495c5416
+rust/crates/crust-sim/native/include/esp_mac.h	stack_routes	repair 4495c5416
+rust/crates/crust-sim/native/include/esp_memory_utils.h	stack_routes	repair 4495c5416
+rust/crates/crust-sim/native/include/esp_pm.h	stack_routes	repair 4495c5416
+rust/crates/crust-sim/native/include/esp_rom_sys.h	stack_routes	repair 4495c5416
+rust/crates/crust-sim/native/include/esp_sntp.h	stack_routes	repair 4495c5416
+rust/crates/crust-sim/native/include/esp_wifi.h	stack_routes	repair 4495c5416
+rust/crates/crust-sim/native/include/freertos/	stack_routes	repair 4495c5416
+rust/crates/crust-sim/native/include/miniz.h	stack_routes	repair 4495c5416
+rust/crates/crust-sim/native/include/sdkconfig.h	stack_routes	repair 4495c5416
+rust/crates/crust-sim/src/main.rs	stack_routes	repair 4495c5416
 rust/crates/xp-core/	folder:test/i18n_oracle	9440ef4c6, c00500522
 rust/crates/xp-core/	folder:test/ui_catalog	repair a4e53ca97
 rust/crates/xp-core/src/assets/	folder:test/dlg_legacy	83eae3a58, dd4f861fb
@@ -121,7 +118,6 @@ rust/crates/xp-core/src/sdfont/	folder:test/sdfont_pool_diff	401507abe, 888f6cb1
 rust/crates/xp-core/src/sdfont/	folder:test/static_loans	repair 88a78eb5e
 rust/crates/xp-core/src/section/	folder:test/end_oracle	repair 7cb526695
 rust/crates/xp-core/src/strip.rs	PageGolden	07859e6d8, 8429b8d57
-rust/crates/xp-core/src/strip.rs	PageGoldenComparator	07859e6d8, 8429b8d57
 rust/crates/xp-core/src/sync/	folder:test/reader_document_id	1fd25c6b7, 93d6af979
 rust/crates/xp-core/src/sync/	reader_input_oracle	5db3c2ab8, 93d6af979
 rust/crates/xp-display/include/xp_display.h	display_retained_abi	2de14e650, 3418218d3, b9b4cb67e
@@ -147,11 +143,11 @@ rust/crates/xp-ffi/include/xp_files_physical.h	folder:test/end_oracle	repair 7cb
 rust/crates/xp-ffi/include/xp_files_physical.h	folder:test/files1	a20534e01, a7013ffaf, cef180be2
 rust/crates/xp-ffi/include/xp_font_registry.h	folder:test/settings_table	0d5002d58, 97419d3fc
 rust/crates/xp-ffi/include/xp_font_registry.h	folder:test/vector_font	0d5002d58, 97419d3fc, bebddf031
-rust/crates/xp-ffi/include/xp_font_registry.h	simple_screen_stack_parent	repair 4495c5416
+rust/crates/xp-ffi/include/xp_font_registry.h	stack_routes	repair 4495c5416
 rust/crates/xp-ffi/include/xp_ota.h	ota_policy_abi	621b4ac5b, 7678f6e0f
 rust/crates/xp-ffi/include/xp_plugin_physical.h	folder:test/web_wire	637de1cfd, ba85ef0c3
 rust/crates/xp-ffi/include/xp_settings.h	folder:test/home1	97419d3fc, e3aed8395
-rust/crates/xp-ffi/include/xp_settings.h	simple_screen_stack_parent	repair 4495c5416
+rust/crates/xp-ffi/include/xp_settings.h	stack_routes	repair 4495c5416
 rust/crates/xp-ffi/include/xp_sleep_sync.h	folder:test/sync_golden	24fad2566, 7e144c4f9
 rust/crates/xp-ffi/include/xp_sync_exchange.h	folder:test/sync_golden	24fad2566, 7e144c4f9
 rust/crates/xp-ffi/include/xp_ui_boot.h	folder:test/ui_catalog	repair a4e53ca97
@@ -200,15 +196,13 @@ rust/crates/xp-ffi/src/app/epub/book_owner/protection/	reader_protection_name_ha
 rust/crates/xp-ffi/src/app/epub/children/selection_render/	folder:test/clipping_sync	a55ba8cd8, d552fa843
 rust/crates/xp-ffi/src/app/epub/children/selection_render/	selection_directory_loan	a55ba8cd8, d552fa843
 rust/crates/xp-ffi/src/app/epub/children/selection_render/	ui_screens	repair 2c0fc9748
-rust/crates/xp-ffi/src/app/epub/children/text/	simple_screen_stack_parent	repair 4495c5416
-rust/crates/xp-ffi/src/app/epub/children/text/view/	replay_ownership_h1	04d0435df, 97419d3fc
+rust/crates/xp-ffi/src/app/epub/children/text/	stack_routes	repair 4495c5416
 rust/crates/xp-ffi/src/app/epub/children/text/view/	replay_ownership_settings_lists	04d0435df, 97419d3fc
-rust/crates/xp-ffi/src/app/epub/children/text/view/	simple_screen_stack_parent	repair 4495c5416
+rust/crates/xp-ffi/src/app/epub/children/text/view/	stack_routes	repair 4495c5416
 rust/crates/xp-ffi/src/app/epub/loop_owner.rs	reader_loop_oracle	miss of UP69B, added after the held-out reading
 rust/crates/xp-ffi/src/app/epub/loop_owner.rs	reader_loop_oracle_release	miss of UP69B, added after the held-out reading
 rust/crates/xp-ffi/src/app/epub/option_popup/	folder:test/dictionary_ui	97419d3fc, b8d5b94ee
-rust/crates/xp-ffi/src/app/epub/option_popup/	replay_ownership_h1	04d0435df, 97419d3fc
-rust/crates/xp-ffi/src/app/epub/option_popup/	simple_screen_stack_parent	repair 4495c5416
+rust/crates/xp-ffi/src/app/epub/option_popup/	stack_routes	repair 4495c5416
 rust/crates/xp-ffi/src/app/epub/progress_mapping/	reader_book_render	5db3c2ab8, 6f921fd39
 rust/crates/xp-ffi/src/app/epub/progress_mapping/	reader_book_render_release	5db3c2ab8, 6f921fd39
 rust/crates/xp-ffi/src/app/epub/render_resources/	reader_book_render	5db3c2ab8, 6f921fd39
@@ -226,7 +220,6 @@ rust/crates/xp-ffi/src/app/files/	folder:test/files1	a1c7fc6fc, a20534e01, a7013
 rust/crates/xp-ffi/src/app/files/	folder:test/files_border	a1c7fc6fc, cef180be2
 rust/crates/xp-ffi/src/app/files/device/	folder:test/end_oracle	repair 7cb526695
 rust/crates/xp-ffi/src/app/files/device/	folder:test/files1	a20534e01, a7013ffaf, cef180be2, df8a79728
-rust/crates/xp-ffi/src/app/files/device/	replay_ownership_h1	23fd3a0a4, df8a79728
 rust/crates/xp-ffi/src/app/frontlight.rs	folder:test/reader_children	35e35e67f, 76ac38449
 rust/crates/xp-ffi/src/app/frontlight.rs	folder:test/static_loans	repair 88a78eb5e
 rust/crates/xp-ffi/src/app/frontlight.rs	folder:test/ui_utility	35e35e67f, 76ac38449
@@ -235,7 +228,7 @@ rust/crates/xp-ffi/src/app/hints.rs	DrawFacts	07eaf0615, 35e35e67f
 rust/crates/xp-ffi/src/app/hints.rs	folder:test/static_loans	repair 88a78eb5e
 rust/crates/xp-ffi/src/app/home.rs	folder:test/ui_settings	5db3c2ab8, 97419d3fc
 rust/crates/xp-ffi/src/app/home/	folder:test/ui_settings	5db3c2ab8, 97419d3fc
-rust/crates/xp-ffi/src/app/home/	simple_screen_stack_parent	repair 4495c5416
+rust/crates/xp-ffi/src/app/home/	stack_routes	repair 4495c5416
 rust/crates/xp-ffi/src/app/home_books.rs	folder:test/end_oracle	repair 7cb526695
 rust/crates/xp-ffi/src/app/home_platform.rs	folder:test/end_oracle	repair 7cb526695
 rust/crates/xp-ffi/src/app/home_platform/	folder:test/end_oracle	repair 7cb526695
@@ -247,40 +240,35 @@ rust/crates/xp-ffi/src/app/library_list.rs	folder:test/home1	23fd3a0a4, 7ee540a0
 rust/crates/xp-ffi/src/app/library_list/	folder:test/bookn	5bf0ee12d, 7ee540a04
 rust/crates/xp-ffi/src/app/library_list/	folder:test/home1	23fd3a0a4, 7ee540a04
 rust/crates/xp-ffi/src/app/library_list/session/	folder:test/files1	7ee540a04, df8a79728
-rust/crates/xp-ffi/src/app/library_list/session/	replay_ownership_h1	05ad0c2d2, 23fd3a0a4, df8a79728
 rust/crates/xp-ffi/src/app/mod.rs	folder:test/home1	97419d3fc, cf70b83e9
 rust/crates/xp-ffi/src/app/mod.rs	folder:test/ui_settings	43afe9229, 5db3c2ab8, 97419d3fc, cf70b83e9
-rust/crates/xp-ffi/src/app/network_modes/	replay_ownership_h1	247fa41e7, c2fbce657
 rust/crates/xp-ffi/src/app/network_modes/	replay_ownership_settings_lists	247fa41e7, c2fbce657
 rust/crates/xp-ffi/src/app/popup.rs	folder:test/home1	97419d3fc, cf70b83e9
 rust/crates/xp-ffi/src/app/popup.rs	folder:test/reader_persistence	97419d3fc, cf70b83e9
 rust/crates/xp-ffi/src/app/resources.rs	folder:test/static_loans	repair 88a78eb5e
 rust/crates/xp-ffi/src/app/scene/	folder:test/dictionary_ui	97419d3fc, e39fff1b0
-rust/crates/xp-ffi/src/app/scene/	replay_ownership_h1	07eaf0615, 247fa41e7, 97419d3fc
-rust/crates/xp-ffi/src/app/scene/	simple_screen_stack_parent	repair 4495c5416
+rust/crates/xp-ffi/src/app/scene/	stack_routes	repair 4495c5416
 rust/crates/xp-ffi/src/app/session_name.rs	folder:test/ui_settings	5db3c2ab8, 97419d3fc
 rust/crates/xp-ffi/src/app/settings.rs	folder:test/static_loans	247fa41e7, 97419d3fc
-rust/crates/xp-ffi/src/app/settings.rs	replay_ownership_h1	247fa41e7, 97419d3fc, c2fbce657, d049a715e
 rust/crates/xp-ffi/src/app/settings/	folder:test/reader_children	76ac38449, 93d6af979
 rust/crates/xp-ffi/src/app/settings/	folder:test/ui_settings	247fa41e7, 43afe9229, 76ac38449, 97419d3fc
-rust/crates/xp-ffi/src/app/settings/	simple_screen_stack_parent	repair 4495c5416
+rust/crates/xp-ffi/src/app/settings/	stack_routes	repair 4495c5416
 rust/crates/xp-ffi/src/app/settings/painted/	folder:test/static_loans	247fa41e7, 97419d3fc
 rust/crates/xp-ffi/src/app/settings/painted/	folder:test/ui_settings	247fa41e7, 97419d3fc
-rust/crates/xp-ffi/src/app/settings/painted/	simple_screen_stack_parent	repair 4495c5416
+rust/crates/xp-ffi/src/app/settings/painted/	stack_routes	repair 4495c5416
 rust/crates/xp-ffi/src/app/settings/section/	folder:test/settings_port	76ac38449, 97419d3fc
 rust/crates/xp-ffi/src/app/settings/section/	folder:test/ui_settings	247fa41e7, 5db3c2ab8, 76ac38449, 97419d3fc
-rust/crates/xp-ffi/src/app/settings/section/	simple_screen_stack_parent	repair 4495c5416
+rust/crates/xp-ffi/src/app/settings/section/	stack_routes	repair 4495c5416
 rust/crates/xp-ffi/src/app/settings/section/clock/	folder:test/settings_port	76ac38449, 97419d3fc
 rust/crates/xp-ffi/src/app/settings/section/clock/	folder:test/ui_settings	247fa41e7, 76ac38449, 97419d3fc
-rust/crates/xp-ffi/src/app/settings/section/clock/	simple_screen_stack_parent	repair 4495c5416
+rust/crates/xp-ffi/src/app/settings/section/clock/	stack_routes	repair 4495c5416
 rust/crates/xp-ffi/src/app/startup/replay/	folder:test/ui_network	97419d3fc, c2fbce657
-rust/crates/xp-ffi/src/app/startup/replay/	replay_ownership_h1	97419d3fc, c2fbce657
-rust/crates/xp-ffi/src/app/startup/replay/	simple_screen_stack_parent	repair 4495c5416
+rust/crates/xp-ffi/src/app/startup/replay/	stack_routes	repair 4495c5416
 rust/crates/xp-ffi/src/app/status_glyphs.rs	folder:test/static_loans	repair 88a78eb5e
 rust/crates/xp-ffi/src/app/transfer.rs	folder:test/web_wire	6aeb40405, b39bec613
 rust/crates/xp-ffi/src/app/transfer.rs	rust_ports	5db3c2ab8, b39bec613
-rust/crates/xp-ffi/src/app/transfer/	simple_screen_stack_parent	repair 0adb49010
-rust/crates/xp-ffi/src/app/transfer/paint/	simple_screen_stack_parent	repair 0adb49010
+rust/crates/xp-ffi/src/app/transfer/	stack_routes	repair 0adb49010
+rust/crates/xp-ffi/src/app/transfer/paint/	stack_routes	repair 0adb49010
 rust/crates/xp-ffi/src/app/updates/	folder:test/static_loans	247fa41e7, 62184cd81, repair 88a78eb5e
 rust/crates/xp-ffi/src/app/updates/	folder:test/ui_settings	247fa41e7, 43afe9229, 5db3c2ab8, 76ac38449, cf70b83e9
 rust/crates/xp-ffi/src/app/updates/	folder:test/ui_updates	247fa41e7, 35e35e67f, 62184cd81, c3fea3b0d, cf70b83e9, d3b7a60f0, ed7d6166b
@@ -331,7 +319,6 @@ rust/crates/xp-ffi/src/ota.rs	ota_policy_oracle	621b4ac5b, 7678f6e0f
 rust/crates/xp-ffi/src/page.rs	folder:test/chapter_html_slim_parser	9918fc557, ae818bc83
 rust/crates/xp-ffi/src/page.rs	folder:test/page_codec_diff	4989b7547, 9918fc557
 rust/crates/xp-ffi/src/page_render.rs	PageGolden	07859e6d8, 8429b8d57
-rust/crates/xp-ffi/src/page_render.rs	PageGoldenComparator	07859e6d8, 8429b8d57
 rust/crates/xp-ffi/src/para.rs	folder:test/ui_catalog	repair a4e53ca97
 rust/crates/xp-ffi/src/plugin.rs	folder:test/web_wire	637de1cfd, ba85ef0c3
 rust/crates/xp-ffi/src/plugin/catalog/	ui_screens	repair 2c0fc9748
@@ -343,9 +330,8 @@ rust/crates/xp-ffi/src/sdfont.rs	folder:test/vector_font	0d5002d58, fc6c2b1b1
 rust/crates/xp-ffi/src/settings.rs	folder:test/settings_store	547548c78, 674988d06, 6aeb40405, e3aed8395
 rust/crates/xp-ffi/src/settings/	folder:test/reader_persistence	23fd3a0a4, 97419d3fc, cf70b83e9, e3aed8395, f4e58d501
 rust/crates/xp-ffi/src/settings/	folder:test/settings_store	23fd3a0a4, 674988d06, 6aeb40405, 76ac38449, 97419d3fc, d47ab3b07, e3aed8395
-rust/crates/xp-ffi/src/settings/	simple_screen_stack_parent	repair 4495c5416
+rust/crates/xp-ffi/src/settings/	stack_routes	repair 4495c5416
 rust/crates/xp-ffi/src/strip_state.rs	PageGolden	07859e6d8, 8429b8d57
-rust/crates/xp-ffi/src/strip_state.rs	PageGoldenComparator	07859e6d8, 8429b8d57
 rust/crates/xp-ffi/src/sync.rs	folder:test/sync_extensions	1fd25c6b7, 24fad2566
 rust/crates/xp-ffi/src/sync.rs	folder:test/sync_golden	24fad2566, ba6860d85, d47ab3b07
 rust/crates/xp-ffi/src/sync/	folder:test/reader_document_id	1fd25c6b7, 24fad2566, 7e144c4f9
@@ -367,13 +353,13 @@ rust/crates/xp-ffi/src/web/	folder:test/ui_settings	5db3c2ab8, 97419d3fc
 rust/crates/xp-ffi/src/web/	folder:test/web_server	31d5cd463, 6d28f06c3, 97419d3fc, c36edd3d1, c48534c21, d708e1d71, dc21f50f0
 rust/crates/xp-ffi/src/web/server/	folder:test/settings_store	23fd3a0a4, 6aeb40405, 97419d3fc, d47ab3b07
 rust/crates/xp-ffi/src/web/server/	folder:test/web_wire	23fd3a0a4, 6aeb40405, 7d65fdba8, b39bec613, ba85ef0c3
-rust/crates/xp-ffi/src/web/server/	simple_screen_stack_parent	repair 4495c5416
+rust/crates/xp-ffi/src/web/server/	stack_routes	repair 4495c5416
 rust/crates/xp-ffi/src/web_jobs/	folder:test/web_jobs	386e3c451, fc9671c13
 rust/crates/xp-ffi/src/web_jobs/	folder:test/web_server	b16ff3f20, fc9671c13
 rust/crates/xp-ffi/tests/font_owner_binding.rs	folder:test/ui_network	97419d3fc, fc9671c13
 rust/crates/xp-ffi/tests/font_owner_binding.rs	folder:test/web_server	97419d3fc, fc9671c13
-rust/crates/xp-ffi/tests/font_owner_binding.rs	simple_screen_stack_parent	repair 4495c5416
-rust/crates/xp-ffi/tests/support/	simple_screen_stack_parent	repair 4495c5416
+rust/crates/xp-ffi/tests/font_owner_binding.rs	stack_routes	repair 4495c5416
+rust/crates/xp-ffi/tests/support/	stack_routes	repair 4495c5416
 rust/crates/xp-ui/src/boot/	folder:test/ui_catalog	repair a4e53ca97
 rust/crates/xp-ui/src/catalog/	folder:test/ui_catalog	35e35e67f, 68a371815, repair a4e53ca97
 rust/crates/xp-ui/src/catalog/	folder:test/ui_network	a24c0da05, c0ca73504
@@ -401,10 +387,10 @@ rust/crates/xp-ui/src/settings/	folder:test/ui_catalog	68a371815, repair a4e53ca
 rust/crates/xp-ui/src/settings/	folder:test/ui_network	223fcf373, 97419d3fc, c0ca73504
 rust/crates/xp-ui/src/settings/	folder:test/ui_settings	1c5a26996, 223fcf373, 247fa41e7, 5db3c2ab8, 76ac38449, 97419d3fc, f7b0ca389
 rust/crates/xp-ui/src/settings/root/	folder:test/ui_settings	5db3c2ab8, 97419d3fc
-rust/crates/xp-ui/src/settings/root/	simple_screen_stack_parent	repair 4495c5416
+rust/crates/xp-ui/src/settings/root/	stack_routes	repair 4495c5416
 rust/crates/xp-ui/src/tests.rs	reader_prepaint_input	repair e59ad8df2
 rust/crates/xp-ui/src/tests.rs	ui_runtime_cpp_goldens	3876cd7c7, c0ca73504
-rust/crates/xp-ui/src/tests/pages.rs	simple_screen_stack_parent	repair 4495c5416
+rust/crates/xp-ui/src/tests/pages.rs	stack_routes	repair 4495c5416
 rust/crates/xp-ui/src/text_settings/	folder:test/chapter_html_slim_parser	9440ef4c6, 97419d3fc
 rust/crates/xp-ui/src/text_settings/	folder:test/text_settings	9440ef4c6, 97419d3fc
 rust/crates/xp-ui/src/text_settings/	folder:test/ui_catalog	repair a4e53ca97
@@ -413,40 +399,39 @@ rust/crates/xp-ui/src/updates/	folder:test/ui_updates	247fa41e7, 35e35e67f, 4097
 rust/crates/xp-ui/src/utility/	folder:test/static_loans	repair 88a78eb5e
 rust/crates/xp-ui/src/utility/	folder:test/ui_utility	35e35e67f, 987b63793
 rust/crates/xp-ui/src/utility/owner/	folder:test/ui_settings	5db3c2ab8, 97419d3fc
-rust/crates/xp-ui/src/utility/owner/	simple_screen_stack_parent	repair 4495c5416
+rust/crates/xp-ui/src/utility/owner/	stack_routes	repair 4495c5416
 rust/crates/xp-ui/src/utility/view/	folder:test/static_loans	repair 88a78eb5e
 rust/test/	folder:test/home1	23fd3a0a4, 7ee540a04
 rust/test/	replay_ownership_details	23fd3a0a4, 7ee540a04
 rust/test/dictionary_engine/	folder:test/dictionary_engine	b386c63ba, c1cb7373b
 rust/test/dictionary_engine/	folder:test/html_to_plain_text	b386c63ba, c1cb7373b
-rust/test/xp-ffi/tests/settings_codec.rs	simple_screen_stack_parent	repair 4495c5416
-rust/test/xp-ffi/tests/settings_geometry.rs	simple_screen_stack_parent	repair 4495c5416
+rust/test/xp-ffi/tests/settings_codec.rs	stack_routes	repair 4495c5416
+rust/test/xp-ffi/tests/settings_geometry.rs	stack_routes	repair 4495c5416
 rust/test/xp-ffi/tests/settings_lists.rs	folder:test/settings_port	62184cd81, 97419d3fc
 rust/test/xp-ffi/tests/settings_lists.rs	folder:test/static_loans	247fa41e7, 62184cd81, 97419d3fc
-rust/test/xp-ffi/tests/settings_lists.rs	simple_screen_stack_parent	repair 4495c5416
-rust/test/xp-ffi/tests/settings_live.rs	simple_screen_stack_parent	repair 4495c5416
+rust/test/xp-ffi/tests/settings_lists.rs	stack_routes	repair 4495c5416
+rust/test/xp-ffi/tests/settings_live.rs	stack_routes	repair 4495c5416
 rust/test/xp-ffi/tests/settings_root.rs	folder:test/settings_border	247fa41e7, d049a715e
-rust/test/xp-ffi/tests/settings_root.rs	replay_ownership_h1	247fa41e7, 97419d3fc, d049a715e
-rust/test/xp-ffi/tests/settings_root.rs	simple_screen_stack_parent	repair 4495c5416
-rust/test/xp-ffi/tests/settings_schema.rs	simple_screen_stack_parent	repair 4495c5416
-rust/test/xp-ffi/tests/settings_subtitles.rs	simple_screen_stack_parent	repair 4495c5416
-rust/test/xp-ffi/tests/settings_text.rs	simple_screen_stack_parent	repair 4495c5416
-rust/test/xp-ffi/tests/settings_visits.rs	simple_screen_stack_parent	repair 4495c5416
-scripts/border_budget.py	simple_screen_stack_parent	repair 4495c5416
+rust/test/xp-ffi/tests/settings_root.rs	stack_routes	repair 4495c5416
+rust/test/xp-ffi/tests/settings_schema.rs	stack_routes	repair 4495c5416
+rust/test/xp-ffi/tests/settings_subtitles.rs	stack_routes	repair 4495c5416
+rust/test/xp-ffi/tests/settings_text.rs	stack_routes	repair 4495c5416
+rust/test/xp-ffi/tests/settings_visits.rs	stack_routes	repair 4495c5416
+scripts/border_budget.py	stack_routes	repair 4495c5416
 scripts/build_rust.py	display_retained_abi	2de14e650, 3418218d3
 scripts/build_rust.py	display_ultrachip_abi	2de14e650, 3418218d3
-scripts/gate_store.py	simple_screen_stack_parent	repair 4495c5416
+scripts/gate_store.py	stack_routes	repair 4495c5416
 scripts/gen_i18n.py	folder:test/ui_catalog	repair a4e53ca97
 scripts/idiom_ratchet.py	folder:test/ui_settings	247fa41e7, 5db3c2ab8, cf70b83e9
 scripts/idiom_ratchet.py	folder:test/ui_updates	247fa41e7, 35e35e67f, cf70b83e9
-scripts/idiom_ratchet.py	simple_screen_stack_parent	repair 4495c5416
+scripts/idiom_ratchet.py	stack_routes	repair 4495c5416
 scripts/reader_chain_guard.py	folder:test/end_oracle	repair 7cb526695
 scripts/release_slot.py	folder:test/end_oracle	repair 7cb526695
 scripts/rust_display_features.py	display_retained_abi	2de14e650, 3418218d3
 scripts/rust_display_features.py	display_trace_extended	07859e6d8, 5598bbec2
 scripts/rust_speed.py	HomeListBands	35e35e67f, 97419d3fc
 scripts/rust_speed.py	SdGlyphLists	35e35e67f, 97419d3fc
-scripts/rust_speed.py	simple_screen_stack_parent	repair 4495c5416
+scripts/rust_speed.py	stack_routes	repair 4495c5416
 src/CrossPointSettings.cpp	folder:test/end_oracle	repair 7cb526695
 src/CrossPointSettings.cpp	folder:test/settings_store	0e89b1bc2, 547548c78, 6aeb40405, 97419d3fc
 src/CrossPointSettings.cpp	folder:test/text_settings	6aeb40405, 97419d3fc
@@ -465,7 +450,7 @@ src/SettingsBoard.cpp	folder:test/settings_store	76ac38449, 97419d3fc
 src/WifiCredentialStore.cpp	folder:test/settings_store	547548c78, 6aeb40405, e3aed8395
 src/activities/boot_sleep/	folder:test/dictionary_ui	2a65242ae, 97419d3fc
 src/activities/boot_sleep/	replay_ownership_settings_lists	2a65242ae, 97419d3fc, c2fbce657
-src/activities/boot_sleep/	simple_screen_stack_parent	repair 4495c5416
+src/activities/boot_sleep/	stack_routes	repair 4495c5416
 src/activities/browser/	folder:test/reader_document_id	b39bec613, c2fbce657
 src/activities/browser/	folder:test/ui_network	a24c0da05, c2fbce657
 src/activities/browser/	ui_screens	repair 2c0fc9748
@@ -483,13 +468,10 @@ src/activities/settings/	folder:test/ui_catalog	repair a4e53ca97
 src/activities/settings/	folder:test/ui_settings	1c5a26996, 76ac38449, 97419d3fc, cf70b83e9, f7b0ca389
 src/activities/util/	folder:test/ui_settings	76ac38449, bd7216f43, cf70b83e9
 src/activities/util/	folder:test/ui_updates	repair b0bc2cbcb, cf70b83e9
-src/activities/util/	replay_ownership_h1	07eaf0615, 23fd3a0a4, cf70b83e9
 src/components/	folder:test/ui_catalog	68a371815, repair a4e53ca97
 src/components/	replay_ownership_dialog	05ad0c2d2, 07eaf0615, f4d33191f
-src/components/	replay_ownership_h1	05ad0c2d2, 07eaf0615, cf70b83e9
 src/components/themes/	DrawCursor	07eaf0615, cf70b83e9
 src/components/themes/	folder:test/ui_catalog	repair a4e53ca97
-src/components/themes/	replay_ownership_h1	05ad0c2d2, 07eaf0615, cf70b83e9
 src/components/themes/lyra/	DrawCursor	07eaf0615, cf70b83e9
 src/components/themes/lyra/	DrawFacts	07eaf0615, cf70b83e9
 src/components/themes/lyra/	folder:test/ui_catalog	repair a4e53ca97

@@ -91,8 +91,8 @@ Use a clean checkout of the revision under test, the
 [toolchain setup](../../docs/contributing/rust.md#toolchain-and-offline-setup)
 and the CI dependencies, including QRCode and libc++
 (`.github/workflows/ci.yml:26`, `.github/workflows/ci.yml:94`,
-`.github/workflows/ci.yml:248`, `.github/workflows/ci.yml:287`,
-`.github/workflows/ci.yml:301`).
+`.github/workflows/ci.yml:270`, `.github/workflows/ci.yml:315`,
+`.github/workflows/ci.yml:354`).
 Run from the repository root with clang-format 21 on PATH. Another major
 version can format differently: report the version you used.
 
@@ -756,6 +756,17 @@ Inspect current matrices under `.github/workflows/` before claiming board
 coverage. Preserve pinned core/packages and patches. Release/RC board-specific
 asset naming must agree with OTA discovery. Fix existing CI failures affecting
 the change before handoff.
+
+CI builds the release image (`gh_release`) on Linux in every run and checks
+its size budget and its stack bounds. When that check or the check of
+`default` fails, the run keeps the image, the ELF, the map and the audit
+output as an artifact named `audit-failure-…` for 30 days. A unit that
+changes a file under `.github/` names the run that proves each change: a run
+of the changed commands on Linux, and a named run on GitHub for conditions,
+artifacts and runners. After a release, download the `elf-map-…` artifacts
+of the release run within their 90 days, check the SHA-256 of each ELF
+against bytes 0xb0 to 0xcf of its published file, and keep the files with
+the release record.
 
 ## Serial Monitor Options
 

@@ -41,7 +41,10 @@ and [stable workflow](../../.github/workflows/release.yml#L4).
    On publication, **Compile Release** builds firmware for all ten boards
    from the tag and attaches each file and `LICENSE`. If a board fails to
    build, the run fails and names the board. The workflow still attaches
-   the other files. To fill in missing files on a published stable release,
+   the other files. The run keeps `firmware.elf` and `firmware.map` of each
+   board for 90 days as the artifact `elf-map-<tag>-<board>`. If keeping them
+   fails, that job fails and its file is attached all the same.
+   To fill in missing files on a published stable release,
    run **Compile Release** manually with its tag. It never replaces a file.
    Verify the tag and build, then check for ten `crust-<tag>-<board>.bin`
    files and `LICENSE`. See [update behaviour](../crust-differences.md#updates).

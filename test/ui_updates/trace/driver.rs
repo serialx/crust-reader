@@ -248,10 +248,29 @@ impl Screen {
                 self.replay();
                 self.frame();
             }
-            b"delete" | b"delete-error" => {
+            b"ttf-folder" | b"ttf-loose" => {
+                // Select the family even when Update all precedes it.
+                self.activate(self.catalogue().rows(font::FAMILIES) - 1);
+            }
+            b"ttf-update-all" => self.activate(0),
+            b"delete" | b"delete-error" | b"delete-loose" | b"delete-retry" => {
                 self.activate(2);
                 self.delete(false);
                 self.frame();
+                if scenario(b"delete-loose") {
+                    self.activate(2);
+                } else if scenario(b"delete-retry") {
+                    let input = Input {
+                        released: xp_ui::model::CONFIRM,
+                        ..Input::default()
+                    };
+                    let count = self.catalogue().families.len() as i32;
+                    let effect = self.model.with(|m| {
+                        assert!(m.update(input, 0, count, false));
+                        mem::take(&mut m.pending).0
+                    });
+                    self.action(effect.action, effect.value);
+                }
             }
             b"paced" | b"wrapped" | b"back" | b"home" | b"failed" => self.activate(0),
             b"progress-replay" | b"download" | b"update" | b"get-error" | b"dir-error"

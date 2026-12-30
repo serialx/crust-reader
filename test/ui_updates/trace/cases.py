@@ -38,6 +38,9 @@ def manifest(case):
     if case in ('paced', 'wrapped', 'back', 'home', 'failed'):
         families = [family('Absent', part('one', 1024), part('two', 512)) if case == 'paced'
                     else family('Absent', part('one', 1024))]
+    if case in ('ttf-folder', 'ttf-loose', 'ttf-update-all'):
+        vector = family('Installed', part('missing', 1024))
+        families = [vector, families[2]] if case == 'ttf-update-all' else [vector]
     if case == 'bad-fill':
         del families[-1]['files'][-1]['crc32']
     return json.dumps(dict(version=2 if case == 'bad-version' else 1, baseUrl='https://example.org/',

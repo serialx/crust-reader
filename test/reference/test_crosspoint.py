@@ -111,6 +111,19 @@ class Profile(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'requires grid'):
             cp.record('x3-o0-d0-general-t4', None, None, None, None)
 
+    def test_capture_image_digest(self):
+        image = Path(__file__)
+        with self.assertRaisesRegex(ValueError, 'expected BIN SHA-256'):
+            cp.check_image(image, {}, '0' * 64)
+        digest = cp.capture.sha(image)
+        identity = {}
+        for key in ('cli', 'qemu', 'wire_plugin'):
+            identity[key] = str(image)
+            identity[key + '_sha256'] = digest
+        with patch.object(cp.rec, 'emulator', return_value={}), \
+                patch.object(cp.rec, 'EMULATOR', cp.rec.digest(cp.rec.encode({}))):
+            cp.check_image(image, identity, digest)
+
     def test_physical_refresh_without_sdk_or_heap(self):
         with tempfile.TemporaryDirectory() as temp:
             case = Path(temp)

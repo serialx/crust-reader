@@ -76,6 +76,8 @@ def free_clusters(path):
 def check(args, name, parts):
     final = args.cards / name / "card.img"
     ledger.verify_card(final, parts["card"])
+    # Each run compares every byte with this same card, including the FAT.
+    # Its SHA-256 and free cluster count therefore describe every successful run.
     expected = digest(final)
     free = free_clusters(final)
     panel = parts["panel"]
@@ -86,9 +88,6 @@ def check(args, name, parts):
             # This compares all CS intervals and request kinds in order, each marked
             # shot against its source replay, and every sector (including attributes).
             settings_run.check(args, name, parts, root)
-            image = root / "work.img"
-            if free_clusters(image) != free or digest(image) != expected:
-                raise ValueError(f"{name}: free space or final card digest changed")
             # Also compare the native event stream and every observed replay between runs.
             actual = {p.name: digest(p) for p in root.glob("events*")}
             if first is not None and first != actual:

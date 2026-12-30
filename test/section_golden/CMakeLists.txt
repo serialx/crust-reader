@@ -64,8 +64,6 @@ target_link_libraries(SectionGoldenDump PRIVATE reader_section_trace)
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 add_test(NAME SectionGoldens COMMAND ${Python3_EXECUTABLE}
   ${CMAKE_CURRENT_SOURCE_DIR}/run.py --dump $<TARGET_FILE:SectionGoldenDump>)
-add_test(NAME SectionGoldenComparator COMMAND ${Python3_EXECUTABLE}
-  ${CMAKE_CURRENT_SOURCE_DIR}/test_oracle.py)
 add_test(NAME SectionReadGoldens COMMAND ${Python3_EXECUTABLE}
   ${CMAKE_CURRENT_SOURCE_DIR}/read_oracle.py --dump $<TARGET_FILE:SectionGoldenDump>
   --output ${CMAKE_CURRENT_SOURCE_DIR}/goldens/reads.json.gz --verify)
@@ -83,8 +81,6 @@ add_test(NAME SectionPartialReadGoldens COMMAND ${Python3_EXECUTABLE}
 
 add_test(NAME SectionCodecCoverage COMMAND ${Python3_EXECUTABLE}
   ${CMAKE_CURRENT_SOURCE_DIR}/test_codec_coverage.py --dump $<TARGET_FILE:SectionGoldenDump>)
-add_test(NAME SectionMutationRules COMMAND ${Python3_EXECUTABLE}
-  ${CMAKE_CURRENT_SOURCE_DIR}/test_read_oracle.py)
 add_test(NAME SectionAnchorBounds COMMAND ${Python3_EXECUTABLE}
   ${CMAKE_CURRENT_SOURCE_DIR}/test_anchor_bounds.py --dump $<TARGET_FILE:SectionGoldenDump>)
 

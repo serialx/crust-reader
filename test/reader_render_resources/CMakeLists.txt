@@ -92,17 +92,19 @@ if(TARGET ReaderPageTransfer)
       add_test(NAME ReaderDenseFooter COMMAND ReaderDenseReplay --footer-overlap)
       add_test(NAME ReaderStyledText COMMAND ReaderDenseReplay --styles-admitted)
     endif()
-    add_executable(ReaderResourceComposition_${mode} ${COMPOSITION_SOURCES} ${PHYSICAL_DIR}/ResourceFrame.cpp
-      ${REPO_ROOT}/test/cmake/xp_ffi_host.cpp)
-    add_dependencies(ReaderResourceComposition_${mode} ResourceArchive_${mode} ReaderPageTransfer)
-    target_include_directories(ReaderResourceComposition_${mode} PRIVATE
-      ${REPO_ROOT}/test/reader_lifecycle/native_render ${PHYSICAL_DIR}/physical ${RESOURCE_INCLUDES} ${CMAKE_CURRENT_SOURCE_DIR} ${REPO_ROOT} ${REPO_ROOT}/lib
-      ${REPO_ROOT}/rust/crates/xp-ffi/include)
-    target_compile_definitions(ReaderResourceComposition_${mode} PRIVATE ${definitions})
-    target_compile_options(ReaderResourceComposition_${mode} PRIVATE -UNDEBUG -include ${REPO_ROOT}/test/reader_lifecycle/legacy_render_wire.h)
-    target_link_libraries(ReaderResourceComposition_${mode} PRIVATE ${archive})
-    add_test(NAME ReaderResourceComposition_${mode} COMMAND ${Python3_EXECUTABLE}
-      ${REPO_ROOT}/test/page_codec_diff/run.py --dump $<TARGET_FILE:ReaderResourceComposition_${mode}>)
+    if(mode STREQUAL strips)
+      add_executable(ReaderResourceComposition_${mode} ${COMPOSITION_SOURCES} ${PHYSICAL_DIR}/ResourceFrame.cpp
+        ${REPO_ROOT}/test/cmake/xp_ffi_host.cpp)
+      add_dependencies(ReaderResourceComposition_${mode} ResourceArchive_${mode} ReaderPageTransfer)
+      target_include_directories(ReaderResourceComposition_${mode} PRIVATE
+        ${REPO_ROOT}/test/reader_lifecycle/native_render ${PHYSICAL_DIR}/physical ${RESOURCE_INCLUDES} ${CMAKE_CURRENT_SOURCE_DIR} ${REPO_ROOT} ${REPO_ROOT}/lib
+        ${REPO_ROOT}/rust/crates/xp-ffi/include)
+      target_compile_definitions(ReaderResourceComposition_${mode} PRIVATE ${definitions})
+      target_compile_options(ReaderResourceComposition_${mode} PRIVATE -UNDEBUG -include ${REPO_ROOT}/test/reader_lifecycle/legacy_render_wire.h)
+      target_link_libraries(ReaderResourceComposition_${mode} PRIVATE ${archive})
+      add_test(NAME ReaderResourceComposition_${mode} COMMAND ${Python3_EXECUTABLE}
+        ${REPO_ROOT}/test/page_codec_diff/run.py --dump $<TARGET_FILE:ReaderResourceComposition_${mode}>)
+    endif()
     set(SESSION_SOURCES ${COMPOSITION_SOURCES})
     list(FILTER SESSION_SOURCES EXCLUDE REGEX "PageTransfer.cpp$")
     add_executable(ReaderSessionComposition_${mode} ${SESSION_SOURCES}

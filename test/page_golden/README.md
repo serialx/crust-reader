@@ -20,7 +20,7 @@ ctest --test-dir build/page-golden --output-on-failure
 
 The standalone build needs CMake, Python 3.9+, the repository Rust toolchain,
 and a C++20 compiler. It needs neither PlatformIO nor image decoder downloads.
-The full host suite registers `PageGolden` and `PageGoldenComparator` as well.
+The full host suite also registers `PageGolden`.
 Use a different build/work directory for concurrent runs.
 
 `capture` refuses if tracked production `lib/`, `src/`, `rust/` or the SDK differ

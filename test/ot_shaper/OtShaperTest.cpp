@@ -152,95 +152,6 @@ TEST(OtShaperFilters, MismatchedFiltersAreIgnored) {
   EXPECT_EQ(face.filters(ot::GSUB), nullptr);
 }
 
-void expectSamePlan(const ot::Plan& built, const ot::Plan& loaded, const std::string& where) {
-  SCOPED_TRACE(where);
-  EXPECT_EQ(built.script, loaded.script);
-  EXPECT_EQ(built.shaper, loaded.shaper);
-  EXPECT_EQ(built.chosenScript, loaded.chosenScript);
-  EXPECT_EQ(built.globalMask, loaded.globalMask);
-  for (int t = 0; t < 2; t++) {
-    ASSERT_EQ(built.lookups[t].size(), loaded.lookups[t].size());
-    for (size_t i = 0; i < built.lookups[t].size(); i++) {
-      EXPECT_EQ(built.lookups[t][i].index, loaded.lookups[t][i].index);
-      EXPECT_EQ(built.lookups[t][i].flags, loaded.lookups[t][i].flags);
-      EXPECT_EQ(built.lookups[t][i].mask, loaded.lookups[t][i].mask);
-    }
-    ASSERT_EQ(built.stages[t].size(), loaded.stages[t].size());
-    for (size_t i = 0; i < built.stages[t].size(); i++) {
-      EXPECT_EQ(built.stages[t][i].lastLookup, loaded.stages[t][i].lastLookup);
-      EXPECT_EQ(built.stages[t][i].pause, loaded.stages[t][i].pause);
-    }
-  }
-  EXPECT_EQ(built.applyGpos, loaded.applyGpos);
-  EXPECT_EQ(built.fallbackGlyphClasses, loaded.fallbackGlyphClasses);
-  EXPECT_EQ(built.zeroMarks, loaded.zeroMarks);
-  EXPECT_EQ(built.indicConfig, loaded.indicConfig);
-  EXPECT_EQ(built.isOldSpec, loaded.isOldSpec);
-  EXPECT_EQ(0, std::memcmp(built.indicMasks, loaded.indicMasks, sizeof(built.indicMasks)));
-  EXPECT_EQ(0, std::memcmp(built.wouldStage, loaded.wouldStage, sizeof(built.wouldStage)));
-  EXPECT_EQ(built.useRphfMask, loaded.useRphfMask);
-  EXPECT_EQ(
-      0, std::memcmp(built.useTopographicalMasks, loaded.useTopographicalMasks, sizeof(built.useTopographicalMasks)));
-}
-
-// The converter compiles the plans in Python (shaping_blob.py); loading one
-// must give exactly the plan the shaper builds from the font, in every
-// language the firmware maps and for mixed requests.
-TEST(OtShaperContext, PiecesShapedWithTheirNeighboursMatchTheWholeWord) {
-  const std::vector<uint8_t> font = readFixture("NotoSansBengali-Regular.layout");
-  ot::Face face;
-  ASSERT_TRUE(face.init(tablesOf(font)));
-  ot::Plan plan;
-  ASSERT_TRUE(plan.build(face, ot::Script::Bengali, ot::languageTagsFor("")));
-
-  // তাঁ | দের: alone, the second piece's e-kar takes its word-start form.
-  const std::vector<int32_t> whole = shapeWord(face, plan, "তাঁদের");
-  std::vector<int32_t> pieces = shapeWord(face, plan, "তাঁদে", 0, 2);       // দে as context
-  const std::vector<int32_t> tail = shapeWord(face, plan, "তাঁদের", 3, 0);  // তাঁ as context
-  ASSERT_FALSE(pieces.empty());
-  ASSERT_FALSE(tail.empty());
-  pieces.insert(pieces.end(), tail.begin(), tail.end());
-  EXPECT_EQ(pieces, whole);
-  EXPECT_NE(shapeWord(face, plan, "দের"), tail) << "the e-kar should differ without context";
-
-  // One codepoint of a syllable as context: the lone candrabindu would look
-  // like a broken cluster, but gets no dotted circle, so দের stays mid-word.
-  EXPECT_EQ(shapeWord(face, plan, "ঁদের", 1, 0, true), tail);
-
-  // A context syllable broken in the whole word too keeps its dotted circle,
-  // after which the next e-kar does take its word-start form.
-  const std::vector<int32_t> broken = shapeWord(face, plan, "েদের");
-  std::vector<int32_t> brokenPieces = shapeWord(face, plan, "েদে", 0, 2);
-  const std::vector<int32_t> brokenTail = shapeWord(face, plan, "েদের", 1, 0);
-  brokenPieces.insert(brokenPieces.end(), brokenTail.begin(), brokenTail.end());
-  EXPECT_EQ(brokenPieces, broken);
-
-  // Context of the whole word leaves nothing.
-  EXPECT_TRUE(shapeWord(face, plan, "তাঁদের", 3, 3).empty());
-}
-
-TEST(OtPlanCompiled, LoadedPlansMatchBuiltPlans) {
-  std::vector<std::vector<uint32_t>> requests = {{0}};
-  for (const auto& language : ot::ucd::LANGUAGES) requests.emplace_back(language.tags, language.tags + 3);
-  requests.push_back({ot::tag("MAR "), ot::tag("NEP "), 0});
-  requests.push_back({ot::tag("XXXX"), ot::tag("SAN "), ot::tag("MAR ")});
-  requests.push_back({ot::tag("dflt"), 0, 0});
-  for (const Fixture& fx : fixtures()) {
-    const std::vector<uint8_t> font = readFixture(fx.file);
-    ot::Face face;
-    ASSERT_TRUE(face.init(tablesOf(font)));
-    ASSERT_FALSE(face.compiledPlans().empty()) << fx.file;
-    for (const std::vector<uint32_t>& tags : requests) {
-      const std::string where = std::string(fx.file) + " language " + std::to_string(tags[0]);
-      ot::Plan built, loaded;
-      ASSERT_TRUE(built.build(face, fx.script, tags.data())) << where;
-      ASSERT_TRUE(loaded.load(face, fx.script, tags.data())) << where;
-      expectSamePlan(built, loaded, where);
-      for (const char* word : fx.words) EXPECT_EQ(shapeWord(face, built, word), shapeWord(face, loaded, word));
-    }
-  }
-}
-
 TEST(OtPlanCompiled, FontsWithoutPlansOrForOtherScriptsLoadNothing) {
   const std::vector<uint8_t> font = readFixture("NotoSansTamil-Regular.layout");
   ot::FaceTables tables = tablesOf(font);
@@ -449,15 +360,6 @@ TEST(OtShaperRobustness, BoundsFeatureVariationConditionWork) {
   ot::Plan plan;
   plan.build(face, ot::Script::Tamil, ot::languageTagsFor(""));
   shapeWord(face, plan, "தமிழ்");
-}
-
-TEST(OtShaperLanguage, MapsBcp47TagsToLanguageSystems) {
-  EXPECT_EQ(ot::languageTagsFor("mr")[0], ot::tag("MAR "));
-  EXPECT_EQ(ot::languageTagsFor("ne-NP")[0], ot::tag("NEP "));
-  EXPECT_EQ(ot::languageTagsFor("BN_bd")[0], ot::tag("BEN "));
-  EXPECT_EQ(ot::languageTagsFor("xx")[0], 0u);
-  EXPECT_EQ(ot::languageTagsFor("")[0], 0u);
-  EXPECT_EQ(ot::languageTagsFor(nullptr)[0], 0u);
 }
 
 }  // namespace

@@ -7,7 +7,7 @@ shaper with them:
 
 - [`test/shape_diff`](../shape_diff/README.md) compares every result of the two shapers;
 - [`test/font_shaping`](../font_shaping) takes its expected texts from here;
-- `test/ot_shaper`, `test/complex_shaper` and `test/indic_text` compare this copy with HarfBuzz
+- `test/ot_shaper` and `test/complex_shaper` compare this copy with HarfBuzz
   and with fixed results.
 
 `OtShaper/OtUnicodeData.h` and `OtShaper/OtSyllableMachines.h` are generated from HarfBuzz by

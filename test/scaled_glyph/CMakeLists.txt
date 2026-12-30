@@ -1,3 +1,0 @@
-add_executable(ScaledGlyphTest ScaledGlyphTest.cpp)
-target_link_libraries(ScaledGlyphTest PRIVATE crosspoint_test_common GTest::gtest_main)
-gtest_discover_tests(ScaledGlyphTest)

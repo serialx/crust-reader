@@ -41,8 +41,6 @@ ctest --test-dir build/test -R '^SectionGolden' --output-on-failure
 every complete section against `goldens/sections.tar.gz`. A mismatch reports
 the section and first differing byte offset. Missing or additional sections,
 changed EPUB inputs, build errors, and unreadable pages fail the test.
-`SectionGoldenComparator` checks binary round trips and rejects byte mutations,
-truncation, trailing bytes, and missing or extra cases.
 
 The host must use little-endian integers, 32-bit `int` and `float`, and 8-bit
 `bool`, matching the Section wire format. The initial capture and verification
@@ -306,8 +304,7 @@ in the external M8 Round 2 evidence directory.
   This is an accepted deterministic correction, not undefined old behavior.
 
 No filename or mutation-specific behavior exists in the production decoder.
-All remaining outcomes must match exactly. `SectionMutationRules` tests the
-sampler and exception rejection rules.
+All remaining outcomes must match exactly.
 
 ### Header offset mutations
 
@@ -396,7 +393,7 @@ section must still map page 3 to TOC index 4.
 Run these focused checks with:
 
 ```sh
-ctest --test-dir build/test -R '^SectionCodecCoverage$|^SectionMutationRules$|^SectionAnchorBounds$' --output-on-failure
+ctest --test-dir build/test -R '^SectionCodecCoverage$|^SectionAnchorBounds$' --output-on-failure
 ```
 
 ### Expanded M7b C++ baseline

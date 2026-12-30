@@ -195,6 +195,4 @@ inline void applyOver(CssStyle& value, const CssStyle& base) {
   original.applyOver(base);
   value = original;
 }
-constexpr bool allowsBreak(bool continues, bool noSpaceBefore) { return !continues || noSpaceBefore; }
-constexpr bool isJustifiableGap(bool continues, bool stretchable) { return !continues || stretchable; }
 }  // namespace legacy_book_policy

@@ -1128,10 +1128,11 @@ Global `XML_GE` and `XML_CONTEXT_BYTES` firmware flags are unnecessary; the
 Rust parser supplies the fixed GE=0 behavior. The host baseline explicitly
 retains both flags so comparisons use the former firmware configuration.
 
-`test/expat_compat` compiles the unchanged SDK feed, OpenSearch and XML catalog
-parsers against both vendored Expat and the adapter. Its pre-adapter goldens
-compare complete public results, errors and line diagnostics across 30 inputs
-and six chunk schedules. Focused tests cover C++ and Rust allocation failures,
+`test/expat_compat` checks the SDK feed, OpenSearch and XML catalog parsers
+through the adapter. It compares complete public results, errors and line
+diagnostics with pre-adapter goldens across 30 inputs and six chunk schedules.
+The Rust OPDS and catalog comparisons still use vendored Expat.
+Focused tests cover C++ and Rust allocation failures,
 buffer ownership, long writes and callback cancellation.
 
 ## HTTP transfer boundary

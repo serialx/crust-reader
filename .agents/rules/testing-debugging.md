@@ -128,20 +128,25 @@ repair it only if the task card says so.
 <a id="short-rerun"></a>
 **Short rerun.** There is one exception to the last commit. After the
 whole lane ran on a commit of the unit, later commits of that unit need
-only a short rerun if they change nothing but frozen results and test
-inputs: data files under `test/`, such as pictures, digests, golden files
-and lists of pinned values. A changed test program, script or build file,
-or any file outside `test/`, ends the exception: run the whole lane again
-on the last commit. For the short rerun, run every test that failed in
-the whole run and every test that reads a changed file. Find the readers
-by the name of the file and by the name of its folder, in
-`test/CMakeLists.txt` and in the test programs. In the hand-back name the
-commit of the whole run with its number of tests, the later commits, the
-changed files, and each rerun test with its result. This exception
-shortens the default host lane and no other check. It holds for a unit.
-A join and the batch tier run the whole lane on their last commit. The
-accepted cost: a reader that the search did not find fails one step
-later, at the join.
+only a short rerun if they change nothing but test files and the counter
+lock. Test files are the files under `test/`: frozen results and test
+inputs, such as pictures, digests, golden files and lists of pinned
+values, and also test programs and test scripts. The counter lock is
+`scripts/idiom.lock`. A changed build file of the tests (a `CMakeLists.txt`
+or a `.cmake` file), or any other file outside `test/`, ends the exception:
+run the whole lane again on the last commit. For the short rerun, build
+the test tree again. Then run every test that failed in the whole run and
+every test that reads a changed file. Find the readers by the name of the
+file and by the name of its folder, in `test/CMakeLists.txt` and in the
+test programs. A test also reads a changed file when another test file
+includes or imports it: search for the name of that file too, until no new
+reader appears. The readers of the counter lock are the tests that name
+`idiom_ratchet`. In the hand-back name the commit of the whole run with
+its number of tests, the later commits, the changed files, and each rerun
+test with its result. This exception shortens the default host lane and
+no other check. It holds for a unit. A join and the batch tier run the
+whole lane on their last commit. The accepted cost: a reader that the
+search did not find fails one step later, at the join.
 
 The default lane excludes the mutation lane
 (`test/run_host_tests.sh mutation build/test`). Run the mutation lane at

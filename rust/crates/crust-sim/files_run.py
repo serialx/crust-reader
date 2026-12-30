@@ -20,6 +20,7 @@ BROKEN = [f"x3-o0-d{dark}-broken-book{suffix}" for dark in (0, 1)
 PAGES = [f"x3-o0-d{dark}-{group}" for dark in (0, 1) for group in ("reader-stylesheets", "reader-indexing")]
 # A group's configured theme has the bare name in the stock suite.
 READER_THEMES = {
+    "percent": 1, "percent-keypad": 1, "qr": 1,
     "draw-sd-status": 1, "reader": 1, "reader-popups": 1, "reader-status-book": 0,
     "reader-status-chapter": 1, "reader-status-cjk": 3, "reader-status-hidden": 0,
 }
@@ -137,6 +138,25 @@ def page_shades(tools, events, shot, panel, upload=None):
         ledger.first_difference(f"gray mask {command}", expected.tobytes(), mask)
 
 
+def qr_modules(shot, panel):
+    """The QR refresh writes the full monochrome picture to both X3 planes."""
+    from PIL import Image
+
+    with Image.open(shot) as image:
+        if image.size != (528, 792) or set(image.tobytes()) != {16, 239}:
+            raise ValueError("expected a monochrome X3 QR picture")
+        pixels = image.transpose(Image.Transpose.TRANSPOSE).convert("1", dither=0).tobytes()
+    # Each data byte is preceded by its D/C bit. The second plane is the
+    # baseline after the pulse. Both must contain the complete QR modules.
+    tagged = bytearray(b"\x01" * (2 * len(pixels)))
+    tagged[1::2] = pixels
+    plane = recording.panel.transaction(tagged)
+    rows = panel["cs"][-6:]
+    ledger.first_difference("QR commands", ["13", "-", "12", "10", "-", "11"],
+                            [row.split()[0] for row in rows])
+    ledger.first_difference("QR modules", [plane, plane], [rows[1], rows[4]])
+
+
 def reader_shades(tools, events, run, parts):
     """Match each light text page in order, including the page before the menu."""
     from PIL import Image
@@ -146,6 +166,8 @@ def reader_shades(tools, events, run, parts):
     pages = []
     for screen in parts["refresh"]:
         name = screen["id"]
+        if name == "qr":
+            qr_modules(run / "shots/qr.png", panel)
         if name == "reader-page" or name.startswith(("reader-status-", "draw-sd-status-", "sd-font-")):
             pages.append(run / "shots" / (name + ".png"))
     if not gray:

@@ -441,9 +441,8 @@ Before capture record revisions, step number, changed files, affected callers,
 groups, supplements, axes, expected changes and omissions. Use the union of
 both revisions' [coverage maps](../../test/ui_screens/coverage.json), task
 cards and actual consumers, including Rust, generated inputs and callbacks.
-Map indirect and unmapped paths by hand. At the batch tier expand an
-uncertain family fully. If its reach is unknown, run the
-[coverage core set](#coverage-core-set).
+Review indirect and unmapped paths. Record unknown reach and use the
+[coverage core set](#coverage-core-set) at the batch tier.
 No timing cap overrides coverage.
 
 **Unit.** Run all [rows proven on the Mac](#rows-proven-on-the-mac) of
@@ -469,10 +468,10 @@ all affected styles for layout, metrics, fonts and installation. Include
 real transfers for changed service flows and ordered effects for persistence.
 Keep explicit card cases. Report a source line for every reduced dimension.
 
-The batch tier runs every other reachable case once per step on the joined
-image under the step rules below. An unwanted difference can first appear
-there. The coordinator runs the differing cases on each unit's last commit
-to find the unit that made the change. That unit repairs it.
+The batch tier runs the step plan on the joined image. An unwanted
+difference can first appear there. The coordinator runs the differing
+cases on each unit's last commit to find the unit that made the change.
+That unit repairs it.
 
 **Before a move.** A unit that moves code into another function, file,
 crate or language first shows which cases execute the lines that it will
@@ -484,35 +483,39 @@ host test. For a function that nothing executes, add a case or a test in
 a first commit of the unit, or name it in the hand-back with the reason.
 Then move the code. The list after the change stays required at both tiers.
 
-**Step.** Recompute that union on the stack, including joins. Repeat its
-cases, or the core plan below, against the previous confirmed step. Always include the fixed
-[guard actions](../../test/ui_screens/guards.json) and the rotating slice.
-Run the [selector](../../test/ui_screens/README.md#planning-a-step) before
-capture. Record caller additions and the reason that it prints for a core
-or full plan.
+**Step.** Run the [selector](../../test/ui_screens/README.md#planning-a-step)
+against the last confirmed step. Pass the parent's reach table (`--reach`),
+case times (`--costs`) and batch card (`--wanted FILE`, one case ID per line).
+Keep the plan and its diagnostics. Run the [guards](../../test/ui_screens/guards.json),
+core set, lane set, all 33 X3 pairs, wanted cases and recorded witnesses.
+For each changed function take one witness from each group whose records
+show it ran. A supplement family counts as one group. Use planned cases
+first, then the cheapest. Fill to three distinct cases where possible.
 
-- For the timeout actions check the saved minutes after Confirm, starting
-  at 30. Down and Up give 31 and 25 on X3, 25 and 31 on X4. Count both
-  Details and Confirm refreshes on OPDS. When X4 is selected, check automatic
-  XTC restart there for DSLEEP and ordered SD operations even when final files match.
-- Include launch and update variants for affected entries, manifest,
-  cache and recovery paths. For service, session, timing, storage or shared
-  transport changes run the full relevant service supplements, including
-  real loopback, installed plugins and simulated clock sync as applicable.
-- Run the entire cold, warm and wake set for changes to sleep, power,
-  restart, storage, persistence or shared lifetimes. For shared rendering,
-  input, allocator, ABI, SDK, build or harness changes run the coverage core
-  set, and name the groups and families that the change affects most.
-  Include expanded themes for changed style consumers.
-- Use the expanded theme set below. For the remaining stock, theme
-  and supplemental cases take the bucket
-  equal to the integration step number modulo 8. The bucket is the integer
-  SHA-256 of the UTF-8 case name without a newline modulo 8. Use a stable
-  suite prefix for supplements. Without a step number run the full set.
-  Record IDs and actual coverage. Identical inputs, probes, builds, traces
-  and assertions may share a capture. A missing required case is not a pass.
+The batch card lists the wanted changes from the units and the following
+cases. The planner does not add these families by itself.
 
-Expand themes 0 through 4 for keyboard-layers, bookmarks, files, koreader,
+- For sleep, power, restart, storage, persistence or shared lifetimes,
+  include the entire cold, warm and wake set.
+- For service, session, timing, storage or shared transport, include the
+  full relevant service supplements, including real loopback, installed
+  plugins and simulated clock sync as applicable.
+- Include launch and update variants for affected entries, manifest, cache
+  and recovery paths and expanded themes for changed style consumers.
+- Include X4 cases and Calibre bars for X4 changes and shared sleep or panel code.
+
+Every step runs the three gray XTC toast cases on the candidate against
+`plugin_toast.golden.json`. Follow the plan's picture recovery and
+presentation fault hints when those paths change. Record IDs and actual
+coverage. Identical inputs, probes, builds, traces and assertions may
+share a capture. A missing required case is not a pass.
+
+For the timeout actions check the saved minutes after Confirm, starting
+at 30. Down and Up give 31 and 25 on X3, 25 and 31 on X4. Count both
+Details and Confirm refreshes on OPDS. When X4 is selected, check automatic
+XTC restart there for DSLEEP and ordered SD operations even when final files match.
+
+Build the inventory with themes 0 through 4 for keyboard-layers, bookmarks, files, koreader,
 library-search, opds, wifi, wifi-populated, general, display, controls,
 reader-settings, reader-text, library-settings, bluetooth, clock, status-cache,
 fixture-settings-home-button, theme-picker, home-theme-0 through 4,
@@ -521,39 +524,32 @@ fixture-opds-browse and both fixture-frontlight groups. Leave out a case that
 Use supported variants only. Include new families as they are added.
 
 <a id="coverage-core-set"></a>
-**Coverage core set.** When a changed file is shared or its reach is unknown,
-the selector plans a `core` set. A unit uses the plan to find its own cases.
-The batch tier runs the plan. It has the
-guards, the groups that you name with `--review` or `--include`, the rotating
-slice, the [core set](../../test/ui_screens/README.md#coverage-core-set) and the
-[lane cases](../../test/ui_screens/README.md#lane-cases). In its
-recording the core set executes each function that any capture.py case executes
-at least three times (or as often as the matrix does), each 16-byte code block
-at least once, and each group at least once on each board.
+**Coverage core set.** A unit takes its affected screens from the selector's
+`# mapped: GROUP N` notes. The counts add no cases to a step. The maps
+also explain unknown and shared paths.
 
-- **This is weaker than the full matrix.** A fault that needs a rare
-  combination of state and no new code can pass the step and appear only at
-  the release. The supplement families (launch, update, sleep, wake, web and
-  the others) have only the cases of the lane set, which reach each recorded function once.
-  If you do not name a family, only its guards, lane cases and slice run. The
-  selector prints the runner of each case. Do not skip the lane cases. The rules above for service, session,
-  timing, sleep, power and storage changes still apply: name those families.
-- **A changed file's own groups run only in part unless you name them.** The
-  selector prints each mapped group that runs in part, with its number of
-  cases. Name it with `--review` or `--include`, or accept it by name in the
-  hand-back. A change with no shared or unknown file keeps all its mapped groups.
-- The selector refuses a core or lane set that is more than eight steps old or
-  that does not match the case matrix, and a core set that lacks a group on a
-  board. Derive the set again,
-  or force the full matrix with `--full REASON`. Never edit the set by hand.
-- With each core plan, list the functions with a changed source line that no
-  selected case executes (`core_set.py unreached`). “Changed” means a line of
-  `git diff` in the line table of the image, also inlined, not a difference in
-  the machine code. For each one add a case that reaches it, or name it in the
-  hand-back with the reason and its host test. Do this at both tiers.
-- A release and an RC run the full matrix, never the core set.
+In its recording the [core set](../../test/ui_screens/README.md#coverage-core-set)
+covers each function reached by capture.py in at least three cases (or as
+many as the matrix has), each 16-byte code block reached at least once,
+and each group on each supported board. The [lane cases](../../test/ui_screens/README.md#lane-cases)
+reach each recorded supplement function at least once. The selector refuses
+either set if older than eight steps or out of date with the matrix, and a
+core set missing a group on a board. Derive the sets again from the last
+qualified release's recordings. Never edit them by hand.
 
-**Before release or RC.** Select with `--full`. Run the complete stock matrix,
+A step runs about a third of the X3 inventory. A fault in unchanged code
+that needs a combination of states absent from the plan can pass the step
+and appear only at release qualification.
+
+Check the plan's `# unreached:` lines. After capture run `core_set.py unreached`
+on the candidate at both tiers. List each function with a changed source
+line that no planned case executes. Count lines of `git diff` in the image's
+line table, including inlined code, even when machine code matches.
+Add a case that reaches each such function or name it in the hand-back
+with the reason and its host test.
+
+**Before release or RC.** Select the full matrix with `--full REASON`.
+Run the complete stock matrix,
 expanded theme families and all launch, update, sleep, restart, failure and service
 supplements on X3 in both polarities with paired heap.
 Include every supplement used since the last qualification. Compare with

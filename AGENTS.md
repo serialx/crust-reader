@@ -111,9 +111,9 @@ change specific to one board family, also build one profile of that family.
 Run [the unit's own cases](.agents/rules/testing-debugging.md#case-selection)
 against the parent on X3, with paired heap on each. Use the task card,
 [coverage map](test/ui_screens/coverage.json) and caller review.
-Once per step the join runs the whole default host lane and the batch
-tier runs every other reachable case on the joined image. Repeat the
-whole lane at the batch tier only if the commit changed.
+Once per step the join runs the whole default host lane. The batch tier
+runs the step plan on the joined image. Repeat the whole lane at the
+batch tier only if the commit changed.
 Record what was deferred and why.
 The unit tier ends here. A unit with a coordinator does not build
 device_control or the comparison profile and does not run their gates.
@@ -145,13 +145,12 @@ CI matrix, device_control, the comparison port gate and the
 heap. Run `python3 scripts/check_cached_build.py` once per step.
 Run the mutation lane when a unit of the step changes an owner that it
 tests or a sensitivity harness, and once before each release or RC.
-Compare with the previous confirmed step. If a shared file changed,
-these cases are the coverage core set and not the full matrix. This check
-is weaker, also for the changed files' own groups: name those groups or
-accept them in the hand-back. List the functions with a changed source line that
-no case executes, and add a case or name them in the hand-back. Before each release
-or RC, also run the full matrix (`--full`) as qualification against the
-previous qualified release.
+Compare with the previous confirmed step. Run the guards, core set, lane
+set, all paired cases, the batch card's wanted cases and recorded witnesses.
+For each changed function that no case executes, add a case or name the
+function, reason and host test in the hand-back. A step covers about a
+third of the X3 inventory. Before each release or RC run the full matrix
+(`--full REASON`) against the previous qualified release.
 For an unwanted screen difference the coordinator runs the differing cases
 on each unit's last commit to find the unit that must repair it. Bisect
 other differences to find the unit and hold or repair it. Confirm the step only when the batch tier passes.

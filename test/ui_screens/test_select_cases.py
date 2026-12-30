@@ -172,6 +172,14 @@ class SelectionTests(unittest.TestCase):
         with patch.object(sys, 'argv', ['select_cases.py', 'HEAD', 'HEAD', str(STEP),
                                         '--machines', 'x3', 'x4']), redirect_stdout(out):
             plan.main()
+        self.assertEqual(out.getvalue().splitlines()[-3:], [
+            '# After a change of picture decoding, the pixel cache or a dictionary screen: '
+            'picture_recovery.py --machines x3 x4',
+            '# After a change of a page kept for a popup, screenshot feedback or sleep: '
+            'presentation_faults.py --machines x3 x4',
+            '# In every step also run on the candidate: plugin_toast.py --machines x3 x4 '
+            '--cases sleep-xtc-gray sleep-xtc-gray-font sleep-xtc-gray-full',
+        ])
         script, left, seen = None, 0, {}
         for line in out.getvalue().splitlines():
             if line.startswith('# runner: '):
@@ -187,6 +195,20 @@ class SelectionTests(unittest.TestCase):
                              ('web/x3-transfer-abort-chunk', 'guard_pair.py'), ('wake/x3-o0-d0-vcom0', plan.KIT),
                              ('x3-o0-d0-files', 'capture.py')]:
             self.assertEqual(plan.runner(name), script)
+
+    def test_mapped_groups_report_inventory_without_changing_sections(self):
+        def output(groups):
+            out = io.StringIO()
+            with patch.object(sys, 'argv', ['select_cases.py', 'HEAD', 'HEAD', str(STEP)]), \
+                    patch.object(plan, 'git', side_effect=lambda cmd, *_: 'f\0' if cmd == 'diff' else 'HEAD'), \
+                    patch.object(plan, 'coverage', return_value={'f': groups}), redirect_stdout(out):
+                plan.main()
+            return out.getvalue().split('[guard]')
+
+        notes, sections = output(['files', 'clock', 'sleep-png-x4'])
+        self.assertEqual([line for line in notes.splitlines() if line.startswith('# mapped:')],
+                         [f'# mapped: {g} {len(core_set.on(self.index[g], ["x3"]))}' for g in ('clock', 'files')])
+        self.assertEqual(sections, output([])[1])
 
     def test_group_without_an_x3_case_is_reported(self):
         maps = [{'f': ['sleep-png-x4', 'files']}, {}]

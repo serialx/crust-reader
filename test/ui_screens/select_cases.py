@@ -326,7 +326,7 @@ def cover(hits, seconds, groups, held):
 
 
 def explain(changed, maps, index, machines, revisions, notes):
-    """Report unknown paths, stale mappings and groups on other machines."""
+    """Report unknown paths, stale mappings and group sizes on the planned machines."""
     mapped = set()
     reasons = []
     if None in maps:
@@ -354,7 +354,9 @@ def explain(changed, maps, index, machines, revisions, notes):
     if shared:
         reasons.append('shared inputs: ' + json.dumps(shared))
     for group in sorted(mapped):
-        if not index[group]:
+        if index[group]:
+            notes.append(f'mapped: {group} {len(index[group])}')
+        else:
             notes.append(f'changed file, no case on {" ".join(machines)}: {group}')
     return ', '.join(reasons) or 'step'
 
@@ -482,6 +484,12 @@ def main():
         if 'x3' in args.machines:
             print('# X3 SD font supplement:', args.sd_ui or 'use --sd-ui FILE for the release list')
         print('# Release supplements: picture_recovery.py, presentation_faults.py and plugin_toast.py')
+        return
+    option = [] if args.machines == DEFAULT_MACHINES else ['--machines', *args.machines]
+    print('# After a change of picture decoding, the pixel cache or a dictionary screen: picture_recovery.py', *option)
+    print('# After a change of a page kept for a popup, screenshot feedback or sleep: presentation_faults.py', *option)
+    toasts = sorted({name.split('-all-')[0] for name in json.loads((HERE / 'plugin_toast.golden.json').read_text())})
+    print('# In every step also run on the candidate: plugin_toast.py', *option, '--cases', *toasts)
 
 
 if __name__ == '__main__':

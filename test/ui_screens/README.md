@@ -434,9 +434,13 @@ The parent records can miss new functions, lines and paths.
 Source changes need REACH and COSTS. For a data or script change without
 a reach table the selector reports the gap and keeps the fixed sections.
 Maps from both revisions and the planning checkout explain unknown or
-shared paths. They add no cases. The full matrix runs before each release
-or RC with `--full REASON`. Its `reachable` section includes every inventory
-case outside the guards. Reconcile results against the plan.
+shared paths. Each `# mapped: GROUP N` note gives the number of cases in
+that group on the planned machines. A group with no case there gets a
+separate note. These notes add no cases.
+
+The full matrix runs before each release or RC with `--full REASON`.
+Its `reachable` section includes every inventory case outside the guards.
+Reconcile results against the plan.
 
 The base sections and full inventory default to X3. Use `--machines x3 x4`
 for both. The card and recorded witnesses can add individual X4 and bar
@@ -1334,8 +1338,9 @@ memory there, so they must also match `plugin_toast.golden.json`: the refreshes,
 the ordered panel bytes and the last picture. A lost toast, a toast on a white
 page or a white sleep screen fails the run. After an intended change of these
 pictures, look at the frames and run the cases again with `--update-golden`.
-Run them at qualification and in a unit that changes XTC pages, messages,
-sleep or the memory that Wi-Fi leaves.
+`select_cases.py` names them in the last line of each plan. Run them at every
+step, and in a unit that changes XTC pages, messages, sleep or the memory that
+Wi-Fi leaves:
 
 ```sh
 python3 test/ui_screens/plugin_toast.py --build .pio/ui/ui_oracle \

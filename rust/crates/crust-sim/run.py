@@ -159,7 +159,7 @@ def main():
     build = ROOT / "build/test"
     libraries = sys.argv[2:] or [build / "libshipping_card.a", build / "sdfat_names/libshipping_sdfat.a"]
     archive = out / host / "release/libxp_ffi.a"
-    objects = kit.build(out, keys)
+    objects = kit.build(out, keys, Path(libraries[0]).parent)
     objects.append(keyboard.build(kit, kit.board_flags(out / "packed", keys), out, archive))
     binary = link(out, archive, libraries, objects)
     keyboard.check(binary)

@@ -20,12 +20,13 @@ BROKEN = [f"x3-o0-d{dark}-broken-book{suffix}" for dark in (0, 1)
 PAGES = [f"x3-o0-d{dark}-{group}" for dark in (0, 1) for group in ("reader-stylesheets", "reader-indexing")]
 # A group's configured theme has the bare name in the stock suite.
 READER_THEMES = {
-    "reader": 1, "reader-popups": 1, "reader-status-book": 0,
+    "draw-sd-status": 1, "reader": 1, "reader-popups": 1, "reader-status-book": 0,
     "reader-status-chapter": 1, "reader-status-cjk": 3, "reader-status-hidden": 0,
 }
 READER = [f"x3-o{orientation}-d{dark}-{group}" + ("" if theme == default else f"-t{theme}")
           for group, default in READER_THEMES.items() for orientation in range(4)
           for dark in (0, 1) for theme in range(4)]
+READER.extend(f"x3-o0-d{dark}-{group}" for dark in (0, 1) for group in ("sd-font-reader", "chapters-sd-ui-font"))
 RENAME = [f"x3-o0-d{dark}-files-t{theme}" for dark in (0, 1) for theme in range(4)]
 CANCEL = [f"x3-o0-d{dark}-file-cancel" for dark in (0, 1)]
 
@@ -142,23 +143,38 @@ def reader_shades(tools, events, run, parts):
 
     panel = parts["panel"]
     gray = panel["requests"].count("grayscale")
-    pages = [run / "shots" / (screen["id"] + ".png") for screen in parts["refresh"]
-             if screen["id"] == "reader-page" or screen["id"].startswith("reader-status-")]
+    pages = []
+    for screen in parts["refresh"]:
+        name = screen["id"]
+        if name == "reader-page" or name.startswith(("reader-status-", "draw-sd-status-", "sd-font-")):
+            pages.append(run / "shots" / (name + ".png"))
     if not gray:
         for page in pages:
             page_shades(tools, events, page, panel)
         return
-    if parts["refresh"][0]["id"] == "reader-orientation-popup":
-        # Only the popups have named shots. The initial text page is the
-        # single diagnostic frame with overlay shades before the menu.
+
+    uploads = list(gray_uploads(panel))
+    if len(uploads) != gray:
+        raise ValueError(f"expected {gray} complete gray uploads, found {len(uploads)}")
+    if len(pages) < gray:
+        # Popups and chapter lists omit the initial page. SD page turns can
+        # also span several draws between named shots. Check each named
+        # page against its own upload, then cover all draws with the frames.
+        count = 0
+        for screen in parts["refresh"]:
+            count += screen["refresh_requests"].count("grayscale")
+            shot = run / "shots" / (screen["id"] + ".png")
+            if shot in pages:
+                if not 0 < count <= gray:
+                    raise ValueError(f"missing gray upload for {shot.name}")
+                page_shades(tools, events, shot, panel, uploads[count - 1])
+        pages = []
         for frame in sorted((run / "frames").glob("*.png")):
             with Image.open(frame) as image:
                 palette = image.histogram()
                 if palette[81] or palette[118]:
                     pages.append(frame)
-
-    uploads = list(gray_uploads(panel))
-    if len(pages) != gray or len(uploads) != gray:
+    if len(pages) != gray:
         raise ValueError(f"expected {gray} gray pages, found {len(pages)} images and {len(uploads)} uploads")
     for shot, upload in zip(pages, uploads):
         page_shades(tools, events, shot, panel, upload)

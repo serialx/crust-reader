@@ -62,6 +62,14 @@ bool HalStorage::openFileForRead(const char*, const char* path, HalFile& file) {
   file = open(path, O_RDONLY);
   return bool(file);
 }
+bool HalStorage::openPageJpeg(const char* path, HalFile& file) {
+  call("HalStorage::openPageJpeg");
+  return openFileForRead("JPG", path, file);
+}
+bool HalStorage::openPagePicture(const char* module, const char* path, HalFile& file) {
+  call("HalStorage::openPagePicture");
+  return openFileForRead(module, path, file);
+}
 bool HalStorage::openFileForWrite(const char*, const char* path, HalFile& file) {
   call("HalStorage::openFileForWrite");
   file.impl = std::make_unique<HalFile::Impl>();

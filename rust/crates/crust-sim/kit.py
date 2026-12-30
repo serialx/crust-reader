@@ -40,9 +40,11 @@ src/activities/settings/AboutHardware.cpp
 src/activities/settings/TextSettingsStorage.cpp
 src/activities/settings/TextSettingsPreview.cpp
 lib/Epub/Epub/PackagePlatform.cpp
+lib/Epub/Epub/blocks/ImageBlock.cpp
 lib/Epub/Epub/Paragraph.cpp
 lib/Epub/Epub/hyphenation/Hyphenator.cpp
 lib/hal/HalClock.cpp
+lib/hal/AssetMemory.cpp
 src/activities/reader/DefinitionBand.cpp
 src/components/StatusPreviewBands.cpp
 lib/MiniBidi/RustBidi.cpp
@@ -66,6 +68,7 @@ src/FontShaping.cpp
 # The resource units also define unrelated reader, book and network entry
 # points. Keep those private to the kit. Rust still lands on a named stop.
 PRIVATE = """
+xp_assets_platform_realloc
 xp_credential_lock xp_credential_loaded xp_credential_encoded xp_strings_init xp_strings_drop xp_strings_clear
 xp_strings_grow xp_strings_move xp_strings_erase xp_strings_at xp_strings_assign
 xp_qr_bitmap_failure xp_qr_scratch_failure
@@ -88,6 +91,9 @@ xp_prepare_join_network
 xp_store_mkdir xp_store_log xp_store_acquire xp_store_release xp_store_exists xp_store_read xp_store_write xp_store_init xp_store_destroy
 """.split()
 TO_KIT = """
+xp_native_page_jpeg xp_native_page_jpeg_log
+xp_assets_platform_alloc xp_assets_platform_free
+xp_native_page_image_file xp_native_page_image_write xp_native_page_image_log xp_native_page_image_codec_log
 xp_native_replay_publish xp_reader_battery xp_reader_charging xp_reader_format_clock xp_reader_shared_back xp_reader_status_offset
 xp_strings_read xp_state_record xp_state_save_begin xp_state_save_end
 xp_native_screen_replace_pending xp_native_source_forget
@@ -155,7 +161,7 @@ def protection_index(cxx, out):
     return compile_object(cxx, path, out)
 
 
-def build(out, keys):
+def build(out, keys, build_dir):
     fonts = out / "packed"
     script = ROOT / "lib/EpdFont/scripts/share_builtin_tables.py"
     subprocess.run([sys.executable, script, ROOT / "lib/EpdFont/builtinFonts", fonts], check=True)
@@ -163,7 +169,12 @@ def build(out, keys):
     font = ROOT / "freeink-sdk/libs/font/FreeInkFont"
     allocator = compile_object(["clang", "-Os", f"-I{font}/include", "-DfiFontMalloc=kit_fiFontMalloc",
                                 "-DfiFontFree=kit_fiFontFree"], font / "src/FontAlloc.c", out)
-    return [allocator, protection_index(cxx, out)] + [compile_object(cxx, ROOT / path, out) for path in SOURCES]
+    jpeg = Path((build_dir / "image_probe/jpegdec-source.txt").read_text().strip())
+    flags = [*cxx, f"-I{jpeg}", "-DNO_SIMD", "-include", NATIVE / "include/JpegScalar.h"]
+    objects = [allocator, protection_index(cxx, out),
+               compile_object(flags, jpeg / "JPEGDEC.cpp", out),
+               compile_object(flags, ROOT / "lib/Epub/Epub/converters/JpegToFramebufferConverter.cpp", out)]
+    return objects + [compile_object(cxx, ROOT / path, out) for path in SOURCES]
 
 
 def traces(arch):

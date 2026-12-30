@@ -18,9 +18,14 @@ CASES = STOCK + [f"x3-o0-d{dark}-{group}" for dark in (0, 1) for group in (
 BROKEN = [f"x3-o0-d{dark}-broken-book{suffix}" for dark in (0, 1)
           for suffix in ("", "-t0", "-t2", "-t3", "-t4")]
 PAGES = [f"x3-o0-d{dark}-{group}" for dark in (0, 1) for group in ("reader-stylesheets", "reader-indexing")]
-READER = [f"x3-{variant}-{group}" for variant in ("o0-d0", "o0-d1", "o1-d0") for group in (
-    "reader", "reader-popups", "reader-status-book", "reader-status-chapter", "reader-status-cjk", "reader-status-hidden",
-)]
+# A group's configured theme has the bare name in the stock suite.
+READER_THEMES = {
+    "reader": 1, "reader-popups": 1, "reader-status-book": 0,
+    "reader-status-chapter": 1, "reader-status-cjk": 3, "reader-status-hidden": 0,
+}
+READER = [f"x3-o{orientation}-d{dark}-{group}" + ("" if theme == default else f"-t{theme}")
+          for group, default in READER_THEMES.items() for orientation in range(4)
+          for dark in (0, 1) for theme in range(4)]
 RENAME = [f"x3-o0-d{dark}-files-t{theme}" for dark in (0, 1) for theme in range(4)]
 CANCEL = [f"x3-o0-d{dark}-file-cancel" for dark in (0, 1)]
 

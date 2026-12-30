@@ -135,6 +135,7 @@ jobs:
           cp ".pio/build/${{ matrix.pio_env }}/firmware.bin" "dist/crust-${RELEASE_TAG}-${{ matrix.device }}.bin"
 
       - name: Stage firmware asset
+        id: stage
         uses: actions/upload-artifact@v6
         with:
           name: release-${{ matrix.device }}
@@ -155,6 +156,17 @@ jobs:
           path: dist/LICENSE
           if-no-files-found: error
           retention-days: 1
+
+      - name: Keep ELF and map of the staged firmware
+        if: ${{ !cancelled() && steps.stage.outcome == 'success' }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: elf-map-${{ env.RELEASE_TAG }}-${{ matrix.device }}
+          path: |
+            .pio/build/${{ matrix.pio_env }}/firmware.elf
+            .pio/build/${{ matrix.pio_env }}/firmware.map
+          if-no-files-found: error
+          retention-days: 90
 
   publish-release:
     needs: [check-release, build-release]

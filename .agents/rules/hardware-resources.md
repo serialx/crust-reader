@@ -154,7 +154,7 @@ the Wi-Fi picker, Transfer return and exit (including the two inherited
 labels), manual sync join, and the settings editor return popup. On render
 they cover section popups over splash, Text Settings and recorded Settings
 list options, catalog and KOReader settings options, and Home cover loading.
-See `test/stack_routes/README.md:337`, `test/stack_routes/budgets.py:42`,
+See `test/stack_routes/README.md:339`, `test/stack_routes/budgets.py:42`,
 `test/stack_routes/budgets.py:53`,
 `freeink-sdk/libs/ui/FreeInkUI/src/FreeInkUI.cpp:13`,
 `src/activities/ActivityManager.cpp:89`.

@@ -53,7 +53,7 @@ target_include_directories(gif_frame_oracle PRIVATE ${REPO_ROOT}/test/image_gold
   ${REPO_ROOT}/lib/Epub/Epub/converters)
 target_link_libraries(gif_frame_oracle PRIVATE xp_ffi_host)
 add_test(NAME GifFrozenMatrix COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/matrix.py $<TARGET_FILE:gif_frame_oracle>)
-add_test(NAME GifMutations COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/oracle.py $<TARGET_FILE:gif_oracle> $<TARGET_FILE:gif_frame_oracle> --allow-documented)
+add_test(NAME GifMutations COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/oracle.py $<TARGET_FILE:gif_oracle> $<TARGET_FILE:gif_frame_oracle> --allow-documented --fork-cases)
 
 add_executable(GifAllocationTest AllocationTest.cpp)
 target_compile_definitions(GifAllocationTest PRIVATE XP_FFI_HOST_FAULT_INJECTION)

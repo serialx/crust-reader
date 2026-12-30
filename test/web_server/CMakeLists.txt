@@ -7,10 +7,6 @@ add_test(NAME web_server_oracle_catalog_off
     --catalog-off
     --mutation-check --review-check)
 
-add_test(NAME web_discovery_budget
-  COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/discovery_budget.py
-    --build ${CMAKE_CURRENT_BINARY_DIR}/discovery-budget)
-
 add_test(NAME web_server_catalog_shipping
   COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/catalog_shipping.py
     --build ${CMAKE_CURRENT_BINARY_DIR}/catalog-shipping

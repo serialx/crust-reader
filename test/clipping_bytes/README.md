@@ -1,10 +1,10 @@
 # Production clipping byte oracle
 
-`clipping_bytes_oracle` compares the native clipping store (formats, index, rewrite
+`clipping_bytes_rust_export` compares the Rust clipping store (formats, index, rewrite
 transactions, deletion journal, file moves) and the `My Clippings.txt` export with
-frozen synthetic fixtures from firmware source `deafbe10`. The owner port must
-consume `golden.json.gz`; it must not regenerate expected bytes from the new
-implementation. The archive is written with `gzip.compress(..., mtime=0)` and is
+frozen synthetic fixtures from firmware source `deafbe10`. The runner reads
+`golden.json.gz`. Only the original implementation may generate expected bytes.
+The archive is written with `gzip.compress(..., mtime=0)` and is
 compared decompressed, so re-capturing it is byte-reproducible.
 
 Configure and build the normal host suite, then run:
@@ -12,16 +12,15 @@ Configure and build the normal host suite, then run:
 ```sh
 cmake -S test -B build/test
 cmake --build build/test
-ctest --test-dir build/test -R clipping_bytes_oracle --output-on-failure
+ctest --test-dir build/test -R clipping_bytes_rust_export --output-on-failure
 ```
 
 CMake fetches the pinned ArduinoJson 7.4.2 source
 (`test/cmake/xp_test_arduinojson.cmake`). Reuse an existing checkout with
-`-DXP_TEST_ARDUINOJSON_SRC=/path/to/ArduinoJson/src`. The runner
-links the host `xp-ffi` archive built by CMake (`Serialization::tryReadString` and
-`Utf8.cpp` are production code), compiles the complete `ClippingStore.cpp` and
-the hashed export implementation as `ClippingExportOracle`, and substitutes only physical storage, logging and the
-clock. No store serializer, index rule or transaction path is stubbed.
+`-DXP_TEST_ARDUINOJSON_SRC=/path/to/ArduinoJson/src`. The runner links
+the host `xp-ffi` archive built by CMake. `RustStore.cpp` and `RustExport.cpp`
+provide the physical adapters for the Rust store and export writer.
+No store serializer, index rule or transaction path is stubbed.
 
 The native store source is frozen from `8389157f` as named `.txt` inputs in
 `native_oracle/`; `prepare_native.py` verifies their hashes before materializing
@@ -31,7 +30,7 @@ them in the host build directory. The production Rust store consumes the same
 Each byte-runner compiler command passes the historical-header include guard.
 
 `journal.json.gz` adds per-action calls and Rust reservation sizes from
-`06a0849a4`. Both oracles compare cursor offsets, returned IDs, file bytes and
+`06a0849a4`. The oracle compares cursor offsets, returned IDs, file bytes and
 the full operation order, including a live ID before a repeated deletion,
 a torn tail and a failed reopen. The Rust run also refuses each reservation
 during the deletion operations. The host trace includes aligned blocks and
@@ -107,14 +106,11 @@ Host-only substitutions and limits worth knowing before reading the golden:
 
 ## Rust owner comparison
 
-`clipping_bytes_rust` runs the same operation driver against the Rust store in
-`xp-ffi/src/app/clippings`. `RustStore.cpp` substitutes only the physical file
-operations, clock, randomness and native path hash. Its one-record copy and text
-buffer are test scaffolding, not the production facade or a heap measurement.
-This target uses the frozen `ClippingExportOracle` export. The separate
-`clipping_bytes_rust_export` target adds `--rust-export` and uses the production
-Rust writer through physical file and calendar callbacks. It runs all 141 cases
-against the same frozen inputs and golden.
+`clipping_bytes_rust_export` exercises the Rust store in
+`xp-ffi/src/app/clippings` and the Rust export writer in `app/bookmarks/export`.
+The driver supplies physical file operations, clock, calendar, randomness and
+native path hashing. Its one-record copy and text buffer are test scaffolding.
+They do not measure the production facade or its heap.
 Kindle export text remains untranslated English to preserve native byte parity.
 
 The candidate reads `inputs.json.gz`, captured from the verified native run at
@@ -125,8 +121,8 @@ its SHA-256 is
 Expected results remain the original `golden.json.gz`. `--rust-owner` refuses
 `--capture-baseline`. No private book data is included.
 
-Run the candidate with the existing `run.py` command plus `--rust-owner`, using
-an `app-test` xp-ffi archive. All three CTests retain all 141 cases and the four
+The CTest command passes `--rust-owner --rust-export --negative-controls`
+to `run.py` with an `app-test` xp-ffi archive. It runs all 141 cases and the four
 store negative controls, plus two export controls that corrupt output text and
 the formatted date. `clipping_owner_rust` separately tests owner/slab allocation
 failure, partial-load cleanup, offset allocation before filesystem changes,
@@ -173,8 +169,8 @@ other retained reader inputs and their provenance.
 folder retains four snapshots and 34,405 B. The export entries use `snapshots`;
 the existing store materializer continues to consume only `files`.
 
-The export oracle compiles these hash-checked sources as the generated
-`ClippingExportOracle.cpp` translation unit. `run.py` builds it and `Oracle.cpp`
-links against it, without adding a frozen header include path. The 141-case
-frozen corpus and its failure expectations remain unchanged. Retire the pair only after equivalent independent export byte and
-failure coverage replaces these consumers.
+The native capture mode compiles these hash-checked sources as
+`ClippingExportOracle.cpp`. The default run uses its generated declarations
+and links `RustExport.cpp`. The 141-case frozen corpus and its failure
+expectations remain unchanged. Retire the pair only after equivalent
+independent export byte and failure coverage replaces these consumers.

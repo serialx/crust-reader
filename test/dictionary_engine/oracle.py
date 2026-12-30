@@ -19,6 +19,8 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--build', type=Path, default=ROOT / 'build/dictionary-engine')
     parser.add_argument('--source-root', type=Path, default=ROOT)
+    parser.add_argument('--probe', type=Path, help='Use the probe built by CMake')
+    parser.add_argument('--emit-normalizer', action='store_true')
     parser.add_argument('--write-golden', action='store_true')
     parser.add_argument('--check-mutation', action='store_true')
     parser.add_argument('--availability', action='store_true')
@@ -41,6 +43,10 @@ def main():
                         str(source / 'src/util/DictionaryRegistry.cpp'), *rust_link_flags(), '-o', binary], check=True)
         subprocess.run([binary], check=True)
         return 0
+    if args.probe:
+        if args.check_mutation:
+            parser.error('--check-mutation needs its own build')
+        return compare(args, args.probe)
     html = (source / 'src/util/DictHtmlPages.cpp').read_text()
     # Expose the production normalizer, excluding parser/layout dependencies.
     html = html[html.index('namespace {'):html.index('bool buildDictionaryHtmlPages(')]
@@ -53,6 +59,8 @@ def main():
         lookup.extend(['-I', str(HERE)])
     normalizer = args.build / 'Normalize.cpp'
     normalizer.write_text(unit)
+    if args.emit_normalizer:
+        return 0
     binary = args.build / 'probe'
     command = [os.environ.get('CXX', 'c++'), '-std=c++20', '-O2', *lookup, '-I', str(HERE / 'stubs'),
                '-I', str(source / 'src/util'), '-I', str(source / 'rust/crates/xp-ffi/include'), '-I', str(ROOT / 'lib/Utf8'), '-I', str(ROOT / 'lib/InflateReader'),
@@ -62,6 +70,10 @@ def main():
                str(ROOT / 'lib/InflateReader/InflateReader.cpp'), *rust_link_flags(), '-o', str(binary)]
     command[command.index(str(ROOT / 'test/cmake/xp_ffi_host.cpp'))] = str(HERE / 'Requests.cpp')
     subprocess.run(command, check=True)
+    return compare(args, binary, normalizer, command)
+
+
+def compare(args, binary, normalizer=None, command=None):
     if not args.compressed:
         budget = subprocess.check_output([binary, '--budgets'])
         frozen = HERE / 'golden-budgets.txt'

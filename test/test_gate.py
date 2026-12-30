@@ -1204,6 +1204,26 @@ print(hits)
         self.assertIn("No stored image", self.stderr)
         self.assertFalse((self.root / "x").exists())
 
+    def test_publish_after_concurrent_deletion(self):
+        key = {"case": "race"}
+        path = self.store.path("captures", key)
+        self.store.put("captures", key, {}, "old")
+        exists = Path.exists
+
+        def delete_before_check(target):
+            if target == path:
+                shutil.rmtree(target)  # The first rename has already failed.
+            return exists(target)
+
+        with patch.object(Path, "exists", delete_before_check):
+            self.assertTrue(self.store.put("captures", key, {}, "new"))
+        self.assertTrue(self.store.valid(path, key))
+        self.assertEqual(self.store.meta(path, key)["value"], "new")
+
+    def test_publish_permission_error(self):
+        with patch.object(Path, "rename", side_effect=PermissionError), self.assertRaises(PermissionError):
+            self.store.put("captures", {"case": "denied"}, {}, "new")
+
     def test_sync_while_others_write_and_delete(self):
         mine, theirs = self.stores()
         for case in "abcdefgh":

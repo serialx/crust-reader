@@ -190,6 +190,7 @@ add_test(NAME idiom_ratchet_import COMMAND ${Python3_EXECUTABLE} -ES -c "from sc
 add_test(NAME idiom_ratchet COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_idiom_ratchet.py)
 add_test(NAME idiom_sweep COMMAND ${Python3_EXECUTABLE} -m unittest discover
   -s ${CMAKE_CURRENT_SOURCE_DIR} -p test_idiom_sweep.py)
+add_test(NAME select_tests COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_select_tests.py)
 add_test(NAME reader_chain_guard COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_reader_chain_guard.py)
 add_test(NAME replay_ownership_h1 COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/replay_ownership/h1/inventory.py)
 add_test(NAME release_license COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_release_license.py)

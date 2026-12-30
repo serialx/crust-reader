@@ -1,0 +1,345 @@
+#!/usr/bin/env python3
+"""Find default-lane host tests that name a changed file or one of its readers."""
+import argparse
+import ast
+from collections import defaultdict, deque
+from dataclasses import dataclass
+from fnmatch import fnmatch
+import json
+import os
+from pathlib import Path
+import re
+import shlex
+import subprocess
+import sys
+
+
+EXCLUDED = "mutation|historical|exhaustive"
+PROGRAMS = {".py", ".sh", ".js", ".cjs", ".mjs", ".c", ".cc", ".cpp", ".h",
+            ".hpp", ".inc", ".rs", ".go", ".in", ".S"}
+COMMON = {"mod.rs", "lib.rs", "main.cpp", "__init__.py", "README.md", "CMakeLists.txt"}
+
+
+def git(*args):
+    return subprocess.check_output(["git", *args]).decode(errors="surrogateescape")
+
+
+def changes(base, head, paths_from):
+    revisions = [git("rev-parse", "--verify", "--end-of-options", rev + "^{commit}").strip()
+                 for rev in (base, head)]
+    if subprocess.call(["git", "merge-base", "--is-ancestor", *revisions]):
+        raise ValueError("BASE must be an ancestor of HEAD")
+    # With -z each rename has two separate path fields.
+    fields = iter(git("diff", "--name-status", "-z", "-M", *revisions).split("\0")[:-1])
+    paths = set()
+    for status in fields:
+        paths.add(next(fields))
+        if status.startswith(("R", "C")):
+            paths.add(next(fields))
+    if paths_from:
+        paths.intersection_update(paths_from.read_text().splitlines())
+    # A registration edit changes that test, not every test in the same file.
+    lines = defaultdict(set)
+    for path in sorted(paths):
+        if is_cmake(Path(path)):
+            diff = git("diff", "-U0", *revisions, "--", path)
+            for start, count in re.findall(r"^@@ .*?\+(\d+),?(\d*) @@", diff, re.M):
+                lines[path].update(range(int(start), int(start) + int(count or 1)))
+    return paths, lines
+
+
+def is_cmake(path):
+    return path.name == "CMakeLists.txt" or path.suffix == ".cmake"
+
+
+@dataclass
+class Test:
+    name: str
+    command: list[str]
+    environment: list[str]
+    location: str
+
+
+def configured(build):
+    raw = subprocess.check_output(["ctest", "--test-dir", build, "--show-only=json-v1",
+                                   "-LE", EXCLUDED])
+    data = json.loads(raw)
+    graph = data["backtraceGraph"]
+    # CTest drops the entire command when the executable has not been built.
+    missing = {}
+    for path in build.rglob("CTestTestfile.cmake"):
+        for line in path.read_text().splitlines():
+            if line.startswith("add_test("):
+                name, *command = shlex.split(line[9:-1])
+                missing[name] = command
+    for item in data["tests"]:
+        name = item["name"]
+        props = {p["name"]: p["value"] for p in item["properties"]}
+        command = item.get("command") or missing.get(name, [])
+        if "backtrace" in item:
+            node = graph["nodes"][item["backtrace"]]
+            file = os.path.relpath(graph["files"][node["file"]])
+            location = f"{file}:{node['line']}"
+        else:
+            # Catch2 registers a placeholder until its executable is built.
+            directory = Path(props["WORKING_DIRECTORY"])
+            if name.endswith("_NOT_BUILT"):
+                command = [str(directory / name.removesuffix("_NOT_BUILT"))]
+            location = f"{os.path.relpath(directory)}/CTestTestfile.cmake:1"
+        yield Test(name, command, props.get("ENVIRONMENT", []), location)
+
+
+def statements(text):
+    """Read literal CMake calls, including multiline lists of sources."""
+    for match in re.finditer(r"(?im)^[ \t]*(\w+)\s*\((.*?)\)", text, re.S):
+        args = re.sub(r"(?m)#.*", "", match[2]).split()
+        if args:
+            line = text.count("\n", 0, match.start()) + 1
+            yield match[1].lower(), [arg.strip('"') for arg in args], line, match[0]
+
+
+class Readers:
+    def __init__(self, paths):
+        # Each edge records where a program, target or test names its input.
+        self.edges = defaultdict(dict)
+        self.changed = paths
+        self.files = set(git("ls-files", "-z").split("\0")[:-1]) | paths
+        self.modules = {"/".join(p.split("/")[-2:]) for p in self.files if p.endswith(".py")}
+        self.names = defaultdict(list)
+        self.folders = defaultdict(list)
+        for path in sorted(self.files):
+            self.names[Path(path).name].append(path)
+            folder = str(Path(path).parent)
+            if path in paths and folder != "." and path != "scripts/idiom.lock":
+                self.folders[folder].append(path)
+
+    def resolve(self, token, directory):
+        if token.startswith("/") and token.startswith(str(Path.cwd()) + "/"):
+            token = os.path.relpath(token)
+        token = token.removeprefix("./").rstrip("/")
+        if token in self.files:
+            yield token
+            return
+        local = os.path.normpath(f"{directory}/{token}")
+        if local in self.files:
+            yield local
+            return
+        name = token.rsplit("/", 1)[-1]
+        matches = self.names.get(name, [])
+        if len(matches) == 1 and name not in COMMON:
+            yield matches[0]
+        elif "/" in token:
+            yield from (path for path in matches if path.endswith("/" + token))
+
+    def imports(self, text, file):
+        try:
+            tree = ast.parse(text, filename=file)
+        except SyntaxError:
+            return  # A template or code for another Python version can still name files.
+        for node in ast.walk(tree):
+            if not isinstance(node, (ast.Import, ast.ImportFrom)):
+                continue
+            prefix = node.module if isinstance(node, ast.ImportFrom) else None
+            modules = [alias.name for alias in node.names]
+            if prefix:
+                modules = [prefix, *(prefix + "." + name for name in modules
+                                     if (prefix.split(".")[-1] + "/" + name + ".py")
+                                     in self.modules)]
+            for module in modules:
+                token = module.replace(".", "/") + ".py"
+                for ref in self.resolve(token, os.path.dirname(file)):
+                    self.edges[ref].setdefault(file, f"{file}:{node.lineno}")
+
+    def scan(self, text, reader, file, start=1):
+        directory = os.path.dirname(file)
+        if file.endswith(".py"):
+            self.imports(text, file)
+        for number, line in enumerate(text.splitlines(), start):
+            # Recognize "src" / "subdir" / "file" and CMake source paths.
+            line = re.sub(r"""['"]\s*/\s*['"]""", "/", line)
+            line = line.replace("${CMAKE_CURRENT_SOURCE_DIR}/", directory + "/")
+            line = line.replace("${REPO_ROOT}/", "")
+            refs = set()
+            for token in re.findall(r"[\w./+-]+", line):
+                if "." in token or token in self.files or token in self.names:
+                    refs.update(self.resolve(token, directory))
+                # A directory named on its own counts. A sibling's path does not.
+                # The word "test" is also a verb, a CMake keyword and a Cargo command.
+                folder = token.rstrip("/")
+                if folder == "test":
+                    glob = re.search(r"""['"]test['"]\s*\)\.r?glob\(['"]([^'"]+)""", line)
+                    if glob:
+                        refs.update(p for p in self.folders.get(folder, ()) if Path(p).match(glob[1]))
+                elif "/" in folder or f'"{folder}"' in line or f"'{folder}'" in line:
+                    refs.update(self.folders.get(folder, ()))
+                if token.split("/")[-1] in {"idiom_ratchet", "idiom_ratchet.py"}:
+                    refs.add("scripts/idiom.lock")
+            if file.endswith(".rs"):
+                for module in re.findall(r"\bmod\s+(\w+);", line):
+                    refs.update(self.resolve(module + ".rs", directory))
+            for ref in refs:
+                if ref == reader:
+                    continue
+                if ref not in self.changed and line.lstrip().startswith(("# ", "//")):
+                    continue  # A comment does not import a reader.
+                self.edges[ref].setdefault(reader, f"{file}:{number}")
+
+    def sources(self, changed_lines):
+        fallback = {}
+        excluded = set()
+        for file in sorted(self.files):
+            path = Path(file)
+            if not file.startswith("test/") or not path.is_file() or path.is_symlink():
+                continue
+            if path.suffix in PROGRAMS:
+                self.scan(path.read_text(errors="replace"), file, file)
+            elif is_cmake(path):
+                text = path.read_text()
+                for kind, args, line, call in statements(text):
+                    site = f"{file}:{line}"
+                    if kind == "add_test":
+                        name = args[1] if args[0] == "NAME" else args[0]
+                        fallback[name] = Test(name, args[3:] if args[0] == "NAME" else args[1:], [], site)
+                    elif kind == "set_tests_properties":
+                        names = args[:args.index("PROPERTIES")]
+                        if "LABELS" in args and re.search(EXCLUDED, call):
+                            excluded.update(names)
+                        for name in names:
+                            self.edges[site]["registration:" + name] = site
+                    elif kind in {"add_executable", "add_library", "target_sources",
+                                  "target_link_libraries", "set", "add_custom_command"}:
+                        site = "target:" + (args[1] if args[0] == "OUTPUT" else args[0])
+                    else:
+                        continue
+                    self.scan(call, site, file, line)
+                    if any(n in changed_lines.get(file, ()) for n in range(line, line + call.count("\n") + 1)):
+                        self.edges[file][site] = f"{file}:{line}"
+                    for arg in args[1:]:
+                        self.edges["target:" + arg][site] = f"{file}:{line}"
+                        for var in re.findall(r"\$\{(\w+)\}|TARGET_FILE:(\w+)", arg):
+                            self.edges["target:" + "".join(var)][site] = f"{file}:{line}"
+        return [test for name, test in fallback.items() if name not in excluded]
+
+    def register(self, test):
+        key = "test:" + test.name
+        self.edges[test.location][key] = test.location
+        self.edges["registration:" + test.name][key] = test.location
+        file, line = test.location.rsplit(":", 1)
+        command = test.command
+        self.scan(" ".join(command + test.environment), key, file, int(line))
+        for arg in command:
+            self.edges["target:" + Path(arg).name][key] = test.location
+        if "-m" in command and command.index("-m") + 1 < len(command):
+            module = command[command.index("-m") + 1].replace(".", "/") + ".py"
+            for path in self.resolve(module, os.path.dirname(file)):
+                self.edges[path][key] = test.location
+        if "discover" in command and "-s" in command:
+            directory = os.path.relpath(command[command.index("-s") + 1])
+            pattern = command[command.index("-p") + 1] if "-p" in command else "test*.py"
+            for path in self.files:
+                # unittest recurses into packages only.
+                parent = Path(path).parent
+                if (path.startswith(directory + "/") and fnmatch(Path(path).name, pattern)
+                        and (str(parent) == directory or str(parent / "__init__.py") in self.files)):
+                    self.edges[path][key] = test.location
+
+    def find(self, path):
+        queue = deque([(path, "")])
+        seen = {path}
+        while queue:
+            node, first = queue.popleft()
+            for reader, site in self.edges[node].items():
+                if reader in seen:
+                    continue
+                seen.add(reader)
+                if reader.startswith("test:"):
+                    yield reader[5:], first or site
+                else:
+                    queue.append((reader, first or site))
+
+
+def targets(tests, build):
+    outputs = set()
+    root = build.resolve()
+    for test in tests:
+        for arg in test.command + test.environment:
+            for value in re.split("[=:;]", arg):
+                if value.startswith("/"):
+                    path = Path(os.path.normpath(value))
+                    if path.is_relative_to(root) and path != root:
+                        outputs.add(str(path.relative_to(root)))
+    if outputs and (root / "build.ninja").is_file():
+        # Some commands also name scratch directories that the tests create.
+        listing = subprocess.check_output(["ninja", "-C", root, "-t", "targets", "all"], text=True)
+        known = {line.rsplit(": ", 1)[0] for line in listing.splitlines()}
+        for path in sorted(outputs - known):
+            print(f"not a Ninja target: {path}", file=sys.stderr)
+        outputs.intersection_update(known)
+    return sorted(outputs)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, epilog=(
+        "The search misses tests that walk rust/ or src/ without naming a file, and tests "
+        "that link the Rust archive without naming a source. --targets cannot see a file "
+        "opened without naming it in the command or environment. If a test fails for a "
+        "missing output, add that target and rerun it. With Ninja, paths that are not "
+        "build outputs are reported on stderr. Run from the repository root."))
+    parser.add_argument("base", metavar="BASE")
+    parser.add_argument("head", metavar="HEAD")
+    parser.add_argument("--build", type=Path, help="configured CTest tree (otherwise scan CMake text)")
+    parser.add_argument("--also", nargs="+", default=[], metavar="NAME")
+    parser.add_argument("--failed", type=Path, help="one previously failed test name per line")
+    parser.add_argument("--paths-from", type=Path, help="limit the diff to paths listed one per line")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--targets", action="store_true", help="print Ninja targets relative to BUILD")
+    mode.add_argument("--ctest", action="store_true", help="print a command for the selected tests")
+    args = parser.parse_args()
+    try:
+        paths, lines = changes(args.base, args.head, args.paths_from)
+        readers = Readers(paths)
+        tests = readers.sources(lines)
+        if args.build:
+            tests = list(configured(args.build))
+        elif args.targets:
+            parser.error("--targets requires --build")
+        else:
+            print("No --build: using CMake text only. Generated names may be missing.", file=sys.stderr)
+        known = {test.name: test for test in tests}
+        for test in tests:
+            readers.register(test)
+        selected = defaultdict(list)
+        unseen = []
+        for path in sorted(paths):
+            found = list(readers.find(path))
+            if not found:
+                unseen.append(path)
+            for name, site in found:
+                selected[name].append(f"{path} at {site}")
+        for name in args.also:
+            selected[name].append("task card")
+        if args.failed:
+            for number, name in enumerate(args.failed.read_text().splitlines(), 1):
+                if name.strip():
+                    selected[name.strip()].append(f"failed at {args.failed}:{number}")
+        names = sorted(selected)
+        if unknown := selected.keys() - known.keys():
+            parser.error("unknown default-lane test: " + ", ".join(sorted(unknown)))
+        if args.targets:
+            for output in targets([known[name] for name in names], args.build):
+                print(output)
+        elif args.ctest:
+            regex = "^(" + "|".join(map(re.escape, names)) + ")$" if names else "^$"
+            print(shlex.join(["ctest", "--test-dir", str(args.build or "build/test"),
+                              "--output-on-failure", "-R", regex]))
+        else:
+            for name in names:
+                print(f"{name}: " + ", ".join(selected[name]))
+            for path in unseen:
+                print("no reader:", path)
+    except (OSError, subprocess.CalledProcessError, ValueError) as exc:
+        parser.error(str(exc))
+
+
+if __name__ == "__main__":
+    main()

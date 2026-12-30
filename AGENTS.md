@@ -84,10 +84,8 @@ before you edit.
 
 **During the redesign.** Every unit reports image size and border counters.
 The coordinator [judges them once per integration step](docs/decisions/05-budgets.md).
-For a screen family that runs on the host, a unit may use
-[reference recordings](docs/decisions/04-recordings.md) in place of a
-parent pair. Until that family has recordings, the checks below apply
-unchanged.
+For each screen family it touches, a unit runs all proven rows against
+[reference recordings](docs/decisions/04-recordings.md) on the Mac.
 [Rows proven on the Mac](.agents/rules/testing-debugging.md#rows-proven-on-the-mac)
 says which rows count and what stays on the emulator.
 A recording is evidence for output only. Size, memory and speed
@@ -106,13 +104,16 @@ At either tier, skip emulator and heap checks only with one of the two
 [proofs for firmware-identical builds](.agents/rules/testing-debugging.md#firmware-identical-builds).
 
 **Unit tier.** On every firmware unit the worker runs formatting, Rust
-tests, the default host test lane, the `default` build with image size and
+tests, the [host tests its change reaches](.agents/rules/testing-debugging.md#host-tests-of-a-unit),
+the `default` build with image size and
 static RAM against the parent, the port gate and the stack audit. For a
 change specific to one board family, also build one profile of that family.
-Run the [focused cases](.agents/rules/testing-debugging.md#case-selection)
-against the parent on X3. Combine the task card,
-[coverage map](test/ui_screens/coverage.json) and caller review. Report
-paired heap on every selected case that ran on the emulator.
+Run [the unit's own cases](.agents/rules/testing-debugging.md#case-selection)
+against the parent on X3, with paired heap on each. Use the task card,
+[coverage map](test/ui_screens/coverage.json) and caller review.
+Once per step the join runs the whole default host lane and the batch
+tier runs every other reachable case on the joined image. Repeat the
+whole lane at the batch tier only if the commit changed.
 Record what was deferred and why.
 The unit tier ends here. A unit with a coordinator does not build
 device_control or the comparison profile and does not run their gates.
@@ -123,8 +124,8 @@ compiles with [every board's feature set](.agents/rules/testing-debugging.md#fea
 The task card names the unit checks and no batch check.
 
 **Join.** A join puts several finished units on one branch. It runs the
-builds, formatting, Rust and host tests, the stack audit and the port
-gate. It merges each unit with a merge commit of its own and runs the ratchet
+builds, formatting, Rust tests, the whole default host lane, the stack
+audit and the port gate. It merges each unit with a merge commit of its own and runs the ratchet
 step check from the previous confirmed step. The tool judges each merge alone.
 It runs the emulator comparison only for the screen groups that two
 or more of its units touch, plus anything a conflict resolution changed. It
@@ -151,8 +152,9 @@ accept them in the hand-back. List the functions with a changed source line that
 no case executes, and add a case or name them in the hand-back. Before each release
 or RC, also run the full matrix (`--full`) as qualification against the
 previous qualified release.
-If a difference appears, bisect the step to find the unit and hold or
-repair it. Confirm the step only when the batch tier passes.
+For an unwanted screen difference the coordinator runs the differing cases
+on each unit's last commit to find the unit that must repair it. Bisect
+other differences to find the unit and hold or repair it. Confirm the step only when the batch tier passes.
 A differing row in an [accepted class](.agents/rules/testing-debugging.md#accepted-classes-at-the-batch-tier)
 passes with its proof.
 
@@ -169,9 +171,9 @@ Rust tests and host tests may run while a PlatformIO build runs or waits.
 Run emulator comparisons in parallel, including real loopback
 transfers, web and live OPDS. Follow the machine's [slot rules](.agents/rules/testing-debugging.md#emulator-comparison)
 for capacity. Hold at most four emulator slots on a shared machine and
-never hold one while you wait for another. Before attributing a difference
-to a commit, repeat it once more in the ordinary parallel schedule. Report
-whether it repeated.
+never hold one while you wait for another. Follow the [repeat rule](.agents/rules/testing-debugging.md#repeat-captures)
+before attributing a difference to a commit. Report whether it repeated
+and whether the parent varies.
 
 Follow the rules for [VM evidence and waits](.agents/rules/testing-debugging.md#vm-evidence-and-waits).
 

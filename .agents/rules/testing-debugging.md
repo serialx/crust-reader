@@ -1,8 +1,8 @@
 # Verification
 
 There is no human code review. These checks are the gate. Run them on the
-final commit for each tier. The one exception is the [short rerun](#short-rerun)
-of the host lane. Report a check that could not run as not run, with the reason.
+final commit for each tier. See [Host tests of a unit](#host-tests-of-a-unit)
+for the host checks. Report a check that could not run as not run, with the reason.
 
 ## Testing and verification workflow
 
@@ -14,9 +14,8 @@ of the host lane. Report a check that could not run as not run, with the reason.
 
 ## Firmware checks
 
-For unit comparisons below, a screen family that runs on the host may use
-[reference recordings](../../docs/decisions/04-recordings.md) in place of
-a parent pair. Until that family has recordings, all present checks apply.
+For unit output comparisons use [reference recordings](../../docs/decisions/04-recordings.md)
+for all proven rows of each screen family the unit touches.
 Keep parent pairs for bisection.
 
 A recording or a host row is evidence for output only. It covers panel
@@ -34,42 +33,37 @@ batch tier of the last confirmed step ran it and every part that the runner
 compares matched. A row that differs at a step is not proven until its
 cause is found.
 
-A unit may use proven rows as its output comparison, in place of the X3
-parent pairs for the cases of the same names. The task card names the
-screen family, the rows, the recording set with the SHA-256 of its list of
-checksums, and the command. The unit runs every named row, not a selection,
-and reports the number of rows and the last line of the runner.
+A unit runs all proven rows of each screen family it touches. The task
+card names each family, its rows, the recording set with the SHA-256 of
+its list of checksums, and the command. Report the number of rows and the
+last line of the runner.
 
-This replaces the parent pair for the output of those cases and nothing
-else. The emulator stays for these:
+On the emulator the unit runs only its [own cases](#case-selection):
 
-1. Each selected case that has no proven row: an X3 parent pair as before.
-2. Heap: at least one X3 parent pair for each affected screen, with the
-   entry, a warm repeat and the return, as [Heap](#heap) says.
-3. The [displayed source checks](#displayed-source) of a drawing change.
-4. A wanted change of output: X3 parent pairs for the changed cases, with a
-   list of each differing state, as before.
+1. Every case that must show a wanted change of output. List each differing state.
+2. One X3 parent pair for each affected screen, with the entry, a warm
+   repeat and the return, as [Heap](#heap) says.
+3. The [displayed source checks](#displayed-source) for a drawing change on a C3 board.
 
 The stack audit, the port gate, image size and static RAM do not change.
-A change in a file that other screen families use also selects their cases
-as before. Run a row that differs once more. If it differs again, reproduce
+Include every family that uses a changed shared file. Run a row that differs once more. If it differs again, reproduce
 it with an X3 parent pair before you attribute it. A join and the batch
 tier do not change: the batch tier runs the step cases on the emulator with
 paired heap.
 
 | Tier | Who and when | Checks |
 | --- | --- | --- |
-| Unit | The worker on every unit, against the task parent | Formatting, Rust tests, the default host test lane, the `default` build with image size and static RAM, the [port gate](../../scripts/rust_ports/README.md), the stack audit with no ceiling raised, a focused X3 emulator comparison and heap numbers on affected screens. For a change specific to one board family, also build one profile of that family. A unit that changes Rust sources also runs the [feature checks](#feature-checks) of every board. A unit may use [rows proven on the Mac](#rows-proven-on-the-mac) for the output comparison. |
-| Join | The worker that puts several finished units on one branch | Builds, formatting, Rust and host tests, the stack audit, the port gate, the strict ratchet check on the join tip (`python3 scripts/idiom_ratchet.py check`), the [ratchet step check](../../scripts/rust_ports/README.md#moving-rust-code-between-crates) from the previous confirmed step (`python3 scripts/idiom_ratchet.py step BASE HEAD`), which judges each first-parent merge as its own segment, and an emulator comparison only of the screen groups that two or more of its units touch, plus anything a conflict resolution changed |
+| Unit | The worker on every unit, against the task parent | Formatting, Rust tests, the [host tests of the unit](#host-tests-of-a-unit), the `default` build with image size and static RAM, the [port gate](../../scripts/rust_ports/README.md), the stack audit with no ceiling raised, the [unit's own X3 cases](#case-selection) with paired heap on each. For a change specific to one board family, also build one profile of that family. A unit that changes Rust sources also runs the [feature checks](#feature-checks) of every board. Run all [rows proven on the Mac](#rows-proven-on-the-mac) for each family the unit touches. |
+| Join | The worker that puts several finished units on one branch | Builds, formatting, Rust tests, the whole default host lane, the stack audit, the port gate, the strict ratchet check on the join tip (`python3 scripts/idiom_ratchet.py check`), the [ratchet step check](../../scripts/rust_ports/README.md#moving-rust-code-between-crates) from the previous confirmed step (`python3 scripts/idiom_ratchet.py step BASE HEAD`), which judges each first-parent merge as its own segment, and an emulator comparison only of the screen groups that two or more of its units touch, plus anything a conflict resolution changed |
 | Batch | The coordinator's preparation and integration workers once per integration step, on the stacked commits | All unit checks plus [full static analysis](#code-quality), every board profile in the CI matrix, device_control, the [comparison image](#comparison-image) with its port gate and its stack audit, and [step cases](#case-selection) with paired heap. Run `python3 scripts/check_cached_build.py` once per step. Qualify the full set before release or RC. Run the [mutation lane](#code-quality) when a unit of the step changes an owner that it tests or a sensitivity harness, and once before a release or RC. |
 
 A join does not repeat the cases each unit already ran. Start the batch
 tier on the join commit at once. The accepted cost: a fault from the
 combination shows at the batch tier and may need a bisect.
 
-For batch checks the parent below is the previous confirmed step. If a
-difference appears, bisect the step to find the unit and hold or repair
-it. Confirm the step only after the batch tier passes.
+For batch checks the parent below is the previous confirmed step.
+For an unwanted screen difference follow [case selection](#case-selection).
+Bisect other differences to find the unit and hold or repair it. Confirm the step only after the batch tier passes.
 
 With a coordinator, the unit worker reports each batch check as
 “not run in this unit, run at the batch tier”. Without a coordinator,
@@ -105,7 +99,8 @@ python3 -m unittest discover -s test -p test_firmware_stats.py
 node --test test/firmware_comment.test.js
 (cd rust && cargo test --locked --workspace)
 cmake -S test -B build/test -G Ninja -DCMAKE_BUILD_TYPE=Release
-test/run_host_tests.sh default build/test
+# For the whole lane at the join or on a different batch commit:
+CCACHE_NODIRECT=1 test/run_host_tests.sh default build/test
 ```
 
 Manual CI dispatch uses `test/run_host_tests.sh full build/test`. On
@@ -120,35 +115,45 @@ result of the lane. Report a lane configured with
 `-DCRUST_TEST_ALLOW_NO_PILLOW=ON` as `ui_screens discovery not run`.
 It does not count as a passed default lane.
 
-Run the whole default lane once on the last commit of the unit. Name
-that commit and the number of tests in the hand-back. A test that also
-fails on the parent is inherited. Show it on the parent, report it and
-repair it only if the task card says so.
-
 <a id="short-rerun"></a>
-**Short rerun.** There is one exception to the last commit. After the
-whole lane ran on a commit of the unit, later commits of that unit need
-only a short rerun if they change nothing but test files and the counter
-lock. Test files are the files under `test/`: frozen results and test
-inputs, such as pictures, digests, golden files and lists of pinned
-values, and also test programs and test scripts. The counter lock is
-`scripts/idiom.lock`. A changed build file of the tests (a `CMakeLists.txt`
-or a `.cmake` file), or any other file outside `test/`, ends the exception:
-run the whole lane again on the last commit. For the short rerun, build
-the test tree again. Then run every test that failed in the whole run and
-every test that reads a changed file. Find the readers by the name of the
-file and by the name of its folder, in `test/CMakeLists.txt` and in the
-test programs. A test also reads a changed file when another test file
-includes or imports it: search for the name of that file too, until no new
-reader appears. The readers of the counter lock are the tests that name
-`idiom_ratchet`. In the hand-back name the commit of the whole run with
-its number of tests, the later commits, the changed files, and each rerun
-test with its result. This exception shortens the default host lane and
-no other check. It holds for a unit. A join and the batch tier run the
-whole lane on their last commit. They set `CCACHE_NODIRECT=1` for both the
-build and CTest as explained on [the lane page](../../test/host-test-lanes.md).
-The accepted cost: a reader that the
-search did not find fails one step later, at the join.
+<a id="host-tests-of-a-unit"></a>
+**Host tests of a unit.** On the last commit run every default-lane test
+that reads a changed file, every test the unit adds or changes, every test
+the task card names and every test that failed on an earlier commit of the
+unit. After configuring the test tree, run this from the repository root:
+
+```sh
+python3 test/select_tests.py BASE HEAD --build build/test
+```
+
+Use the task parent for `BASE`. Add `--also NAME ...` for card tests and
+`--failed FILE` for earlier failures, one test name per line. The
+[selector](../../test/select_tests.py) searches CMake files, test programs
+and scripts under `test/` for each changed path, file name and folder path.
+It checks both names of a rename and uses the folder with common names
+such as `mod.rs`. It follows includes and imports until it finds no new
+readers. For `scripts/idiom.lock` it looks for `idiom_ratchet`.
+
+The search can miss a test that walks `rust/` or `src/` without naming the
+file, or links the Rust archive without naming a source. Check the
+`no reader` lines. Build only what the selected tests need. Add `--targets`
+to list build outputs named in their commands and environments. With
+Ninja, other paths such as scratch folders go to standard error. Build
+the outputs with `ninja -C build/test PATH ...`. If a test opens an unnamed file and
+fails, add the missing target and rerun the test. Use `--ctest` after the
+build to print the CTest command.
+
+Report the commit, test count and results. With a coordinator report
+`whole default lane: not run in this unit, run at the join`.
+The join runs the whole default lane once on its last commit. The batch
+tier runs it again only on a different commit. Without a coordinator run
+the whole lane once on your last commit. For the whole lane set
+`CCACHE_NODIRECT=1` for both the build and CTest as explained on
+[the lane page](../../test/host-test-lanes.md). Report the commit and
+test count. A reader the search missed can fail at the join. The join
+names the unit and that unit repairs it. A test that also fails on the
+parent is inherited. Show it on the parent, report it and repair it only
+if the task card says so.
 
 The default lane excludes the mutation lane
 (`test/run_host_tests.sh mutation build/test`). Run the mutation lane at
@@ -333,7 +338,7 @@ board family, also compare that family's profile the same way or run the
 normal checks. `CRUST_CHECK_BUILD` affects `default` and `ui_oracle`, no other
 profile.
 
-For a firmware-identical unit, skip the focused emulator comparison and
+For a firmware-identical unit, skip the unit's emulator cases and
 heap measurements. With the first proof report
 `skipped, firmware byte-identical to parent` with the comparison commands
 and both SHA-256 hashes, and report image size, static RAM and stack
@@ -342,8 +347,9 @@ numbers as unchanged by proof. With the second proof report
 `outside loaded image:`, and the SHA-256 hashes of both BINs, both ELFs
 and both `ui_oracle` BINs. Then report image size and static RAM as
 unchanged by proof, and the stack numbers from the audit comparison.
-With either proof still run formatting, Rust tests, the default host lane
-and the port gate on the built image.
+With either proof still run formatting, Rust tests, the
+[host tests of the tier](#host-tests-of-a-unit) and the port gate on the
+built image. A unit runs its own tests and a join runs the whole lane.
 
 At the batch tier, you may skip the emulator matrix and heap pairs only
 if every unit is firmware-identical by one of the two proofs and the step
@@ -435,27 +441,44 @@ Before capture record revisions, step number, changed files, affected callers,
 groups, supplements, axes, expected changes and omissions. Use the union of
 both revisions' [coverage maps](../../test/ui_screens/coverage.json), task
 cards and actual consumers, including Rust, generated inputs and callbacks.
-Map indirect and unmapped paths by hand. Expand an uncertain family fully.
-If its reach is unknown, run the [coverage core set](#coverage-core-set).
+Map indirect and unmapped paths by hand. At the batch tier expand an
+uncertain family fully. If its reach is unknown, run the
+[coverage core set](#coverage-core-set).
 No timing cap overrides coverage.
 
-**Unit.** Cover every affected state and transition, including error, cancel,
-commit, replay, warm entry and return where applicable. Use X3 where
-supported. For an isolated data or action change with a shared implementation,
+**Unit.** Run all [rows proven on the Mac](#rows-proven-on-the-mac) of
+each family the unit touches. On the emulator use X3 where supported.
+Use a parent pair for each case. Take the parent capture from [the store](../../scripts/gate.md#the-store)
+when it has the case. Report paired heap on every emulator case.
+Run only the following cases:
+
+1. Every case that must show the wanted change, including error, cancel,
+   commit, replay, warm entry and return where applicable.
+2. One parent pair per affected screen for heap, with the entry, a warm
+   repeat and the return. A unit meant to change no output runs only
+   these pairs, plus the C3 checks below when they apply.
+3. The [displayed source checks](#displayed-source) for a drawing change
+   on a C3 board.
+
+Choose the cases for a wanted change as follows.
+For an isolated data or action change with a shared implementation,
 use normal portrait and the ordinary fixture theme. Exercise each distinct
 branch. Include both polarities for drawing, gray, inversion, refresh, panel
 or replay. Use all relevant orientations and remaps for input and drawing,
 all affected styles for layout, metrics, fonts and installation. Include
 real transfers for changed service flows and ordered effects for persistence.
 Keep explicit card cases. Report a source line for every reduced dimension.
-For a drawing change on a C3 board also run the
-[displayed source checks](#displayed-source).
-A case with a [row proven on the Mac](#rows-proven-on-the-mac) may use
-that row for its output comparison.
+
+The batch tier runs every other reachable case once per step on the joined
+image under the step rules below. An unwanted difference can first appear
+there. The coordinator runs the differing cases on each unit's last commit
+to find the unit that made the change. That unit repairs it.
 
 **Before a move.** A unit that moves code into another function, file,
 crate or language first shows which cases execute the lines that it will
-move. Do this on the parent image, before the move. List the functions
+move. Do this on the parent image before the move. When the task card
+names execution records of the last confirmed step, use them. Run a case
+only for a function that no record reaches. List the functions
 that hold those lines. For each one name a case that executes it, or a
 host test. For a function that nothing executes, add a case or a test in
 a first commit of the unit, or name it in the hand-back with the reason.
@@ -499,7 +522,8 @@ Use supported variants only. Include new families as they are added.
 
 <a id="coverage-core-set"></a>
 **Coverage core set.** When a changed file is shared or its reach is unknown,
-the selector plans a `core` set, for a unit and for a step. The plan has the
+the selector plans a `core` set. A unit uses the plan to find its own cases.
+The batch tier runs the plan. It has the
 guards, the groups that you name with `--review` or `--include`, the rotating
 slice, the [core set](../../test/ui_screens/README.md#coverage-core-set) and the
 [lane cases](../../test/ui_screens/README.md#lane-cases). In its
@@ -564,14 +588,21 @@ were compared and which were not. Do not edit committed fixtures to make a
 capture pass; a local patch applied to both sides is allowed and must be
 named in the hand-back.
 
+<a id="repeat-captures"></a>
 A change that should not alter any screen must give identical pictures and
-identical refresh sequences. When a case differs, do not replace the first
-result. Before attributing a difference to a commit, repeat the case once
-more in the ordinary parallel schedule with the same inputs. For the repeat
-use three parent captures and one candidate capture as described under
-[comparisons and checks](#comparisons-and-checks). Report the first result,
-whether the difference repeated and whether the parent varies against
-itself. For an intentional screen change, list each differing
+identical refresh sequences. Keep the first result. At the batch tier a
+wanted difference needs no repeat if the unit reported the same case with
+the same pictures and refresh sequence. Two readings on two images agree.
+
+For any other difference, before attributing it to a commit, take one
+fresh parent capture and one candidate capture with the same inputs in the
+ordinary parallel schedule. If the fresh parent matches the stored parent
+and the candidate differs again, the difference repeated. Take two more
+parent captures only if the fresh parent differs from the stored parent.
+Report the first result, whether the
+difference repeated and whether the parent varies against itself.
+See [comparisons and checks](#comparisons-and-checks).
+For an intentional screen change, list each differing
 state and show that nothing else differs.
 
 #### Network heap comparisons

@@ -47,7 +47,7 @@ out = Path("build/notes")
 out.mkdir(exist_ok=True, parents=True)
 cpp = out / "selection.cpp"
 cpp.write_text(prefix + f"auto touch={touch};\nauto low={heap};\n" + driver)
-subprocess.run(["c++", "-std=c++20", "-Isrc", cpp, "-o", out / "original"], check=True)
+subprocess.run(["python3", "test/host_cxx.py", "c++", "-std=c++20", "-Isrc", cpp, "-o", out / "original"], check=True)
 subprocess.run(["rustc", "--edition=2021", "test/notes/selection.rs", "-o", out / "selection"], check=True)
 before = subprocess.check_output([out / "original"])
 after = subprocess.check_output([out / "selection"])

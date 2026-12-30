@@ -52,15 +52,16 @@ sources = [helpers(a.build), HERE / "driver.cpp", a.build / "native.cpp", ROOT /
 # Unused functions in the shipping objects reference leaves outside this test.
 prune = "-Wl,-dead_strip" if sys.platform == "darwin" else "-Wl,--gc-sections"
 objects = []
+compile_cxx = [sys.executable, ROOT / "test/host_cxx.py", "c++"]
 for source in sources:
     obj = a.build / (source.stem + ".o")
-    subprocess.run(["c++", "-std=c++20", "-DXP_SD_FONT_CATALOG", "-DCROSSPOINT_VERSION=\"1.0.0\"", "-O1", "-g",
+    subprocess.run([*compile_cxx, "-std=c++20", "-DXP_SD_FONT_CATALOG", "-DCROSSPOINT_VERSION=\"1.0.0\"", "-O1", "-g",
                     "-ffunction-sections", "-fdata-sections",
                     "-include", str(HERE / "stubs/HalStorage.h"), *(f"-I{d}" for d in include),
                     "-c", str(source), "-o", str(obj)], check=True)
     objects.append(obj)
 md5 = a.build / "md5.o"
-subprocess.run(["c++", "-x", "c++", "-c", str(ROOT / "freeink-sdk/libs/font/FreeInkFont/third_party/freetype/src/base/md5.c"),
+subprocess.run([*compile_cxx, "-x", "c++", "-c", str(ROOT / "freeink-sdk/libs/font/FreeInkFont/third_party/freetype/src/base/md5.c"),
                 "-o", str(md5)], check=True)
 binary = a.build / "credentials"
 subprocess.run(["c++", *map(str, objects), str(md5), str(archive), prune, "-o", str(binary)], check=True)

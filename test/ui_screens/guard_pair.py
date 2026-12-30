@@ -29,7 +29,7 @@ sys.path.insert(0, str(capture.HERE.parent / 'panel_reference'))
 from reference import wire
 
 # A Calibre upload that stops at 0 %, 40 % and 80 %. These cases are not in the inventory of select_cases.py,
-# because a new member of web/ would invalidate the lane set. The selector names them in each plan.
+# because a new member of web/ would invalidate the lane set. The card or recorded reach can select them.
 BARS = tuple(f'web/{board}-o0-d{dark}-calibre-bar' for board in ('x3', 'x4') for dark in (0, 1))
 UPLOAD = 'Kept bar.epub', 5000
 TIMEOUT = {('x3', 'down'): 31, ('x3', 'up'): 25, ('x4', 'down'): 25, ('x4', 'up'): 31}

@@ -389,23 +389,58 @@ python3 test/ui_screens/serial_screenshot.py --build .pio/build/device_control \
 
 ## Planning a step
 
-Run [select_cases.py](select_cases.py) in the checkout whose harness will
-capture both sides. It reads committed paths and coverage maps from Git,
-including both sides of renames. It uses the current checkout's suite,
-[guard descriptions](guards.json) and supplement inventory. Keep the plan
-with the harness revision and the caller review.
+Run [select_cases.py](select_cases.py) in the checkout that will capture both sides.
+Keep the plan, the harness revision and the inputs together. Use the previous
+step's candidate records when that image is now the parent. Include stock,
+supplement, exercise and lane records. Pass each recorded ELF to
+[core_set.py](core_set.py) so it can match the image hashes.
 
 ```sh
-python3 test/ui_screens/select_cases.py PARENT CANDIDATE 39
-python3 test/ui_screens/select_cases.py PARENT CANDIDATE 39 \
-  --review rust/crates/xp-ffi/src/app/keyboard.rs=keyboard-layers,files \
-  --include rename/ --include wifi
-python3 test/ui_screens/select_cases.py BASE_RELEASE CANDIDATE 39 --full RC
-python3 test/ui_screens/select_cases.py PARENT CANDIDATE 39 --machines x3 x4
+python3 test/ui_screens/core_set.py reach PARENT CANDIDATE RECORDS LANES \
+  --elf UI/firmware.elf --elf SLEEP/firmware.elf --elf LOOP/firmware.elf > REACH
+python3 test/ui_screens/select_cases.py PARENT CANDIDATE 71 \
+  --reach REACH --costs COSTS --wanted WANTED > PLAN
+python3 test/ui_screens/select_cases.py BASE_RELEASE CANDIDATE 71 --full RC
 ```
 
-A plan has only X3 cases, also under `core` and `--full`, unless `--machines` names X4.
-Each section of an X3 plan is the X3 part of the same section with both machines:
+Use the actual revisions and step number. COSTS is a tab-separated table with
+the header `case` and `seconds`. Give one nonnegative cost per recorded case.
+Use the CPU seconds of its first candidate run, including all parts.
+WANTED is an optional file with one case ID per line from the unit hand-backs
+and batch card. Include any required X4 and Calibre bar cases there.
+The selector reports wanted cases already in an earlier section.
+
+A step has six disjoint sections. Run every ID once with its required
+observations and repeats.
+
+- `guard` holds the [guards](guards.json) and the cold SD checks for reader,
+  list and sleep changes.
+- `core` and `lane` hold the [coverage core set](#coverage-core-set) and the
+  [lane cases](#lane-cases).
+- `paired` holds all 33 X3 pairs on every step.
+- `wanted` adds the remaining card cases.
+- `cover` adds one witness per changed function and group wherever a recorded
+  case of that group ran the function. A stock group uses its screen ID.
+  A supplement uses its family prefix. The selector reuses any case already
+  in the plan, then takes the cheapest, breaking ties by case ID. It visits
+  functions in name order. After covering the groups it fills each function
+  to three distinct cases where possible. Repeats and parts count once.
+
+The selector names functions with no recorded witness as `unreached`.
+It lists records outside the current paired inventory separately. Use exact
+case IDs as recording labels. Run the candidate check below after capture.
+The parent records can miss new functions, lines and paths.
+
+Source changes need REACH and COSTS. For a data or script change without
+a reach table the selector reports the gap and keeps the fixed sections.
+Maps from both revisions and the planning checkout explain unknown or
+shared paths. They add no cases. The full matrix runs before each release
+or RC with `--full REASON`. Its `reachable` section includes every inventory
+case outside the guards. Reconcile results against the plan.
+
+The base sections and full inventory default to X3. Use `--machines x3 x4`
+for both. The card and recorded witnesses can add individual X4 and bar
+cases to an X3 step. These counts precede removal of overlaps.
 
 | Planned from | X3 (default) | X3 and X4 |
 | --- | --- | --- |
@@ -414,32 +449,6 @@ Each section of an X3 plan is the X3 part of the same section with both machines
 | Core set | 514 | 1,382 |
 | Lane set | 57 | 57 |
 
-A line `# changed file, no case on x3` names a mapped group that has only X4 cases.
-Naming such a group with `--review` or `--include` fails without `--machines x3 x4`.
-
-Substitute the step number and actual changed paths. A review adds groups
-for one path. For a reviewed path with no emulator consumers, record the
-source reason and use `--review PATH=none`. This cannot remove the mapped
-groups of a plan without a `core` line.
-Repeat the option for other paths. Use `--include` for card groups,
-callers and entire supplemental families (trailing slash). Check indirect
-consumers even for mapped paths. For shared changes add every affected
-family. A `core` line gives the reason for the [coverage core set](#coverage-core-set).
-Missing maps, unknown paths, shared inputs and stale groups require it.
-Under `core` the mapped groups of the changed files run only in part. Each
-`# changed file, in part` line gives such a group with its number of cases in
-the plan, and each `# supplement, in part` line a family that no changed file
-maps to. Name a group with `--review` or `--include` to run all its cases, or
-accept it by name in the hand-back.
-`--full REASON` forces the real full matrix. Use it before each release and RC.
-Invalid revisions, steps and review arguments fail, and so does a core plan
-whose set is old or does not match the matrix.
-
-The five sections are disjoint. Run every ID once with all required
-observations and repeats. Under `full`, reachable contains everything
-outside the guards and the core, lane and slice sections are empty. Otherwise the
-slice rotates through the remainder over eight steps. The selector plans
-coverage. Reconcile actual results against the plan before clearing a step.
 A line `# runner: SCRIPT for the next N` names the script that captures the next
 N IDs. IDs without such a line belong to `capture.py`.
 
@@ -463,8 +472,7 @@ N IDs. IDs without such a line belong to `capture.py`.
   an explained constant heap change. Pass `--slot N` with the reserved slot,
   so that parallel web actions use different host ports.
 - Run the `web/*-calibre-bar` pairs that the plan names with the same script. They send a book to Calibre
-  and stop at 0 %, 40 % and 80 %. The plan names them in a comment line: as members of
-  `web/` they would invalidate the lane set. The next recording of the lane set can add them.
+  and stop at 0 %, 40 % and 80 %. A release plan lists the bars in a comment. A step lists the selected IDs in its sections.
 - Run `python3 test/ui_screens/calibre_window.py PUBLISHED_BIN CANDIDATE_BIN EMULATOR_JSON OUT` for X4 UC8279.
   It compares the server and nine updates with CrossPoint 2.1.0 and checks that changing one window byte fails.
 
@@ -507,8 +515,7 @@ before selecting. Report unavailable fixtures and missing probes as gaps.
 
 ### Coverage core set
 
-[core_set.json](core_set.json) is a part of the matrix that replaces it in a
-`core` plan. [core_set.py](core_set.py) records which code each capture.py
+[core_set.json](core_set.json) supplies the stock cases for every step. [core_set.py](core_set.py) records which code each capture.py
 case executes on one `ui_oracle` image with a small QEMU plugin
 ([coverage.c](coverage.c)) and picks cases by new coverage per second until:
 
@@ -566,14 +573,14 @@ capture for `compare.py`, so the candidate side needs no second run. For the
 parent side add `--no-coverage`, or use stored captures of the same cases.
 
 ```sh
-python3 test/ui_screens/select_cases.py PARENT CANDIDATE 40 > PLAN
+python3 test/ui_screens/select_cases.py PARENT CANDIDATE 71 --reach REACH --costs COSTS --wanted WANTED > PLAN
 python3 test/ui_screens/core_set.py record --plan PLAN --build PARENT_BUILD --no-coverage \
   --emulator-identity EMULATOR_JSON --out BEFORE
 python3 test/ui_screens/core_set.py record --plan PLAN --build CANDIDATE_BUILD \
   --emulator-identity EMULATOR_JSON --out AFTER
 python3 test/ui_screens/compare.py BEFORE AFTER --json RESULT
 python3 test/ui_screens/core_set.py attach --emulator-identity EMULATOR_JSON --records AFTER/records \
-  --label wake-xtc -- test/ui_screens/guard_pair.py wake/x4-o0-d0-auto-xtc PARENT_BUILD CANDIDATE_BUILD \
+  --label wake/x4-o0-d0-auto-xtc -- test/ui_screens/guard_pair.py wake/x4-o0-d0-auto-xtc PARENT_BUILD CANDIDATE_BUILD \
   --emulator-identity EMULATOR_JSON --out WAKE_OUT
 python3 test/ui_screens/core_set.py unreached PARENT CANDIDATE AFTER/records \
   --elf CANDIDATE_BUILD/firmware.elf --plan PLAN --named NAMED
@@ -639,7 +646,7 @@ retry. Use a Python-enabled RISC-V GDB for these cases.
 
 The prefixed supplement families (launch, update, sleep, wake, web and the
 others) are captured by other runners, so the core set cannot hold them.
-[lane_set.json](lane_set.json) lists 57 supplement cases for a `core` plan.
+[lane_set.json](lane_set.json) lists 57 supplement cases for every step.
 Cases already in the guards run there. The step 63 recording used the same
 `ui_oracle` image of `1449dd888` and its sleep and loopback variants.
 The 57 cases reach all 1,967 additional functions in the main image that
@@ -647,9 +654,8 @@ the 536 X3 cases in 17 families reached beyond the capture.py matrix.
 The file keeps the functions that each case adds and a digest of each family.
 
 **What is weaker.** The list counts functions once, not three times, and no code
-blocks. It does not replace a supplement family that the change affects: name
-that family with `--include`. A family that the recording did not contain has no
-lane case; the selector still prints it as `supplement, in part`.
+blocks. A family absent from the recording has no lane case. Include required
+cases in the batch card.
 
 **Runners.** The selector prints the runner of each case.
 
@@ -667,7 +673,7 @@ plugin hub and clock. Build both sides with the same kit.
 
 **Additional X3 pairs.** The selector prints a `[paired]` section outside
 the recorded lane set. The `paired` rows of [coverage.json](coverage.json)
-select the affected cases. A core or full plan includes all 33 on X3.
+list the cases. Every step and release includes all 33 on X3.
 Run each ID with [guard_pair.py](guard_pair.py) and both plain `ui_oracle`
 build folders, including their bootloader and partition files. Use Python
 with pyelftools and give each concurrent pair a separate emulator slot.
@@ -733,14 +739,14 @@ supplement family has other cases than before, or when a listed case is gone.
 
 The planner adds the current [coverage map](coverage.json) to both Git
 maps. Its `modules` entries keep caller evidence for shared and retired
-paths. A trailing `*` selects a group prefix, a trailing `/` selects a
-supplement family and `full` selects the core set. The paths are exact, so
+paths. A trailing `*` names a group prefix, a trailing `/` names a
+supplement family and `full` marks a shared input. The paths are exact, so
 a new module file still needs review. Module references to `app/` are
 relative to `rust/crates/xp-ffi/src/`. A shared input and an unknown path
 are separate reasons for the core set.
 
 [The host-only list](select_cases.py) suppresses only the unknown-path
-fallback. It cannot subtract mapped groups, guards, rotation or required
+diagnostic. It cannot subtract guards, coverage witnesses or required
 host checks. These rules assume the checked-in build and the
 [documented oracle profile](#local-activity-entry-fixtures). Review any
 additional local scripts, includes and external runner fixtures separately.
@@ -1317,9 +1323,8 @@ memory there, so they must also match `plugin_toast.golden.json`: the refreshes,
 the ordered panel bytes and the last picture. A lost toast, a toast on a white
 page or a white sleep screen fails the run. After an intended change of these
 pictures, look at the frames and run the cases again with `--update-golden`.
-`select_cases.py` names them in the last line of each plan. Run them at every
-step, and in a unit that changes XTC pages, messages, sleep or the memory that
-Wi-Fi leaves:
+Run them at qualification and in a unit that changes XTC pages, messages,
+sleep or the memory that Wi-Fi leaves.
 
 ```sh
 python3 test/ui_screens/plugin_toast.py --build .pio/ui/ui_oracle \

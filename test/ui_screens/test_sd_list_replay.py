@@ -1,4 +1,5 @@
-"""Cold SD menu guards are selected separately from rotating lane recordings."""
+"""Cold SD menu guards are selected separately from the lane recording."""
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -9,13 +10,16 @@ import sd_list_replay as replay
 import select_cases as plan
 
 
+STEP = json.loads(core_set.CORE.read_text())['step']
+
+
 class ColdListTests(unittest.TestCase):
     def test_guards_follow_reader_list_and_sleep_paths(self):
         for source in ('epub/children/displayed.rs', 'scene/list/record.rs', 'sleep_device/bands.rs'):
             path = 'rust/crates/xp-ffi/src/app/' + source
             for machines in (['x3'], ['x4'], ['x3', 'x4']):
                 with self.subTest(path=path, machines=machines):
-                    parts = plan.select({path}, [{path: ['files']}], 61, machines=machines)[2]
+                    parts = plan.select({path}, [{path: ['files']}], STEP, machines=machines)[2]
                     names = {n for n in parts['guard'] if n.startswith('sd-list/')}
                     expected = {f'sd-list/{m}-{mode}' for m in machines for mode in ('cold', 'sleep-menu')}
                     self.assertEqual(names, expected)
@@ -26,7 +30,7 @@ class ColdListTests(unittest.TestCase):
                         path_list = Path(temp) / 'plan'
                         path_list.write_text('\n'.join(names))
                         self.assertEqual(core_set.planned(path_list, {}), names)
-        parts = plan.select({'docs/crust-differences.md'}, [{}], 61)[2]
+        parts = plan.select({'docs/crust-differences.md'}, [{}], STEP)[2]
         self.assertFalse(any(n.startswith('sd-list/') for n in parts['guard']))
 
     def test_hold_and_sleep_are_distinct_scripts(self):

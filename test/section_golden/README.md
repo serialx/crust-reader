@@ -37,10 +37,12 @@ cmake --build build/test --target SectionGoldenDump -j 6
 ctest --test-dir build/test -R '^SectionGolden' --output-on-failure
 ```
 
-`SectionGoldens` extracts each book to its own temporary directory and compares
-every complete section against `goldens/sections.tar.gz`. A mismatch reports
-the section and first differing byte offset. Missing or additional sections,
-changed EPUB inputs, build errors, and unreadable pages fail the test.
+`SectionGoldens` runs `run.py --all` to extract each book once. It checks the
+complete sections against `goldens/sections.tar.gz` and checks the layout and
+chapter operations from the same dump against their own archives. Failures
+identify the affected archive. The section and layout comparisons also report
+the first differing byte offset. Missing or additional sections, changed EPUB
+inputs, build errors, and unreadable pages fail the test.
 
 The host must use little-endian integers, 32-bit `int` and `float`, and 8-bit
 `bool`, matching the Section wire format. The initial capture and verification
@@ -118,9 +120,9 @@ regenerate goldens merely to make a Rust migration pass.
 
 ## Paragraph layout oracle
 
-`LayoutGoldens` compares a second, fixed archive (`goldens/layouts.tar.gz`).
+`SectionGoldens` compares a second, fixed archive (`goldens/layouts.tar.gz`).
 It was captured before the layout migration from the same 18 EPUBs, all 104
-spine items and all three settings. Run it with:
+spine items and all three settings. Run the layout check alone with:
 
 ```sh
 python3 test/section_golden/run.py --dump build/test/section_golden/SectionGoldenDump --layout
@@ -186,7 +188,7 @@ drop caps, box slicing and zero-padded link/footnote storage. Host-only
 full operation comparator exercises the production Rust path against frozen C++
 expectations.
 
-`ChapterOperationGoldens` compares `goldens/ops.tar.gz`, captured from the
+`SectionGoldens` also compares `goldens/ops.tar.gz`, captured from the
 unsplit C++ chapter parser at `e621694b`. All 104 spine items in the 18 EPUBs
 run under all three settings. No private book content is included.
 

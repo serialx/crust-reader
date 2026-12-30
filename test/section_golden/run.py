@@ -72,9 +72,8 @@ def prepare(epub, destination):
         return spine
 
 
-def collect(dump, layout=False, ops=False):
-    sections = {}
-    inventory = []
+def collect(dump, kinds):
+    results = {kind: ({}, []) for kind in kinds}
     for epub in sorted((REPO / "test/epubs").glob("*.epub")):
         with tempfile.TemporaryDirectory(prefix="crosspoint-section-") as temporary:
             root = Path(temporary)
@@ -88,17 +87,15 @@ def collect(dump, layout=False, ops=False):
                 data = (root / "output" / config / f"{index}.bin").read_bytes()
                 if len(data) != int(size):
                     raise ValueError(f"Short section: {name}")
-                if ops:
-                    name = name.removesuffix(".bin") + ".ops"
-                    data = (root / "output" / config / f"{index}.ops").read_bytes()
-                if layout:
-                    name = name.removesuffix(".bin") + ".layout"
-                    data = (root / "output" / config / f"{index}.layout").read_bytes()
-                sections[name] = data
-                inventory.append({"section": name, "spine": spine[int(index)], "pages": int(pages),
-                                  "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()})
+                for kind, (sections, inventory) in results.items():
+                    path = (root / "output" / config / index).with_suffix("." + kind)
+                    record = data if kind == "bin" else path.read_bytes()
+                    key = name.removesuffix(".bin") + "." + kind
+                    sections[key] = record
+                    inventory.append({"section": key, "spine": spine[int(index)], "pages": int(pages),
+                                      "bytes": len(record), "sha256": hashlib.sha256(record).hexdigest()})
             print(f"{epub.name}: {len(spine)} spine items, {len(records)} sections")
-    return sections, inventory
+    return results
 
 
 def compact_layout(data):
@@ -189,40 +186,59 @@ def compare(expected, actual):
                              f"expected {len(old)} bytes, got {len(new)}")
 
 
+ARCHIVES = {
+    "bin": ("sections.tar.gz", "inventory.json"),
+    "layout": ("layouts.tar.gz", "layouts.json"),
+    "ops": ("ops.tar.gz", "ops.json"),
+}
+
+
 def main():
-    from v80 import upgrade
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dump", type=Path, required=True)
     parser.add_argument("--goldens", type=Path, default=HERE / "goldens")
     parser.add_argument("--capture-baseline", action="store_true", help="Capture CURRENT C++ before porting; never use to fix a mismatch")
     parser.add_argument("--layout", action="store_true", help="Compare paragraph layout traces")
     parser.add_argument("--ops", action="store_true", help="Compare chapter operation traces")
+    parser.add_argument("--all", action="store_true", help="Verify sections, layout and operations in one pass")
     args = parser.parse_args()
+    if args.all and (args.layout or args.ops or args.capture_baseline):
+        parser.error("--all is for verification of all three baselines only")
     if args.ops and args.layout:
         parser.error("Choose either --ops or --layout")
-    archive_name = "ops.tar.gz" if args.ops else "layouts.tar.gz" if args.layout else "sections.tar.gz"
-    manifest_name = "ops.json" if args.ops else "layouts.json" if args.layout else "inventory.json"
+    kinds = ("bin", "layout", "ops") if args.all else ("ops" if args.ops else "layout" if args.layout else "bin",)
     if sys.byteorder != "little" or struct.calcsize("i") != 4:
         raise ValueError("The Section wire oracle requires a little-endian host with 32-bit int")
     if args.capture_baseline:
+        archive_name = ARCHIVES[kinds[0]][0]
         subprocess.run(["git", "diff", "--exit-code", "HEAD", "--", "lib", "src", "rust"],
                        cwd=REPO, check=True, capture_output=True, text=True)
         if (args.goldens / archive_name).exists():
             raise ValueError("Refusing to overwrite an existing baseline; use a new --goldens directory")
-    sections, inventory = collect(args.dump.resolve(), args.layout, args.ops)
-    archive = args.goldens / archive_name
+    results = collect(args.dump.resolve(), kinds)
     fixtures = {path.name: hashlib.sha256(path.read_bytes()).hexdigest()
                 for path in sorted((REPO / "test/epubs").glob("*.epub"))}
+    for kind, (sections, inventory) in results.items():
+        archive, manifest = ARCHIVES[kind]
+        try:
+            check(args, archive, manifest, fixtures, sections, inventory, kind == "layout", kind == "ops")
+        except (ValueError, OSError, tarfile.TarError) as error:
+            raise ValueError(f"{archive}: {error}") from error
+
+
+def check(args, archive_name, manifest_name, fixtures, sections, inventory, layout, ops):
+    from v80 import upgrade
+    archive = args.goldens / archive_name
     if args.capture_baseline:
         args.goldens.mkdir(parents=True, exist_ok=True)
-        stored = {name: compact_layout(data) for name, data in sections.items()} if args.layout else sections
+        stored = {name: compact_layout(data) for name, data in sections.items()} if layout else sections
         write_archive(archive, stored)
-        limit = 1_500_000 if args.ops else 600_000 if args.layout else 1_000_000
+        limit = 1_500_000 if ops else 600_000 if layout else 1_000_000
         if archive.stat().st_size >= limit:
             raise ValueError(f"Golden archive exceeds size limit: {archive.stat().st_size} bytes")
         revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=REPO, text=True).strip()
         manifest = {"baseline_revision": revision, "epubs": fixtures, "sections": inventory}
-        if args.layout:
+        if layout:
             manifest["trace_format"] = "sampled-v1"
         (args.goldens / manifest_name).write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
         print(f"Captured {len(sections)} sections, {sum(len(data) for data in sections.values())} raw bytes, "
@@ -232,10 +248,10 @@ def main():
         if fixtures != manifest["epubs"]:
             raise ValueError("EPUB corpus changed; inspect fixture changes before capturing a new baseline")
         actual = ({name: compact_layout(data) for name, data in sections.items()}
-                  if args.layout and manifest.get("trace_format") == "sampled-v1" else sections)
+                  if layout and manifest.get("trace_format") == "sampled-v1" else sections)
         expected = read_archive(archive)
         expected_inventory = manifest["sections"]
-        if not args.layout and not args.ops:
+        if not layout and not ops:
             changed = read_archive(args.goldens / "sections-v73-changes.tar.gz")
             for entry in expected_inventory:
                 name = entry["section"]
@@ -248,11 +264,11 @@ def main():
                 entry["sha256"] = hashlib.sha256(expected[name]).hexdigest()
             if changed:
                 raise ValueError(f"Unknown v73 reference sections: {sorted(changed)}")
-        if not args.ops:
+        if not ops:
             # 4b6fdece keeps headings whole. 522b4f0d glues closing punctuation.
-            kind = "layouts" if args.layout else "sections"
+            kind = "layouts" if layout else "sections"
             changed = read_archive(args.goldens / f"{kind}-v80-changes.tar.gz")
-            if args.layout:
+            if layout:
                 rows = json.loads((args.goldens / "layouts-v80-changes.json").read_text())
                 updates = {row["section"]: row for row in rows}
                 if updates.keys() != changed.keys():
@@ -261,7 +277,7 @@ def main():
                 name = entry["section"]
                 if name in changed:
                     data = expected[name] = changed.pop(name)
-                    if args.layout:
+                    if layout:
                         entry.update(updates[name])
                     else:
                         entry["pages"] = struct.unpack_from("<H", data, 23)[0]
@@ -269,7 +285,7 @@ def main():
                         entry["sha256"] = hashlib.sha256(data).hexdigest()
             if changed:
                 raise ValueError(f"Unknown v80 references: {sorted(changed)}")
-        if args.ops:
+        if ops:
             references = {name: (digest, int(pages)) for digest, pages, name in
                           (line.split() for line in (args.goldens / "ops-v73.sha256").read_text().splitlines())}
             for line in (args.goldens / "ops-v80-changes.sha256").read_text().splitlines():
@@ -300,7 +316,7 @@ def main():
         compare(expected, actual)
         if inventory != expected_inventory:
             raise ValueError("Section inventory changed")
-        print(f"PASS: {len(sections)} {'operation traces' if args.ops else 'layout traces' if args.layout else 'complete sections'} are byte-identical")
+        print(f"PASS: {len(sections)} {'operation traces' if ops else 'layout traces' if layout else 'complete sections'} are byte-identical")
 
 
 if __name__ == "__main__":

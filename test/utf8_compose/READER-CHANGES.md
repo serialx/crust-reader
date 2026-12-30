@@ -33,5 +33,5 @@ The format also carries rounded advances (d836ed4c), visual Indic words
 and first-line small caps (bd663a13). These add no other section-body
 differences in this corpus. The CSS fixtures use the upstream parser.
 
-Run TextGoldens, BidiDiff, TxtStreamOracle, SectionGoldens, LayoutGoldens,
-ChapterOperationGoldens and PageGolden with CTest.
+Run TextGoldens, BidiDiff, TxtStreamOracle, SectionGoldens and PageGolden
+with CTest. SectionGoldens checks section bytes, layout and chapter operations.

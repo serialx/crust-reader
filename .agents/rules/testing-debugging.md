@@ -596,6 +596,21 @@ Give the readings, parent first, and the request whose charged size moved
 if the trace shows it. A difference that no parent reading shows is not in
 this class, however small.
 
+**Fixture time.** Three cases store a time or a counter that the run itself
+writes. So a stored file can differ between two runs of one build. Each
+case passes only with its own proof, and only for the field that the table
+names. Take the proof from at least two parent readings that differ in that
+field and two candidate readings.
+
+| Case | What differs | Proof |
+| --- | --- | --- |
+| `exercise/x3-epub-png-cover` | The file time in the name of the book's cache folder under `/.crosspoint/`, and with it `recent.json` | The time differs between the parent readings too. Each thumbnail has the same SHA-256 on every reading. `recent.json` is equal on every reading after the time in the folder name is replaced by one value. Every other file, picture, refresh and heap mark is equal. |
+| `exercise/x3-outbox-rotate` | The boot nonce and the event times in the plugin queue file | The raw files differ between the parent readings too. `queue_bytes` in [plugin_service.py](../../test/ui_screens/plugin_service.py) accepts each raw file and returns the same bytes for every reading. Everything else is equal. |
+| `sync/x3-o0-d0-sleep` | The length of the sleep session, 15 or 16 seconds | [sync_lane.py](../../test/ui_screens/sync_lane.py) accepts these two values and compares every other field. Another length is a difference: repeat the case and ask. |
+
+The list is closed. Another case with such a field is a question first
+and then a new row here.
+
 ### VM evidence and waits
 
 - A batch tier result from boat VMs is final evidence when the emulator
@@ -733,6 +748,8 @@ Accept only a known timestamp field inside each run’s own save interval, inclu
 rounding both endpoints down to whole seconds. Keep the raw difference and require every
 other byte, name and screenshot to match.
 See `test/ui_screens/compare.py:12`.
+Three cases with a stored time have a class of their own at the batch
+tier, see [fixture time](#accepted-classes-at-the-batch-tier).
 
 If paired emulator timings exceed the task limit, run three interleaved pairs
 under controlled load. Accept a candidate median in the parent range or

@@ -1,4 +1,8 @@
 from launch import *
+if __package__:
+ from .settled import settle_tls
+else:
+ from settled import settle_tls
 import threading,socket,time,http.client,base64,hashlib,json
 def connect(port=19080):
  return socket.create_connection(('127.0.0.1',port),timeout=8)
@@ -50,6 +54,7 @@ def test(q,mode,board,build,split,chunk):
  def do(*steps):control('do',*steps)
  cfg={'settings.json':dict(suite['settings'],orientation=0,clockHasBeenSynced=1,screenInverted=0,sleepTimeoutMinutes=30),'state.json':{'showBootScreen':True}}
  cmd=[ID['cli'],'run',str(build),'--machine',board,'--qemu',str(Path(ID['qemu']).parent),'--sleep','off','--rtc','2026-01-01T09:00:00','--input-quiet','200','--timeout','50','--out',str(run),'--script',str(q/'steps'),'--qemu-arg=-plugin',f"--qemu-arg={ID['wire_plugin']},out={q}/wire.txt",'--wifi','--hold','--hold-timeout','85']
+ cmd.append('--trace')
  for n,v in cfg.items():
   p=q/n;p.write_text(json.dumps(v));cmd+=['--put',str(p)+'=/.crosspoint']
  down='press:down';ok='press:confirm'
@@ -75,7 +80,7 @@ def test(q,mode,board,build,split,chunk):
     (q/'replies.json').write_text(json.dumps(rows))
    req('GET','/api/status')
    with connect() as tls:tls.sendall(b'\x16\x03\x01\x00\x01\x00')
-   do('heap:tls')
+   settle_tls(run,do)
    req('GET','/api/status');do('heap:retry')
    clients=[]
    for i in range(3):

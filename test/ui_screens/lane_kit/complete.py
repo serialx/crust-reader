@@ -1,4 +1,8 @@
 from launch import *
+if __package__:
+ from .settled import check_login
+else:
+ from settled import check_login
 import threading,http.server,os
 base='http://10.0.2.2:18736/'
 hub=base+'h'*(len('https://pluginhub.crosspointreader.com/')-len(base)-1)+'/'
@@ -7,8 +11,10 @@ class Server(http.server.BaseHTTPRequestHandler):
  def do_POST(self):
   self.rfile.read(int(self.headers.get('Content-Length',0)));self.do_GET()
  def do_GET(self):
+  if self.path.split('?')[0].endswith('/poll'):
+   self.server.ready_at_poll=(self.server.run/'heaps/sign-in.json').is_file()
   calls.append(self.path)
-  data={'manifest.json':{'title':'Local Sample','description':'Local sample bundle'},'plugin.js':'// Local fixture','README.md':'Local fixture','device.json':doc,'login':{'user_code':'USER','device_code':'demo','verification_uri':'http://10.0.2.2:18736/link'},'poll':{'access_token':'demo'},'feed':[dict(title='Test Book',id='sample',version='1',description='Offline example',base=base+'bundle/',files=['manifest.json','plugin.js','README.md'])]}.get(self.path.split('?')[0].split('/')[-1])
+  data={'manifest.json':{'title':'Local Sample','description':'Local sample bundle'},'plugin.js':'// Local fixture','README.md':'Local fixture','device.json':doc,'login':{'interval':20,'user_code':'USER','device_code':'demo','verification_uri':'http://10.0.2.2:18736/link'},'poll':{'access_token':'demo'},'feed':[dict(title='Test Book',id='sample',version='1',description='Offline example',base=base+'bundle/',files=['manifest.json','plugin.js','README.md'])]}.get(self.path.split('?')[0].split('/')[-1])
   code=200 if data!=None else 404
   if self.path=='/feed?token=':code=401
   raw=(data if isinstance(data,str)else json.dumps(data)).encode()
@@ -43,10 +49,17 @@ def run(board,pol,k,q,build):
   at('joined',ok,'wait:3' if k=='login' else 'wait:10')
   if k=='hub':at('home-return',back,'wait:4')
   else:
-   if k=='login':at('sign-in',ok,'wait:1');at('signed-in','wait:12')
+   if k=='login':
+    server.run=q/'run'
+    server.ready_at_poll=False
+    # The challenge and feed each replace the busy screen with a catalog transfer.
+    catalog='wait-log:PluginCatalog bands='
+    at('sign-in',ok,catalog,catalog)
+    at('signed-in',catalog,catalog)
    at('details',ok,'wait-log:Details bands=','wait:3');at('installed',ok,'wait:8')
  (q/'steps').write_text('\n'.join(seq)+'\n')
  cmd=[ID['cli'],'run',str(build),'--machine',board,'--qemu',str(Path(ID['qemu']).parent),'--sleep','off','--rtc','2026-01-01T09:00:00','--input-quiet','200','--timeout','90','--out',str(q/'run'),'--script',str(q/'steps'),'--qemu-arg=-plugin',f"--qemu-arg={ID['wire_plugin']},out={q}/wire.txt",'--wifi']
+ if k=='login':cmd.append('--trace')
  for p,target in assets:cmd+=['--put',str(p)+'='+target]
  with open(q/'stdout','w')as out,open(q/'stderr','w')as err:
   if k!='loopremove':rc=fault.run_with_breakpoint(cmd,build,q,out,err,K/'gdb-wrapper','wifi-scan')
@@ -54,6 +67,10 @@ def run(board,pol,k,q,build):
  assert not rc,q
  logs=records(q/'run/console.jsonl');ev=records(q/'run/run.jsonl')
  shots=[(e['name'],e['pixels_sha256'],activity_at(logs,e['t']))for e in ev if e.get('step')=='shot']
+ if k=='login':
+  check_login(q/'run',ev,calls,server.ready_at_poll)
+  if any(a!='PluginCatalog' for name,_,a in shots if name in ('sign-in','signed-in')):
+   raise ValueError('Login did not reach the catalog')
  bus=panel(q)
  files={n:sha(d) for n,d,_ in files35(q)}
  print(q.name,k,calls,[s[2]for s in shots],list(files),flush=True)

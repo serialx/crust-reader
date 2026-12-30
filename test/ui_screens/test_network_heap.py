@@ -401,21 +401,22 @@ class AllocationEvidence(unittest.TestCase):
         a, b = [heap.read(path, elf='test.elf') for path in (old, new)]
         return heap.judge([a] * 6, [b] * 3, network) if network else heap.judge([a], [b], False)
 
-    def test_exactly_one_driver_and_nothing_else(self):
+    def test_driver_only_affects_boot_replay(self):
         frame = (2312, 2436, 'esf_buf_alloc_dynamic+0xbf', 100)
         old = self.capture()
         new = self.capture([frame])
         result = self.compare(old, new)
         self.assertEqual(result['action'], 'stop')
-        self.assertFalse(result['omitted'])
+        self.assertEqual({b['mark'] for b in result['omitted']}, {'boot 1'})
         self.assertEqual(result['rows'][1]['worse'], 2436)
         self.assertEqual(result['rows'][1], heap.differences([heap.read(old)] * 6, [heap.read(new)] * 3)[1])
-        self.assertEqual(result['unmatched'][0]['kind'], 'driver')
+        self.assertEqual(heap.read(new, 'test.elf').evidence['marks'][0][0]['kind'], 'driver')
         matched = self.compare(self.capture([frame]), new)
         self.assertEqual(matched['action'], 'accept')
-        self.assertEqual(matched['rows'][1]['parent'], [98996] * 6)
-        self.assertEqual(matched['rows'][1]['candidate'], [98996] * 3)
-        self.assertEqual(result['rows'][0]['worse'], 2316)
+        self.assertEqual(matched['rows'][1]['parent'], [96560] * 6)
+        self.assertEqual(matched['rows'][1]['candidate'], [96560] * 3)
+        self.assertEqual(result['raw_rows'][0]['worse'], 2316)
+        self.assertEqual(result['rows'][0]['worse'], 0)
         self.assertEqual(self.compare(old, new, False)['action'], 'stop')
         for blocks, loss in [([frame, frame], 0), ([(2312, 2436, 'other', 101)], 0),
                              ([(2312, 2436, 'esf_buf_alloc_dynamic_default_handler', 101)], 0),
@@ -431,36 +432,88 @@ class AllocationEvidence(unittest.TestCase):
         self.assertEqual(result['action'], 'stop')
         self.assertEqual(result['rows'][0]['worse'], 904)
 
-    def test_driver_peak_requires_evidence_on_both_sides_of_each_boot(self):
-        def reading(exclude):
-            # Boot 2 always has a driver. Boot 1 may lack it on either side.
-            omitted = [dict(mark='boot 2', kind='driver', bytes=2316, site=heap.DRIVER, event=3)]
-            if exclude:
-                omitted.append(dict(omitted[0], mark='boot 1', event=1))
-            return heap.Reading([], [4000, 5000], dict(marks=[], peaks=[1684 if exclude else 4000, 2684],
-                                                       omitted=omitted))
+    def test_replay_requires_all_traces_and_checks_both_boots(self):
+        plain = heap.Reading([], [4000, 5000], dict(marks=[], network_peaks=[4000, 5000], omitted=[]))
+        frame = heap.Reading([], [6316, 5000], dict(marks=[], network_peaks=[4000, 5000],
+                                                   omitted=[dict(mark='boot 1', event=3)]))
+        result = heap.judge([plain], [frame], True)
+        self.assertEqual(result['action'], 'accept')
+        self.assertEqual([row['candidate'] for row in result['rows']], [[4000], [5000]])
+        self.assertEqual(result['raw_rows'][0]['candidate'], [6316])
+        for evidence in (None, dict(marks=[], peaks=[4000, 5000], omitted=[])):
+            old = plain._replace(evidence=evidence)
+            mixed = heap.judge([plain, old, plain], [frame] * 3, True)
+            self.assertEqual(mixed['action'], 'more')
+            self.assertFalse(mixed['omitted'])
+        with self.assertRaisesRegex(ValueError, 'Inconsistent'):
+            heap.judge([plain], [frame._replace(peaks=[6316])], True)
 
-        frame, empty = reading(True), reading(False)
-        for a, b, missing in [(frame, frame, None), (empty, empty, None),
-                              (frame, empty, 'candidate'), (empty, frame, 'parent')]:
-            with self.subTest(missing=missing, adjusted=a is frame and b is frame):
-                result = heap.judge([a], [b], True)
-                self.assertEqual(result['action'], 'accept')
-                for side in ('parent', 'candidate'):
-                    self.assertEqual(result['rows'][0][side], [1684 if a is b is frame else 4000])
-                    self.assertEqual(result['rows'][1][side], [2684])
-                if missing:
-                    self.assertEqual({b['mark'] for b in result['omitted']}, {'boot 2'})
-                    out = StringIO()
-                    with redirect_stdout(out):
-                        heap.report('web', result)
-                    self.assertIn(f'{missing} 1 boot 1 missing driver 2316 B, using raw peak', out.getvalue())
-                else:
-                    self.assertNotIn('unmatched', result)
+    def test_verified_paths_only(self):
+        def chain(*names):
+            stack = struct.pack('<' + 'I' * (3 + len(names)), 0, 0, 0, *range(len(names)))
+            return heap.network_chain(stack, dict(enumerate(names)))
 
-        result = heap.judge([frame] * 3, [frame, empty, frame], True)
-        self.assertEqual(result['rows'][0]['candidate'], [4000] * 3)
-        self.assertEqual(result['rows'][0]['parent'], [4000] * 3)
+        for names in (('mem_malloc',), ('mem_malloc', None), ('app', 'sntp_recv'),
+                      ('app', 'mem_malloc', 'pbuf_alloc'), ('calloc', 'app'),
+                      ('nvs_open_from_partition', 'Preferences::begin', heap.FLOOR, 'sntp_recv')):
+            self.assertFalse(chain(*names))
+        for names in heap.NETWORK_PATHS:
+            self.assertEqual(chain(*names), names)
+        for prefix in heap.FLOOR_PATHS:
+            names = (*prefix, heap.FLOOR, 'sntp_sync_time', 'sntp_set_system_time', 'sntp_recv')
+            self.assertEqual(chain(*names), names)
+            self.assertFalse(chain(*names[:-1], 'other_callback'))
+        symbols = heap.Symbols(['100 8 W sntp_sync_time', '120 8 T app'])
+        self.assertEqual(symbols.get(0x107), 'sntp_sync_time')
+        self.assertIsNone(symbols.get(0x108))
+
+    def test_application_and_network_losses_at_settlement(self):
+        self.sites.update({10: 'mem_malloc', 4: 'pbuf_alloc'})
+        old = self.capture()
+        for pc in (1, 10):
+            new = self.capture([(300, 304, self.sites.get(pc, 'app'), pc)])
+            result = self.compare(old, new)
+            self.assertEqual(result['action'], 'stop')
+            self.assertEqual(result['rows'][1]['worse'], 304)
+            if pc == 10:
+                self.assertEqual(result['rows'][0]['worse'], 0)
+            # A release after the sample cannot repair that sample.
+            with (new / 'trace.bin').open('ab') as out:
+                out.write(trace((2, 0x100c + 10000, 0, 0))[8:])
+            self.assertEqual(self.compare(old, new)['action'], 'stop')
+
+    def test_transient_before_settlement_and_peak_only_loss(self):
+        old, new = self.capture(), self.capture()
+        transient = trace((1, 0x7000, 300, 0), (2, 0x7000, 0, 0))
+        path = new / 'trace.bin'
+        baseline = path.read_bytes()
+        path.write_bytes(transient + baseline[8:])
+        self.assertEqual(self.compare(old, new)['action'], 'accept')
+        path.write_bytes(baseline + transient[8:])
+        result = self.compare(old, new)
+        self.assertEqual(result['action'], 'stop')
+        self.assertEqual(result['rows'][0]['worse'], 304)
+        self.assertEqual(result['rows'][1]['worse'], 0)
+        # The raw peak can stay level when the parent alone has a network burst.
+        parent = self.capture([(2312, 2436, heap.DRIVER, 100)])
+        self.assertEqual(self.compare(parent, new)['action'], 'stop')
+
+    def test_exchange_samples_are_recorded_only(self):
+        def sample(*names):
+            return heap.Reading([(n, 50, 30, 20) for n in names], [80])
+        old = sample('server', 'tls', 'retry')
+        a = sample('server', 'tls-in-flight', 'tls-probe-1', 'tls-probe-2', 'tls', 'retry')
+        b = sample('server', 'tls-in-flight', 'tls-probe-1', 'tls-probe-2', 'tls-probe-3', 'tls', 'retry')
+        b.marks[1] = ('tls-in-flight', 0, 0, 0)
+        result = heap.judge([a], [b], True)
+        self.assertEqual(result['action'], 'accept')
+        self.assertEqual(len(result['probes'][1]['samples']), 4)
+        self.assertEqual({row['mark'] for row in result['rows']}, {'boot 1', 'server', 'tls', 'retry'})
+        with self.assertRaisesRegex(ValueError, 'Missing settled'):
+            heap.judge([old], [old], True)
+        b.marks[4] = ('tls-probe-3', 49, 30, 20)
+        with self.assertRaisesRegex(ValueError, 'Unstable'):
+            heap.judge([a], [b], True)
 
     def test_only_a_complete_syncing_draw(self):
         blocks = [(r, b, s, 1) for r, b, s in heap.DRAW]
@@ -473,11 +526,12 @@ class AllocationEvidence(unittest.TestCase):
         self.assertEqual(report['rows'][1]['worse'], 18736)
         self.assertFalse(report['omitted'])
         matched = self.compare(old, old)
-        self.assertEqual(sum(b['bytes'] for b in matched['omitted'] if b['reading'] == 1), 2 * 18736)
+        self.assertFalse(matched['omitted'])
+        self.assertEqual(sum(b['bytes'] for b in heap.read(old).evidence['marks'][0]), 18736)
         blocks[-1] = (*blocks[-1][:2], 'other', 1)
         self.assertEqual(self.compare(empty, self.capture(blocks, mark='syncing'))['action'], 'stop')
 
-    def test_syncing_exclusions_are_paired_per_mark(self):
+    def test_syncing_snapshots_never_change_free(self):
         driver = [(2312, 2436, heap.DRIVER, 100)]
         draw = [(r, b, s, 1) for r, b, s in heap.DRAW]
 
@@ -489,17 +543,12 @@ class AllocationEvidence(unittest.TestCase):
             verdict = heap.judge([sample], [sample], True)
             self.assertEqual(verdict['action'], 'accept')
             self.assertFalse(verdict.get('unmatched'))
-            self.assertEqual(verdict['rows'][1]['parent'], [98996])
+            self.assertEqual(verdict['rows'][1]['parent'], [sample.marks[0][1]])
         for side, a, b in [('candidate', frame, both), ('parent', both, frame)]:
             with self.subTest(side=side):
                 verdict = heap.judge([a], [b], True)
                 self.assertEqual(verdict['rows'][1], heap.differences([a], [b])[1])
                 self.assertFalse(any(x['mark'] == 'syncing' for x in verdict['omitted']))
-                out = StringIO()
-                with redirect_stdout(out):
-                    heap.report('clock', verdict)
-                self.assertIn(f'unmatched {side} 1 syncing display 18736 B', out.getvalue())
-
         # Do not mix raw and adjusted samples in the same range.
         repeated = heap.judge([both] * 3, [both, frame, both], True)
         self.assertEqual(repeated['rows'][1], heap.differences([both] * 3, [both, frame, both])[1])
@@ -550,7 +599,8 @@ class AllocationEvidence(unittest.TestCase):
         path = new / 'heaps/tls.json'
         path.write_text(json.dumps(dict(json.loads(path.read_bytes()), traceEvents=4)))
         result = self.compare(old, new)
-        self.assertEqual(result['omitted'], [])
+        self.assertEqual({b['event'] for b in result['omitted']}, {1})
+        self.assertEqual(heap.read(new).evidence['marks'], [None])
         self.assertEqual(result['action'], 'stop')
 
     def test_heap_summary_never_invents_trace_evidence(self):

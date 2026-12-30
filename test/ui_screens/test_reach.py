@@ -33,7 +33,9 @@ class ReachTests(unittest.TestCase):
                  'scripts/pio_check.py', 'scripts/check_cached_build.py', 'test/no_crash_report.py',
                  'test/test_build_cost_tools.py', 'test/ui_screens/network_heap.py',
                  'test/ui_screens/test_network_heap.py', 'test/ui_screens/core_set.py',
-                 'test/ui_screens/core_set.json', 'test/ui_screens/test_core_set.py'}
+                 'test/ui_screens/core_set.json', 'test/ui_screens/test_core_set.py',
+                 'test/ui_screens/batch_proof.py', 'test/ui_screens/test_batch_proof.py',
+                 'test/ui_screens/test_settled.py'}
         self.assertTrue(all(map(plan.host_only, paths)))
         result = plan.select(paths, [plan.mapped_groups(COVERAGE)], STEP)
         self.assertEqual(result, plan.select(set(), [{}, {}], STEP))
@@ -314,7 +316,7 @@ class BuildInputTests(unittest.TestCase):
             check_build_inputs(path, text)
         for folder in (plan.HERE, ROOT / 'test/panel_reference'):
             readers.extend(p for p in folder.glob('*.py') if not p.name.startswith('test_')
-                           and p.name not in ('select_cases.py', 'core_set.py', 'network_heap.py'))
+                           and p.name not in ('select_cases.py', 'core_set.py', 'network_heap.py', 'batch_proof.py'))
         for path in readers:
             self.assertFalse(plan.host_only(path.relative_to(ROOT).as_posix()))
             text = path.read_text()

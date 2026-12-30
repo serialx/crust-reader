@@ -20,12 +20,12 @@ release or RC always needs traces, and three readings per build for a network ca
 unit tier and in a join, --record reports a network case after the first pair and does not fail. Exit
 status: 0 accept or record, 1 a rise or new request, 2 input error, 3 more readings needed.
 
-For network cases, traced snapshots can identify one Wi-Fi frame or a complete clock draw in flight.
-Only free heap is adjusted at a mark. Give both matching ELFs to recompute boot peaks without a lone
-driver frame. Without paired evidence the corresponding values stay raw. Use --requests on a single
-pair to check new request sizes separately, including offline cases. The report lists every exclusion.
+For network cases, supply both matching ELFs to replay each boot without verified network paths.
+Keep the raw peak, diagnostic probes and every exclusion. Judge all bytes at settled marks.
+Use --requests on a single pair to check new allocation sizes separately, including offline cases.
 """
 import argparse
+from bisect import bisect_right
 from collections import Counter, namedtuple
 from functools import lru_cache
 import json
@@ -84,21 +84,81 @@ DRAW = (
 )
 
 
+class Symbols:
+    """Look up an actual return PC, not the closest preceding symbol across a gap."""
+    def __init__(self, lines):
+        self.ranges = {}
+        for line in lines:
+            fields = line.split(None, 3)
+            if len(fields) == 4 and fields[2] in ('T', 't', 'W', 'w'):
+                start, size = (int(v, 16) for v in fields[:2])
+                if size:
+                    self.ranges[start] = (start + size, fields[3])
+        if not self.ranges:
+            raise ValueError('No code symbols in ELF')
+        self.starts = sorted(self.ranges)
+
+    def get(self, pc):
+        i = bisect_right(self.starts, pc) - 1
+        if i >= 0:
+            end, name = self.ranges[self.starts[i]]
+            if pc < end:
+                return name
+        return None
+
+
 @lru_cache(maxsize=12)
 def allocation_sites(elf):
-    """Map the return PCs of the relevant stack frames in the matching image."""
     tool = 'riscv32-esp-elf-nm'
     nm = shutil.which(tool) or Path.home() / '.platformio/packages/toolchain-riscv32-esp/bin' / tool
-    text = subprocess.check_output([nm, '-SC', elf], text=True)
-    sites = {}
-    for line in text.splitlines():
-        fields = line.split(None, 3)
-        if len(fields) == 4 and fields[2] in ('T', 't') and fields[3] in (DRIVER, PRINT, OPEN):
-            start, size = (int(v, 16) for v in fields[:2])
-            sites.update(dict.fromkeys(range(start, start + size), fields[3]))
-    if not sites:
-        raise ValueError(f'No allocation symbols in {elf}')
-    return sites
+    return Symbols(subprocess.check_output([nm, '-SC', elf], text=True).splitlines())
+
+
+# Require ownership at the allocating end of the chain. An application callback
+# does not become network code because tcpip_thread is further down the stack.
+# Direct ownership paths. A generic allocator or a suffix deep in a callback is insufficient.
+NETWORK_PATHS = (
+    (DRIVER,), ('mdns_priv_send_packets',), ('ieee80211_set_appie',),
+    ('calloc', 'rc_enable_trc'), ('calloc', 'esp_handle_beacon_probe'),
+    ('heap_caps_calloc', 'esp_timer_create', 'os_timer_setfn', 'cnx_sta_associated'),
+    ('heap_caps_calloc', 'esp_timer_create', 'os_timer_setfn', 'pm_start'),
+    ('mem_malloc', 'pbuf_alloc'), ('mem_malloc', 'esp_pbuf_allocate'),
+    ('mem_malloc', 'do_memp_malloc_pool'), ('mem_malloc', 'dhcp_start'),
+    ('mem_malloc', 'sys_mbox_new'), ('xQueueGenericCreate', 'sys_mbox_new'),
+    ('mem_malloc', 'sys_thread_sem_init'), ('xQueueGenericCreate', 'sys_thread_sem_init'),
+    ('pthread_setspecific', 'sys_thread_sem_init'),
+)
+NETWORK_STARTS = {path[0] for path in NETWORK_PATHS}
+FLOOR = 'trustedtime::(anonymous namespace)::writeFloor(long long)'
+# lib/TrustedTime/TrustedTime.cpp:45–49,60–61. Only these NVS operations
+# executed directly by the SNTP callback may cross the application boundary.
+OPEN_NVS = ('nvs_open_from_partition', 'Preferences::begin')
+FLOOR_PATHS = (
+    OPEN_NVS, ('nvs::NVSPartitionManager::open_handle', *OPEN_NVS),
+    ('esp_partition_find', 'esp_partition_is_flash_region_writable', 'main_flash_region_protected',
+     'esp_flash_write', 'nvs::Page::writeEntry', 'nvs::Page::writeItem', 'nvs::Storage::writeItem',
+     'nvs_set_i64', 'Preferences::putLong64'),
+)
+FLOOR_STARTS = {path[0] for path in FLOOR_PATHS}
+
+
+def network_chain(stack, sites):
+    """Return the verified ownership path or leave the allocation charged."""
+    # Three heap frames precede the allocating site. The Wi-Fi driver
+    # frame itself belongs to libpp.a(esf_buf.o), not a generic heap API.
+    first = caller(stack, sites)
+    if first in NETWORK_STARTS:
+        for path in NETWORK_PATHS:
+            if path[0] == first and all(caller(stack, sites, i) == fn for i, fn in enumerate(path[1:], 4)):
+                return path
+    if first and first.partition('(')[0] in FLOOR_STARTS:
+        names = tuple(sites.get(pc) for pc, in struct.iter_unpack('<I', stack[12:]))
+        for path in FLOOR_PATHS:
+            n = len(path)
+            if (tuple((name or '').partition('(')[0] for name in names[:n]) == path
+                    and names[n:n+4] == (FLOOR, 'sntp_sync_time', 'sntp_set_system_time', 'sntp_recv')):
+                return names[:n+4]
+    return ()
 
 
 def allocations(data):
@@ -125,39 +185,33 @@ def caller(stack, sites, frame=3):
 
 
 def peaks(events, sites):
-    """Recompute the maximum over *all* events, including events below the raw peak."""
-    raw, adjusted, contributors = [], [], []
+    """Replay all events twice in lockstep. Only the second total omits network chains."""
+    raw, adjusted, omitted = [], [], []
     first = None
     for index, (kind, pointer, size, old, stack) in enumerate(events):
-        # A restart makes the first allocation of the boot again.
         if first is None or (pointer, size, stack) == first:
             first = pointer, size, stack
             raw.append(0)
             adjusted.append(0)
-            contributors.append({})
-            live, frames, total = {}, {}, 0
+            live, total, excluded = {}, 0, 0
         if kind == 2 or pointer or not size:  # A refused realloc keeps the old block.
             for address in (pointer,) if kind == 2 else (old, pointer):
-                total -= live.pop(address, 0)
-                frames.pop(address, None)
+                amount, skip = live.pop(address, (0, 0))
+                total -= amount
+                excluded -= skip
             if kind != 2 and pointer:
-                live[pointer] = ((size + 3) & ~3) + 4
-                total += live[pointer]
-                if kind == 1 and size == 2312 and caller(stack, sites) == DRIVER:
-                    frames[pointer] = index
+                amount = ((size + 3) & ~3) + 4
+                chain = network_chain(stack, sites) if sites else ()
+                live[pointer] = amount, amount if chain else 0
+                total += amount
+                if chain:
+                    excluded += amount
+                    omitted.append(dict(mark=f'boot {len(raw)}', kind='network', request=size,
+                                        bytes=amount, site=' > '.join(chain), event=index))
         raw[-1] = max(raw[-1], total)
-        if len(frames) == 1:
-            address, event = next(iter(frames.items()))
-            contributors[-1][event] = max(contributors[-1].get(event, 0), total)
-            total_at_event = total - live[address]
-        else:
-            total_at_event = total
-        adjusted[-1] = max(adjusted[-1], total_at_event)
+        adjusted[-1] = max(adjusted[-1], total - excluded)
     if not raw:
         raise ValueError('The allocation trace is empty')
-    # Only events above the recomputed peak needed an exclusion.
-    omitted = [dict(mark=f'boot {i + 1}', kind='driver', bytes=2316, site=DRIVER, event=event)
-               for i, values in enumerate(contributors) for event, value in values.items() if value > adjusted[i]]
     return raw, adjusted, omitted
 
 
@@ -250,8 +304,7 @@ def read(path, elf=None):
     if not trace.is_file():
         return Reading(rows, None)
     events = list(allocations(trace.read_bytes()))
-    # Most offline captures never request a frame and need no symbol lookup.
-    sites = allocation_sites(elf) if elf and any(e[2] == 2312 for e in events) else {}
+    sites = allocation_sites(elf) if elf else {}
     raw, adjusted, omitted = peaks(events, sites)
     blocks = []
     for mark in marks:
@@ -260,79 +313,52 @@ def read(path, elf=None):
             blocks.append(None)
         else:
             blocks.append(mark_blocks(path.parent / file, mark['name'], mark['free'], events, sites))
-    evidence = dict(marks=blocks, peaks=adjusted if elf else None, omitted=omitted)
+    evidence = dict(marks=blocks, network_peaks=adjusted if elf else None, omitted=omitted)
     return Reading(rows, raw, evidence)
 
 
-def adjusted_readings(parent, candidate):
-    """Require evidence on both sides of a metric or leave that metric raw."""
+def settled_marks(reading):
+    """Remove only the bounded probe sequence, keeping the settled mark mandatory."""
+    names = [row[0] for row in reading.marks]
+    if 'tls-in-flight' not in names:
+        if any(name.startswith('tls-probe-') for name in names) or {'server', 'tls', 'retry'} <= set(names):
+            raise ValueError('Missing settled tls proof, capture the new web steps')
+        return reading, []
+    start = names.index('tls-in-flight')
+    stop = names.index('tls')
+    count = stop - start - 1
+    if (not 2 <= count <= 10 or names.count('tls') != 1 or names.count('tls-in-flight') != 1
+            or names[start + 1:stop] != [f'tls-probe-{i + 1}' for i in range(count)]):
+        raise ValueError('Incomplete tls settlement probes')
+    a, b = reading.marks[stop-2:stop]
+    if (a[1], a[3]) != (b[1], b[3]):
+        raise ValueError('Unstable tls probes')
+    def keep(rows):
+        return rows[:start] + rows[stop:]
+    evidence = reading.evidence
+    if evidence:
+        evidence = dict(evidence, marks=keep(evidence['marks']))
+    return Reading(keep(reading.marks), reading.peaks, evidence), reading.marks[start:stop]
+
+
+def replayed_readings(parent, candidate):
+    """Use the same basis for the whole ladder. Never adjust free or largest."""
     readings = [*parent, *candidate]
-    # A web run may end before a restart. Compare a boot only where both
-    # sides reached it, and use the same basis for every sample in its range.
-    paired_boot = set()
-    mixed_boot = set()
-    boots = min(max(len(r.peaks or []) for r in side) for side in (parent, candidate))
-
-    def driver_at(r, i):
-        return bool(r.evidence and r.evidence['peaks'] is not None
-                    and r.evidence['peaks'][i] < r.peaks[i])
-
-    for i in range(boots):
-        evidence = [driver_at(r, i) for r in readings if i < len(r.peaks)]
-        if all(evidence):
-            paired_boot.add(i)
-        elif any(evidence):
-            mixed_boot.add(i)
-
-    # mark_blocks returns at most one driver and one complete display draw.
-    # Match by kind and total charge, never by event number or address.
-    def signature(blocks):
-        charges = Counter()
-        for block in blocks or []:
-            charges[block['kind']] += block['bytes']
-        return set(charges.items())
-
-    common = []
-    paired = []
-    for i in range(len(readings[0].marks)):
-        signatures = [signature(r.evidence['marks'][i]) if r.evidence else set() for r in readings]
-        common.append(set.intersection(*signatures))
-        # Keep the entire mark raw if even one sample lacks an exclusion.
-        paired.append(all(s == common[-1] for s in signatures))
-    omitted, unmatched = [], []
+    if not all(r.evidence and r.evidence.get('network_peaks') is not None for r in readings):
+        return parent, candidate, []
+    omitted = []
 
     def side(label, inputs):
         result = []
         for number, r in enumerate(inputs, 1):
-            marks = list(r.marks)
-            peaks = list(r.peaks) if r.peaks else None
-            blocks = []
-            for i in range(len(peaks or [])):
-                boot = f'boot {i + 1}'
-                if i in paired_boot:
-                    peaks[i] = r.evidence['peaks'][i]
-                    blocks.extend(b for b in r.evidence['omitted'] if b['mark'] == boot)
-                elif i in mixed_boot and not driver_at(r, i):
-                    unmatched.append(dict(side=label, reading=number, mark=boot, kind='driver',
-                                          bytes=2316, missing=True))
-            for i, available in enumerate(paired):
-                extra = r.evidence['marks'][i] if r.evidence else None
-                if not extra:
-                    continue
-                name, free, low, largest = marks[i]
-                if available:
-                    marks[i] = (name, free + sum(b['bytes'] for b in extra), low, largest)
-                    blocks.extend(extra)
-                else:
-                    for kind, size in sorted(signature(extra) - common[i]):
-                        unmatched.append(dict(side=label, reading=number, mark=name, kind=kind, bytes=size))
-            omitted.extend(dict(b, side=label, reading=number) for b in blocks)
-            result.append(Reading(marks, peaks))
+            peaks = r.evidence['network_peaks']
+            if len(peaks) != len(r.peaks) or any(not 0 <= a <= b for a, b in zip(peaks, r.peaks)):
+                raise ValueError('Inconsistent network peak evidence')
+            omitted.extend(dict(block, side=label, reading=number) for block in r.evidence['omitted'])
+            result.append(Reading(r.marks, peaks))
         return result
 
-    old = side('parent', parent)
-    new = side('candidate', candidate)
-    return old, new, omitted, unmatched
+    return side('parent', parent), side('candidate', candidate), omitted
 
 
 def request_log(path, elf):
@@ -458,19 +484,34 @@ def judge(parent, candidate, network, shift=0, release=False, record=False):
     taken = len(parent), len(candidate)
     if taken not in LADDER:
         raise ValueError(f'Expected 1+1, 3+3 or 6+3 readings, got {taken[0]}+{taken[1]}')
-    raw = differences(parent, candidate, shift)
-    omitted, unmatched = [], []
+    probes, omitted = [], []
     if network:
-        parent, candidate, omitted, unmatched = adjusted_readings(parent, candidate)
-    rows = differences(parent, candidate, shift) if omitted else raw
+        def settled(side, inputs):
+            result = []
+            for number, reading in enumerate(inputs, 1):
+                value, samples = settled_marks(reading)
+                result.append(value)
+                if samples:
+                    probes.append(dict(side=side, reading=number, samples=samples))
+            return result
+
+        parent, candidate = settled('parent', parent), settled('candidate', candidate)
+    raw = differences(parent, candidate, shift)
+    if network:
+        parent, candidate, omitted = replayed_readings(parent, candidate)
+    replay = differences(parent, candidate, shift) if omitted else raw
+    # Keep the original class for passing comparisons. A replay can expose a
+    # loss even when the network was busier on the parent than the candidate.
+    rows = replay if any(r['class'] == 'rise' and r['metric'] == 'peak in use'
+                         for r in raw + replay) else raw
     rise = any(row['class'] == 'rise' for row in rows)
     untraced = parent[0].peaks is None and (
         release or any(row['class'] == 'not traced' and row['worse'] > RISE_LIMIT for row in rows))
     result = dict(network=network, readings=list(taken), shift=shift, release=release, rows=rows, omitted=omitted)
-    if unmatched:
-        result['unmatched'] = unmatched
+    if probes:
+        result['probes'] = probes
     if omitted:
-        result['raw_rows'] = raw
+        result.update(raw_rows=raw, replayed_rows=replay)
     if network and record and (rise or untraced):
         return dict(result, action='record')
     step = LADDER.index(taken)
@@ -488,11 +529,12 @@ def report(case, result):
           + (f", take {'+'.join(map(str, result['next']))}{' with --trace' * result['trace']}"
              if result['action'] == 'more' else '')
           + (f", shift {result['shift']} bytes" if result['shift'] else ''))
-    for block in result.get('unmatched', []):
-        if block.get('missing'):
-            print('  {side} {reading} {mark} missing {kind} {bytes} B, using raw peak'.format(**block))
-        else:
-            print('  unmatched {side} {reading} {mark} {kind} {bytes} B, using raw mark'.format(**block))
+    for probe in result.get('probes', []):
+        print('  recorded {side} {reading}: {samples}'.format(**probe))
+    for key in ('raw_rows', 'replayed_rows'):
+        for row in result.get(key, []):
+            if row['metric'] == 'peak in use':
+                print(f"  {key} {row['mark']}: {row['parent']} -> {row['candidate']}")
     for block in result.get('omitted', []):
         print('  omitted {side} {reading} {mark} {kind} {bytes} B {site} event {event}'.format(**block))
     rows = [row for row in result['rows'] if row['class'] != 'equal']

@@ -396,7 +396,7 @@ supplement, exercise and lane records. Pass each recorded ELF to
 [core_set.py](core_set.py) so it can match the image hashes.
 
 ```sh
-python3.13 test/ui_screens/select_cases.py PARENT CANDIDATE 71 --mapped --machines x3
+python3 test/ui_screens/select_cases.py PARENT CANDIDATE 71 --mapped --machines x3
 python3 test/ui_screens/core_set.py reach PARENT CANDIDATE RECORDS LANES \
   --elf UI/firmware.elf --elf SLEEP/firmware.elf --elf LOOP/firmware.elf > REACH
 python3 test/ui_screens/select_cases.py PARENT CANDIDATE 71 \
@@ -991,6 +991,51 @@ The case ID is the one that the selector prints, with its family prefix.
 Each path is a case directory, a `run.jsonl` or a `heap.json`. The runs need
 `heap:` steps. [capture.py](capture.py) does not add them. For the peak in use,
 run the emulator with `--trace` and leave its `trace.bin` beside `run.jsonl`.
+For network cases add `--parent-elf OLD/firmware.elf` and
+`--candidate-elf NEW/firmware.elf`. Use the ELF of each run's own image,
+including the clock variant. The report keeps the raw and replayed peaks
+and identifies each excluded event by boot, site and charge. Unknown paths
+stay charged. A summary without replay evidence uses the raw peak for both
+sides of the entire comparison. Re-read old traces with their ELFs before
+using kept readings for a new batch.
+If the step changes network code, an lwIP, mDNS, Wi-Fi or TLS option, or
+the SDK revision, run the judge a second time without the ELF arguments
+to check the raw peaks of all network cases for changes the replay omits.
+
+The web and complete login lanes need traced images. For a check build,
+stage the plain UI image with [guard_pair.trace_build](guard_pair.py)
+and pass the resulting directory as `--ui` to the [kit](lane_kit/README.md#capture-and-compare)
+while that context is open. Both lanes request `--trace` themselves.
+The held web session records `tls-in-flight` and numbered probes. It
+requires two consecutive equal free and largest samples without a receive
+frame and checks the final `tls` sample for a frame within ten guest seconds.
+Only the final `tls` is judged in this sequence. Replace old web recordings
+that lack these probes. Replace both polarities of the complete login
+case too. The challenge now uses a 20 second poll interval. After the busy
+and catalog transfers and a quiet display, capture the challenge before
+the poll, then the feed after the successful poll. The heap bounds from
+`joined` are 15 and 40 guest seconds. A missed state, active draw, incomplete
+trace or timeout fails the capture.
+
+For a repeated offline stock placement or an X3 clipping minute difference,
+use [batch_proof.py](batch_proof.py) only at the batch tier. Supply the
+distinct case roots containing the stock manifest or the four SD directories.
+Pass all readings, parent first, with matching ELFs for stock cases.
+For `sd-list/x3-cold`, the proof checks the two export minute digits against
+the clipping clock and replaces the file time in the sole book cache folder
+name and in `recent.json` only if it matches the book's FAT entry on that card.
+
+```sh
+python3 test/ui_screens/batch_proof.py x3-o0-d0-sleep-cover-8 \
+  --parent P P2 --candidate C C2 --parent-elf OLD/firmware.elf --candidate-elf NEW/firmware.elf
+python3 test/ui_screens/batch_proof.py sd-list/x3-cold --parent P P2 --candidate C C2
+```
+
+The tool prints the [accepted class](../../.agents/rules/testing-debugging.md#accepted-classes-at-the-batch-tier)
+and proof on success. The placement proof uses zero-based reading indexes
+across both sides. An error leaves the row open. Neither proof changes the
+normal screen, panel or stored file comparators.
+
 The script prints a table of the values that differ, each with a class:
 
 | Class | Meaning |

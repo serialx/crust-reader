@@ -4,6 +4,7 @@ import argparse
 import ast
 from concurrent.futures import ThreadPoolExecutor
 import contextlib
+import errno
 import hashlib
 import json
 import math
@@ -160,8 +161,6 @@ class Store:
 
     def publish(self, entry, path, key, tmp):
         """Move a complete entry to PATH. Return False when a valid one is there."""
-        import errno
-
         path.parent.mkdir(parents=True, exist_ok=True)
         for _ in range(3):
             try:

@@ -1,0 +1,23 @@
+{
+  "images": {
+    "cp": {
+      "folder": "crosspoint-2.1.0-published",
+      "bin": "84a98c7ec30b6577f15c9fa8dd83304b46952bff47e941ff794d428dc3021cb0",
+      "size": 5446960,
+      "elf": null
+    },
+    "develop": {
+      "folder": "crosspoint-develop-82bb8a3cb",
+      "bin": "c451d152112055285ddb9599d2beabce5c912e34899d30621db748970a8bed44",
+      "size": 5345424,
+      "elf": "86a5803d62a83ab29e9c727b526abe23296bc286ed412d8fa3c35ae7758784ba"
+    },
+    "crust": {
+      "folder": "base-rel10/linux-gh_release",
+      "bin": "c5a9254b336c70cbf0820df7c5487ada55328951c0f6b2e0976c15267c17318b",
+      "size": 5158544,
+      "elf": "6d0f33abdf09a7f668b5fae26ff2c00c933a14a11d426588fb013c067bcbd99c"
+    }
+  },
+  "emulator": "1ed479e1631b3f8339fdaa24672a36eef7090f19796f3d9eff488f028709f02e"
+}

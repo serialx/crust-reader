@@ -1,8 +1,9 @@
-//! The Rust catalog borrows its file store and client for one step. The native
-//! callback table is only needed by the legacy host entry in drain.rs.
-#![forbid(unsafe_code)]
+//! Synchronous host descriptors for L8. Native builds lend native strings
+//! instead. These adapters must stay in the owner fixture.
 use super::*;
+use crate::http_transfer::{Leaves, RadioLeaves};
 use alloc::string::ToString;
+use core::ptr::{addr_of_mut, null};
 
 pub trait FilesIo {
     fn read(&mut self, path: &[u8], limit: usize) -> Option<Bytes>;
@@ -16,94 +17,179 @@ pub trait FilesIo {
     }
 }
 
-// Match Files::allowed, including the full candidate and the FAT prefix.
-// Release the temporary scratch before starting any file operation.
-fn permitted(name: &[u8]) -> bool {
-    if !plugin_path_candidate(name) {
+// First field has the same address as File, so Files::view can read both
+// file names and output strings. Only read/write receive a File pointer.
+#[repr(C)]
+struct File<C> {
+    name: Bytes,
+    io: *mut C,
+}
+
+unsafe extern "C" fn view(p: *const c_void) -> Span {
+    Span::new(&*p.cast::<Bytes>())
+}
+unsafe extern "C" fn scratch(p: Context, n: usize) -> *mut u8 {
+    let v = &mut *p.cast::<Bytes>();
+    v.resize(n, 0);
+    v.as_mut_ptr()
+}
+unsafe extern "C" fn release(p: Context) {
+    *p.cast::<Bytes>() = Bytes::new()
+}
+extern "C" fn denied(_: *const c_void) {}
+unsafe extern "C" fn append(p: Context, s: *const u8, n: usize) {
+    if n != 0 {
+        (*p.cast::<Bytes>()).extend_from_slice(core::slice::from_raw_parts(s, n))
+    }
+}
+unsafe extern "C" fn number(p: Context, n: i64) {
+    *p.cast::<Bytes>() = n.to_string().into_bytes()
+}
+unsafe extern "C" fn read<C: FilesIo>(p: *const c_void, out: Context) -> Span {
+    let f = &*p.cast::<File<C>>();
+    let v = &mut *out.cast::<Bytes>();
+    *v = (*f.io)
+        .read(&f.name, 2048)
+        .filter(|s| s.len() <= 2048)
+        .unwrap_or_default();
+    Span::new(v)
+}
+unsafe extern "C" fn write<C: FilesIo>(p: *const c_void, bytes: Span) -> usize {
+    let f = &*p.cast::<File<C>>();
+    if (*f.io).write(&f.name, bytes.bytes()) {
+        bytes.len
+    } else {
+        0
+    }
+}
+fn files<C: FilesIo>() -> Files {
+    Files {
+        view,
+        scratch,
+        release,
+        denied,
+        append,
+        number,
+        write: write::<C>,
+    }
+}
+
+struct Grant<'a, 'b, C> {
+    vars: *mut ContextVars<'b>,
+    doc: &'a Document,
+    io: *mut C,
+    request: Option<Spec>,
+    reply: Bytes,
+    minted: *mut Bytes,
+    refused: bool,
+    leaves: &'a Leaves,
+}
+
+unsafe extern "C" fn clear<C>(p: Context, token: bool) {
+    let vars = &mut (*(*p.cast::<Grant<'_, '_, C>>()).vars).credentials;
+    if token {
+        vars.token.clear()
+    } else {
+        vars.config.clear()
+    }
+}
+unsafe extern "C" fn fields<C>(p: Context, _: bool, n: usize) -> Context {
+    let pairs = &mut (*(*p.cast::<Grant<'_, '_, C>>()).vars).credentials.config;
+    pairs.reserve(n);
+    core::ptr::from_mut(pairs).cast()
+}
+unsafe extern "C" fn field(p: Context, key: bool) -> Context {
+    let pairs = &mut *p.cast::<Fields>();
+    if key {
+        pairs.push(Default::default())
+    }
+    let (k, v) = pairs.last_mut().unwrap();
+    core::ptr::from_mut(if key { k } else { v }).cast()
+}
+
+unsafe extern "C" fn prepare<C: Client + FilesIo>(
+    p: Context,
+    _: Context,
+    out: *mut Transport,
+) -> bool {
+    let g = &mut *p.cast::<Grant<'_, '_, C>>();
+    // No grant request after a step ran out of memory (a token read that
+    // failed is not a missing token); the screen shows the memory error.
+    if (*g.io).out_of_memory() || (*g.vars).memory.get() {
         return false;
     }
-    let path = c_prefix(name);
-    let mut scratch = alloc::vec![0; path.len() + 1];
-    !sensitive(path, &mut scratch)
-}
-
-fn read(io: &mut impl FilesIo, name: &[u8]) -> Option<Bytes> {
-    if !permitted(name) {
-        return None;
+    g.request = g.doc.expand(&*g.vars, &g.doc.auth, None, None);
+    if g.request.is_none() {
+        g.refused = true;
+        return false;
     }
-    io.read(name, 2048).filter(|s| s.len() <= 2048)
+    out.write(Transport {
+        leaves: g.leaves,
+        ctx: p,
+        send: send::<C>,
+        close,
+        token_path: Span::new(&g.doc.grant_path),
+    });
+    true
 }
-
-// Share the string decoder between field names, values and tokens.
-#[inline(never)]
-fn append_text(out: &mut Bytes, value: Value<'_>) {
-    let _ = value.cstring(|s| out.extend_from_slice(s));
+unsafe extern "C" fn send<C: Client>(
+    p: Context,
+    receive: extern "C" fn(usize, usize, usize, &mut usize) -> bool,
+    out: *mut Response,
+) -> bool {
+    let g = &mut *p.cast::<Grant<'_, '_, C>>();
+    let (status, body) = (*g.io).request(g.request.as_ref().unwrap(), 8192, None);
+    g.reply = body;
+    out.write(Response {
+        body: Span::new(&g.reply),
+        status,
+        failed: !receive(0, g.reply.len(), 8192, &mut 0),
+        complete: status >= 0,
+    });
+    true
 }
-
-fn append(out: &mut Bytes, value: Value<'_>) {
-    if let Some(number) = value.integer() {
-        *out = number.to_string().into_bytes();
-    } else {
-        append_text(out, value);
-    }
+extern "C" fn close(_: Context, _: *const Response) {}
+unsafe extern "C" fn finish<C>(p: Context, _: Context) {
+    let g = &mut *p.cast::<Grant<'_, '_, C>>();
+    g.request = None;
+    g.reply = Bytes::new();
 }
-
-// Keep field initialization out of the catalog iterator loop.
-#[inline(never)]
-fn config_field(pairs: &mut Fields, key: Value<'_>, item: Value<'_>) {
-    let (k, v) = pairs.push_mut(Default::default());
-    append_text(k, key);
-    append(v, item);
+unsafe extern "C" fn adopt<C>(p: Context) {
+    let g = &mut *p.cast::<Grant<'_, '_, C>>();
+    (*g.vars).credentials.token = core::mem::take(&mut *g.minted);
 }
-
-fn config(io: &mut impl FilesIo, name: &[u8], pairs: &mut Fields) {
-    pairs.clear();
-    let Some(raw) = read(io, name) else { return };
-    if let Ok(value) = Value::parse(&raw, MAX_DEPTH) {
-        pairs.reserve(value.count_entries());
-        for (key, item) in value.legacy_pairs() {
-            config_field(pairs, key, item);
-        }
-    }
+unsafe extern "C" fn get(p: *mut i32) -> i32 {
+    p.write(0);
+    0
+}
+extern "C" fn set(_: i32) -> i32 {
+    0
 }
 
 impl Document {
-    fn store(&self, io: &mut impl FilesIo, name: &[u8], value: &[u8]) -> bool {
-        if !permitted(name) {
-            return false;
-        }
-        match token_document(&self.token_path, value) {
-            Ok(bytes) => io.write(name, &bytes),
-            Err(TokenSave::Memory) => {
-                io.memory();
-                false
-            }
-            Err(_) => false,
-        }
-    }
-
     pub fn save<C: FilesIo>(&self, io: &mut C, value: &[u8]) -> bool {
         let Some(name) = join(&[&self.token_file]) else {
             io.memory();
             return false;
         };
-        self.store(io, &name, value)
-    }
-
-    // Keep the request and response off the token load and save stacks.
-    #[inline(never)]
-    fn mint(&self, vars: &ContextVars, io: &mut impl Client) -> Result<Bytes, i32> {
-        let request = self.expand(vars, &self.auth, None, None).ok_or(REFUSED)?;
-        let (status, body) = io.request(&request, 8192, None);
-        let mut minted = Bytes::new();
-        if (200..300).contains(&status) && body.len() <= 8192 {
-            if let Ok(doc) = Value::parse(&body, MAX_DEPTH) {
-                append(&mut minted, resolve(doc, &self.grant_path));
-            }
+        let file = File {
+            name,
+            io: io as *mut C,
+        };
+        let mut buf = Bytes::new();
+        let saved = unsafe {
+            xp_plugin_save_token(
+                &files::<C>(),
+                addr_of_mut!(buf).cast(),
+                core::ptr::from_ref(&file).cast(),
+                Span::new(&self.token_path),
+                Span::new(value),
+            )
+        };
+        if saved == TokenSave::Memory {
+            io.memory();
         }
-        drop(request);
-        drop(body);
-        Ok(minted)
+        saved == TokenSave::Saved
     }
 
     pub fn authorize<C: Client + FilesIo>(
@@ -112,40 +198,80 @@ impl Document {
         io: &mut C,
         previous: Option<i32>,
     ) -> Result<(), i32> {
-        let config_file = vars.join(&[&self.config_file]).ok_or(-1)?;
-        let file = vars.join(&[&self.token_file]).ok_or(-1)?;
-        let failure = previous.unwrap_or(-1);
-        if previous.is_none() {
-            config(io, &config_file, &mut vars.credentials.config);
-            let token = &mut vars.credentials.token;
-            token.clear();
-            if file.is_empty() {
-                return Ok(());
-            }
-            if let Some(raw) = read(io, &file) {
-                if let Ok(doc) = legacy::parse(&raw, true) {
-                    append(token, resolve(doc, &self.token_path));
-                    if !token.is_empty() {
-                        return Ok(());
-                    }
-                }
-            }
-        } else if !matches!(failure, 401 | 403) {
-            return Err(failure);
+        let raw_io = io as *mut C;
+        let path = |s: &[u8]| {
+            Ok::<_, i32>(File {
+                name: vars.join(&[s]).ok_or(-1)?,
+                io: raw_io,
+            })
+        };
+        let config = path(&self.config_file)?;
+        let file = path(&self.token_file)?;
+        let mut buf = Bytes::new();
+        let mut minted = Bytes::new();
+        let vars = core::ptr::from_mut(vars);
+        let token = unsafe { addr_of_mut!((*vars).credentials.token) };
+        let mut g = Grant {
+            vars,
+            doc: self,
+            io: raw_io,
+            request: None,
+            reply: Bytes::new(),
+            minted: addr_of_mut!(minted),
+            refused: false,
+            leaves: &Leaves {
+                sdk: null(),
+                file: null(),
+                text: null(),
+                radio: &RadioLeaves {
+                    get_ps: get,
+                    set_ps: set,
+                },
+                diagnostics: null(),
+            },
+        };
+        // All loans end on return. L8 accesses only one field at a time.
+        // No SDK or diagnostics entry is reached by the scripted send/guard.
+        let ctx = addr_of_mut!(g).cast();
+        let files = files::<C>();
+        let input = Inputs {
+            files: &files,
+            buffer: addr_of_mut!(buf).cast(),
+            token_file: core::ptr::from_ref(&file).cast(),
+            config_file: core::ptr::from_ref(&config).cast(),
+            token_path: Span::new(&self.token_path),
+            token: token.cast(),
+        };
+        let auth = CatalogAuth {
+            ctx,
+            minted: g.minted.cast(),
+            read: read::<C>,
+            clear: clear::<C>,
+            fields: fields::<C>,
+            field,
+            prepare: prepare::<C>,
+            release: finish::<C>,
+            adopt: adopt::<C>,
+        };
+        let result = unsafe {
+            catalog_credentials(
+                &input,
+                &auth,
+                self.password,
+                previous.as_ref().map_or(null(), core::ptr::from_ref),
+            )
+        };
+        if result == Ok(true) {
+            Ok(())
+        } else if result.is_err() {
+            // A new token whose document could not be allocated: the grant
+            // succeeded, but nothing was saved (STR_MEMORY_ERROR).
+            io.memory();
+            Err(previous.unwrap_or(-1))
+        } else if g.refused {
+            Err(REFUSED)
+        } else {
+            Err(previous.unwrap_or(-1))
         }
-        if !self.password {
-            return Err(failure);
-        }
-        // A missed initial token still reloads config before expanding the grant.
-        config(io, &config_file, &mut vars.credentials.config);
-        if io.out_of_memory() || vars.memory.get() {
-            return Err(failure);
-        }
-        let minted = self.mint(vars, io)?;
-        if minted.is_empty() || !self.store(io, &file, &minted) {
-            return Err(failure);
-        }
-        vars.credentials.token = minted;
-        Ok(())
     }
 }

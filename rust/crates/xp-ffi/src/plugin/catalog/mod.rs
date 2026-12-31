@@ -1,14 +1,12 @@
-//! Plugin visit policy. The device adapter owns the SDK calls.
-#![forbid(unsafe_code)]
+//! Host preparation for the plugin visit. The application still launches C++.
 use super::*;
-use crate::web_jobs::paths::{plugin_path_candidate, sensitive};
 pub use device_code::{Challenge, Failure as AuthFailure, Outcome};
 use device_code::{Failure, Paths};
 use xp_core::json::reader::MAX_DEPTH;
 use xp_ui::catalog::state::page_template;
 
 #[cfg(not(feature = "app-test"))]
-pub use super::device;
+pub mod device;
 mod manifest;
 mod template;
 #[cfg(test)]
@@ -35,7 +33,7 @@ pub fn join(parts: &[&[u8]]) -> Option<Bytes> {
 
 /// The plugin path check; None when its scratch cannot be allocated.
 fn allowed(path: &[u8]) -> Option<bool> {
-    if !plugin_path_candidate(path) {
+    if !unsafe { xp_plugin_path_candidate(path.as_ptr(), path.len()) } {
         return Some(false);
     }
     let path = c_prefix(path);
@@ -43,7 +41,7 @@ fn allowed(path: &[u8]) -> Option<bool> {
     scratch.try_reserve_exact(path.len() + 1).ok()?;
     scratch.resize(path.len() + 1, 0);
     // The FAT check borrows separate, fully initialized scratch.
-    Some(!sensitive(path, &mut scratch))
+    Some(!unsafe { xp_sensitive_path(path.as_ptr(), path.len(), scratch.as_mut_ptr()) })
 }
 impl ContextVars<'_> {
     /// The plugin path check; a path refused for lack of memory is noted.

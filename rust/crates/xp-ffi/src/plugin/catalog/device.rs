@@ -1,6 +1,6 @@
 //! The catalog uses the event driver's synchronous SDK storage. Only the
 //! requested session, response limit and optional destination differ.
-use super::catalog::{Bytes, Spec};
+use super::super::{with_exchange, Exchange, Transport};
 use super::*;
 
 unsafe extern "C" {

@@ -206,7 +206,7 @@ impl Document {
         let doc = Value::parse(raw, MAX_DEPTH).ok()?;
         let path = |v: Value| {
             let p = c.text(v, b"")?;
-            if relative(&p) {
+            if matches!(p.as_slice(), [first, ..] if *first != b'/') {
                 c.join(&[dir, b"/", &p])
             } else {
                 Some(p)

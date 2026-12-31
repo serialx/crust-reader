@@ -77,6 +77,9 @@ impl Services {
             f(self.ctx, event, a, b);
         }
     }
+    unsafe fn content(&self, op: u32, data: &[u8]) {
+        (self.content)(self.ctx, op, data.as_ptr(), data.len());
+    }
     unsafe fn header(&self, key: &[u8], value: &[u8]) {
         (self.header)(self.ctx, key.as_ptr(), value.as_ptr());
     }
@@ -144,41 +147,24 @@ fn mime(path: &[u8]) -> &'static [u8] {
     }
     b"application/octet-stream\0"
 }
-// Operation numbers of the synchronous DAV content callback.
-#[repr(u32)]
-enum Content {
-    Clear = 0,
-    Append = 1,
-    Flush = 2,
-    Chunk = 3,
-}
-fn entry(
-    content: impl Fn(Content, &[u8]) + Copy,
-    path: &[u8],
-    name: &[u8],
-    dir: bool,
-    size: usize,
-) {
-    content(Content::Clear, b"");
-    content(Content::Append, b"<D:response><D:href>");
-    encode(content, path);
+unsafe fn entry(s: &Services, path: &[u8], name: &[u8], dir: bool, size: usize) {
+    s.content(0, b"");
+    s.content(1, b"<D:response><D:href>");
+    encode(s, path);
     if !name.is_empty() {
         if !path.ends_with(b"/") {
-            content(Content::Append, b"/");
+            s.content(1, b"/");
         }
-        encode(content, name);
+        encode(s, name);
     }
     if dir && !(if name.is_empty() { path } else { name }).ends_with(b"/") {
-        content(Content::Append, b"/");
+        s.content(1, b"/");
     }
-    content(Content::Append, b"</D:href><D:propstat><D:prop>");
+    s.content(1, b"</D:href><D:propstat><D:prop>");
     if dir {
-        content(
-            Content::Append,
-            b"<D:resourcetype><D:collection/></D:resourcetype>",
-        );
+        s.content(1, b"<D:resourcetype><D:collection/></D:resourcetype>");
     } else {
-        content(Content::Append, b"<D:resourcetype/><D:getcontentlength>");
+        s.content(1, b"<D:resourcetype/><D:getcontentlength>");
         let mut digits = [0; 20];
         let mut n = size;
         let mut pos = 20;
@@ -190,48 +176,39 @@ fn entry(
                 break;
             }
         }
-        content(Content::Append, &digits[pos..]);
-        content(Content::Append, b"</D:getcontentlength><D:getcontenttype>");
+        s.content(1, &digits[pos..]);
+        s.content(1, b"</D:getcontentlength><D:getcontenttype>");
         let m = mime(if name.is_empty() { path } else { name });
-        content(Content::Append, &m[..m.len() - 1]);
-        content(Content::Append, b"</D:getcontenttype>");
+        s.content(1, &m[..m.len() - 1]);
+        s.content(1, b"</D:getcontenttype>");
     }
 
-    content(Content::Append, b"<D:getlastmodified>Thu, 01 Jan 2024 00:00:00 GMT</D:getlastmodified></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response>\n");
-    content(Content::Flush, b"");
+    s.content(1,b"<D:getlastmodified>Thu, 01 Jan 2024 00:00:00 GMT</D:getlastmodified></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response>\n");
+    s.content(2, b"");
 }
-fn encode(content: impl Fn(Content, &[u8]), path: &[u8]) {
+unsafe fn encode(s: &Services, path: &[u8]) {
     const HEX: &[u8; 16] = b"0123456789ABCDEF";
     for &c in path {
         if matches!(c, b' ' | b'%' | b'#' | b'?' | b'&') || c > 127 {
-            content(
-                Content::Append,
-                &[b'%', HEX[(c >> 4) as usize], HEX[(c & 15) as usize]],
-            );
+            s.content(1, &[b'%', HEX[(c >> 4) as usize], HEX[(c & 15) as usize]]);
         } else {
-            content(Content::Append, &[c]);
+            s.content(1, &[c]);
         }
     }
 }
-unsafe fn multistart(s: &Services, content: impl Fn(Content, &[u8])) {
+unsafe fn multistart(s: &Services) {
     s.file(Op::Length, usize::MAX);
     s.send(207, XML, EMPTY);
-    content(
-        Content::Chunk,
+    s.content(
+        3,
         b"<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<D:multistatus xmlns:D=\"DAV:\">\n",
     );
 }
-fn multiend(content: impl Fn(Content, &[u8])) {
-    content(Content::Chunk, b"</D:multistatus>\n");
-    content(Content::Chunk, b"");
+unsafe fn multiend(s: &Services) {
+    s.content(3, b"</D:multistatus>\n");
+    s.content(3, b"");
 }
 unsafe fn propfind(s: &Services) {
-    let content = |op: Content, data: &[u8]| {
-        // SAFETY: this DAV request owns the matching context and callback.
-        // Each operation consumes its bytes synchronously, even for a name
-        // or an encoded character on the stack.
-        unsafe { (s.content)(s.ctx, op as u32, data.as_ptr(), data.len()) };
-    };
     s.event(1, s.depth as usize, 0);
     if hidden(s.path()) {
         s.text(403, b"Forbidden\0");
@@ -243,18 +220,18 @@ unsafe fn propfind(s: &Services) {
     }
     if s.path_op(Op::Open, s.path) == 0 {
         if s.path() == b"/" {
-            multistart(s, content);
-            entry(content, b"/", b"", true, 0);
-            multiend(content);
+            multistart(s);
+            entry(s, b"/", b"", true, 0);
+            multiend(s);
         } else {
             s.text(500, b"Failed to open\0");
         }
         return;
     }
     let dir = s.file(Op::Directory, 0) != 0;
-    multistart(s, content);
+    multistart(s);
     entry(
-        content,
+        s,
         s.path(),
         b"",
         dir,
@@ -262,7 +239,7 @@ unsafe fn propfind(s: &Services) {
     );
     if !dir {
         s.file(Op::Close, 0);
-        multiend(content);
+        multiend(s);
         return;
     }
     if s.depth > 0 {
@@ -273,7 +250,7 @@ unsafe fn propfind(s: &Services) {
             if !hidden(&name[..len]) {
                 let dir = s.file(Op::Directory, 1) != 0;
                 entry(
-                    content,
+                    s,
                     s.path(),
                     &name[..len],
                     dir,
@@ -286,7 +263,7 @@ unsafe fn propfind(s: &Services) {
         }
     }
     s.file(Op::Close, 0);
-    multiend(content);
+    multiend(s);
 }
 unsafe fn get(s: &Services, head: bool) {
     s.event(if head { 3 } else { 2 }, 0, 0);

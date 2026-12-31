@@ -74,10 +74,19 @@ impl Window {
         label(id).data
     }
     fn value(&self, h: u32) -> Result<&[u8], Error> {
+        // Every fourth row handle names a single icon byte, with no terminator.
+        if (1..0x10000000).contains(&h) && h.is_multiple_of(4) {
+            let row = self
+                .rows
+                .get(((h - 1) / 4) as usize)
+                .ok_or(Error::Invalid)?;
+            return Ok(core::slice::from_ref(&row.icon));
+        }
         let p = self.text(h);
         if p.is_null() {
             return Err(Error::Invalid);
         }
+        // SAFETY: remaining non-null handles name terminated window text or static labels.
         Ok(unsafe { CStr::from_ptr(p.cast()).to_bytes() })
     }
     fn footer(&mut self) {
@@ -243,8 +252,7 @@ impl Frame {
             STR_LIBRARY
         };
         if shelf.query.is_empty() {
-            w.title
-                .assign(unsafe { label(title).bytes().unwrap_or_default() })
+            w.title.assign(rows::translated(title))
         } else {
             w.title
                 .assign_parts(&["“".as_bytes(), shelf.query.bytes(), "”".as_bytes()])
@@ -310,8 +318,6 @@ impl Frame {
                     hash =
                         row_presenter::extend(hash, unsafe { CStr::from_ptr(p.cast()).to_bytes() })
                 }
-            } else if h > 0 && h < 0x10000000 && h % 4 == 0 {
-                hash = row_presenter::extend(hash, &[unsafe { *self.window.text(h) }]);
             } else if let Ok(text) = self.window.value(h) {
                 hash = row_presenter::extend(hash, text);
             }

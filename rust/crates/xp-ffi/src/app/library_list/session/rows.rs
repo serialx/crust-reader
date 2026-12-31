@@ -23,7 +23,7 @@ pub(super) struct Shelf {
 pub(super) struct Entry {
     book: Book,
     heading: Text,
-    icon: u8,
+    pub(super) icon: u8,
     width: i16,
     subtitle: bool,
 }
@@ -51,7 +51,7 @@ impl Entry {
 fn ptr_out(t: &mut Text) -> *mut c_void {
     ptr::from_mut(t).cast()
 }
-fn translated(id: u16) -> &'static [u8] {
+pub(super) fn translated(id: u16) -> &'static [u8] {
     unsafe { label(id).bytes().unwrap_or_default() }
 }
 impl Shelf {

@@ -27,7 +27,7 @@ a0b2a4c3dfd6ace6881286a8c5a1dfaffcc05920cd086d9dfd85720bd8665596  rust/crates/xp
 ed8a7915a9c6307be4682c715ed2fc78e0ac8bcef9936c3401f94a3f39913de4  rust/crates/xp-ffi/src/app/popup.rs
 e2ca033b04763228f5ce5204a5b8cb9dfce7dbc7b8c5375401db4a9cf67550b6  rust/crates/xp-ffi/src/app/scene.rs
 b40ca2c0e922aa984e8aaf86124cdbb455a575b7f7d2278c44ae6a6c995c3482  rust/crates/xp-ffi/src/app/stable_owner.rs
-19ddbecedeed61f1c429b15216d77a9811525ad706dbd09c65e0ac72b9e08745  rust/crates/xp-ffi/src/app/startup.rs
+7cc2783a09e4e7f72db78f4d2217bd6e4ff83cf2ff400d37267fa10a53175307  rust/crates/xp-ffi/src/app/startup.rs
 a2606d413db3bf5d0cdb572a45f63ee47b1ec1deb5c19f93edc40ea76bf9dc7f  rust/crates/xp-ffi/src/app/startup/replay.rs
 dab1ac431f828bf9f90ac6a3e2b9ce319decd3eff224b4ce2c201a0386ea8b2b  rust/crates/xp-ffi/src/app/transfer.rs
 adf0dda5688ed9ed07edfa5621be8eb383fa3747efc99d3ce84af5eed57adaaf  rust/crates/xp-ffi/src/app/updates/mod.rs

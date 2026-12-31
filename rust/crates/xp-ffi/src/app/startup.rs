@@ -67,8 +67,7 @@ pub(super) fn create(kind: u8) -> Option<Owner> {
         abi::CRASH => Startup::Crash(UnsafeCell::new([MaybeUninit::zeroed(); 20])),
         _ => return None,
     };
-    unsafe { stable_owner::allocate::<Startup>(|p| p.write(screen)) }
-        .map(|s| Owner::Startup(s.into()))
+    stable_owner::initialized(|| screen).map(|s| Owner::Startup(s.into()))
 }
 
 impl Startup {
@@ -183,10 +182,9 @@ impl Report {
             bold: false,
             width: i32::from(l.screen.w) - 2 * i32::from(l.side_padding),
         };
-        let description =
-            unsafe { app.resources.translate(STR_CRASH_DESCRIPTION).bytes() }.unwrap_or_default();
+        let description = app.resources.label(STR_CRASH_DESCRIPTION).bytes();
         self.labels.panic = reason;
-        self.labels.text[0] = unsafe { app.resources.translate(STR_CRASH_REASON).data };
+        self.labels.text[0] = app.resources.translation(STR_CRASH_REASON).text().data;
         let Ok(count) = fit.wrap(description, &mut self.lines[..10]) else {
             return None;
         };
@@ -208,7 +206,7 @@ impl Report {
         // The HAL lends the captured RTC message until reset. Translations are static.
         let mut reason = xp_boot_panic();
         if unsafe { *reason } == 0 {
-            reason = unsafe { app.resources.translate(STR_CRASH_NO_REASON).data };
+            reason = app.resources.translation(STR_CRASH_NO_REASON).text().data;
         }
         let Some(l) = self.prepare(app, reason) else {
             return false;

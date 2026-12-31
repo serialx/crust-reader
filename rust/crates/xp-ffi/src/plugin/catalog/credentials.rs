@@ -17,14 +17,13 @@ pub trait FilesIo {
 }
 
 // Match Files::allowed, including the full candidate and the FAT prefix.
-// Keep the original scratch growth and release it before any file operation.
+// Release the temporary scratch before starting any file operation.
 fn permitted(name: &[u8]) -> bool {
     if !plugin_path_candidate(name) {
         return false;
     }
     let path = c_prefix(name);
-    let mut scratch = Bytes::new();
-    scratch.resize(path.len() + 1, 0);
+    let mut scratch = alloc::vec![0; path.len() + 1];
     !sensitive(path, &mut scratch)
 }
 

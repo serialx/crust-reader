@@ -50,6 +50,9 @@ pub(crate) enum Diagnostic {
     Done,
 }
 struct Transfer<'a> {
+    // The frozen host transport reads this field when configuring HTTP.
+    #[cfg(not(crust_shipping))]
+    ctx: *mut c_void,
     r: &'a Request<'a>,
     s: &'a Fetch,
     offset: usize,
@@ -327,6 +330,8 @@ pub(super) unsafe fn fetch(ctx: *mut c_void, rpc: &Rpc, s: &Fetch) {
         s.prepare(ctx, 2, Span::new(b".part"));
     }
     let mut t = Transfer {
+        #[cfg(not(crust_shipping))]
+        ctx,
         r: &r.r,
         s,
         offset,

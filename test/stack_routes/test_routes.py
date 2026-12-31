@@ -676,6 +676,70 @@ render_physical.rs - 0x404"""
                 self.check_tail()
 
 
+class DirectDisplayDetach(unittest.TestCase):
+    layers = DisplayDetach.layers
+    resources = DisplayDetach.resources
+
+    def setUp(self):
+        self.leaf = dict(index=63, field="display_source", function=DisplayDetach.target)
+        self.blocks = {
+            self.layers: "300: 3333 lw a5,252(a0)\n304: 4444 li a0,0\n306: 5555 jr a5\n308: 6666 ret\n",
+            self.resources: "400: 3333 lw a5,252(a0)\n404: 4444 li a0,0\n406: 5555 jr a5\n",
+        }
+        self.lines = """crates/xp-ffi/src/app/scene/list/layered.rs:
+layered.rs 376 0x300
+layered.rs - 0x304
+crates/xp-ffi/src/app/epub/render_physical.rs:
+render_physical.rs 48 0x304
+render_physical.rs - 0x308
+render_physical.rs 26 0x400
+render_physical.rs - 0x408"""
+
+    def check(self):
+        return replay.direct_detaches(self.blocks, [self.leaf], self.lines)
+
+    def test_both_dispatches(self):
+        self.assertEqual(self.check(), [
+            dict(caller=self.layers, pcs=["306"], target=DisplayDetach.target, source="scene/list/layered.rs:376"),
+            dict(caller=self.resources, pcs=["406"], target=DisplayDetach.target, source="epub/render_physical.rs:26"),
+        ])
+
+    def test_missing_entry(self):
+        for name in self.blocks:
+            with self.subTest(name=name), patch.dict(self.blocks):
+                del self.blocks[name]
+                with self.assertRaisesRegex(linked.ConfigError, "dispatch"):
+                    self.check()
+
+    def test_second_dispatch(self):
+        for name in self.blocks:
+            for op in ("jalr a3", "jr a5", "jalr t0,8(s0)"):
+                with self.subTest(name=name, op=op), patch.dict(self.blocks):
+                    self.blocks[name] += "500: 1111 " + op
+                    with self.assertRaises(linked.ConfigError):
+                        self.check()
+
+    def test_target_or_table_slot(self):
+        for change in (dict(function="other"), dict(index=62)):
+            with self.subTest(change=change), patch.dict(self.leaf, change), self.assertRaises(linked.ConfigError):
+                self.check()
+
+    def test_changed_dispatch(self):
+        for name in self.blocks:
+            for old, new in (("252", "248"), ("a0,0", "a0,1"), ("jr a5", "jalr a5"), ("jr a5", "jr a4")):
+                with self.subTest(name=name, new=new), patch.dict(self.blocks):
+                    self.blocks[name] = self.blocks[name].replace(old, new)
+                    with self.assertRaises(linked.ConfigError):
+                        self.check()
+
+    def test_changed_source(self):
+        original = self.lines
+        for line in ("376", "48", "26"):
+            self.lines = original.replace(line, "999")
+            with self.subTest(line=line), self.assertRaises(linked.ConfigError):
+                self.check()
+
+
 class ReplayRoutes(unittest.TestCase):
     def measure(self, extra, added=True):
         # A new policy line alone adds a second live target. Both the

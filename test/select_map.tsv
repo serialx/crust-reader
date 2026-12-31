@@ -7,6 +7,9 @@ lib/BlePageTurner/src/BleRust.h	folder:test/end_oracle	repair 7cb526695
 lib/BlePageTurner/src/Runtime.cpp	folder:test/end_oracle	repair 7cb526695
 lib/EpdFont/	folder:test/glyph_diff	b8a397c38, fc6c2b1b1
 lib/EpdFont/	folder:test/sdfont_diff	3dd43a321, 401507abe
+lib/EpdFont/FlashBlobCache.cpp	reader_flash	R3H75 shipping cache and Reader input checks
+lib/EpdFont/FlashBlobCache.h	reader_flash	R3H75 shipping cache and Reader input checks
+lib/EpdFont/Fnv1a.h	reader_flash	R3H75 shipping cache and Reader input checks
 lib/EpdFont/scripts/	builtin_font_tables	51b3d0f43, a71d79dbf
 lib/EpdFont/scripts/	folder:test/font_pack	51b3d0f43, a71d79dbf
 lib/Epub/	EpubCachePath	012b89bc0, 95ce90280, 9f6785b32, repair e57d4d5ab
@@ -69,6 +72,9 @@ rust/crates/crust-sim/	folder:test/files1	6ee2b6a73, cef180be2, df8a79728
 rust/crates/crust-sim/	stack_routes	repair 4495c5416
 rust/crates/crust-sim/edges.c	reader_screenshot	X74 screenshot clock and feedback evidence
 rust/crates/crust-sim/edges.c	shipping_x3_output	READ72A busy samples for the shipping probe
+rust/crates/crust-sim/native/shape_flash.cpp	reader_flash	R3H75 shipping cache and Reader input checks
+test/files1/reader_flash.cpp	reader_flash	R3H75 shipping cache and Reader input checks
+rust/crates/crust-sim/reader_inputs.py	reader_inputs	R3H75 shipping cache and Reader input checks
 rust/crates/crust-sim/reader_sets.py	reader_sets	SEAL74 sparse cards and recorded output
 rust/crates/crust-sim/recording_root.py	reader_sets	GEN74 recording tools for pinned Reader sets
 rust/crates/crust-sim/settings_run.py	reader_screenshot	X74 screenshot clock and feedback evidence

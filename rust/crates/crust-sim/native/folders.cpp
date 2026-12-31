@@ -20,6 +20,7 @@ HalFile::~HalFile() = default;
 HalFile::HalFile(HalFile&&) = default;
 HalFile& HalFile::operator=(HalFile&&) = default;
 HalFile::operator bool() const { return bool(impl); }
+bool HalFile::isOpen() const { return bool(*this); }
 size_t HalFile::write(uint8_t) { unserved("dictionary file write"); }
 size_t HalFile::write(const uint8_t* bytes, size_t count) { return cardWrite(&impl->slot, bytes, count); }
 bool HalFile::isDirectory() const { return impl && directoryIsFolder(&impl->slot); }
@@ -27,6 +28,13 @@ size_t HalFile::getName(char* name, size_t len) { return directoryName(&impl->sl
 void HalFile::rewindDirectory() { directoryRewind(&impl->slot); }
 size_t HalFile::position() const { return cardPosition(&impl->slot); }
 bool HalFile::hasReadError() const { return impl && cardReadError(&impl->slot); }
+bool HalFile::seek64(uint64_t pos) {
+  call("HalFile::seek64");
+  if (!seekSet(pos)) return false;
+  // A second bad offset could still paint the same damaged-page message.
+  check(position() == pos, "XTC seek offset");
+  return true;
+}
 bool HalFile::seek(size_t pos) { return seekSet(pos); }
 int HalFile::read(void* buf, size_t count) {
   return xp_native_sd_file_read(&impl->slot, static_cast<uint8_t*>(buf), count);
@@ -61,6 +69,10 @@ bool HalStorage::openFileForRead(const char*, const char* path, HalFile& file) {
   call("HalStorage::openFileForRead");
   file = open(path, O_RDONLY);
   return bool(file);
+}
+bool HalStorage::openFontFile(const char* path, HalFile& file) {
+  call("HalStorage::openFontFile");
+  return openFileForRead("SDCF", path, file);
 }
 bool HalStorage::openPageJpeg(const char* path, HalFile& file) {
   call("HalStorage::openPageJpeg");

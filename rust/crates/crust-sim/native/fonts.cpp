@@ -35,3 +35,14 @@ extern "C" void xp_native_sd_diagnostic(const char* path, uint32_t event, const 
       std::printf("log SD font event %x\n", event);
   }
 }
+
+extern "C" void kit_xp_native_shape_log(uint32_t, const uint32_t*);
+extern "C" void xp_native_shape_log(uint32_t event, const uint32_t* values) {
+  kit_xp_native_shape_log(event, values);
+  // Scale, glyph count and sharing are portable. Allocation sizes depend on pointer width.
+  if (event == 0) {
+    std::printf("shape face %u %u %u\n", values[0], values[1], values[2]);
+  } else {
+    std::printf("shape error %u\n", event);
+  }
+}

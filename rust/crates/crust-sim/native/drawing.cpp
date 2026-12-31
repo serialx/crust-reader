@@ -106,6 +106,10 @@ uint32_t HostEsp::getFreeHeap() const {
   return budget;
 }
 uint32_t HostEsp::getMaxAllocHeap() const { return getFreeHeap(); }
+// Same fixed internal DRAM snapshot as the page and cache decisions.
+extern "C" size_t heap_caps_get_largest_free_block(unsigned) { return ESP.getMaxAllocHeap(); }
+extern "C" size_t heap_caps_get_free_size(unsigned) { return ESP.getFreeHeap(); }
+
 void gpio_hold_en(int) { unserved("gpio_hold_en"); }
 void gpio_hold_dis(int) { unserved("gpio_hold_dis"); }
 void digitalWrite(int, int) { unserved("digitalWrite"); }
@@ -252,6 +256,19 @@ extern "C" void xp_ble_atomic_store8(uint8_t* p, uint8_t x, int order) {
 
 static const XpAppResources& app() { return rustAppResources(renderer, mappedInputManager); }
 static const XpEpubLeaves& leaves() { return rustEpubResources(renderer, mappedInputManager); }
+// A damaged page may never draw the chapter list. Check the safe rectangle
+// at the ABI crossing even when it has no effect on the error picture.
+#undef xp_reader_rect
+extern "C" XpUiRect kit_xp_reader_rect(bool);
+extern "C" XpUiRect xp_reader_rect(bool header) {
+  if (header) unserved("reader header rectangle");
+  call(__func__);
+  const auto rect = kit_xp_reader_rect(header);
+  const auto safe = UITheme::getInstance().getScreenSafeArea(renderer, true, false);
+  check(rect.x == safe.x && rect.y == safe.y && rect.w == safe.width && rect.h == safe.height, "XTC safe rectangle");
+  return rect;
+}
+
 // Setup and Reader saves share the shipping CrossPointState owner.
 bool showBootScreen() { return APP_STATE.showBootScreen; }
 #undef xp_strings_assign

@@ -151,3 +151,10 @@ void loadDocuments() {
   xp_plugin_refresh(settings[Field::pluginsEnabled] != 0);
 }
 extern "C" size_t xp_servers_count() { return XP_SERVER_LEN.load(std::memory_order_relaxed); }
+
+extern "C" bool kit_xp_xtc_read_prefix(const char*, uint8_t*, size_t);
+extern "C" bool xp_xtc_read_prefix(const char* path, uint8_t* bytes, size_t size) {
+  const bool ok = kit_xp_xtc_read_prefix(path, bytes, size);
+  std::printf("progress %s %s\n", ok ? "read" : "missing", path);
+  return ok;
+}

@@ -4,7 +4,7 @@ e97aa216c59ae878d149e334c28ee41b37c3581f1b02b494628f082f2f93bae6  lib/GfxRendere
 6aa3dc98ffc83482a254ebf71aa56afdd0ed3632fad6fd2adfc24aa71426a6ed  rust/crates/xp-ffi/src/app/driver.rs
 02dbd9aef619d99320ce232adcbc6bf7cde16b15bd37656ba1142d12385686d8  rust/crates/xp-ffi/src/app/epub/children/activity.rs
 0dd9649b8210e450c69afa850c467a8423454740a59da7988e0057f71aa5fcfa  rust/crates/xp-ffi/src/app/epub/children/owned.rs
-d130a35567f515bc1d658c1e6724ea990f02c77fc9ff125cbbde98f7b97650ef  rust/crates/xp-ffi/src/app/epub/children/qr.rs
+78df1dff48ef0614d6bc21d779d67cede8c041f735766a2a05f8dfd7c1503b04  rust/crates/xp-ffi/src/app/epub/children/qr.rs
 10e296596f346ba95484b28422c057fb4c19e3ac87225502ef4426cc822b33a3  rust/crates/xp-ffi/src/app/epub/children/selection_render.rs
 c355decb6029c063bf80e7578a0361f7ad451b43ae80ee2955ad0eac239d2f9c  rust/crates/xp-ffi/src/app/epub/children/text.rs
 db52cec53e68413ec26d3fb717da43f0bd8a55aad57b61abb641306737459a3c  rust/crates/xp-ffi/src/app/epub/children/text/view.rs
@@ -23,7 +23,7 @@ df61180a7e8e25f65e7a62f697ddfbfd7e8254cecda86f7fa3563b6015158f12  rust/crates/xp
 b9ed173794ae39d60fc96745b780716cee26c048c00c15e3c6f4fae1d35a9e5a  rust/crates/xp-ffi/src/app/frontlight.rs
 aebaeaa53968874bd14295eef81bbf5f62cd71951192c4f2bfd4c20fb94fa2ad  rust/crates/xp-ffi/src/app/library_list/session.rs
 f2aaad4e7388dff448eead5ebd5b12f17d2503f51f98927a052db436c9e8326f  rust/crates/xp-ffi/src/app/library_list/session/paint.rs
-d1a4398065d722aa5ba54ce678daaad80ccf78ef52bc96a36f030b2f7d051e00  rust/crates/xp-ffi/src/app/mod.rs
+f1f907b1c8afb0d83f7de8f76826a01bbb043f015f69b26f06b4cf5fe168c031  rust/crates/xp-ffi/src/app/mod.rs
 ed8a7915a9c6307be4682c715ed2fc78e0ac8bcef9936c3401f94a3f39913de4  rust/crates/xp-ffi/src/app/popup.rs
 e2ca033b04763228f5ce5204a5b8cb9dfce7dbc7b8c5375401db4a9cf67550b6  rust/crates/xp-ffi/src/app/scene.rs
 d08dc6df4d4c55054af269eaaeb2547ddcda2d6d1c3009971af2cd72da8b09ff  rust/crates/xp-ffi/src/app/stable_owner.rs

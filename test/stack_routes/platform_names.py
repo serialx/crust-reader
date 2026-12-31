@@ -17,6 +17,10 @@ BUFFER_PATHS = {
     ],
 }
 MOVED = {
+    "<xp_ffi::app::epub::children::percent::Labels>::paint":
+        "<xp_ffi::app::scene::painter::Binding>::new::paint::<xp_ffi::app::epub::children::percent::Labels>",
+    "<xp_ffi::app::epub::children::qr::Drawing>::paint":
+        "<xp_ffi::app::scene::painter::Binding>::new::paint::<xp_ffi::app::epub::children::qr::Drawing>",
     ALLOC: "<crust_sys::InternalHeap as core::alloc::global::GlobalAlloc>::alloc",
     UNLOCK: "xp_platform_render_unlock",
     BEGIN + "{lambda()#1}::_FUN()": "xp_platform_render_lock",

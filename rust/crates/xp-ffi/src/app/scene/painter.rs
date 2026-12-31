@@ -1,47 +1,8 @@
 // SAFETY(unsafe_code): Each table borrows one matching Resources implementation until synchronous submission ends.
 //! Erase a painter only until synchronous submission returns.
-use core::{ffi::c_void, marker::PhantomData};
-use xp_core::glyph::GlyphTarget;
-use xp_ui::{
-    ffi::Paint,
-    scene::{Command, Rect},
-    settings::root::Resources,
-};
-
-pub(in crate::app) struct Binding<'a> {
-    table: Paint,
-    loan: PhantomData<&'a mut ()>,
-}
-
-impl<'a> Binding<'a> {
-    pub(in crate::app) fn new<R: Resources>(painter: &'a mut R) -> Self {
-        // SAFETY: the table and its context are created together. Submission
-        // calls the same R on this thread, sequentially, with a live command.
-        unsafe extern "C" fn valid<R: Resources>(p: *mut c_void, h: u32, g: u32) -> u8 {
-            // SAFETY: The binding keeps the same R live through this call.
-            unsafe { &*p.cast::<R>() }.valid(h, g).into()
-        }
-        unsafe extern "C" fn paint<R: Resources>(
-            p: *mut c_void,
-            _: *const GlyphTarget,
-            c: *const Command,
-            clip: Rect,
-        ) {
-            // SAFETY: Submission lends a live command to the matching exclusive R.
-            unsafe { (&mut *p.cast::<R>()).paint(&*c, clip) };
-        }
-        Self {
-            table: Paint {
-                context: core::ptr::from_mut(painter).cast(),
-                clear: None,
-                text: None,
-                resource_valid: Some(valid::<R>),
-                resource: Some(paint::<R>),
-            },
-            loan: PhantomData,
-        }
-    }
-}
+// Keep the Settings binding and the target-aware binding at one ABI boundary.
+// The Reader host mounts the same loan without a Settings application.
+include!("loan.rs");
 
 use crate::app::{
     settings::{NativeHost, NativeMemory},

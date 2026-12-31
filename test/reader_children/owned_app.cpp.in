@@ -48,7 +48,7 @@ static const OwnedChildDrawing drawing{
   },
   [](XpUiRect, XpAppText, uint8_t) { physical("child-header", 1); },
   [](XpUiRect, const XpAppText*) { physical("child-footer", 1); },
-  [](XpAppText value, uint8_t, uint8_t* bits, size_t bytes) { physical("child-qr", 1); assert(value.len); if (bits) std::memset(bits, 0, bytes); return bits != nullptr; },
+  [](XpAppText value, uint8_t, uint8_t* bits, size_t bytes) { physical("child-qr", 1); assert(value.len); assert(bits && bytes && (bits[0] & 0x80)); return true; },
   [](uint32_t, XpUiRect, XpUiRect) { physical("toolbar-icon", 1); },
   [] { physical("child-clear-fonts", 1); },
   [](int32_t, const void* context, XpAppText (*read)(const void*,uint32_t), uint32_t count) {

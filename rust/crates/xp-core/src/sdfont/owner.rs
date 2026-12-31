@@ -14,13 +14,7 @@ use core::{
     ptr::{self, NonNull},
 };
 
-#[repr(u8)]
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum ScreenAccess {
-    Normal,
-    Resident,
-    Measure,
-}
+mod screen;
 
 #[repr(C)]
 struct Face<'a> {
@@ -39,8 +33,7 @@ struct Face<'a> {
     generation: *const core::sync::atomic::AtomicU32,
     loaded: bool,
     corrupt_logged: u8,
-    screen_access: ScreenAccess,
-    screen_missed: bool,
+    screen: screen::Screen,
 }
 #[repr(C)]
 struct Record {
@@ -282,38 +275,21 @@ impl<'a> FaceOwner<'a> {
             }
         }
     }
-    /// During simple-screen replay an SD miss may only consult resident coverage.
-    pub fn screen_replay(&self) -> bool {
-        unsafe { self.face.as_ref().screen_access != ScreenAccess::Normal }
+    fn screen(&self) -> &screen::Screen {
+        // SAFETY: reserve initializes these flags before returning the owner.
+        // A bound callback borrows the live face only for the serialized call.
+        unsafe { &(*self.face.as_ptr()).screen }
     }
-    pub fn allow_metric_reads(&mut self) {
-        unsafe { self.face.as_mut().screen_access = ScreenAccess::Measure };
-    }
-    // A failed allocation must not retry for every character.
-    pub fn take_metric_request(&mut self) -> bool {
-        let face = unsafe { self.face.as_mut() };
-        if face.screen_access != ScreenAccess::Measure {
-            return false;
-        }
-        face.screen_access = ScreenAccess::Resident;
-        true
-    }
-    pub fn set_screen_replay(&mut self, active: bool) -> bool {
-        let face = unsafe { self.face.as_mut() };
-        let valid = !face.screen_missed;
-        face.screen_access = if active {
-            ScreenAccess::Resident
-        } else {
-            ScreenAccess::Normal
-        };
-        face.screen_missed = false;
-        valid
+    fn screen_mut(&mut self) -> &mut screen::Screen {
+        // SAFETY: reserve owns the face and from_context requires an exclusive
+        // loan. Only the flags are borrowed, apart from any resident glyphs.
+        unsafe { &mut (*self.face.as_ptr()).screen }
     }
     pub fn note_screen_miss(&mut self, style: usize, cp: u32) {
         let missing =
             unsafe { self.with_cache(&unused_services(), |cache| cache.coverage(style, cp)) };
         if missing {
-            unsafe { self.face.as_mut().screen_missed = true };
+            self.screen_mut().missed = true;
         }
     }
     pub fn valid_metric(&self, style: usize, bytes: &[u8; 16]) -> bool {

@@ -365,8 +365,8 @@ impl EpubSession {
     }
 
     // Entry alone owns the unpublished model; do not acquire a runtime lock here.
-    unsafe fn initialize_refresh_counter(&self, frequency: i32) {
-        (*self.state.get()).base.refresh_counter = frequency.max(2);
+    fn initialize_refresh_counter(&mut self, frequency: i32) {
+        self.state.get_mut().base.refresh_counter = frequency.max(2);
     }
 
     // Call after each Section mutation, before releasing the resource lock.

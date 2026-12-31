@@ -49,15 +49,24 @@ impl EpubSession {
             let owner = pending.0.as_mut().expect("pending owner");
             owner.legacy_pages.set(Some(fixture));
         }
-        let owner = pending.0.as_ref().expect("pending owner");
-        let access = owner.entry_resources();
+        let owner = pending.0.as_mut().expect("pending owner");
+        let mut access = owner.entry_resources();
         #[cfg(feature = "app-test")]
         if let Some(fixture) = fixture {
             let native = NonNull::new(unsafe { (fixture.resources_open)() })?;
             owner.set_native(&access, Some(native));
         }
         if fast_initial {
-            unsafe { owner.initialize_refresh_counter(owner.refresh_frequency(&access)) };
+            let frequency = owner.refresh_frequency(&access);
+            drop(access);
+            owner.initialize_refresh_counter(frequency);
+            // The pending Box is still exclusive and unpublished. Resume entry
+            // without taking a second model lock or borrowing a render token.
+            access = ResourceAccess {
+                owner,
+                token: None,
+                task: core::marker::PhantomData,
+            };
         }
         let overlay = NonNull::new(unsafe { (leaves.popup_open)() })?;
         owner.set_overlay_popup(&access, Some(overlay));

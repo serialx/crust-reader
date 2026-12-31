@@ -44,13 +44,13 @@ pub(super) struct Detached {
 const _: () = assert!(core::mem::size_of::<Detached>() == 12);
 impl Detached {
     /// Move the rows out of a live DetachedRows, if there is one. Its request flags stay.
-    fn take(from: Option<&mut Self>) -> Self {
+    unsafe fn take(from: Raw) -> Self {
         let mut rows = Self {
             flags: [false; 2],
             owner: ptr::null_mut(),
             operations: ptr::null(),
         };
-        if let Some(from) = from {
+        if let Some(from) = from.cast::<Self>().as_mut() {
             core::mem::swap(&mut rows.owner, &mut from.owner);
             core::mem::swap(&mut rows.operations, &mut from.operations);
         }
@@ -102,10 +102,6 @@ impl Copy {
     }
     pub(in crate::app) fn receipt(&self) -> &Receipt {
         &self.kept.receipt
-    }
-
-    fn pixels(&self) -> Raw {
-        self.pixels.map_or(ptr::null_mut(), |p| p.as_ptr().cast())
     }
 
     fn drop_pixels(&mut self) {
@@ -195,8 +191,7 @@ unsafe fn head(
     receipt: &Receipt,
     below: Raw,
 ) -> Option<Copy> {
-    // capture lends an exclusive DetachedRows slot, or null for no underlay.
-    let below = Detached::take(below.cast::<Detached>().as_mut());
+    let below = Detached::take(below);
     Some(Copy {
         screen,
         app,
@@ -287,9 +282,12 @@ unsafe extern "C" fn xp_list_copy_drop_pixels(raw: Raw) {
         }
     }
 }
+fn pixels(raw: Raw) -> Raw {
+    unsafe { (*raw.cast::<Copy>()).pixels }.map_or(ptr::null_mut(), |p| p.as_ptr().cast())
+}
 #[no_mangle]
 unsafe extern "C" fn xp_list_copy_band(raw: Raw, first: i32, count: i32) -> *const u8 {
-    let pixels = (*raw.cast::<Copy>()).pixels();
+    let pixels = pixels(raw);
     if pixels.is_null() {
         return ptr::null();
     }
@@ -297,7 +295,7 @@ unsafe extern "C" fn xp_list_copy_band(raw: Raw, first: i32, count: i32) -> *con
 }
 #[no_mangle]
 unsafe extern "C" fn xp_list_copy_scratch(raw: Raw) -> *mut u8 {
-    let pixels = (*raw.cast::<Copy>()).pixels();
+    let pixels = pixels(raw);
     if pixels.is_null() {
         return ptr::null_mut();
     }
@@ -305,7 +303,7 @@ unsafe extern "C" fn xp_list_copy_scratch(raw: Raw) -> *mut u8 {
 }
 #[no_mangle]
 unsafe extern "C" fn xp_list_copy_bytes(raw: Raw) -> usize {
-    let pixels = (*raw.cast::<Copy>()).pixels();
+    let pixels = pixels(raw);
     if pixels.is_null() {
         return 0;
     }

@@ -224,20 +224,6 @@ pub(in crate::app) struct Slots<P, const N: usize> {
     _count: usize,
     plans: [Option<P>; N],
 }
-impl<P, const N: usize> Slots<P, N> {
-    fn empty() -> Option<Box<Self>> {
-        // SAFETY: an untouched slot is a valid MaybeUninit<Self>. A complete
-        // array is written only after admission, before any plan is moved.
-        let slot = unsafe { allocate::<core::mem::MaybeUninit<Self>>(|_| {}) }?;
-        Some(Box::write(
-            slot,
-            Self {
-                _count: N,
-                plans: [const { None }; N],
-            },
-        ))
-    }
-}
 pub(in crate::app) enum Plans<P> {
     None,
     One(Box<Slots<P, 1>>),
@@ -266,14 +252,28 @@ impl<P> Plans<P> {
         }
     }
     /// A refusal keeps the present array and its plans.
-    fn reserve(&mut self, count: usize) -> Result<(), Refusal> {
+    unsafe fn reserve(&mut self, count: usize) -> Result<(), Refusal> {
         if self.slots().len() >= count {
             return Ok(());
         }
         *self = if count == 1 {
-            Self::One(Slots::empty().ok_or(Refusal::Memory)?)
+            Self::One(
+                allocate(|p: *mut Slots<P, 1>| {
+                    p.write(Slots {
+                        _count: 1,
+                        plans: [None],
+                    });
+                })
+                .ok_or(Refusal::Memory)?,
+            )
         } else {
-            let mut new = Slots::<P, 2>::empty().ok_or(Refusal::Memory)?;
+            let mut new = allocate(|p: *mut Slots<P, 2>| {
+                p.write(Slots {
+                    _count: 2,
+                    plans: [None, None],
+                });
+            })
+            .ok_or(Refusal::Memory)?;
             new.plans[0] = self.slots_mut().first_mut().and_then(Option::take);
             Self::Two(new)
         };
@@ -304,7 +304,10 @@ impl<P: Plan> Plans<P> {
             if below + self.bytes() + array_bytes::<P>(index + 1) > BUDGET {
                 return Err(Refusal::Memory);
             }
-            self.reserve(index + 1)?;
+            // SAFETY: reserve initializes the new array before publishing it.
+            unsafe {
+                self.reserve(index + 1)?;
+            }
         }
         self.slots_mut()[index] = None;
         BUDGET

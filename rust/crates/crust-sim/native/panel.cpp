@@ -2,6 +2,8 @@
 // row order and chip-select boundaries for both host checks.
 #include <../src/driver/PanelDriver.h>
 #include <EInkDisplay.h>
+#include <../src/driver/RustPanelDriver.h>
+#include <../src/bus/X3BandTransfer.h>
 #include <xp_display.h>
 #include <xp_hal.h>
 
@@ -15,6 +17,7 @@ SourceTest sourceTest{};
 void invalidateFonts();
 namespace {
 std::ofstream events;
+std::string recording;
 alignas(XP_DISPLAY_STATE_ALIGN) uint8_t storage[XP_DISPLAY_STATE_BYTES];
 XpDisplaySource* source;
 uint32_t clockMs;
@@ -42,6 +45,25 @@ void EInkDisplay::begin() {
   check(xp_display_init_v2(storage, sizeof(storage), &config, &options) == XP_DISPLAY_OK, "controller init");
   FreeInkDisplay::begin();
 }
+// A direct grayscale scene is withdrawn before sleep. Replay its absolute
+// planes while the source and its borrowed background are still installed.
+static void observePlanes() {
+  check(source && source->struct_size == sizeof(XpDisplayPlaneSource), "direct gray source");
+  const auto paint = reinterpret_cast<XpDisplayPlaneSource*>(source)->paint_plane;
+  check(paint && source->width == 792 && source->rows == 80 && source->capacity >= 99 * 80, "direct gray rows");
+  const auto path = recording + ".replay." + std::to_string(refreshes);
+  for (uint8_t plane : {1, 2}) {
+    std::ofstream out(plane == 1 ? path + ".lsb" : path, std::ios::binary);
+    for (int y = 0; y < 528; y += 80) {
+      int rows = std::min(80, 528 - y);
+      check(paint(source->ctx, source->scratch, y, rows, plane) == 0, "direct gray replay");
+      out.write(reinterpret_cast<const char*>(source->scratch), 99 * rows);
+    }
+    out.close();
+    check(bool(out), "direct gray replay file");
+  }
+  std::printf("observed %u 1 0\n", refreshes);
+}
 namespace freeink {
 class Recorder final : public PanelDriver {
  public:
@@ -50,13 +72,22 @@ class Recorder final : public PanelDriver {
   uint32_t spiHz() const override { unserved("spiHz"); }
   BusyPolarity busyPolarity() const override { return BusyPolarity::X3TwoPhase; }
   PanelGeometry geometry() const override { return {792, 528, 99, 52272}; }
-  void deepSleep(EpdBus&) override { unserved("deepSleep"); }
+  void deepSleep(EpdBus&) override { execute(XP_DISPLAY_OP_SLEEP); }
   void setBackgroundHint(bool dark) override { execute(XP_DISPLAY_OP_BACKGROUND, dark); }
   void display(EpdBus&, const uint8_t*, const uint8_t*, RefreshMode, bool) override;
   // Mirror RustPanelDriver requests on the recording bus. The shipping
   // controller owns the waveform, windows, strip order and cleanup.
   void beginGrayscale(EpdBus&, const uint8_t*, GrayscaleMode mode, RefreshMode fallback, bool off) override {
-    if (mode != GrayscaleMode::Overlay) unserved("gray base mode");
+    if (mode == GrayscaleMode::Absolute) unserved("gray base mode");
+    if (mode == GrayscaleMode::Direct) {
+      XpDisplayRequest request{};
+      request.struct_size = sizeof(request);
+      request.operation = XP_DISPLAY_OP_GRAY_BEGIN;
+      request.mode = static_cast<uint32_t>(mode);
+      request.arg = static_cast<uint32_t>(fallback);
+      request.flags = off;
+      return submit(request);
+    }
     resident(XP_DISPLAY_OP_GRAY_BEGIN, static_cast<uint32_t>(mode), off, static_cast<uint32_t>(fallback));
   }
   void preconditionGrayscale(EpdBus&, uint16_t x, uint16_t y, uint16_t w, uint16_t h) override {
@@ -89,11 +120,18 @@ class Recorder final : public PanelDriver {
     request.mode = static_cast<uint32_t>(plane);
     submit(request);
   }
+  void copyGrayscaleLsb(EpdBus&, const uint8_t*) override { resident(XP_DISPLAY_OP_GRAY_LSB); }
+  void copyGrayscaleMsb(EpdBus&, const uint8_t*) override { resident(XP_DISPLAY_OP_GRAY_MSB); }
   void cleanupGrayscaleBuffers(EpdBus&, const uint8_t*) override { resident(XP_DISPLAY_OP_GRAY_CLEANUP); }
   void displayGray(EpdBus&, const uint8_t*, bool off, const unsigned char* lut, bool factory) override {
-    if (off || lut || factory) unserved("gray flags");
+    if (off || lut) unserved("gray flags");
     std::puts("request 3");
-    execute(XP_DISPLAY_OP_GRAY_DISPLAY);
+    XpDisplayRequest request{};
+    request.struct_size = sizeof(request);
+    request.operation = XP_DISPLAY_OP_GRAY_DISPLAY;
+    request.flags = factory ? XP_DISPLAY_FLAG_FACTORY : 0;
+    submit(request);
+    if (factory && std::getenv("CRUST_SIM_REPLAY")) observePlanes();
     events.flush();
   }
   void resident(uint32_t operation, uint32_t mode = 0, bool off = false, uint32_t arg = 0);
@@ -126,7 +164,14 @@ bool EInkDisplay::setResidentTextSource(XpDisplaySource* next, bool replace) {
     }
     if (sourceTest == SourceTest::Stale) invalidateFonts();
   }
-  source = next;
+  if (next) {
+    auto* transfer = new freeink::X3BandTransfer(next);
+    swapIdleResidentSource(transfer);
+  } else if (source) {
+    freeink::X3BandTransfer* transfer = nullptr;
+    swapIdleResidentSource(transfer);
+    delete transfer;
+  }
   return true;
 }
 void EInkDisplay::displayBuffer(RefreshMode mode, bool off) {
@@ -178,6 +223,7 @@ extern "C" bool freeink_x3_reverse_columns(void*, const uint8_t* p, size_t n, ui
 }
 unsigned panelRefreshes() { return refreshes; }
 void displayBegin(const char* path) {
+  recording = path;
   events.open(path, std::ios::binary);
   check(bool(events), "panel events");
   events.put('R');  // Machine reset, distinct from the later controller reset pulse.
@@ -253,4 +299,12 @@ void finishDisplay() {
 void EInkDisplay::setDisplayX3() {
   call("display.dispatch");
   FreeInkDisplay::setDisplayX3();
+}
+
+// The recording bus has no pending SPI transactions or DMA resources.
+freeink::EpdBus::Transaction::~Transaction() { check(!_active && !_bus, "pending SPI"); }
+void freeink::RustPanelDriver::swapIdleResidentSource(EpdBus& port, X3BandTransfer*& standby) {
+  check(bool(port._textTransfer) != bool(standby), "park idle source");
+  std::swap(port._textTransfer, standby);
+  source = port._textTransfer ? port._textTransfer->source : nullptr;
 }

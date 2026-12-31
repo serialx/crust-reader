@@ -12,7 +12,7 @@ import wire
 import shot_clock
 
 BOOT = Path(__file__).parent / "x3-o0-d0-boot/case.txt"
-CONTACTS = ("back", "confirm", "left", "right", "up", "down")
+CONTACTS = ("back", "confirm", "left", "right", "up", "down", "power")
 
 
 def samples(run, busy, inputs, tools=None):
@@ -122,6 +122,8 @@ def drive(args, name, parts, root, run, busy, initial, final, seed):
     ledger.verify_card(initial, seed)
     image = root / "work.img"
     subprocess.run(["cp", "-c", initial, image], check=True)
+    # A sealed input is read-only. Only the private clone is mounted for writes.
+    image.chmod(0o600)
     case, events = root / "samples", root / "events"
     case.write_text(samples(run, busy, parts["inputs"], args.tools))
     env = dict(os.environ, CRUST_SIM_HEAP_BYTES=str(args.heap))

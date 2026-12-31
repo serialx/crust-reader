@@ -16,6 +16,9 @@ src/OpdsBrowserStores.cpp
 lib/Serialization/PersistableStore.cpp
 src/components/SimpleScreenPresentation.cpp
 src/activities/boot_sleep/SleepRows.cpp
+src/activities/boot_sleep/SleepDisplay.cpp
+src/activities/boot_sleep/SleepFiles.cpp
+src/sync/SyncOnSleep.cpp
 src/SdCardFontSystem.cpp
 rust/crates/crust-sim/native/folders.cpp
 src/util/DictionaryRegistry.cpp
@@ -26,6 +29,7 @@ lib/I18n/I18n.cpp
 freeink-sdk/libs/display/FreeInkDisplay/src/FreeInkDisplay.cpp
 freeink-sdk/libs/ui/FreeInkUI/src/FreeInkUI.cpp
 lib/GfxRenderer/GfxRenderer.cpp
+lib/GfxRenderer/Bitmap.cpp
 lib/hal/HalDisplay.cpp
 src/components/ListLeaves.cpp
 src/activities/home/FilesPhysical.cpp
@@ -48,6 +52,8 @@ lib/Epub/Epub/hyphenation/Hyphenator.cpp
 lib/hal/HalClock.cpp
 lib/hal/AssetMemory.cpp
 src/activities/reader/DefinitionBand.cpp
+src/activities/reader/SelectionIo.cpp
+rust/crates/crust-sim/native/updates.cpp
 src/components/StatusPreviewBands.cpp
 lib/MiniBidi/RustBidi.cpp
 src/activities/reader/RustReaderDrawing.cpp
@@ -60,6 +66,7 @@ src/activities/reader/RustEpubResources.cpp
 rust/crates/crust-sim/native/facts.cpp
 src/activities/boot_sleep/StartupResources.cpp
 src/components/UITheme.cpp
+src/components/UIThemeTokens.cpp
 rust/crates/crust-sim/native/drawing.cpp
 rust/crates/crust-sim/native/panel.cpp
 src/activities/RustActivityAdapter.cpp
@@ -79,10 +86,9 @@ xp_assets_platform_realloc
 xp_credential_lock xp_credential_loaded xp_credential_encoded xp_strings_init xp_strings_drop xp_strings_clear
 xp_strings_grow xp_strings_move xp_strings_erase xp_strings_at xp_strings_assign
 xp_qr_bitmap_failure xp_qr_scratch_failure
-xp_panel_toggle xp_panel_brightness xp_panel_warmth xp_panel_has_warmth xp_panel_has_touch
+xp_panel_toggle xp_panel_brightness xp_panel_warmth xp_panel_has_warmth
 xp_panel_set_warmth xp_panel_promote xp_panel_log
-xp_native_sleep_capture xp_native_sleep_unpublish
-XP_HEADER_ICONS freeink_x3_abandon_band xp_native_definition_band_begin xp_native_dictionary_recording
+XP_HEADER_ICONS freeink_x3_abandon_band xp_native_definition_band_begin
 xp_native_restore_navigation xp_settings_calibrate xp_settings_clear xp_settings_disconnect
 xp_settings_prepare_restart xp_settings_restart xp_settings_wifi_active sampleReaderChildTheme xp_boot_failed xp_boot_forget
 xp_boot_panic xp_end_delete xp_end_error xp_end_forget xp_end_insert xp_end_keys xp_end_labels xp_end_lock
@@ -90,8 +96,8 @@ xp_end_name xp_end_new xp_end_release xp_end_reserve xp_end_rows xp_end_search x
 xp_end_unlock xp_home_cache xp_home_close xp_home_epub xp_home_index xp_home_is_open
 xp_home_read xp_home_release_parser xp_home_seek xp_home_size xp_home_xtc
 xp_native_button_home xp_native_font_diagnostic
-xp_native_header_clock xp_native_pending_baseline xp_native_prepared_close
-xp_native_prepared_lines xp_native_prepared_open xp_native_prepared_reserve xp_native_reader_white
+xp_native_header_clock xp_native_pending_baseline
+xp_native_prepared_lines xp_native_prepared_reserve xp_native_reader_white
 xp_native_shape_log xp_native_toolbar_prepare
 xp_xtc_panel xp_xtc_read_prefix xp_reader_rect
 xp_xtc_image_exists xp_xtc_image_open_source xp_xtc_image_open_output xp_xtc_image_available xp_xtc_image_read xp_xtc_image_write
@@ -99,7 +105,8 @@ xp_prepare_join_network
 xp_store_mkdir xp_store_log xp_store_acquire xp_store_release xp_store_exists xp_store_read xp_store_write xp_store_init xp_store_destroy
 """.split()
 TO_KIT = """
-xp_home_parser xp_xtc_footer
+xp_native_sleep_capture xp_native_sleep_unpublish
+xp_home_parser xp_xtc_footer xp_panel_has_touch
 xp_native_shape_can_map xp_native_shape_map xp_native_shape_unmap
 xp_native_page_jpeg xp_native_page_jpeg_log
 xp_assets_platform_alloc xp_assets_platform_free
@@ -112,11 +119,13 @@ xp_dialog_log xp_panel_orientation xp_native_font_cache_diagnostic
 xp_native_sleep_displayed xp_settings_hardware xp_settings_sd_usage xp_settings_save_begin xp_settings_save_end xp_native_simple_current
 xp_native_front_order xp_settings_shell_metrics xp_native_screen_mark xp_native_screen_keep
 xp_settings_facts xp_settings_option xp_settings_active_font xp_settings_font_bound xp_settings_languages
+xp_native_dictionary_recording
 xp_native_dictionary_record_begin xp_native_dictionary_record_end xp_reader_popup_index
 xp_native_preview_hints xp_native_preview_sample xp_native_bidi_acquire xp_native_bidi_release xp_native_button_back xp_native_button_confirm xp_native_button_latches xp_native_button_layout
 xp_native_button_haptic xp_native_button_duration xp_native_button_power_bound xp_native_button_probe xp_native_header_clip xp_native_header_facts
 xp_native_header_hit xp_native_list_scope_begin xp_native_list_scope_end xp_native_list_status
-xp_native_list_style xp_native_menu_forget xp_native_prepared_current xp_native_recorded_source
+xp_native_list_style xp_native_menu_forget xp_native_prepared_current
+xp_native_prepared_open xp_native_prepared_close xp_native_recorded_source
 xp_native_shape_lock xp_native_render_target xp_native_source_publish xp_native_splash_logo xp_native_splash_publish
 xp_native_uc8179_resident_bands xp_native_x4_resident_bands xp_reader_view
 """.split()

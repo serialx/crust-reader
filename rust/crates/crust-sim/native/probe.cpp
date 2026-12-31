@@ -73,6 +73,7 @@ void boot(const char* samples, const char* image, const char* events, bool refus
   std::puts("continuous X3 boot");
   readCase(samples);
   // Same radio selection as BlePageTurner/src/SdkRadio.cpp on the X3.
+  radio.now = [] { return sample.loopTick; };
   radio.compiledIn = [] {
     call("radio.compiledIn");
     return true;
@@ -107,6 +108,15 @@ void boot(const char* samples, const char* image, const char* events, bool refus
   displayBegin(events);
   bindFiles(epub, clipping);
   epub.clipping_physical = &clipping;
+  // Reader navigation uses the runtime callback. Route it to the same
+  // coalescing host notification that crust_sim_turn drains after the loop.
+  runtime.notify_render = [] {
+    call("runtime.notify_render");
+    XpAppEvent request{};
+    request.kind = XP_APP_RENDER_REQUESTED;
+    request.value.render_immediate = 1;
+    check(xp_app_event(&request) == XP_APP_ACCEPTED, "render notification");
+  };
   startDrawing(resources, runtime, epub);
   XpAppEvent event{};
   event.kind = XP_APP_NAVIGATE;
@@ -124,6 +134,7 @@ void boot(const char* samples, const char* image, const char* events, bool refus
       const auto elapsed = sample.elapsedMs;
       sample.elapsedMs = 0;
       crust_sim_turn(elapsed, 0, renderPower, tick);
+      if (sleeping) break;
       if (sample.loopTick == before && sample.captured && (heldButtons() & powerMask)) {
         sample.loopTick = nextContactTick();
         sample.elapsedMs = sample.loopTick - before;

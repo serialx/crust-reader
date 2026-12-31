@@ -44,6 +44,11 @@ class ReaderSeal(unittest.TestCase):
             file.seek(pos)
             file.write(data)
 
+    def test_nested_card_lanes(self):
+        for lane in ("stock", "rename"):
+            self.assertTrue(sets.CARD.fullmatch(f"{lane}/cards/row/input.img"))
+        self.assertFalse(sets.CARD.fullmatch("other/cards/row/input.img"))
+
     def test_changed_data(self):
         self.put(0, b"B")
         with self.assertRaisesRegex(ValueError, "changed data block 0|whole SHA-256 differs"):

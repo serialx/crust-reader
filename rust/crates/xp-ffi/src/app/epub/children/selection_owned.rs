@@ -40,7 +40,7 @@ pub(super) union FootnoteRegion {
 }
 #[repr(C)]
 pub(super) struct FootnoteFrame {
-    pub(super) commands: [Command; 2],
+    pub(super) commands: [Command; FOOTNOTE_COMMANDS],
     pub(super) snapshot: Option<Buffer>,
     pub(super) region: FootnoteRegion,
     pub(super) snapshot_index: i32,
@@ -79,7 +79,7 @@ impl Footnote {
                     runtime,
                 ));
                 ptr::addr_of_mut!((*out).frame).write(UnsafeCell::new(FootnoteFrame {
-                    commands: [Command::default(); 2],
+                    commands: [Command::default(); FOOTNOTE_COMMANDS],
                     snapshot: None,
                     region: FootnoteRegion {
                         snapshot: Rect::default(),
@@ -267,3 +267,6 @@ const _: () = {
     assert!(core::mem::size_of::<Footnote>() == 232);
     assert!(core::mem::size_of::<LookupData>() == 572);
 };
+
+// The idle commands also hold a publication with native pointers.
+pub(super) const FOOTNOTE_COMMANDS: usize = 2 + cfg!(target_pointer_width = "64") as usize;

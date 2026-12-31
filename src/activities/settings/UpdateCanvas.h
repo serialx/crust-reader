@@ -52,7 +52,11 @@ struct UpdateCanvas {
     // The words behind it are the Record in updates/replay.rs.
     struct {
       XpUiListState list;
+#if UINTPTR_MAX == UINT64_MAX
+      uintptr_t record[15];
+#else
       uint32_t record[18];
+#endif
     } completed;
 #endif
   };

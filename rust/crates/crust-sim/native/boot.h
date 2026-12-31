@@ -31,6 +31,7 @@ void selectLanguage();
 void readCase(const char* path);
 bool setupSamples();
 void adoptClock();
+extern bool sleeping;
 
 struct CaseSamples {
   bool injectGrid;

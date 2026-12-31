@@ -6,6 +6,7 @@
 
 #include "SettingsBoard.cpp"
 #include "boot.h"
+#include "file_checks.h"
 
 HalStorage HalStorage::instance;
 HalStorage::HalStorage() = default;
@@ -37,10 +38,17 @@ bool HalFile::seek64(uint64_t pos) {
 }
 bool HalFile::seek(size_t pos) { return seekSet(pos); }
 int HalFile::read(void* buf, size_t count) {
-  return xp_native_sd_file_read(&impl->slot, static_cast<uint8_t*>(buf), count);
+  const auto start = position();
+  const auto result = xp_native_sd_file_read(&impl->slot, static_cast<uint8_t*>(buf), count);
+  checkRead(fileSize64(), start, count, result);
+  return result;
 }
 void HalFile::flush() { cardFlush(&impl->slot); }
-bool HalFile::seekSet(size_t offset) { return cardSeek(&impl->slot, offset); }
+bool HalFile::seekSet(size_t offset) {
+  if (!cardSeek(&impl->slot, offset)) return false;
+  checkSeek(offset, position());
+  return true;
+}
 size_t HalFile::size() {
   call("HalFile::size");
   return static_cast<uint32_t>(fileSize64());
@@ -118,3 +126,14 @@ bool HalStorage::mkdir(const char* path, bool parents) {
   return exists(path);
 }
 bool HalStorage::writeFile(const char* path, const String& data) { return xp_store_write(path, &data); }
+
+int HalFile::read() {
+  uint8_t value;
+  return read(&value, 1) == 1 ? value : -1;
+}
+bool HalFile::seekCur(int64_t delta) {
+  const auto pos = position();
+  const auto next = pos + static_cast<uint64_t>(delta);
+  if ((delta < 0 && next > pos) || (delta > 0 && next < pos)) return false;
+  return seek64(next);
+}

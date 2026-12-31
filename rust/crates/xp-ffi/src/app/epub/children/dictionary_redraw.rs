@@ -452,3 +452,14 @@ pub(in super::super) unsafe fn publish_footnote(owner: &Footnote) {
         false,
     );
 }
+
+// The publication occupies the idle commands at the aligned start of the frame.
+const _: () = {
+    use super::super::selection_owned::{FootnoteFrame, FOOTNOTE_COMMANDS};
+    use core::mem::{align_of, offset_of, size_of};
+    use publication::Publication;
+
+    assert!(size_of::<Publication>() <= size_of::<[Command; FOOTNOTE_COMMANDS]>());
+    assert!(offset_of!(FootnoteFrame, commands) == 0);
+    assert!(align_of::<Publication>() <= align_of::<FootnoteFrame>());
+};

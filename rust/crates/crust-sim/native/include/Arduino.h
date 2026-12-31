@@ -38,6 +38,7 @@ struct SerialDevice {
 extern SerialDevice Serial, logSerial;
 void registerLogLoopTask();
 void drainLogs();
+long random(long);
 constexpr int HIGH = 1, LOW = 0, OUTPUT = 1, INPUT = 0;
 void digitalWrite(int, int);
 void pinMode(int, int);

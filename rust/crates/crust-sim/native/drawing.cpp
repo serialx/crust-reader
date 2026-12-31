@@ -1,5 +1,6 @@
 // One translation unit owns the firmware globals and packed font descriptors.
 // setup() and loop() are not the host entry points.
+#include <BleRust.h>
 #include <MemoryManager.h>
 #include <mach-o/getsect.h>
 #include <mach-o/ldsyms.h>
@@ -9,6 +10,7 @@
 #include "activities/RustAppResources.h"
 #include "activities/reader/RustEpubResources.h"
 #include "boot.h"
+#include "file_checks.h"
 
 // Reader entry can be the first use of the function-local shaping mutex.
 // Construct it before main.cpp's font registry so it survives registry teardown.
@@ -199,6 +201,7 @@ static void observeDisplay() {
 // The probe runs input and render on one thread. A native theme change
 // may only enter between frames. Catch blocking re-entry in either direction.
 static bool nativeLocked, painting;
+bool RenderLock::heldByCaller() { return peek(); }
 bool RenderLock::peek() { return nativeLocked || painting; }
 RenderLock::RenderLock(Mode mode) {
   if (mode != Mode::Blocking) unserved("RenderLock::Try");
@@ -211,8 +214,8 @@ RenderLock::~RenderLock() {
   call("theme.unlock");
   nativeLocked = false;
 }
-void renderPower(bool take) {
-  check(!nativeLocked && painting != take, "render scope");
+static void changeRenderPower(bool take, bool locked) {
+  check(nativeLocked == locked && painting != take, "render scope");
   painting = take;
   static bool valid;
   auto ctx = powerManager.context();
@@ -229,6 +232,17 @@ void renderPower(bool take) {
     else if (std::getenv("CRUST_SIM_REPLAY"))
       observeDisplay();
   }
+}
+void renderPower(bool take) { changeRenderPower(take, false); }
+// The picker waits for the progress picture before validating the file.
+// Complete that synchronous request on this thread under the native lock.
+void ActivityManager::requestUpdateAndWait() {
+  RenderLock lock;
+  XpAppRenderToken token{&lock};
+  changeRenderPower(true, true);
+  call("xp_app_render");
+  xp_app_render(&token);
+  changeRenderPower(false, true);
 }
 uint16_t HalPowerManager::getBatteryPercentage() const {
   XpHalBatteryServices services{nullptr,
@@ -265,7 +279,7 @@ extern "C" XpUiRect xp_reader_rect(bool header) {
   call(__func__);
   const auto rect = kit_xp_reader_rect(header);
   const auto safe = UITheme::getInstance().getScreenSafeArea(renderer, true, false);
-  check(rect.x == safe.x && rect.y == safe.y && rect.w == safe.width && rect.h == safe.height, "XTC safe rectangle");
+  checkRectangle(rect, safe);
   return rect;
 }
 
@@ -356,6 +370,7 @@ void startDrawing(XpAppResources& resources, XpAppRuntime& runtime, XpEpubLeaves
   BIND(epub, leaves, text_storage);
   BIND(epub, leaves, child_list_theme);
   BIND(epub, leaves, render_orientation);
+  BIND(epub, leaves, child_wait_paint);
   BIND(epub, leaves, file_seek);
   BIND(epub, leaves, file_read);
   BIND(epub, leaves, file_write);
@@ -379,6 +394,7 @@ void startDrawing(XpAppResources& resources, XpAppRuntime& runtime, XpEpubLeaves
   BIND(epub, leaves, input_sources);
   BIND(epub, leaves, input_facts);
   BIND(epub, leaves, has_sync_credentials);
+  BIND(epub, leaves, wifi_connected);
   BIND(resources, app, screenshot_file);
   BIND(resources, app, screenshot_write);
   BIND(resources, app, screenshot_paint);
@@ -412,6 +428,7 @@ void startDrawing(XpAppResources& resources, XpAppRuntime& runtime, XpEpubLeaves
     };
   }
   BIND(runtime, appRuntime, input_poll);
+  BIND(runtime, appRuntime, sleep_enter);
   BIND(runtime, appRuntime, input_mapped_query);
   BIND(runtime, appRuntime, input_power_suppressed);
   BIND(runtime, appRuntime, loop_settings);
@@ -537,4 +554,40 @@ bool Rtc::now(DateTime& out) {
   out = {uint16_t(t.tm_year + 1900), uint8_t(t.tm_mon + 1), uint8_t(t.tm_mday), uint8_t(t.tm_hour),
          uint8_t(t.tm_min),          uint8_t(t.tm_sec),     uint8_t(t.tm_wday)};
   return true;
+}
+
+bool bleturner::beforeSleep(uint32_t timeout) { return rust::xp_ble_stop_now(timeout); }
+bool ActivityManager::isReaderActivity() const { return facts().reader_in_stack != 0; }
+void ActivityManager::goToSleep(bool fromTimeout) {
+  XpAppEvent event{.kind = XP_APP_SLEEP_REQUESTED};
+  event.value.sleep_from_timeout = fromTimeout;
+  check(xp_app_event(&event) == XP_APP_ACCEPTED, "sleep event");
+}
+HalPowerManager::Lock::Lock() {
+  const auto s = powerManager.services();
+  valid = xp_hal_power_lock(&powerManager.state, &s);
+}
+
+HalPowerManager::Lock::~Lock() {
+  const auto s = powerManager.services();
+  xp_hal_power_unlock(&powerManager.state, &s, valid);
+}
+WifiObj WiFi;
+int WifiObj::status() {
+  if (sample.wifi) unserved("connected WiFi");
+  return 0;
+}
+int WifiObj::getMode() { return sample.wifi ? WIFI_STA : WIFI_MODE_NULL; }
+bool HalTiltSensor::deepSleep() {
+  XpHalTiltContext ctx;
+  tiltContext(&ctx);
+  return xp_hal_tilt_sleep(ctx.state, &ctx.services);
+}
+void HalStorage::prepareForDeepSleep() { call("card.sleep"); }
+void drainLogs() { std::fflush(stdout); }
+bool sleeping;
+void HalPowerManager::startDeepSleep(HalGPIO&, bool hold) const {
+  check(!hold && !sleeping && state.locked && !locked, "shutdown");
+  sleeping = true;
+  call("power.sleep");
 }

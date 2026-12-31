@@ -29,7 +29,15 @@ struct Record {
     shown: ShownList,
     footer: Footer,
 }
-// UpdateCanvas::completed keeps 18 words for it.
+// Match UpdateCanvas::completed.record on each pointer width.
+#[cfg(target_pointer_width = "64")]
+type RecordBank = [usize; 15];
+#[cfg(target_pointer_width = "32")]
+type RecordBank = [u32; 18];
+const _: () = {
+    assert!(mem::size_of::<Record>() <= mem::size_of::<RecordBank>());
+    assert!(mem::align_of::<Record>() <= mem::align_of::<RecordBank>());
+};
 #[cfg(any(not(crust_shipping), target_pointer_width = "32"))]
 const _: () = assert!(mem::size_of::<Record>() == 72 && mem::offset_of!(Record, shown) == 0);
 
@@ -112,7 +120,7 @@ pub(super) struct Update {
 pub(super) unsafe fn previous(canvas: Raw) -> u32 {
     let mut bank = MaybeUninit::uninit();
     #[cfg(all(crust_shipping, target_pointer_width = "64"))]
-    crate::require_slot::<Record, [u32; 18]>("xp_update_loan");
+    crate::require_slot::<Record, RecordBank>("xp_update_loan");
     let record = xp_update_loan(canvas, bank.as_mut_ptr(), false);
     if xp_native_sleep_displayed().cast() != record.cast_const() {
         return 0;
@@ -148,7 +156,7 @@ pub(super) unsafe fn install(canvas: Raw, scene: &SceneView, previous: u32) -> O
         list,
         record: {
             #[cfg(all(crust_shipping, target_pointer_width = "64"))]
-            crate::require_slot::<Record, [u32; 18]>("xp_update_loan");
+            crate::require_slot::<Record, RecordBank>("xp_update_loan");
             xp_update_loan(canvas, bank.as_mut_ptr(), false)
         },
         footer: leaves.chrome.footer,
@@ -184,7 +192,7 @@ unsafe extern "C" fn xp_update_replay(
     let _guard = Lock(canvas);
     let mut bank = MaybeUninit::<Buffer>::uninit();
     #[cfg(all(crust_shipping, target_pointer_width = "64"))]
-    crate::require_slot::<Record, [u32; 18]>("xp_update_loan");
+    crate::require_slot::<Record, RecordBank>("xp_update_loan");
     let record = xp_update_loan(canvas, bank.as_mut_ptr(), true);
     if !record.is_null() && (*canvas.cast::<Content>()).view.painting.kind == FONTS {
         let c = canvas.cast::<Content>();

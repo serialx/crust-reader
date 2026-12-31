@@ -161,7 +161,7 @@ impl Clippings {
         operation.read(|store| {
             let row = store.row(index)?;
             let title = if row.chapter[0] == 0 {
-                unsafe { parent.resources.translate(ids::STR_CLIPPINGS) }
+                parent.resources.translation(ids::STR_CLIPPINGS).text()
             } else {
                 abi::Text::from_terminated(
                     &row.chapter[..=row.chapter.iter().position(|b| *b == 0)?],

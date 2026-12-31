@@ -31,10 +31,10 @@ unsafe extern "C" fn label(
             .get(index as usize) else {
                 return 0;
             };
-            unsafe { parent.resources.translate(*key) }
+            parent.resources.translation(*key).text()
         }
         MenuOption::AutoTurn => match index {
-            0 => unsafe { parent.resources.translate(ids::STR_STATE_OFF) },
+            0 => parent.resources.translation(ids::STR_STATE_OFF).text(),
             1 => abi::Text::from_terminated(b"1\0"),
             2 => abi::Text::from_terminated(b"3\0"),
             3 => abi::Text::from_terminated(b"6\0"),

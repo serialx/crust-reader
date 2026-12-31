@@ -106,8 +106,7 @@ impl Rows for EndRows<'_> {
                 } else {
                     STR_EOB_CONTINUE_WITH
                 };
-                // SAFETY: translations are static strings.
-                Some(unsafe { self.services.translate(key) })
+                Some(self.services.translation(key).text())
             }
             1..=4 if h <= u32::from(self.frame.count) => Some(self.frame.labels[h as usize - 1]),
             _ => None,
@@ -119,8 +118,8 @@ impl Rows for EndRows<'_> {
             return false;
         }
         let services = self.services;
-        let labels = [STR_BACK, STR_OPEN, STR_DIR_UP, STR_DIR_DOWN]
-            .map(|key| unsafe { services.translate_terminated(key) });
+        let labels =
+            [STR_BACK, STR_OPEN, STR_DIR_UP, STR_DIR_DOWN].map(|key| services.translation(key));
         unsafe { services.draw_footer(&labels) };
         true
     }

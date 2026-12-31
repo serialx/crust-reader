@@ -132,15 +132,19 @@ impl Drop for PageFontScan<'_> {
 }
 
 #[cfg(all(feature = "display-uc8253", not(feature = "reader-strips")))]
-pub(super) struct RegisteredFonts {
-    owner: *const crate::font_registry::Owner,
+pub(super) struct RegisteredFonts<'a> {
+    owner: &'a crate::font_registry::Owner,
     seen: u32,
     pub(super) hash: u32,
 }
 
 #[cfg(all(feature = "display-uc8253", not(feature = "reader-strips")))]
-impl RegisteredFonts {
-    pub(super) fn new(owner: *const crate::font_registry::Owner, hash: u32) -> Self {
+impl<'a> RegisteredFonts<'a> {
+    pub(super) fn new(
+        owner: &'a crate::font_registry::Owner,
+        _lease: &'a crate::font_runtime::FontReadLease,
+        hash: u32,
+    ) -> Self {
         Self {
             owner,
             seen: 0,
@@ -152,10 +156,12 @@ impl RegisteredFonts {
         self.hash = (self.hash ^ value).wrapping_mul(16_777_619);
     }
 
-    // The caller holds the font read lease across all selected faces.
+    /// # Safety
+    /// The lease must belong to this owner. RenderLock must exclude other
+    /// access to the SD control and keep all registered face slots live.
     pub(super) unsafe fn include(&mut self, mut id: i32, page_slots: bool) -> Option<()> {
         const _: () = assert!(xp_core::font::loaded::CAPACITY <= u32::BITS as usize);
-        let registry = &(*self.owner).registry;
+        let registry = &self.owner.registry;
         while let Some(index) = (0..registry.len()).find(|&i| registry.at(i).unwrap().id == id) {
             if self.seen & (1 << index) != 0 {
                 break;
@@ -206,9 +212,10 @@ pub(super) unsafe fn font_identity(
         .font_owner
         .get()
         .cast::<crate::font_registry::Owner>();
-    let _lease = crate::font_runtime::FontReadLease::acquire(owner)?;
+    let lease = crate::font_runtime::FontReadLease::acquire(owner)?;
     let settings = leaves.settings(resources.font_owner, false);
-    let mut identity = RegisteredFonts::new(owner, xp_core::crc32(settings.font_family.bytes()?));
+    let family = xp_core::crc32(settings.font_family.bytes()?);
+    let mut identity = RegisteredFonts::new(&*owner, &lease, family);
     identity.add(u32::from(settings.font_size));
     identity.include(font, true)?;
     let page = xp_core::page::Page::open(bytes).ok()?;

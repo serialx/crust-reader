@@ -451,8 +451,8 @@ unsafe fn open_dialog(owner: &EpubSession) -> Raw {
 // A released glyph cache has a new table generation but the same registered source faces.
 unsafe fn font_identity(session: &EpubSession, commands: &[Command], extra: &[i32]) -> Option<u32> {
     let owner = session.resources.font_owner.get().cast();
-    let _lease = crate::font_runtime::FontReadLease::acquire(owner)?;
-    let mut fonts = super::render_resources::RegisteredFonts::new(owner, 2_166_136_261);
+    let lease = crate::font_runtime::FontReadLease::acquire(owner)?;
+    let mut fonts = super::render_resources::RegisteredFonts::new(&*owner, &lease, 2_166_136_261);
     for command in commands {
         if command.kind == Kind::TextHandle as u8 {
             fonts.include(command.font, false)?;

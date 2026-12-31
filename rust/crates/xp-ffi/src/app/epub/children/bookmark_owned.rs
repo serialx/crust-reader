@@ -52,7 +52,7 @@ impl Bookmarks {
                 });
                 let frame = ptr::addr_of_mut!((*out).frame).cast::<Frame>();
                 ListFrame::initialize(ptr::addr_of_mut!((*frame).list), 40);
-                ptr::addr_of_mut!((*frame).window).write(Window::new());
+                Window::initialize(ptr::addr_of_mut!((*frame).window));
                 ptr::addr_of_mut!((*out).popup).write(UnsafeCell::new(Popup {
                     handle: None,
                     parent: ptr::null(),

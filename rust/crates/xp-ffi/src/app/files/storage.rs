@@ -49,8 +49,10 @@ pub trait Storage {
     }
 }
 
+const CHUNK_BYTES: usize = 1024;
+
 struct Chunk {
-    data: [u8; 1024],
+    data: [u8; CHUNK_BYTES],
     used: usize,
     next: Option<Box<Chunk>>,
 }
@@ -72,10 +74,53 @@ impl Name {
     pub(in crate::app) fn text(self, texts: &[Text]) -> Option<&CStr> {
         Some(texts.get(self.0)?.card_name())
     }
+
+    fn in_chain(self, first: Option<&Chunk>) -> Option<&CStr> {
+        let mut offset = self.0;
+        let mut chunk = first?;
+        while offset >= CHUNK_BYTES {
+            offset -= CHUNK_BYTES;
+            chunk = chunk.next.as_deref()?;
+        }
+        CStr::from_bytes_until_nul(chunk.data.get(offset..chunk.used)?).ok()
+    }
+}
+
+const INDEX_SLOTS: usize = 16;
+
+// Only sorting needs repeated random access. Each slot starts a power-of-two
+// group of chunks, so a lookup follows at most group size minus one links.
+struct ChunkIndex<'a> {
+    starts: [Option<&'a Chunk>; INDEX_SLOTS],
+    shift: u32,
+}
+
+impl<'a> ChunkIndex<'a> {
+    fn new(mut next: Option<&'a Chunk>, bytes: usize) -> Self {
+        let mut starts = [None; INDEX_SLOTS];
+        let mut shift = CHUNK_BYTES.trailing_zeros();
+        while bytes.div_ceil(starts.len()) > 1 << shift {
+            shift += 1;
+        }
+        let mut base = 0;
+        while let Some(chunk) = next {
+            if base & ((1 << shift) - 1) == 0 {
+                starts[base >> shift] = Some(chunk);
+            }
+            base += CHUNK_BYTES;
+            next = chunk.next.as_deref();
+        }
+        Self { starts, shift }
+    }
+
+    fn get(&self, name: Name) -> Option<&'a CStr> {
+        let first = *self.starts.get(name.0 >> self.shift)?;
+        Name(name.0 & ((1 << self.shift) - 1)).in_chain(first)
+    }
 }
 
 enum Names<'a> {
-    Files(Option<&'a Chunk>),
+    Files(&'a ChunkIndex<'a>),
     Viewer(&'a [Text]),
 }
 
@@ -83,17 +128,21 @@ impl<'a> Names<'a> {
     fn get(&self, name: Name) -> Option<&'a CStr> {
         match self {
             Self::Viewer(texts) => name.text(texts),
-            Self::Files(first) => {
-                let mut offset = name.0;
-                let mut chunk = (*first)?;
-                while offset >= chunk.data.len() {
-                    offset -= chunk.data.len();
-                    chunk = chunk.next.as_deref()?;
-                }
-                CStr::from_bytes_until_nul(chunk.data.get(offset..chunk.used)?).ok()
-            }
+            Self::Files(index) => index.get(name),
         }
     }
+}
+
+// Keep the table off the directory traversal and render frames.
+#[inline(never)]
+fn sort_files(
+    io: &impl Storage,
+    head: Option<&Chunk>,
+    bytes: usize,
+    rows: &mut [Name],
+) -> Option<()> {
+    let index = ChunkIndex::new(head, bytes);
+    order::sort(io, &Names::Files(&index), rows)
 }
 
 #[derive(Default)]
@@ -109,7 +158,7 @@ impl Rows {
 
     pub fn get(&self, i: usize) -> Option<&[u8]> {
         let offset = *self.index.get(i)?;
-        Some(Names::Files(self.chunks.as_deref()).get(offset)?.to_bytes())
+        Some(offset.in_chain(self.chunks.as_deref())?.to_bytes())
     }
 
     pub fn find(&self, name: &[u8]) -> i32 {
@@ -160,7 +209,7 @@ impl Rows {
             }
             if tail.is_none() {
                 *tail = Some(crate::app::stable_owner::initialized(|| Chunk {
-                    data: [0; 1024],
+                    data: [0; CHUNK_BYTES],
                     used: 0,
                     next: None,
                 })?);
@@ -192,9 +241,10 @@ impl Rows {
             base = base.checked_add(chunk.data.len())?;
             current = chunk.next.as_deref();
         }
-        order::sort(
+        sort_files(
             io,
-            &Names::Files(rows.chunks.as_deref()),
+            rows.chunks.as_deref(),
+            base,
             rows.index.get_mut(..count)?,
         )?;
         Some(rows)

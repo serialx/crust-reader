@@ -155,7 +155,7 @@ xp-ffi/src/app/epub/loop_input.rs	0.0520678	0.04249242	0.05171335	0		pub(super) 
 xp-ffi/src/app/epub/loop_owner.rs	0.3256961	0.3304152	0.3334097	0		pub(in crate::app) fn loop_reader(&self) {
 xp-ffi/src/app/epub/mod.rs	0.1695928	0.1721702	0.1715978	0		fn model<R>(&self, update: impl FnOnce(&mut State) -> R) -> R {
 xp-ffi/src/app/epub/render_resources/bands.rs	0.6833024	0.6596074	0.7068901	0		fn overlay(&self, band: &mut [u8], y: usize, rows: usize) {
-xp-ffi/src/app/epub/render_resources/bands.rs	1.135783	1.106943	1.198312	0		unsafe fn pack(&self, dst: *mut u8, black: bool) {
+xp-ffi/src/app/epub/render_resources/bands.rs	1.135783	1.106943	1.198312	0		fn pack(&self, native: &mut [u8], logical: &[u8], black: bool) {
 xp-ffi/src/app/epub/status_paint/prepared.rs	0.1251934	0.1187083	0.1296659	0		unsafe fn paint(&self, target: &GlyphTarget) {
 xp-ffi/src/app/epub/status_paint/prepared.rs	0.4952122	0.7412767	0.5158069	0		unsafe fn take(target: &GlyphTarget) -> Option<Self> {
 xp-ffi/src/app/input_ports.rs	0.08507354	0.08014684	0.07970318	0		pub(super) fn input_polled(&self, defer: bool) {

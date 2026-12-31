@@ -30,7 +30,7 @@ TABLES = {
 }
 # Every field outside this set gets an ABI-typed fatal body. Reject new data fields.
 SERVED = {
-    "runtime.light_state", "runtime.screenshot_source", "runtime.delay_ms",
+    "runtime.notify_render", "runtime.light_state", "runtime.screenshot_source", "runtime.delay_ms",
     "resources.screenshot_file", "resources.screenshot_paint", "resources.screenshot_write",
     "epub.file_seek", "epub.file_read", "epub.file_write", "epub.file_position", "epub.file_flush",
     "epub.storage_write_file_atomic",

@@ -29,6 +29,7 @@ READER = [f"x3-o{orientation}-d{dark}-{group}" + ("" if theme == default else f"
           for group, default in READER_THEMES.items() for orientation in range(4)
           for dark in (0, 1) for theme in range(4)]
 READER.extend(f"x3-o0-d{dark}-{group}" for dark in (0, 1) for group in (
+    "files-open", "files-open-sd-ui-font", "files-open-t0", "files-open-t2", "files-open-t3", "reader-link-exit",
     "sd-font-reader", "chapters-sd-ui-font", "reader-index-failed",
     "indic-builtin", "indic-large-font", "table-book", "xtc-damaged",
 ))
@@ -173,7 +174,8 @@ def reader_shades(tools, events, run, parts):
         name = screen["id"]
         if name == "qr":
             qr_modules(run / "shots/qr.png", panel)
-        if name == "reader-page" or name.startswith(("reader-status-", "draw-sd-status-", "sd-font-")):
+        if name in ("open-file-page", "open-file-sd-font-page", "reader-page") or name.startswith(
+                ("reader-status-", "draw-sd-status-", "sd-font-")):
             pages.append(run / "shots" / (name + ".png"))
     if not gray:
         for page in pages:

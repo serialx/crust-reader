@@ -107,6 +107,15 @@ void boot(const char* samples, const char* image, const char* events, bool refus
   displayBegin(events);
   bindFiles(epub, clipping);
   epub.clipping_physical = &clipping;
+  // Reader navigation uses the runtime callback. Route it to the same
+  // coalescing host notification that crust_sim_turn drains after the loop.
+  runtime.notify_render = [] {
+    call("runtime.notify_render");
+    XpAppEvent request{};
+    request.kind = XP_APP_RENDER_REQUESTED;
+    request.value.render_immediate = 1;
+    check(xp_app_event(&request) == XP_APP_ACCEPTED, "render notification");
+  };
   startDrawing(resources, runtime, epub);
   XpAppEvent event{};
   event.kind = XP_APP_NAVIGATE;

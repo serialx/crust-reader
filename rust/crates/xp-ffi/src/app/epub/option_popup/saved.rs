@@ -30,12 +30,21 @@ pub(super) struct Dialog {
 const _: () = assert!(size_of::<Dialog>() == 88);
 
 impl Dialog {
-    /// The caption or the body, as the simple dialogs draw them.
-    pub(super) unsafe fn title(&self, caption: bool) -> Text {
-        text(self.texts[if caption { 0 } else { 2 }]).unwrap_or(Text::from_bytes(b""))
+    fn label(&self, slot: usize) -> Text {
+        let raw = self.texts.get(slot).copied().unwrap_or(ptr::null());
+        // SAFETY: xp_option_copy publishes only nulls or terminated strings in
+        // this dialog's storage. The owner keeps it alive until release.
+        unsafe { text(raw) }.unwrap_or(Text::from_bytes(b""))
     }
-    pub(super) unsafe fn row(&self, index: i32) -> Text {
-        text(self.texts[3 + (index - self.first) as usize]).unwrap_or(Text::from_bytes(b""))
+
+    /// The caption or the body, as the simple dialogs draw them.
+    pub(super) fn title(&self, caption: bool) -> Text {
+        self.label(if caption { 0 } else { 2 })
+    }
+
+    pub(super) fn row(&self, index: i32) -> Text {
+        let offset = index.wrapping_sub(self.first) as usize;
+        self.label(offset.saturating_add(3))
     }
 }
 

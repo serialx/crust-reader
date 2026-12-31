@@ -1,6 +1,7 @@
+#![forbid(unsafe_code)]
 extern crate alloc;
 use super::*;
-use crate::image::frame::{Target, Writer};
+use crate::image::frame::{BorrowedWriter, Target};
 use alloc::vec;
 
 #[allow(clippy::too_many_arguments)]
@@ -45,7 +46,7 @@ fn packed_cache_matches_current_writer_all_planes_and_bands() {
                     let stride = (w + 7) / 8;
                     let mut expected = vec![clear; (stride * h) as usize];
                     let target = Target {
-                        data: expected.as_mut_ptr(),
+                        data: core::ptr::null_mut(),
                         len: expected.len(),
                         stride,
                         origin: 0,
@@ -56,7 +57,7 @@ fn packed_cache_matches_current_writer_all_planes_and_bands() {
                         orientation,
                         absolute,
                     };
-                    let mut writer = unsafe { Writer::new(target) };
+                    let mut writer = BorrowedWriter::new(target, &mut expected);
                     let (lw, lh) = if orientation & 1 == 0 { (h, w) } else { (w, h) };
                     let row: alloc::vec::Vec<_> =
                         (0..(lw + 3) / 4).map(|i| ((i * 19) ^ 0x1b) as u8).collect();

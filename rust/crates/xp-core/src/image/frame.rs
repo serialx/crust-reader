@@ -29,6 +29,37 @@ pub struct Writer {
     row_y: i32,
 }
 
+/// A writer whose target storage cannot outlive the exclusive slice loan.
+pub struct BorrowedWriter<'a> {
+    inner: Writer,
+    bytes: core::marker::PhantomData<&'a mut [u8]>,
+}
+
+impl<'a> BorrowedWriter<'a> {
+    /// Use the descriptor for geometry only. The slice supplies both address and length.
+    pub fn new(mut target: Target, bytes: &'a mut [u8]) -> Self {
+        target.data = bytes.as_mut_ptr();
+        target.len = bytes.len();
+        Self {
+            // SAFETY: the private writer cannot escape the exclusive borrow carried by Self.
+            inner: unsafe { Writer::new(target) },
+            bytes: core::marker::PhantomData,
+        }
+    }
+
+    pub fn begin_row(&mut self, y: i32) {
+        self.inner.begin_row(y);
+    }
+
+    pub fn pixel(&mut self, x: i32, level: u8, white: bool) {
+        self.inner.pixel(x, level, white);
+    }
+
+    pub fn packed_row(&mut self, x: i32, y: i32, width: i32, row: &[u8]) {
+        self.inner.packed_row(x, y, width, row);
+    }
+}
+
 impl Writer {
     /// # Safety
     /// Target data is exclusively writable for len bytes until this writer is dropped.
@@ -124,14 +155,12 @@ impl Writer {
             return;
         }
         let mask = 1 << (7 - (px & 7));
-        // SAFETY: new's exclusive target contract; index checked above.
-        unsafe {
-            let byte = t.data.add(index);
-            if black {
-                *byte &= !mask;
-            } else {
-                *byte |= mask;
-            }
+        // SAFETY: the writer has exclusive access to the target and index is below len.
+        let byte = unsafe { &mut *t.data.wrapping_add(index) };
+        if black {
+            *byte &= !mask;
+        } else {
+            *byte |= mask;
         }
     }
 
@@ -167,8 +196,8 @@ mod tests {
         ] {
             let mut bytes = [255; 2];
             let target = Target {
-                data: bytes.as_mut_ptr(),
-                len: 2,
+                data: core::ptr::null_mut(),
+                len: 0,
                 stride: 1,
                 origin: 0,
                 rows: 2,
@@ -178,7 +207,7 @@ mod tests {
                 orientation: 3,
                 absolute: 0,
             };
-            let mut writer = unsafe { Writer::new(target) };
+            let mut writer = BorrowedWriter::new(target, &mut bytes);
             for y in 0..2 {
                 writer.begin_row(y);
                 for x in 0..2 {
@@ -193,8 +222,8 @@ mod tests {
     fn wide_panel_retains_legacy_offset() {
         let mut bytes = alloc::vec![255u8; 160 * 720];
         let target = Target {
-            data: bytes.as_mut_ptr(),
-            len: bytes.len(),
+            data: core::ptr::null_mut(),
+            len: 0,
             stride: 160,
             origin: 0,
             rows: 720,
@@ -204,8 +233,7 @@ mod tests {
             orientation: 3,
             absolute: 0,
         };
-        // SAFETY: bytes owns the exclusive target throughout the writer lifetime.
-        let mut writer = unsafe { Writer::new(target) };
+        let mut writer = BorrowedWriter::new(target, &mut bytes);
         writer.begin_row(512);
         writer.pixel(0, 0, false);
         assert_eq!(bytes[16384], 127);

@@ -870,7 +870,7 @@
     ]
   },
   "<xp_gif::Codes>::refill": {
-    "source": "rust/crates/xp-core/src/gif/decoder/lib.rs:253",
+    "source": "rust/crates/xp-core/src/gif/decoder/lib.rs:254",
     "targets": [
       "<xp_ffi::gif::Input as xp_gif::Read>::read"
     ]

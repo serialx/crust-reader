@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Project a resident EPUB pixel cache into a native display strip.
 use super::frame::{Target, MODE_DITHER_BW};
 
@@ -545,7 +546,7 @@ pub fn paint<B: AsRef<[u8]>>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::image::frame::Writer;
+    use crate::image::frame::BorrowedWriter;
 
     #[test]
     fn monochrome_rows_match_scalar() {
@@ -631,7 +632,7 @@ mod tests {
                                 let data = &source[..stride * rows];
                                 let mut expected = [0xa6; 40];
                                 let t = Target {
-                                    data: expected.as_mut_ptr(),
+                                    data: core::ptr::null_mut(),
                                     len: 40,
                                     stride: 5,
                                     origin,
@@ -652,7 +653,7 @@ mod tests {
                                     width,
                                     if mono { Packing::Ink } else { Packing::Levels }
                                 ));
-                                let mut writer = unsafe { Writer::new(t) };
+                                let mut writer = BorrowedWriter::new(t, &mut expected);
                                 for (dy, row) in data.chunks_exact(stride).enumerate() {
                                     writer.begin_row((y + dy) as i32);
                                     for col in 0..width {

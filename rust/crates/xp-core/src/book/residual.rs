@@ -154,19 +154,34 @@ pub unsafe fn find_spine(
     ctx: *mut c_void,
     get: GetPath,
 ) -> i32 {
+    find_spine_with(target, count, filename, |index, visit| {
+        visit(get(ctx, index).bytes());
+    })
+}
+
+/// Visit each path once, borrowing it only until the visitor returns.
+/// An exact match ends the search even if an earlier filename matched.
+pub fn find_spine_with(
+    target: &[u8],
+    count: usize,
+    filename: bool,
+    mut row: impl FnMut(usize, &mut dyn FnMut(&[u8])),
+) -> i32 {
     if target.is_empty() {
         return if filename { -1 } else { -2 };
     }
     let name = basename(target);
     let mut fallback = -1;
     for index in 0..count {
-        let path = get(ctx, index);
-        let path = path.bytes();
-        if path == target {
+        let mut exact = false;
+        row(index, &mut |path| {
+            exact = path == target;
+            if !exact && filename && fallback == -1 && basename(path) == name {
+                fallback = index as i32;
+            }
+        });
+        if exact {
             return index as i32;
-        }
-        if filename && fallback == -1 && basename(path) == name {
-            fallback = index as i32;
         }
     }
     fallback
@@ -174,15 +189,24 @@ pub unsafe fn find_spine(
 
 #[test]
 fn exact_spine_path_precedes_the_first_basename_match() {
-    extern "C" fn row(_: *mut c_void, index: usize) -> Span {
-        Span::new([b"a/ch.xhtml", b"b/ch.xhtml"][index])
-    }
-    let find = |target: &[u8], filename| unsafe {
-        find_spine(target, 2, filename, core::ptr::null_mut(), row)
+    let paths = [b"a/ch.xhtml", b"b/ch.xhtml"];
+    let find = |target: &[u8], filename| {
+        find_spine_with(target, paths.len(), filename, |index, visit| {
+            visit(paths[index]);
+        })
     };
     assert_eq!(find(b"b/ch.xhtml", true), 1);
     assert_eq!(find(b"c/ch.xhtml", true), 0);
     assert_eq!(find(b"c/ch.xhtml", false), -1);
+    // A failed or costly lookup past the first exact match must never run.
+    let mut visits = 0;
+    let mut visit = |index: usize, accept: &mut dyn FnMut(&[u8])| {
+        visits += 1;
+        accept(paths[index]);
+    };
+    assert_eq!(find_spine_with(b"", 2, false, &mut visit), -2);
+    assert_eq!(find_spine_with(paths[0], 2, true, &mut visit), 0);
+    assert_eq!(visits, 1);
 }
 
 /// # Safety

@@ -1,4 +1,5 @@
 #![no_std]
+#![forbid(unsafe_code)]
 //! First-frame GIF decoding. Storage and scheduling remain with the caller.
 extern crate alloc;
 use alloc::vec::Vec;
@@ -318,16 +319,14 @@ impl Codes<'_> {
             let remaining = self.plain_end - self.plain_at;
             if remaining >= CHUNK {
                 // Half a native word fits alongside at most eleven remaining bits.
-                // All loaded bytes are available; either byte alignment is allowed.
-                let value = unsafe {
-                    let ptr = self.plain.as_ptr().add(self.plain_at);
-                    if CHUNK == 4 {
-                        core::ptr::read_unaligned(ptr.cast::<u32>()).to_le() as usize
-                    } else {
-                        core::ptr::read_unaligned(ptr.cast::<u16>()).to_le() as usize
-                    }
-                };
-                self.word |= value << self.available;
+                let chunk = self
+                    .plain
+                    .get(self.plain_at..)
+                    .and_then(<[u8]>::first_chunk::<CHUNK>)
+                    .ok_or(Error::Input)?;
+                let mut bytes = [0; core::mem::size_of::<usize>()];
+                bytes[..CHUNK].copy_from_slice(chunk);
+                self.word |= usize::from_le_bytes(bytes) << self.available;
                 self.available += CHUNK * 8;
                 self.plain_at += CHUNK;
             } else {
@@ -363,12 +362,12 @@ pub trait Rows {
 // Entries pack a 12-bit length, an 8-bit tail and a 12-bit prefix.
 // Direct row expansion avoids copying long strings through the scratch buffer.
 #[inline(never)]
-fn expand(mut current: usize, table: &[u32], output: &mut [u8]) {
+fn expand(mut current: usize, table: &[u32; 4096], output: &mut [u8]) {
     for pixel in output.iter_mut().rev() {
-        // The caller validates the first code; every stored prefix is below 4096.
-        let entry = unsafe { *table.get_unchecked(current) };
+        // The initial code and every packed prefix occupy the low twelve bits.
+        let entry = table[current & 0xfff];
         *pixel = (entry >> 12) as u8;
-        current = (entry & 0xfff) as usize;
+        current = entry as usize;
     }
 }
 
@@ -390,6 +389,7 @@ pub fn decode(input: &mut dyn Read, sink: &mut dyn Rows) -> Result<()> {
     // Prefix links, suffix bytes and expansion stack are bounded by the 12-bit GIF dictionary.
     let mut table = zeros::<u32>(4096)
         .inspect_err(|_| input.diagnostic(Diagnostic::DecoderAlloc, 0, 0, 0, 0))?;
+    let table = table.first_chunk_mut::<4096>().ok_or(Error::Memory)?;
     let mut bytes = zeros::<u8>(4096 + 1024 + 1024 + 256 + info.frame_width as usize)
         .inspect_err(|_| input.diagnostic(Diagnostic::DecoderAlloc, 0, 0, 0, 0))?;
     let (stack, bytes) = bytes.split_at_mut(4096);
@@ -467,11 +467,7 @@ pub fn decode(input: &mut dyn Read, sink: &mut dyn Rows) -> Result<()> {
         if current < clear {
             output[0] = current as u8;
         } else {
-            expand(
-                current,
-                &table,
-                &mut output[..length - usize::from(special)],
-            );
+            expand(current, table, &mut output[..length - usize::from(special)]);
         }
         first = output[0];
         if let Some(old) = previous {

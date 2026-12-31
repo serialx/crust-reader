@@ -33,7 +33,10 @@ impl Simple {
     /// `out` must be aligned, writable, uninitialized storage with no aliases.
     #[inline(never)]
     pub unsafe fn initialize(out: *mut Self, kind: ParserKind, size: usize) {
-        Parser::initialize(core::ptr::addr_of_mut!((*out).parser), kind);
+        // The uninitialized parser field is part of the exclusive destination.
+        let parser =
+            core::ptr::addr_of_mut!((*out).parser).cast::<core::mem::MaybeUninit<Parser>>();
+        Parser::initialize(&mut *parser, kind);
         core::ptr::addr_of_mut!((*out).remaining).write(size);
         core::ptr::addr_of_mut!((*out).encryption).write(kind == ParserKind::Encryption);
         core::ptr::addr_of_mut!((*out).protection).write(false);
@@ -167,11 +170,10 @@ impl Opf {
     /// `out` must be aligned, writable, uninitialized storage with no aliases.
     #[inline(never)]
     pub unsafe fn initialize(out: *mut Self, size: usize, metadata_only: bool, has_cache: bool) {
-        opf::Parser::initialize(
-            core::ptr::addr_of_mut!((*out).parser),
-            metadata_only,
-            has_cache,
-        );
+        // The uninitialized parser field is part of the exclusive destination.
+        let parser =
+            core::ptr::addr_of_mut!((*out).parser).cast::<core::mem::MaybeUninit<opf::Parser>>();
+        opf::Parser::initialize(&mut *parser, metadata_only, has_cache);
         core::ptr::addr_of_mut!((*out).remaining).write(size);
         core::ptr::addr_of_mut!((*out).metadata_only).write(metadata_only);
         core::ptr::addr_of_mut!((*out).complete).write(false);
@@ -229,7 +231,7 @@ impl Opf {
                         self.indexed = true;
                         diagnostics.emit(
                             Diagnostic::ManifestIndex,
-                            self.items.len as u32,
+                            self.items.len() as u32,
                             0,
                             &[],
                             &[],
@@ -391,7 +393,7 @@ fn opf_in_place_matches_constructor() {
                     assert_eq!(complete, expected.complete);
                     assert_eq!(failed, expected.failed);
                     assert_eq!(indexed, expected.indexed);
-                    assert_eq!(items.len, expected.items.len);
+                    assert_eq!(items.len(), expected.items.len());
                     assert_eq!(css.len(), expected.css.len());
                     assert_eq!(css.capacity(), expected.css.capacity());
                 }

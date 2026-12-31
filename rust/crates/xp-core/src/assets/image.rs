@@ -379,6 +379,7 @@ impl State {
     fn paint_cache_band(
         c: Config,
         target: &Target,
+        pixels: &mut [u8],
         width: usize,
         height: usize,
         window: &mut [u8],
@@ -431,13 +432,12 @@ impl State {
                 continue;
             }
             let source = &window[..n * stride];
-            // Services keeps the destination loan valid throughout cache reads.
             let y = c.y + row as i32;
             if c.x < 0
                 || y < 0
                 || !crate::image::span::paint(
                     target,
-                    unsafe { slice::from_raw_parts_mut(target.data, target.len) },
+                    pixels,
                     &[source],
                     c.x as usize,
                     y as usize,
@@ -445,7 +445,7 @@ impl State {
                     crate::image::span::Packing::Levels,
                 )
             {
-                let mut writer = unsafe { Writer::new(*target) };
+                let mut writer = crate::image::frame::BorrowedWriter::new(*target, pixels);
                 for (i, bytes) in source.chunks_exact(stride).enumerate() {
                     writer.packed_row(c.x, y + i as i32, width as i32, bytes);
                 }
@@ -513,8 +513,17 @@ impl State {
         let target = s.target();
         #[cfg(all(feature = "staged-image-spans", not(feature = "strip-spike")))]
         if target.rows < target.height && !target.data.is_null() {
-            let result =
-                Self::paint_cache_band(c, &target, w, h, &mut self.work.bytes_mut()[path_len..], s);
+            // SAFETY: Services lends these non-null target bytes exclusively across cache reads.
+            let pixels = unsafe { slice::from_raw_parts_mut(target.data, target.len) };
+            let result = Self::paint_cache_band(
+                c,
+                &target,
+                pixels,
+                w,
+                h,
+                &mut self.work.bytes_mut()[path_len..],
+                s,
+            );
             s.close();
             return result;
         }
@@ -790,7 +799,7 @@ mod staged_tests {
                                 let mut actual = alloc::vec![0x5a;13*11];
                                 let mut expected = actual.clone();
                                 let t = Target {
-                                    data: expected.as_mut_ptr(),
+                                    data: core::ptr::null_mut(),
                                     len: actual.len(),
                                     stride: 13,
                                     origin: first,
@@ -811,7 +820,8 @@ mod staged_tests {
                                     scanning: false,
                                     intersects: true,
                                 };
-                                let mut oracle = unsafe { Writer::new(t) };
+                                let mut oracle =
+                                    crate::image::frame::BorrowedWriter::new(t, &mut expected);
                                 for (row, data) in card.data[4..].chunks_exact(stride).enumerate() {
                                     oracle.packed_row(c.x, c.y + row as i32, w as i32, data);
                                 }
@@ -823,6 +833,7 @@ mod staged_tests {
                                 assert!(State::paint_cache_band(
                                     c,
                                     &target,
+                                    &mut actual,
                                     w,
                                     h,
                                     &mut alloc::vec![0;window_size],
@@ -897,6 +908,7 @@ mod staged_tests {
         assert!(!State::paint_cache_band(
             c,
             &t,
+            &mut out,
             16,
             12,
             &mut [0; 24],
@@ -909,6 +921,7 @@ mod staged_tests {
         assert!(!State::paint_cache_band(
             c,
             &t,
+            &mut out,
             16,
             12,
             &mut [0; 24],

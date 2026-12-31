@@ -307,10 +307,27 @@ mod tests {
                 event_count: 0,
             }
         }
-        fn services(&mut self) -> Services {
-            Services {
-                context: (self as *mut Self).cast(),
-                read,
+        fn failed_extraction(failure: Failure) -> Self {
+            extern "C" fn failed(_: *mut c_void, _: *mut u8, _: usize) -> i32 {
+                -1
+            }
+            let (method, streaming, fail) = match failure {
+                Failure::Read => (0, true, usize::MAX),
+                Failure::StoredBuffer(streaming) => (0, streaming, 0),
+                Failure::InputBuffer(streaming) => (8, streaming, 0),
+                Failure::OutputBuffer(streaming) => (8, streaming, 1),
+                Failure::Init(streaming) => (8, streaming, usize::MAX),
+                Failure::Overflow => (0, false, usize::MAX),
+            };
+            let mut probe = Self::new(fail);
+            probe.init_ok = !matches!(failure, Failure::Init(_));
+            let io = Services {
+                context: (&mut probe as *mut Self).cast(),
+                read: if matches!(failure, Failure::Read) {
+                    failed
+                } else {
+                    read
+                },
                 allocate,
                 release,
                 init,
@@ -318,8 +335,35 @@ mod tests {
                 inflate,
                 write,
                 diagnostic: Some(diagnostic),
+            };
+            if streaming {
+                let size = if matches!(failure, Failure::Read) {
+                    8
+                } else {
+                    0
+                };
+                // SAFETY: this fresh probe stays exclusively with the synchronous
+                // callbacks. At most two buffers of at most 64 bytes are requested.
+                assert!(!unsafe { stream(&io, method, size, size, 64, false) });
+            } else {
+                let overflow = matches!(failure, Failure::Overflow);
+                let inflated = if overflow { u32::MAX } else { 0 };
+                // SAFETY: the private callbacks borrow only this fresh probe.
+                // Overflow fails before allocation. Otherwise two 1024-byte
+                // slots cover the zero-length output and the inflater input.
+                let data = unsafe { memory(&io, method, 0, inflated, overflow, ptr::null_mut()) };
+                assert!(data.is_null());
             }
+            probe
         }
+    }
+    enum Failure {
+        Read,
+        StoredBuffer(bool),
+        InputBuffer(bool),
+        OutputBuffer(bool),
+        Init(bool),
+        Overflow,
     }
     extern "C" fn read(_: *mut c_void, _: *mut u8, size: usize) -> i32 {
         size as i32
@@ -364,31 +408,21 @@ mod tests {
 
     #[test]
     fn stored_member_read_error_releases_buffer_before_writing() {
-        extern "C" fn failed(_: *mut c_void, _: *mut u8, _: usize) -> i32 {
-            -1
-        }
-        let mut p = Probe::new(usize::MAX);
-        let mut io = p.services();
-        io.read = failed;
-        assert!(!unsafe { stream(&io, 0, 8, 8, 64, false) });
+        let p = Probe::failed_extraction(Failure::Read);
         assert_eq!(p.live, 0);
         assert_eq!(&p.events[..p.event_count], &[Event::ReadMore as u32]);
     }
 
     #[test]
     fn every_extraction_buffer_failure_releases_prior_owners() {
-        for method in [0, 8] {
-            let allocations = if method == 0 { 1 } else { 2 };
-            for fail in 0..allocations {
-                let mut p = Probe::new(fail);
-                let io = p.services();
-                assert!(unsafe { memory(&io, method, 0, 0, false, ptr::null_mut()) }.is_null());
-                assert_eq!(p.attempts, fail + 1);
-                assert_eq!(p.live, 0);
-                let mut p = Probe::new(fail);
-                let io = p.services();
-                assert!(!unsafe { stream(&io, method, 0, 0, 64, false) });
-                assert_eq!(p.attempts, fail + 1);
+        for (failure, attempts) in [
+            (Failure::StoredBuffer as fn(bool) -> Failure, 1),
+            (Failure::InputBuffer, 1),
+            (Failure::OutputBuffer, 2),
+        ] {
+            for streaming in [false, true] {
+                let p = Probe::failed_extraction(failure(streaming));
+                assert_eq!(p.attempts, attempts);
                 assert_eq!(p.live, 0);
             }
         }
@@ -396,21 +430,12 @@ mod tests {
     #[test]
     fn inflater_failure_releases_both_buffers_and_overflow_allocates_nothing() {
         for streaming in [false, true] {
-            let mut p = Probe::new(usize::MAX);
-            p.init_ok = false;
-            let io = p.services();
-            if streaming {
-                assert!(!unsafe { stream(&io, 8, 0, 0, 64, false) });
-            } else {
-                assert!(unsafe { memory(&io, 8, 0, 0, false, ptr::null_mut()) }.is_null());
-            }
+            let p = Probe::failed_extraction(Failure::Init(streaming));
             assert_eq!(p.attempts, 2);
             assert_eq!(p.live, 0);
             assert_eq!(&p.events[..p.event_count], &[Event::Init as u32]);
         }
-        let mut p = Probe::new(usize::MAX);
-        let io = p.services();
-        assert!(unsafe { memory(&io, 0, 0, u32::MAX, true, ptr::null_mut()) }.is_null());
+        let p = Probe::failed_extraction(Failure::Overflow);
         assert_eq!(p.attempts, 0);
     }
 }

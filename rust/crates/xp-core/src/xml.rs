@@ -1,4 +1,4 @@
-#![allow(unsafe_code)]
+#![forbid(unsafe_code)]
 //! Streaming XML events with original byte locations and fallible storage.
 #![deny(clippy::indexing_slicing)]
 extern crate alloc;
@@ -6,6 +6,8 @@ extern crate alloc;
 mod decode;
 mod names;
 use alloc::vec::Vec;
+#[cfg(test)]
+use core::mem::MaybeUninit;
 use core::ops::Range;
 use decode::{xml_character, Decoded, Encoding};
 
@@ -169,45 +171,9 @@ impl Default for Parser {
     }
 }
 impl Parser {
-    /// # Safety
-    /// `out` must be aligned, writable, uninitialized storage with no aliases.
     #[inline(never)]
-    pub(crate) unsafe fn initialize(out: *mut Self) {
-        core::ptr::addr_of_mut!((*out).input).write(Vec::new());
-        core::ptr::addr_of_mut!((*out).pos).write(0);
-        core::ptr::addr_of_mut!((*out).scan).write(0);
-        core::ptr::addr_of_mut!((*out).offset).write(0);
-        core::ptr::addr_of_mut!((*out).line).write(1);
-        core::ptr::addr_of_mut!((*out).previous_cr).write(false);
-        core::ptr::addr_of_mut!((*out).encoding).write(Encoding::Utf8);
-        core::ptr::addr_of_mut!((*out).detected).write(false);
-        core::ptr::addr_of_mut!((*out).final_input).write(false);
-        core::ptr::addr_of_mut!((*out).phase).write(Phase::Prolog);
-        core::ptr::addr_of_mut!((*out).token).write(Vec::new());
-        core::ptr::addr_of_mut!((*out).token_kind).write(Token::Unknown);
-        core::ptr::addr_of_mut!((*out).quote).write(0);
-        core::ptr::addr_of_mut!((*out).subset_depth).write(0);
-        core::ptr::addr_of_mut!((*out).cdata).write(false);
-        core::ptr::addr_of_mut!((*out).doctype_seen).write(false);
-        core::ptr::addr_of_mut!((*out).declaration_seen).write(false);
-        core::ptr::addr_of_mut!((*out).external_subset).write(false);
-        core::ptr::addr_of_mut!((*out).standalone).write(false);
-        core::ptr::addr_of_mut!((*out).elements).write(Vec::new());
-        core::ptr::addr_of_mut!((*out).entities).write(Vec::new());
-        core::ptr::addr_of_mut!((*out).internal_subset).write(false);
-        core::ptr::addr_of_mut!((*out).value).write(Vec::new());
-        core::ptr::addr_of_mut!((*out).declaration_offset).write(0);
-        core::ptr::addr_of_mut!((*out).defaults).write(Vec::new());
-        core::ptr::addr_of_mut!((*out).output).write(Vec::new());
-        core::ptr::addr_of_mut!((*out).comment_output).write(false);
-        core::ptr::addr_of_mut!((*out).fields).write(Vec::new());
-        core::ptr::addr_of_mut!((*out).kind).write(Kind::NeedInput);
-        core::ptr::addr_of_mut!((*out).event_byte).write(0);
-        core::ptr::addr_of_mut!((*out).event_line).write(1);
-        core::ptr::addr_of_mut!((*out).failure).write(None);
-        core::ptr::addr_of_mut!((*out).empty_end).write(false);
-        core::ptr::addr_of_mut!((*out).partial_token_bytes).write(0);
-        core::ptr::addr_of_mut!((*out).deferred).write(false);
+    pub(crate) fn initialize() -> Self {
+        Self::new()
     }
 
     pub const fn new() -> Self {
@@ -1861,10 +1827,7 @@ mod tests;
 #[test]
 fn parser_in_place_matches_constructor() {
     let expected = Parser::new();
-    let mut storage = core::mem::MaybeUninit::<Parser>::uninit();
-    unsafe {
-        Parser::initialize(storage.as_mut_ptr());
-        let actual = storage.assume_init();
-        assert_eq!(actual, expected);
-    }
+    let mut storage = MaybeUninit::uninit();
+    let actual = storage.write(Parser::initialize());
+    assert_eq!(*actual, expected);
 }

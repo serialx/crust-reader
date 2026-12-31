@@ -1,5 +1,6 @@
 #![allow(unsafe_code)]
 //! Allocation-free streaming inflate; the caller owns state and output history.
+use core::mem::MaybeUninit;
 use miniz_oxide::inflate::core::{
     decompress, decompress_segmented, decompress_with_limit, inflate_flags, DecompressorOxide,
     FastTables, HuffmanStorage, SmallTables,
@@ -23,14 +24,22 @@ impl<T: HuffmanStorage> DecoderState<T> {
     /// `state` must point to aligned, writable storage for one Self, exclusively
     /// borrowed during initialization and subsequent decoding.
     pub unsafe fn init_in_place(state: *mut Self, zlib_wrapped: bool) {
-        // Pinned miniz_oxide 0.9.1 contains only integers, integer arrays and a
+        // The raw caller supplies the same aligned and exclusive slot.
+        Self::initialize(&mut *state.cast::<MaybeUninit<Self>>(), zlib_wrapped);
+    }
+
+    /// Initialize caller storage without placing a decoder on the task stack.
+    pub fn initialize(slot: &mut MaybeUninit<Self>, zlib_wrapped: bool) -> &mut Self {
+        // SAFETY: slot supplies all the bytes of one exclusively borrowed decoder.
+        unsafe { slot.as_mut_ptr().write_bytes(0, 1) };
+        // SAFETY: pinned miniz_oxide 0.9.1 contains only integers, integer arrays and a
         // fieldless State enum whose Start discriminant is zero. The sealed
         // table policies contain only integer arrays. All-zero is
-        // its Default representation. Initialize in place to avoid a large
-        // constructor temporary on the firmware task stack.
-        state.write_bytes(0, 1);
-        (*state).decoder.init();
-        (*state).zlib_wrapped = zlib_wrapped;
+        // its Default representation, and false is a valid wrapper flag.
+        let state = unsafe { slot.assume_init_mut() };
+        state.decoder.init();
+        state.zlib_wrapped = zlib_wrapped;
+        state
     }
 
     pub fn step(
@@ -136,7 +145,6 @@ fn wire_status(status: TINFLStatus) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use core::mem::MaybeUninit;
 
     #[test]
     fn state_fits_tinfl_budget() {
@@ -172,8 +180,7 @@ mod tests {
             let length = (random as usize) % (input.len() + 1);
             for wrapping in [false, true] {
                 for wrapped in [false, true] {
-                    unsafe { DecoderState::<T>::init_in_place(storage.as_mut_ptr(), wrapped) };
-                    let state = unsafe { storage.assume_init_mut() };
+                    let state = DecoderState::<T>::initialize(&mut storage, wrapped);
                     let chunk = [1, 7, 64][case % 3];
                     let mut used = 0;
                     let mut position = 0;
@@ -209,8 +216,7 @@ mod tests {
     fn caller_storage_can_be_reinitialized() {
         let mut storage = MaybeUninit::<InflateState>::uninit();
         for wrapped in [false, true, false] {
-            unsafe { InflateState::init_in_place(storage.as_mut_ptr(), wrapped) };
-            let state = unsafe { storage.assume_init_mut() };
+            let state = InflateState::initialize(&mut storage, wrapped);
             let input: &[u8] = if wrapped {
                 &[0x78, 0x9c, 3, 0, 0, 0, 0, 1]
             } else {
@@ -227,8 +233,7 @@ mod tests {
     #[test]
     fn distinguishes_input_output_and_checksum_errors() {
         let mut storage = MaybeUninit::<InflateState>::uninit();
-        unsafe { InflateState::init_in_place(storage.as_mut_ptr(), true) };
-        let state = unsafe { storage.assume_init_mut() };
+        let state = InflateState::initialize(&mut storage, true);
         let mut output = [0; 1];
         assert_eq!(state.step(&[], true, &mut output, 0, false).0, 0);
         assert_eq!(
@@ -243,8 +248,7 @@ mod tests {
                 .0,
             -2
         );
-        unsafe { InflateState::init_in_place(storage.as_mut_ptr(), false) };
-        let state = unsafe { storage.assume_init_mut() };
+        let state = InflateState::initialize(&mut storage, false);
         assert_eq!(state.step(&[], false, &mut output, 0, false).0, -4);
     }
 }

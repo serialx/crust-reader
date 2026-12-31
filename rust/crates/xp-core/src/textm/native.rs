@@ -802,6 +802,44 @@ mod tests {
     ];
     static GENERATION: AtomicU32 = AtomicU32::new(1);
 
+    fn empty_font() -> FontData {
+        FontData {
+            bitmap: ptr::null(),
+            glyph: ptr::null(),
+            intervals: ptr::null(),
+            interval_count: 0,
+            advance_y: 0,
+            ascender: 0,
+            descender: 0,
+            is2_bit: false,
+            compact: false,
+            groups: ptr::null(),
+            group_count: 0,
+            glyph_to_group: ptr::null(),
+            kern_left_classes: ptr::null(),
+            kern_right_classes: ptr::null(),
+            kern_left_codepoints: ptr::null(),
+            kern_left_class_ids: ptr::null(),
+            kern_right_codepoints: ptr::null(),
+            kern_right_class_ids: ptr::null(),
+            kern_matrix: ptr::null(),
+            kern_row_offsets: ptr::null(),
+            kern_sparse_cols: ptr::null(),
+            kern_sparse_values: ptr::null(),
+            kern_left_entry_count: 0,
+            kern_right_entry_count: 0,
+            kern_left_class_count: 0,
+            kern_right_class_count: 0,
+            ligature_pairs: ptr::null(),
+            ligature_pair_count: 0,
+            glyph_miss_handler: None,
+            glyph_miss_ctx: ptr::null_mut(),
+            coverage_handler: None,
+            vector_bitmap_handler: None,
+            kern_handler: None,
+        }
+    }
+
     // The id selects the family shape: table flag, table per style, style remap, null views.
     unsafe extern "C" fn family(context: *mut c_void, id: i32, out: *mut Family) {
         let id = id as u32;
@@ -865,9 +903,16 @@ mod tests {
         extern "C" fn miss(_: *mut c_void, _: u32) -> *const Record {
             ptr::null()
         }
-        let mut data: FontData = unsafe { core::mem::zeroed() };
-        let mut replacement: Record = unsafe { core::mem::zeroed() };
-        replacement.advance_x = 173;
+        let mut data = empty_font();
+        let replacement = Record {
+            width: 0,
+            height: 0,
+            advance_x: 173,
+            left: 0,
+            top: 0,
+            data_length: 0,
+            data_offset: 0,
+        };
         let interval = Interval {
             first: 0xfffd,
             last: 0xfffd,
@@ -926,7 +971,7 @@ mod tests {
         extern "C" fn companion(_: *mut c_void, _: i32, _: u8) -> i32 {
             2
         }
-        let mut data: FontData = unsafe { core::mem::zeroed() };
+        let mut data = empty_font();
         extern "C" fn miss(_: *mut c_void, _: u32) -> *const crate::font::raw::Glyph {
             ptr::null()
         }
@@ -963,7 +1008,7 @@ mod tests {
 
     #[test]
     fn gap_equals_space_advance_for_every_family_shape() {
-        let mut data: FontData = unsafe { core::mem::zeroed() };
+        let mut data = empty_font();
         let engine = unsafe { Engine::new(provider(&mut data)) };
         for id in 0..64 {
             for style in 0..8 {

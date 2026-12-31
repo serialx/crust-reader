@@ -47,8 +47,6 @@ enum Base {
     Diagnostic,
 }
 
-#[repr(C)]
-#[derive(Clone, Copy)]
 struct ReplayImage {
     path: abi::Text,
     base: Base,
@@ -58,7 +56,8 @@ struct ReplayImage {
 pub(super) struct Record {
     // Replay can synchronously remember labels. Never borrow the whole record mutably.
     labels: Cell<ActionLabels>,
-    image: Cell<ReplayImage>,
+    path: Cell<abi::Text>,
+    base: Cell<Base>,
     generation: Cell<u32>,
     diagnostic: Cell<u16>,
     hints: Cell<u8>,
@@ -80,13 +79,22 @@ pub(super) fn raw<T>(item: &mut T) -> Raw {
 }
 use super::diagnostic::confirmation;
 impl Record {
+    fn image(&self) -> ReplayImage {
+        ReplayImage {
+            path: self.path.get(),
+            base: self.base.get(),
+        }
+    }
+    fn set_image(&self, image: ReplayImage) {
+        // The render lock excludes replay and neither store calls out.
+        self.base.set(image.base);
+        self.path.set(image.path);
+    }
     pub(super) unsafe fn init(out: *mut Self) {
         out.write(Self {
             labels: Cell::new(CLEAR),
-            image: Cell::new(ReplayImage {
-                path: abi::Text::from_bytes(b""),
-                base: Base::White,
-            }),
+            path: Cell::new(abi::Text::from_bytes(b"")),
+            base: Cell::new(Base::White),
             generation: Cell::new(0),
             diagnostic: Cell::new(0),
             hints: Cell::new(0),
@@ -111,7 +119,7 @@ impl Record {
             repeat,
         };
         let r = &*p.cast::<Self>();
-        let image = r.image.get();
+        let image = r.image();
         if image.base == Base::Uncommitted {
             return false;
         }
@@ -151,7 +159,7 @@ impl Record {
         repeat: bool,
     ) -> bool {
         let r = &*p.cast::<Self>();
-        let image = r.image.get();
+        let image = r.image();
         let loan = Loan {
             use_rows,
             context,
@@ -380,7 +388,7 @@ impl Screen {
     }
     fn publish(&self, v: &Visit, base: Base) {
         let r = self.record();
-        r.image.set(ReplayImage {
+        r.set_image(ReplayImage {
             path: v.path.wire(),
             base,
         });
@@ -473,12 +481,12 @@ impl Screen {
     pub(super) fn paint(&self, v: &mut Visit, mut out: Option<&mut Underlay<'_>>) {
         // Replay must stop borrowing the old image before a sibling can
         // release its path. A recovery publishes the old path again.
-        let mut r = self.record().image.get();
+        let mut r = self.record().image();
         if r.base == Base::Image {
             r.base = Base::Uncommitted;
         }
         r.path = v.path.wire();
-        self.record().image.set(r);
+        self.record().set_image(r);
         v.model.retry.committed = 0;
         v.model.gate.publish(true);
         let mut bounds = Rect::default();

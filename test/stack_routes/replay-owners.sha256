@@ -31,7 +31,7 @@ b40ca2c0e922aa984e8aaf86124cdbb455a575b7f7d2278c44ae6a6c995c3482  rust/crates/xp
 a2606d413db3bf5d0cdb572a45f63ee47b1ec1deb5c19f93edc40ea76bf9dc7f  rust/crates/xp-ffi/src/app/startup/replay.rs
 dcf2e12108d6cb4c558affbf30fb92e2d406ffad420436afe16f8ca5236329fa  rust/crates/xp-ffi/src/app/transfer.rs
 adf0dda5688ed9ed07edfa5621be8eb383fa3747efc99d3ce84af5eed57adaaf  rust/crates/xp-ffi/src/app/updates/mod.rs
-53129c20aff62687ae070f36a04daa64ff42f3405452e7209be60ba22b208f0d  rust/crates/xp-ffi/src/app/viewer/device/bands.rs
+0e1f1a9529ddb9b88e04f6e3f49fd362fbfc14f46ecc7e71666de3b2903a0745  rust/crates/xp-ffi/src/app/viewer/device/bands.rs
 02a4079d686732ba37ffe71f00b8480d28e7f49b6008b877aaeab7b9fd9ed50f  rust/crates/xp-ffi/src/app/viewer/mod.rs
 62d4feb1734e80a40dd26fec8122b4dfcbdeba903d80daf56196843027cf36c3  rust/crates/xp-ffi/src/app/wifi.rs
 c963998c5271a0c7ca435bb3d2ac8951aeda5c16159766d1499e09bd5df4b0a2  rust/crates/xp-ffi/src/plugin.rs

@@ -6,6 +6,7 @@ use super::{
     append, assign, attr, field, href, local, Event, Kind, ParserKind, RecordKind, Result,
 };
 use alloc::vec::Vec;
+#[cfg(test)]
 use core::mem::MaybeUninit;
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -42,8 +43,8 @@ pub(super) struct Simple {
 }
 impl Simple {
     #[inline(never)]
-    pub(super) fn initialize(out: &mut MaybeUninit<Self>, kind: ParserKind) -> &mut Self {
-        out.write(Self::new(kind))
+    pub(super) fn initialize(kind: ParserKind) -> Self {
+        Self::new(kind)
     }
 
     pub const fn new(kind: ParserKind) -> Self {
@@ -241,7 +242,7 @@ fn simple_in_place_matches_constructor() {
     ] {
         let expected = Simple::new(kind);
         let mut storage = MaybeUninit::uninit();
-        let actual = Simple::initialize(&mut storage, kind);
+        let actual = storage.write(Simple::initialize(kind));
         assert_eq!(*actual, expected);
     }
 }

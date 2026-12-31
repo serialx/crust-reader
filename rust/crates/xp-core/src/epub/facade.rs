@@ -33,7 +33,10 @@ impl Simple {
     /// `out` must be aligned, writable, uninitialized storage with no aliases.
     #[inline(never)]
     pub unsafe fn initialize(out: *mut Self, kind: ParserKind, size: usize) {
-        Parser::initialize(core::ptr::addr_of_mut!((*out).parser), kind);
+        // The uninitialized parser field is part of the exclusive destination.
+        let parser =
+            core::ptr::addr_of_mut!((*out).parser).cast::<core::mem::MaybeUninit<Parser>>();
+        Parser::initialize(&mut *parser, kind);
         core::ptr::addr_of_mut!((*out).remaining).write(size);
         core::ptr::addr_of_mut!((*out).encryption).write(kind == ParserKind::Encryption);
         core::ptr::addr_of_mut!((*out).protection).write(false);
@@ -167,11 +170,10 @@ impl Opf {
     /// `out` must be aligned, writable, uninitialized storage with no aliases.
     #[inline(never)]
     pub unsafe fn initialize(out: *mut Self, size: usize, metadata_only: bool, has_cache: bool) {
-        opf::Parser::initialize(
-            core::ptr::addr_of_mut!((*out).parser),
-            metadata_only,
-            has_cache,
-        );
+        // The uninitialized parser field is part of the exclusive destination.
+        let parser =
+            core::ptr::addr_of_mut!((*out).parser).cast::<core::mem::MaybeUninit<opf::Parser>>();
+        opf::Parser::initialize(&mut *parser, metadata_only, has_cache);
         core::ptr::addr_of_mut!((*out).remaining).write(size);
         core::ptr::addr_of_mut!((*out).metadata_only).write(metadata_only);
         core::ptr::addr_of_mut!((*out).complete).write(false);

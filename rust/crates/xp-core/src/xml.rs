@@ -6,6 +6,7 @@ extern crate alloc;
 mod decode;
 mod names;
 use alloc::vec::Vec;
+#[cfg(test)]
 use core::mem::MaybeUninit;
 use core::ops::Range;
 use decode::{xml_character, Decoded, Encoding};
@@ -171,8 +172,8 @@ impl Default for Parser {
 }
 impl Parser {
     #[inline(never)]
-    pub(crate) fn initialize(out: &mut MaybeUninit<Self>) -> &mut Self {
-        out.write(Self::new())
+    pub(crate) fn initialize() -> Self {
+        Self::new()
     }
 
     pub const fn new() -> Self {
@@ -1827,6 +1828,6 @@ mod tests;
 fn parser_in_place_matches_constructor() {
     let expected = Parser::new();
     let mut storage = MaybeUninit::uninit();
-    let actual = Parser::initialize(&mut storage);
+    let actual = storage.write(Parser::initialize());
     assert_eq!(*actual, expected);
 }

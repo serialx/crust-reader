@@ -12,6 +12,7 @@ pub mod opf;
 mod simple;
 use crate::xml::{Event, Kind, Parser as Xml};
 use alloc::vec::Vec;
+use core::mem::MaybeUninit;
 use simple::Simple;
 
 pub type Result<T> = core::result::Result<T, u32>;
@@ -83,17 +84,13 @@ pub struct Parser {
     failed: bool,
 }
 impl Parser {
-    /// # Safety
-    /// `out` must be aligned, writable, uninitialized storage with no aliases.
     #[inline(never)]
-    pub(crate) unsafe fn initialize(out: *mut Self, kind: ParserKind) {
-        // Only borrow the uninitialized XML field of the exclusive destination.
-        let xml = core::ptr::addr_of_mut!((*out).xml).cast::<core::mem::MaybeUninit<Xml>>();
-        Xml::initialize(&mut *xml);
-        // The exclusive destination includes this still uninitialized field.
-        let state = core::ptr::addr_of_mut!((*out).state).cast::<core::mem::MaybeUninit<Simple>>();
-        Simple::initialize(&mut *state, kind);
-        core::ptr::addr_of_mut!((*out).failed).write(false);
+    pub(crate) fn initialize(out: &mut MaybeUninit<Self>, kind: ParserKind) -> &mut Self {
+        out.write(Self {
+            xml: Xml::initialize(),
+            state: Simple::initialize(kind),
+            failed: false,
+        })
     }
 
     pub const fn new(kind: ParserKind) -> Self {
@@ -241,11 +238,8 @@ fn parser_in_place_matches_constructor() {
         ParserKind::Encryption,
     ] {
         let expected = Parser::new(kind);
-        let mut storage = core::mem::MaybeUninit::<Parser>::uninit();
-        unsafe {
-            Parser::initialize(storage.as_mut_ptr(), kind);
-            let actual = storage.assume_init();
-            assert_eq!(actual, expected);
-        }
+        let mut storage = MaybeUninit::uninit();
+        let actual = Parser::initialize(&mut storage, kind);
+        assert_eq!(*actual, expected);
     }
 }

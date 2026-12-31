@@ -696,12 +696,12 @@ def inline_drop(freed, blocks, leaves, decoded):
                 addresses.update(tail.group(1, 3, 4))
     for name, pc, _, _ in detach_edges(blocks, addresses):
         raise ConfigError(f"Unexpected display_source entry from {name} at {pc}")
-    # As on default, bind must also find the source in the indirect call's inline trace.
+    # bind must also find the source in the indirect call's inline trace.
     return [dict(caller=freed, target=DISPLAY_SOURCE, source="epub/render_physical.rs:", pcs=None), *entries]
 
 
 def detach_tail(freed, direct, blocks, leaves, decoded):
-    """Prove either the inline release dispatches or all three entries to one shared tail."""
+    """Prove either the inline dispatches or all three entries to one shared tail."""
     shown = (ROOT / "rust/crates/xp-ffi/src/app/scene/shown.rs").read_text().splitlines()
     require(shown[169].strip() == "if let Some(app) = crate::app::app() {"
             and shown[170].strip() == "app.epub.source(ptr::null_mut());",
@@ -1398,11 +1398,7 @@ def qualify(out, prefix, native=False, in_memory=False, locations=None, source_r
     callback(border, render_operation, "epub/render_physical.rs:")
     leaves = json.loads((work / "linked-epub-leaves.json").read_bytes())["leaves"]
     decoded = _tool(prefix, "readelf", "--debug-dump=decodedline", "--wide", work / "firmware.elf")
-    if release:
-        entries = detach_tail(freed, direct, blocks, leaves, decoded)
-    else:
-        callback(freed, lend, "epub/render_physical.rs:")
-        entries = direct_detaches(blocks, leaves, decoded)
+    entries = detach_tail(freed, direct, blocks, leaves, decoded)
     for entry in entries:
         caller = entry["caller"]
         handlers[caller].add(bind(caller, entry["target"], entry["source"], verified=entry["pcs"]))

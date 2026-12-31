@@ -1,8 +1,10 @@
 """Small synthetic linked images exercise the production edge and budget checks."""
 
+import ast
 import struct
 import tempfile
 import unittest
+from collections import defaultdict
 from pathlib import Path
 from unittest.mock import patch
 
@@ -601,7 +603,7 @@ class JoinedReplayBudgets(unittest.TestCase):
                                      [("replay/" + task + "/" + export, limit + 16, limit)])
 
 
-class DisplayDetach(unittest.TestCase):
+class SharedDetachFixture:
     drop = "<xp_ffi::app::scene::shown::Frame as core::ops::drop::Drop>::drop"
     layers = "<xp_ffi::app::scene::list::layers::Frame<xp_ffi::app::scene::list::layered::Device>>::detach"
     resources = ("<xp_ffi::app::epub::abi::XpEpubLeaves as "
@@ -628,6 +630,8 @@ crates/xp-ffi/src/app/epub/render_physical.rs:
 render_physical.rs 25 0x400
 render_physical.rs - 0x404"""
 
+
+class DisplayDetach(SharedDetachFixture, unittest.TestCase):
     def check_tail(self):
         return replay.detach_tail("glue", self.direct, self.blocks, [self.leaf], self.lines)
 
@@ -680,6 +684,74 @@ render_physical.rs - 0x404"""
                 self.check_tail()
 
 
+def default_detach_bindings(glue, direct, blocks, leaf, lines, traces):
+    """Exercise qualify's profile selection and real bind without constructing the rest of an ELF."""
+    path = Path(replay.__file__)
+    qualify, = [n for n in ast.parse(path.read_text()).body if isinstance(n, ast.FunctionDef) and n.name == "qualify"]
+    helpers = [n for n in qualify.body if isinstance(n, ast.FunctionDef) and n.name in ("bind", "callback")]
+    # Supply the decoded line table and stop after the loop that installs the handlers.
+    start, = [i for i, n in enumerate(qualify.body) if isinstance(n, ast.Assign)
+              and ast.unparse(n.targets[0]) == "decoded"]
+    end, = [i for i, n in enumerate(qualify.body) if isinstance(n, ast.For) and ast.unparse(n.iter) == "entries"]
+    module = ast.Module(helpers + qualify.body[start + 1:end + 1], type_ignores=[])
+    handlers, proof = defaultdict(set), []
+    target = leaf["function"]
+    scope = dict(vars(replay), release=False, freed=glue, direct=direct, blocks=blocks, leaves=[leaf], decoded=lines,
+                 lend=target, frames={target: 0}, traces=defaultdict(list, traces), proof=proof, handlers=handlers)
+    exec(compile(module, str(path), "exec"), scope)
+    return handlers, proof
+
+
+class DefaultSharedDisplayDetach(SharedDetachFixture, unittest.TestCase):
+    glue = "core::ptr::drop_glue::<xp_ffi::app::scene::shown::Frame>"
+
+    def setUp(self):
+        super().setUp()
+        self.blocks[self.glue] = f"180: 1111 jal 1f8 <{self.drop}>"
+        self.blocks[self.drop] = """1f8: 1111 andi a0,a0,1
+1fa: 1111 beqz a0,206 <skip>
+1fc: 1111 jal t0,600 <app>
+200: 1111 beqz a0,206 <skip>
+202: 2222 j 100 <shared>
+206: 1111 ret"""
+        self.blocks["app"] = """600: 1111 lui a0,0x10000
+604: 2222 addi a0,a0,16
+608: 3333 lw a0,400(a0)
+60c: 4444 jr t0"""
+        self.direct = {self.glue: {self.drop}, self.drop: {"app", "shared"},
+                       self.layers: {"shared"}, self.resources: {"shared"}}
+
+    def check_tail(self):
+        handlers, proof = default_detach_bindings(self.glue, self.direct, self.blocks, self.leaf, self.lines,
+                                                  {"shared": [("106", [], [])]})
+        self.assertEqual(handlers, {"shared": {self.target}})
+        return proof
+
+    def test_default_shared_tail(self):
+        entries = self.check_tail()
+        self.assertEqual([entry["caller"] for entry in entries], ["shared"] * 3)
+        self.assertEqual([entry["pcs"] for entry in entries], [["106"]] * 3)
+        self.assertEqual([entry["target"] for entry in entries], [self.target] * 3)
+        self.assertEqual([entry["source"] for entry in entries], [
+            f"{self.drop} at 202 scene/shown.rs:171", f"{self.layers} at 300 scene/list/layered.rs:376",
+            f"{self.resources} at 400 epub/render_physical.rs:25"])
+
+    def test_call_before_guard(self):
+        self.blocks[self.drop] = self.blocks[self.drop].replace("jal t0,600 <app>", "jalr a1")
+        with self.assertRaisesRegex(linked.ConfigError, "Unexpected display_source dispatch in .*shown::Frame"):
+            self.check_tail()
+
+    def test_guard_before_helper_is_insufficient(self):
+        self.blocks[self.drop] = self.blocks[self.drop].replace("200: 1111 beqz", "200: 1111 bnez")
+        with self.assertRaisesRegex(linked.ConfigError, "Missing guard in .*shown::Frame"):
+            self.check_tail()
+
+    def test_helper_cannot_enter_tail(self):
+        self.blocks["app"] = self.blocks["app"].replace("jr t0", "j 104")
+        with self.assertRaisesRegex(linked.ConfigError, "Unexpected display_source entry from app at 60c"):
+            self.check_tail()
+
+
 class DirectDisplayDetach(unittest.TestCase):
     layers = DisplayDetach.layers
     resources = DisplayDetach.resources
@@ -724,6 +796,18 @@ render_physical.rs - 0x20e"""
         self.inline_drop()
         self.assertEqual(self.release(), [
             dict(caller="glue", pcs=None, target=DisplayDetach.target, source="epub/render_physical.rs:"),
+            *self.check()])
+
+    def test_default_inline_drop(self):
+        self.inline_drop()
+        self.blocks["glue"] = "1fc: 1111 beqz a0,20e <skip>\n" + self.blocks["glue"]
+        traces = {"glue": [("20c", [], ["epub/render_physical.rs:48"])],
+                  self.layers: [("306", [], [])], self.resources: [("406", [], [])]}
+        handlers, entries = default_detach_bindings("glue", {"glue": {"app", "strip"}}, self.blocks,
+                                                    self.leaf, self.lines, traces)
+        self.assertEqual(handlers, {name: {DisplayDetach.target} for name in traces})
+        self.assertEqual(entries, [
+            dict(caller="glue", pcs=["20c"], target=DisplayDetach.target, source="epub/render_physical.rs:"),
             *self.check()])
 
     def test_release_mixed_with_shared_tail(self):

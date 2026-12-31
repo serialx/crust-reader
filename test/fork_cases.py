@@ -1,5 +1,5 @@
 """Run isolated oracle children without loading the same executable for every case."""
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 import os
 import select
 import signal
@@ -39,6 +39,8 @@ def fork_cases(binary, *, env=None, merge_stderr=False):
                                                    out.read(), None if merge_stderr else err.read())
 
             yield run
-            server.stdin.close()
+            # Closing can retry a buffered write after the server rejected a request.
+            with suppress(BrokenPipeError):
+                server.stdin.close()
             if server.wait():
                 raise subprocess.CalledProcessError(server.returncode, command)

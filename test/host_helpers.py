@@ -64,6 +64,16 @@ class HostHelpers(unittest.TestCase):
                         run(args, timeout=5)
             self.assertEqual(error.exception.returncode, 2)
 
+    def test_broken_request_pipe(self):
+        with self.assertRaises(subprocess.CalledProcessError) as error, fork_cases(PROGRAM) as run:
+            # Wait for EOF after the server rejects too many arguments.
+            with self.assertRaises(RuntimeError):
+                run(['x'] * 127, timeout=5)
+            # Closing stdin will retry this buffered write.
+            with self.assertRaises(BrokenPipeError):
+                run(['again'], timeout=5)
+        self.assertEqual(error.exception.returncode, 2)
+
     def test_compiler(self):
         driver = Path(__file__).resolve().with_name('host_cxx.py')
         command = [sys.executable, driver, 'c++', '-std=c++20', 'main.cpp', '-o', 'probe']

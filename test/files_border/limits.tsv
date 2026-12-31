@@ -1,4 +1,4 @@
 group	unsafe	unsafe_statements	unsafe_lines	bare_ops	exports	imports	gates
-session adapters	57	18	145	40	0	1	3
-broad	57	18	145	40	0	1	3
+session adapters	56	18	144	40	0	1	3
+broad	56	18	144	40	0	1	3
 safe family	0	0	0	0	0	0	0

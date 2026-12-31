@@ -725,6 +725,13 @@ pub struct XpEpubLeaves {
         unsafe extern "C" fn(*mut core::ffi::c_void, u8, XpAppText, *mut core::ffi::c_void),
 }
 
+impl XpEpubLeaves {
+    pub(in crate::app) fn path_hash(&'static self, path: &[u8]) -> u64 {
+        // SAFETY: The installed hash leaf reads exactly this borrowed span synchronously.
+        unsafe { (self.native_path_hash)(XpAppText::from_bytes(path)) }
+    }
+}
+
 const _: () = {
     assert!(core::mem::size_of::<XpEpubElement>() == 12);
     assert!(core::mem::align_of::<XpEpubElement>() == 4);

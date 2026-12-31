@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 use super::*;
 use crate::app::{epub, home_books};
 pub(in crate::app) use crate::library::card::FilesPool as Card;
@@ -71,8 +72,7 @@ impl<'a> Storage for &'a Card {
                 app().resources,
             ),
             Some(abi::BOOK_XTC) => {
-                // SAFETY: The native hash borrows the path only for this call.
-                let hash = unsafe { (app().epub.native_path_hash)(abi::Text::from_bytes(path)) };
+                let hash = app().epub.path_hash(path);
                 let mut cache = Text::default();
                 cache
                     .assign_parts(&[

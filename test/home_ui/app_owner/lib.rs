@@ -1,5 +1,6 @@
 // SAFETY(unsafe_code): The host-only app harness lends mock activities and test buffers to synchronous reader calls.
 #![feature(optimize_attribute, stmt_expr_attributes)]
+use std::process::abort;
 // Home never serializes settings. The included writer needs its sink signature.
 extern crate self as crust_sys;
 pub type SettingsSpan = unsafe extern "C" fn(*mut core::ffi::c_void, usize) -> *mut u8;

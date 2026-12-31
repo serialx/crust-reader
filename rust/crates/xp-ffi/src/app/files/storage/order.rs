@@ -1,14 +1,16 @@
 #![forbid(unsafe_code)]
-//! Keep the pointer permutation of the J5A GNU sort, including numeric ties.
+//! Keep the index permutation of the J5A GNU sort, including numeric ties.
 //! Files and the picture viewer both use this order to select the next row.
-use super::{Name, Storage};
+use super::{Name, Names, Storage};
 
 #[inline(never)]
-fn less(io: &impl Storage, rows: &[Name<'_>], i: usize, j: usize) -> bool {
+fn less(io: &impl Storage, names: &Names<'_>, rows: &[Name], i: usize, j: usize) -> bool {
     let (Some(a), Some(b)) = (rows.get(i), rows.get(j)) else {
         return false;
     };
-    let (a, b) = (a.text(), b.text());
+    let (Some(a), Some(b)) = (names.get(*a), names.get(*b)) else {
+        return false;
+    };
     match (a.to_bytes(), b.to_bytes()) {
         ([.., b'/'], [.., b'/']) => io.less(a, b),
         ([.., b'/'], _) => true,
@@ -18,12 +20,12 @@ fn less(io: &impl Storage, rows: &[Name<'_>], i: usize, j: usize) -> bool {
 }
 
 // Descend before comparing with the displaced value. The right child wins ties.
-fn adjust(io: &impl Storage, rows: &mut [Name<'_>], top: usize) {
+fn adjust(io: &impl Storage, names: &Names<'_>, rows: &mut [Name], top: usize) {
     let mut hole = top;
     while hole < rows.len() / 2 {
         let left = 2 * hole + 1;
         let right = left + 1;
-        let child = if right < rows.len() && !less(io, rows, right, left) {
+        let child = if right < rows.len() && !less(io, names, rows, right, left) {
             right
         } else {
             left
@@ -33,7 +35,7 @@ fn adjust(io: &impl Storage, rows: &mut [Name<'_>], top: usize) {
     }
     while hole > top {
         let parent = (hole - 1) / 2;
-        if !less(io, rows, parent, hole) {
+        if !less(io, names, rows, parent, hole) {
             break;
         }
         rows.swap(parent, hole);
@@ -43,7 +45,7 @@ fn adjust(io: &impl Storage, rows: &mut [Name<'_>], top: usize) {
 
 const INSERTION_LIMIT: usize = 16;
 
-// A C3 pointer Vec fits at most (2^31 - 1) / 4 entries. A split needs
+// A C3 index Vec fits at most (2^31 - 1) / 4 entries. A split needs
 // at least 17 entries. Following the smaller half at every split allows
 // 1 + floor(log2(floor(536870911 / 17))) = 25 simultaneous deferred halves.
 const CAPACITY: usize = 25;
@@ -91,18 +93,18 @@ impl Pending {
     }
 }
 
-fn partition(io: &impl Storage, rows: &mut [Name<'_>]) -> usize {
-    // Break ties toward the middle pointer when all three compare equal.
+fn partition(io: &impl Storage, names: &Names<'_>, rows: &mut [Name]) -> usize {
+    // Break ties toward the middle entry when all three compare equal.
     let mid = rows.len() / 2;
     let c = rows.len() - 1;
-    let (a, b) = if less(io, rows, 1, mid) {
+    let (a, b) = if less(io, names, rows, 1, mid) {
         (1, mid)
     } else {
         (mid, 1)
     };
-    let median = if less(io, rows, b, c) {
+    let median = if less(io, names, rows, b, c) {
         b
-    } else if less(io, rows, a, c) {
+    } else if less(io, names, rows, a, c) {
         c
     } else {
         a
@@ -110,11 +112,11 @@ fn partition(io: &impl Storage, rows: &mut [Name<'_>]) -> usize {
     rows.swap(0, median);
     let (mut left, mut right) = (1, rows.len());
     loop {
-        while less(io, rows, left, 0) {
+        while less(io, names, rows, left, 0) {
             left += 1;
         }
         right -= 1;
-        while less(io, rows, 0, right) {
+        while less(io, names, rows, 0, right) {
             right -= 1;
         }
         if left >= right {
@@ -126,7 +128,7 @@ fn partition(io: &impl Storage, rows: &mut [Name<'_>]) -> usize {
     left
 }
 
-fn runs(io: &impl Storage, rows: &mut [Name<'_>]) -> Option<()> {
+fn runs(io: &impl Storage, names: &Names<'_>, rows: &mut [Name]) -> Option<()> {
     let mut pending = Pending::default();
     let mut span = Span {
         start: 0,
@@ -142,16 +144,16 @@ fn runs(io: &impl Storage, rows: &mut [Name<'_>]) -> Option<()> {
         let run = rows.get_mut(span.start..span.end)?;
         if run.len() > INSERTION_LIMIT {
             if span.depth != 0 {
-                span = pending.split(span, partition(io, run))?;
+                span = pending.split(span, partition(io, names, run))?;
                 continue;
             }
             // The depth limit belongs to this range, not the whole array.
             for top in (0..run.len() / 2).rev() {
-                adjust(io, run, top);
+                adjust(io, names, run, top);
             }
             for end in (1..run.len()).rev() {
                 run.swap(0, end);
-                adjust(io, &mut run[..end], 0);
+                adjust(io, names, &mut run[..end], 0);
             }
         }
         let Some(next) = pending.pop() else {
@@ -161,14 +163,14 @@ fn runs(io: &impl Storage, rows: &mut [Name<'_>]) -> Option<()> {
     }
 }
 
-pub(super) fn sort(io: &impl Storage, rows: &mut [Name<'_>]) -> Option<()> {
+pub(super) fn sort(io: &impl Storage, names: &Names<'_>, rows: &mut [Name]) -> Option<()> {
     if rows.len() > INSERTION_LIMIT {
-        runs(io, rows)?;
+        runs(io, names, rows)?;
     }
     // Strict insertion across the final short runs leaves ties in place.
     for end in 1..rows.len() {
         let mut j = end;
-        while j > 0 && less(io, rows, j, j - 1) {
+        while j > 0 && less(io, names, rows, j, j - 1) {
             rows.swap(j, j - 1);
             j -= 1;
         }

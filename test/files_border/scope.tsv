@@ -2,8 +2,8 @@ path	group	gate_items
 rust/crates/xp-ffi/src/app/files/device.rs	session adapters	(all(feature="serial-control",not(feature="app-test"))):implcrate::app::ControlScreenforScreen{fn
 rust/crates/xp-ffi/src/app/files/device/card.rs	session adapters	-
 rust/crates/xp-ffi/src/app/files/device/paint.rs	session adapters	-
-rust/crates/xp-ffi/src/app/files/mod.rs	session adapters	(not(feature="app-test")):mod device | (test):mod options | (test):mod tests | (test):struct Owned | (test):impl<R,H>Owned<R, | (not(feature="app-test")):launch/(None,Launch::PickFirmware)=>crate | (feature="app-test"):launch/(None,Launch::PickFirmware)=>panic | (test):fn update | (test):fn dispatch | (test):fn returned | (test):fn dialog_returned | (test):fn keyboard_returned
-rust/crates/xp-ffi/src/app/files/presentation.rs	session adapters	(test):usecrate::app::row_presenter::Frozen | (test):trait Popup | (test):fn show_options | (test):fn present_options | (test):fn freeze | (test):fn render_frame | (test):fn paint | (test):fn frame
+rust/crates/xp-ffi/src/app/files/mod.rs	session adapters	(not(feature="app-test")):mod device | (test):mod tests
+rust/crates/xp-ffi/src/app/files/presentation.rs	session adapters	-
 rust/crates/xp-ffi/src/app/files/storage.rs	session adapters	-
 rust/crates/xp-ffi/src/app/files/storage/order.rs	session adapters	-
 rust/crates/xp-ui/src/home/file.rs	safe family	-

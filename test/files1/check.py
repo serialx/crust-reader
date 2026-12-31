@@ -126,14 +126,14 @@ def scan_sources(work):
     storage += body[body.index("pub(in crate::app) fn ordered_names"):]
     storage += """
 type Text = std::ffi::CString;
-struct Wire { data: *const u8 }
-trait Borrow { fn wire(&self) -> Wire; }
-impl Borrow for Text { fn wire(&self) -> Wire { Wire { data: self.as_ptr().cast() } } }
+trait Borrow { fn card_name(&self) -> &CStr; }
+impl Borrow for Text { fn card_name(&self) -> &CStr { self.as_c_str() } }
 unsafe extern "C" { safe fn checkOrder(input:*const *const u8, actual:*const *const u8, n:usize); }
 pub fn check(card:&impl Storage, lines:&[Text]) {
-    let input:Vec<_> = lines.iter().map(|s| s.wire().data).collect();
+    let input:Vec<_> = lines.iter().map(|s| s.as_ptr().cast()).collect();
     let order = ordered_names(card, lines).unwrap();
-    checkOrder(input.as_ptr(), order.as_ptr(), order.len());
+    let actual:Vec<_> = order.iter().map(|name| input[name.0]).collect();
+    checkOrder(input.as_ptr(), actual.as_ptr(), actual.len());
 }
 """
     (out / "storage.rs").write_text(storage)

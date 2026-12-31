@@ -589,6 +589,24 @@ pub enum Push {
     Unavailable,
 }
 
+pub(super) fn translated_title(app: &App, id: u16) -> abi::Text {
+    // SAFETY: the application translation table lends static terminated text.
+    unsafe { app.resources.translate_terminated(id) }.text()
+}
+
+/// Called on the input loop. The factory copies both spans before returning.
+#[inline(always)]
+pub(super) fn confirm(app: &App, title: u16, subject: &[u8]) -> Push {
+    let descriptor = Launch {
+        heading: translated_title(app, title),
+        body: abi::Text::from_bytes(subject),
+        // SAFETY: zero selects confirmation with default labels and no interval.
+        ..unsafe { core::mem::zeroed() }
+    };
+    // SAFETY: the descriptor, translation and subject remain live for the call.
+    unsafe { xp_app_dialog_push(&descriptor) }
+}
+
 /// # Safety
 /// Loop only. The descriptor and all of its spans must remain readable until return.
 #[no_mangle]

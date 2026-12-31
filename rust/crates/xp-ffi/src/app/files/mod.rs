@@ -21,8 +21,6 @@ use xp_ui::{
 
 #[cfg(not(feature = "app-test"))]
 pub(super) mod device;
-#[cfg(test)]
-pub(super) mod options;
 pub(in crate::app) mod presentation;
 pub(super) mod storage;
 #[cfg(test)]
@@ -49,23 +47,15 @@ impl Child<'_> {
         let Some(app) = super::app() else {
             return false;
         };
-        let translate = |id| unsafe { app.resources.translate_terminated(id) }.text();
         match self {
             Child::Keyboard { initial, maximum } => keyboard::launch(&keyboard::Launch {
-                title: translate(STR_RENAME),
+                title: dialog::translated_title(app, STR_RENAME),
                 initial: abi::Text::from_bytes(initial),
                 maximum,
                 input_type: 0, // InputType::Text
             }),
             Child::Confirm { subject } => {
-                // XP_DIALOG_CONFIRMATION is zero. All unused fields are scalar
-                // values or empty spans, as in ConfirmationActivity::launch.
-                let descriptor = dialog::Launch {
-                    heading: translate(STR_DELETE_ITEM_CONFIRM),
-                    body: abi::Text::from_bytes(subject),
-                    ..unsafe { mem::zeroed() }
-                };
-                match unsafe { dialog::xp_app_dialog_push(&descriptor) } {
+                match dialog::confirm(app, STR_DELETE_ITEM_CONFIRM, subject) {
                     dialog::Push::Pending => true,
                     dialog::Push::Unavailable => false,
                     dialog::Push::Rejected => {
@@ -106,30 +96,6 @@ pub struct Session<R> {
     completed: Option<presentation::Completed<R>>,
 }
 
-// The host serializes visits. The firmware presenter must guard row access
-// across tasks before enabling this shell on a board.
-#[cfg(test)]
-struct Owned<R, H> {
-    visit: core::cell::RefCell<Box<Session<R>>>,
-    host: H,
-}
-
-#[cfg(test)]
-impl<R, H> Owned<R, H>
-where
-    Self: super::Session + 'static,
-{
-    fn new(visit: Box<Session<R>>, host: H) -> Option<Owner> {
-        // Initialize the separate, checked shell after the visit allocation.
-        unsafe {
-            Owner::session(|out: *mut Self| {
-                (&raw mut (*out).visit).write(core::cell::RefCell::new(visit));
-                (&raw mut (*out).host).write(host);
-            })
-        }
-    }
-}
-
 pub(super) fn split(path: &[u8]) -> (&[u8], &[u8]) {
     match path.iter().rposition(|&c| c == b'/') {
         Some(i) => (&path[..i.max(1)], &path[i + 1..]),
@@ -150,41 +116,45 @@ fn composed(raw: &[u8]) -> Option<Text> {
     ok.then_some(text)
 }
 
+struct PickerAllocationFailed;
+
 impl<R: Copy + Eq> Session<R> {
     /// Keep the separate checked owner allocation after the activity allocation.
     /// The firmware picker aborts only at the first boundary.
     pub fn launch<T>(launch: Launch<'_>, own: impl FnOnce(Box<Self>) -> Option<T>) -> Option<T> {
+        Self::try_launch(launch, own).unwrap_or_else(|PickerAllocationFailed| crate::abort())
+    }
+
+    fn try_launch<T>(
+        launch: Launch<'_>,
+        own: impl FnOnce(Box<Self>) -> Option<T>,
+    ) -> Result<Option<T>, PickerAllocationFailed> {
         let mut directory = Text::default();
         if let Launch::Books(path) = launch {
-            if !matches!(path, b"" | b"/") {
-                directory.assign(path).ok()?;
+            if !matches!(path, b"" | b"/") && directory.assign(path).is_err() {
+                return Ok(None);
             }
         }
         let picker = matches!(launch, Launch::PickFirmware);
-        // Initialize every field without a fallible operation inside allocate.
-        let visit = unsafe {
-            allocate(|p: *mut Self| {
-                p.write(Self {
-                    model: Model::new(State::new(0, picker)),
-                    directory,
-                    rows: Rows::default(),
-                    scratch: None,
-                    pending: None,
-                    prewarmed: None,
-                    commands: Commands::default(),
-                    completed: None,
-                });
-            })
-        };
+        // Inline the factory so the return slot is the allocation, not a
+        // second Session on the input stack.
+        let visit = crate::app::stable_owner::initialized(
+            #[inline(always)]
+            || Self {
+                model: Model::new(State::new(0, picker)),
+                directory,
+                rows: Rows::default(),
+                scratch: None,
+                pending: None,
+                prewarmed: None,
+                commands: Commands::default(),
+                completed: None,
+            },
+        );
         match (visit, launch) {
-            (Some(visit), _) => own(visit),
-            (None, Launch::Books(_)) => None,
-            // Match make_unique on picker allocation failure. Keep the
-            // unwinding host probe observable through catch_unwind.
-            #[cfg(not(feature = "app-test"))]
-            (None, Launch::PickFirmware) => crate::abort(),
-            #[cfg(feature = "app-test")]
-            (None, Launch::PickFirmware) => panic!("firmware picker allocation failed"),
+            (Some(visit), _) => Ok(own(visit)),
+            (None, Launch::Books(_)) => Ok(None),
+            (None, Launch::PickFirmware) => Err(PickerAllocationFailed),
         }
     }
 
@@ -252,28 +222,6 @@ impl<R: Copy + Eq> Session<R> {
             directory: u8::from(self.selected().is_some_and(|s| s.ends_with(b"/"))),
             ..Facts::default()
         }
-    }
-
-    #[cfg(test)]
-    pub fn update(
-        &mut self,
-        input: Input,
-        touch: bool,
-        long_confirm: bool,
-        long_touch: bool,
-        gesture: (i16, i16),
-    ) -> file::Update {
-        let root = self.path() == b"/";
-        Self::update_model(
-            &mut self.model,
-            &self.rows,
-            root,
-            input,
-            touch,
-            long_confirm,
-            long_touch,
-            gesture,
-        )
     }
 
     fn update_model(
@@ -346,23 +294,6 @@ impl<R: Copy + Eq> Session<R> {
             model.changed();
         }
         update
-    }
-
-    #[cfg(test)]
-    pub fn dispatch(
-        &mut self,
-        io: &impl Storage,
-        popup: &mut impl presentation::Popup<R>,
-        effect: Effect,
-    ) -> Option<Route> {
-        match effect.kind {
-            file::OPTIONS => {
-                self.show_options(popup)?;
-                Some(Route::Refresh)
-            }
-            DELETE => self.choose(io, presentation::Action::Delete),
-            _ => self.navigate(io, effect),
-        }
     }
 
     pub fn choose(&mut self, io: &impl Storage, action: presentation::Action) -> Option<Route> {
@@ -457,30 +388,6 @@ impl<R: Copy + Eq> Session<R> {
 
     pub fn failed_push(&mut self) {
         self.pending = None;
-    }
-
-    #[cfg(test)]
-    pub fn returned(&mut self, app: &App, io: &impl Storage, result: ActivityResult) {
-        if let Some(reload) = complete(&mut self.pending, self.scratch.as_deref_mut(), io, result) {
-            let guard = app.render_lock();
-            self.apply(io, reload);
-            drop(guard);
-            app.request(true);
-        }
-    }
-
-    #[cfg(test)]
-    fn dialog_returned(
-        &mut self,
-        io: &impl Storage,
-        result: Option<dialog::Result>,
-    ) -> Option<Reload> {
-        delete(&mut self.pending, self.scratch.as_deref_mut(), io, result)
-    }
-
-    #[cfg(test)]
-    fn keyboard_returned(&mut self, io: &impl Storage, stem: Option<&[u8]>) -> Option<Reload> {
-        rename(&mut self.pending, io, stem)
     }
 
     /// Apply only after acquiring the render lock. The caller requests an

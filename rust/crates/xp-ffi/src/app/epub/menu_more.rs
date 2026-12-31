@@ -184,7 +184,7 @@ impl EpubSession {
             }
             x if x == Action::Auto as u8 => {
                 let labels = [
-                    unsafe { self.resources.translate(ids::STR_STATE_OFF) },
+                    self.resources.label(ids::STR_STATE_OFF).wire(),
                     app_abi::Text::from_bytes(b"1"),
                     app_abi::Text::from_bytes(b"3"),
                     app_abi::Text::from_bytes(b"6"),

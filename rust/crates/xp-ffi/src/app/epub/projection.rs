@@ -304,9 +304,10 @@ impl EpubSession {
         if let Some(hooks) = self.loop_hooks {
             return unsafe { (hooks.threshold)(hooks.context) };
         }
-        let mut input = core::mem::MaybeUninit::uninit();
-        unsafe { self.leaves.input_facts(input.as_mut_ptr()) };
-        let board_touch = unsafe { input.assume_init() }.board_touch;
+        let mut input = super::abi::XpEpubInputFacts::default();
+        // SAFETY: The input owner samples synchronously into this exclusive local.
+        unsafe { self.leaves.input_facts(&mut input) };
+        let board_touch = input.board_touch;
         if board_touch != 0 {
             return 0;
         }

@@ -459,7 +459,35 @@ fn request_update() {
     }
 }
 
+enum Diagnostic {
+    StackAllocationFailed,
+    LoopMaximum { total: u32, activity: u32 },
+    AutoSleep(u32),
+    PowerHeld(u32),
+    ManualRefresh,
+    MissingPop,
+    ToggleLight(bool),
+    SlideSwitch(bool),
+}
+
 impl App {
+    #[inline]
+    fn report(&self, event: Diagnostic) {
+        let (code, first, second) = match event {
+            Diagnostic::StackAllocationFailed => (2, 1, 0),
+            Diagnostic::LoopMaximum { total, activity } => (5, total, activity),
+            Diagnostic::AutoSleep(ms) => (6, ms, 0),
+            Diagnostic::PowerHeld(ms) => (7, ms, 0),
+            Diagnostic::ManualRefresh => (8, 0, 0),
+            Diagnostic::MissingPop => (9, 0, 0),
+            Diagnostic::ToggleLight(on) => (11, u32::from(on), 0),
+            Diagnostic::SlideSwitch(on) => (12, u32::from(on), 0),
+        };
+        // SAFETY: xp_app_init installs the logger for the lifetime of App.
+        // Each event carries only its scalar arguments, with no owner or lock to borrow.
+        unsafe { (self.runtime.diagnostic)(code, first, second) }
+    }
+
     #[inline(never)]
     unsafe fn deliver_child_result(&self, parent: Target, slot: ChildResultSlot) {
         let result = unsafe { slot.take() };
@@ -1499,7 +1527,7 @@ impl Services<Owner> for App {
         self.request(false);
     }
     fn missing_pop(&self) {
-        unsafe { (self.runtime.diagnostic)(9, 0, 0) };
+        self.report(Diagnostic::MissingPop);
     }
     fn stack_allocation_failed(&self) {
         match self.navigation.current() {
@@ -1518,7 +1546,7 @@ impl Services<Owner> for App {
             }) => self.request(false),
             _ => {}
         }
-        unsafe { (self.runtime.diagnostic)(2, 1, 0) };
+        self.report(Diagnostic::StackAllocationFailed);
     }
     #[cfg(all(feature = "display-uc8253", crust_shipping))]
     fn freeze_sleep_background(&self, incoming: Target) {
@@ -1661,6 +1689,7 @@ unsafe extern "C" fn screenshot_info(sink: abi::ScreenshotSink, context: *mut c_
 /// # Safety
 /// Called once before tasks start. Tables and all callbacks remain valid for the
 /// application lifetime; compatibility is aligned writable storage.
+/// The diagnostic sink must accept scalar log events without any caller-owned storage.
 #[no_mangle]
 pub unsafe extern "C" fn xp_app_init(
     platform: *const abi::Platform,

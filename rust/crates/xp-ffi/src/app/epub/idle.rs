@@ -1,5 +1,4 @@
 use super::{abi, EpubSession};
-use core::mem::MaybeUninit;
 use xp_ui::{
     model::BACK,
     reader::{
@@ -26,11 +25,9 @@ impl EpubSession {
         let popup = self.loop_failure_popup();
         let load_popup =
             popup.is_some_and(|popup| unsafe { (self.leaves.popup_active)(popup.as_ptr()) != 0 });
-        let mut input = MaybeUninit::<abi::XpEpubInputFacts>::uninit();
-        unsafe {
-            self.leaves.input_facts(input.as_mut_ptr());
-        }
-        let input = unsafe { input.assume_init() };
+        let mut input = abi::XpEpubInputFacts::default();
+        // SAFETY: The input owner samples synchronously into this exclusive local.
+        unsafe { self.leaves.input_facts(&mut input) };
         let settings = self.settings(false);
         let threshold = self.confirm_threshold_for(input.board_touch, settings.long_menu);
         let sample = self.model(|state| idle::Snapshot {

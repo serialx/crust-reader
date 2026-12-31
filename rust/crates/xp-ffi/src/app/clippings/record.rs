@@ -1,7 +1,8 @@
+#![forbid(unsafe_code)]
+
 extern crate alloc;
 
-use alloc::{alloc::alloc, boxed::Box};
-use core::{alloc::Layout, ptr::NonNull};
+use alloc::boxed::Box;
 
 pub const PER_BLOCK: usize = 16;
 pub const TEXT_MAX: usize = 4096;
@@ -85,19 +86,10 @@ impl<const BLOCKS: usize> Index<BLOCKS> {
             return false;
         }
         while self.capacity < count {
-            let Some(pointer) = NonNull::new(unsafe {
-                alloc(Layout::new::<[Record; PER_BLOCK]>()).cast::<Record>()
-            }) else {
+            let Some(block) = super::record_block() else {
                 return false;
             };
-            // Initialize one record at a time; never put the slab on the task stack.
-            for slot in 0..PER_BLOCK {
-                unsafe {
-                    pointer.as_ptr().add(slot).write(Record::default());
-                }
-            }
-            self.blocks[self.capacity / PER_BLOCK] =
-                Some(unsafe { Box::from_raw(pointer.as_ptr().cast::<[Record; PER_BLOCK]>()) });
+            self.blocks[self.capacity / PER_BLOCK] = Some(block);
             self.capacity += PER_BLOCK;
         }
         true

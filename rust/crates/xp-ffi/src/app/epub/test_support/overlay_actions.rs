@@ -121,7 +121,7 @@ pub unsafe extern "C" fn xp_epub_test_overlay_create_legacy_book(
     guarded.section =
         super::legacy_section::SectionSlot::legacy(seed.section, &legacy_book.section);
     guarded.toolbar = NonNull::new(seed.toolbar).map(super::super::children::ToolbarSlot::Legacy);
-    guarded.overlay_popup = NonNull::new(seed.popup);
+    guarded.slots.overlay_popup.set(NonNull::new(seed.popup));
     owner.overlay_hooks = Some(OverlayHooks {
         context: seed.context,
         home_reset: seed.home_reset,
@@ -226,12 +226,9 @@ pub unsafe extern "C" fn xp_epub_test_overlay_build_more(
     owner.guarded.get_mut().bookmarks = super::bookmarks::seed_count(bookmark_count);
     let built = owner.build_more_actions();
     let guarded = owner.guarded.get_mut();
-    core::ptr::copy_nonoverlapping(
-        guarded.more_actions.as_ptr(),
-        actions,
-        guarded.more_actions.len(),
-    );
-    *count = guarded.more_count;
+    let values = guarded.slots.more_actions.get_mut();
+    core::ptr::copy_nonoverlapping(values.as_ptr(), actions, values.len());
+    *count = guarded.slots.more_count.get();
     guarded.bookmarks.clear();
     u8::from(built)
 }
@@ -261,6 +258,6 @@ pub unsafe extern "C" fn xp_epub_test_overlay_destroy(raw: *mut c_void) {
         section.return_fixture();
     }
     guarded.toolbar = None;
-    guarded.overlay_popup = None;
+    guarded.slots.overlay_popup.set(None);
     drop(owner);
 }

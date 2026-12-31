@@ -89,7 +89,7 @@ impl Labels<'_> {
         let keys = self.rows.keys.get((h / 4) as usize).ok_or(Error::Invalid)?;
         let key = keys.get((h % 4) as usize).ok_or(Error::Invalid)?;
         // Resolve in the current language. Commands retain handles, never text pointers.
-        Ok(unsafe { self.app.translate(*key) })
+        Ok(self.app.translation(*key).text())
     }
 }
 

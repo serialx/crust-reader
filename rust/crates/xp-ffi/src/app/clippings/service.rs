@@ -1,7 +1,7 @@
 extern crate alloc;
 
 use alloc::boxed::Box;
-use core::cell::UnsafeCell;
+use core::cell::Cell;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 #[repr(u8)]
@@ -19,7 +19,7 @@ pub unsafe trait Gate {
 }
 
 pub struct Service<S, G: Gate> {
-    owner: UnsafeCell<Option<Box<S>>>,
+    owner: Cell<Option<Box<S>>>,
     busy: G,
 }
 
@@ -35,10 +35,15 @@ pub struct Operation<'a, S, G: Gate> {
     _lease: Lease<'a, G>,
 }
 
-struct SharedOnDrop<'a, G: Gate>(&'a G);
-impl<G: Gate> Drop for SharedOnDrop<'_, G> {
+struct SharedOnDrop<'a, S, G: Gate> {
+    service: &'a Service<S, G>,
+    owner: Option<Box<S>>,
+}
+impl<S, G: Gate> Drop for SharedOnDrop<'_, S, G> {
     fn drop(&mut self) {
-        self.0.with(|phase| *phase = Phase::Shared);
+        // Restore the same allocation before admitting readers, including on unwind.
+        self.service.owner.set(self.owner.take());
+        self.service.busy.with(|phase| *phase = Phase::Shared);
     }
 }
 
@@ -46,20 +51,27 @@ impl<S, G: Gate> Operation<'_, S, G> {
     /// Caller acquires its render guard before entering this exclusive phase.
     pub fn update<R>(&mut self, action: impl FnOnce(&mut S) -> R) -> R {
         self.service.busy.with(|phase| *phase = Phase::Exclusive);
-        let _shared = SharedOnDrop(&self.service.busy);
-        // The phase transition waits for metadata readers; the lease excludes writers.
-        let owner = unsafe { &mut *self.service.owner.get() }
+        // The transition waited for metadata readers. Only this lease can take the box.
+        let mut guard = SharedOnDrop {
+            service: self.service,
+            owner: self.service.owner.take(),
+        };
+        let owner = guard
+            .owner
             .as_deref_mut()
             .expect("installed clipping owner");
         action(owner)
     }
 
+    fn owner(&self) -> Option<&S> {
+        // SAFETY: our shared lease excludes installation and reset. Taking the box
+        // for update needs a mutable borrow of this operation, excluding this loan.
+        unsafe { &*self.service.owner.as_ptr() }.as_deref()
+    }
+
     /// Physical I/O may run here while metadata readers share the committed owner.
     pub fn read<R>(&self, action: impl FnOnce(&S) -> R) -> R {
-        let owner = unsafe { &*self.service.owner.get() }
-            .as_deref()
-            .expect("installed clipping owner");
-        action(owner)
+        action(self.owner().expect("installed clipping owner"))
     }
 }
 
@@ -69,13 +81,13 @@ impl<S, G: Gate> Service<S, G> {
         let Some(_lease) = self.lease(Phase::Exclusive) else {
             return false;
         };
-        unsafe { *self.owner.get() = None };
+        self.owner.set(None);
         true
     }
 
     pub fn new(busy: G) -> Self {
         Self {
-            owner: UnsafeCell::new(None),
+            owner: Cell::new(None),
             busy,
         }
     }
@@ -94,11 +106,14 @@ impl<S, G: Gate> Service<S, G> {
         let Some(_lease) = self.lease(Phase::Exclusive) else {
             return false;
         };
-        let owner = unsafe { &mut *self.owner.get() };
-        if owner.is_none() {
-            *owner = create();
+        if let Some(owner) = self.owner.take() {
+            self.owner.set(Some(owner));
+            return true;
         }
-        owner.is_some()
+        let owner = create();
+        let installed = owner.is_some();
+        self.owner.set(owner);
+        installed
     }
 
     pub fn with<R>(&self, action: impl FnOnce(&mut S) -> R) -> Option<R> {
@@ -106,12 +121,12 @@ impl<S, G: Gate> Service<S, G> {
     }
 
     pub fn operation(&self) -> Option<Operation<'_, S, G>> {
-        let lease = self.lease(Phase::Shared)?;
-        unsafe { &*self.owner.get() }.as_ref()?;
-        Some(Operation {
+        let operation = Operation {
             service: self,
-            _lease: lease,
-        })
+            _lease: self.lease(Phase::Shared)?,
+        };
+        operation.owner()?;
+        Some(operation)
     }
 
     /// Fixed metadata copies only: no allocation, physical callback or reentry.
@@ -120,7 +135,8 @@ impl<S, G: Gate> Service<S, G> {
             if *phase == Phase::Exclusive {
                 return None;
             }
-            let owner = unsafe { &*self.owner.get() }.as_deref()?;
+            // SAFETY: the gate prevents entry into Exclusive during this callback.
+            let owner = unsafe { &*self.owner.as_ptr() }.as_deref()?;
             Some(action(owner))
         })
     }

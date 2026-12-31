@@ -168,7 +168,10 @@ impl Session for Transfer {
             kind: if self.calibre { 0 } else { abi::FILE_TRANSFER },
             prevent_sleep: running,
             skip_delay: running,
-            ..unsafe { mem::zeroed() }
+            reader: 0,
+            remote_input: 0,
+            exclusive_storage: 0,
+            input_over_page: 0,
         }
     }
     fn enter(&self, _: &App) {

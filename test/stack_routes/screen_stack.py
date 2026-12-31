@@ -1315,7 +1315,7 @@ def check_capture_pins(image):
     check_owner_callbacks(owners, functions)
     for owner in owners:
         if "settings::NativeHost" in owner:
-            check_rust_pin(FFI / "app/settings.rs", settings_footer(owner))
+            check_rust_pin(FFI / "app/scene/list_host.rs", settings_footer(owner))
     for name in (SIMPLE, RESOURCE, VALID, CHROME_RENDER):
         check_rust_pin(FFI / "app/scene/simple.rs", name)
     for name in (FONT_BEGIN, FONT_SEAL):

@@ -76,3 +76,43 @@ impl<'a> Frozen<'a> {
         Ok(unsafe { CStr::from_ptr(p) })
     }
 }
+
+// Only publication constructs Labels, from the current producer or a checked
+// replay source. Reborrow its storage for at most this recording pass.
+#[cfg(all(feature = "display-uc8253", crust_shipping))]
+impl crate::app::scene::list::publication::Labels<'_> {
+    pub(in crate::app) fn digits(&self) -> bool {
+        // SAFETY: The optional preview belongs to this live descriptor.
+        unsafe { self.list().preview.as_ref() }
+            .is_some_and(crate::app::status_preview::Preview::digits)
+    }
+    pub(in crate::app) fn footer(&self) -> [&CStr; 4] {
+        self.list().footer.map(|p| {
+            // SAFETY: The producer supplies all four terminated hints.
+            unsafe { CStr::from_ptr(p) }
+        })
+    }
+    pub(in crate::app) fn caption(&self, index: usize) -> Option<*const core::ffi::c_char> {
+        // SAFETY: A present remap table shares the descriptor's backing.
+        let captions = unsafe { self.list().remap_captions.as_ref() }?;
+        captions.labels.get(index).copied()
+    }
+    pub(in crate::app) fn rows(&self) -> Option<Frozen<'_>> {
+        let list = self.list();
+        if list.count == 0 || list.rows.is_null() {
+            return None;
+        }
+        // SAFETY: prepare stored only the checked prefix of the sealed bank.
+        Some(Frozen(unsafe {
+            core::slice::from_raw_parts(list.rows, usize::from(list.count))
+        }))
+    }
+}
+
+#[cfg(all(feature = "display-uc8253", crust_shipping))]
+impl Frozen<'_> {
+    pub(in crate::app) fn icon_bits(self, index: usize) -> *const u8 {
+        // SAFETY: The static mask table bounds-checks the decoded index.
+        unsafe { crate::app::icons::settings_bits(index) }
+    }
+}

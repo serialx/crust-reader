@@ -231,6 +231,10 @@ def driver(work):
     scene.mkdir(parents=True)
     # The staged paint module sits at crate root, outside crate::app.
     host = (APP / 'scene/list_host.rs').read_text()
+    boundary = 'use super::painter::Canvas;'
+    if host.count(boundary) != 1:
+        raise ValueError('expected one start of native list services')
+    host = host.split(boundary)[0]
     (scene / 'list_host.rs').write_text(host.replace('pub(in crate::app)', 'pub(crate)'))
     shutil.copytree(APP / 'scene/list_host', scene / 'list_host')
     paint = replace(paint, 'match view::prepare(', 'match observed_build(')

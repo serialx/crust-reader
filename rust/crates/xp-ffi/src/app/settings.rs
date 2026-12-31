@@ -6,28 +6,25 @@ pub(super) mod painted;
 #[cfg(not(feature = "app-test"))]
 pub(super) mod section;
 
-use super::{abi, app, App, Owner, StableOwner, Transition};
+use super::{abi, App, Owner, StableOwner, Transition};
 use core::{alloc::Layout as Allocation, ffi::CStr, fmt::Write};
 use xp_core::i18n::ids::*;
 use xp_ui::{
     model::Input,
-    scene::{Command, Rect, Refresh, Scene},
-    settings::{
-        root::{Commands, Host, Log, Memory, Resources},
-        view::Layout,
-    },
+    settings::root::{Commands, Host, Memory},
 };
 extern "C" {
-    fn xp_settings_shell_theme_reload(change: bool);
+    pub(super) fn xp_settings_shell_theme_reload(change: bool);
 }
+
 // Band replay borrows the four labels at offset zero. Only the buffered
 // renderer needs the theme and font metrics after scene construction.
 #[repr(C)]
-struct RemapCaptions {
-    labels: [*const core::ffi::c_char; 4],
-    fonts: [i32; 3],
-    theme: u8,
-    padding: i16,
+pub(super) struct RemapCaptions {
+    pub(super) labels: [*const core::ffi::c_char; 4],
+    pub(super) fonts: [i32; 3],
+    pub(super) theme: u8,
+    pub(super) padding: i16,
 }
 
 // The native receipt holds this descriptor's address until command storage
@@ -43,7 +40,7 @@ pub(in crate::app) struct PaintedList {
     pub count: u16,
     pub section: u8,
     remap_error: u8,
-    remap_captions: *const RemapCaptions,
+    pub(super) remap_captions: *const RemapCaptions,
     #[cfg(feature = "display-uc8253")]
     pub(super) preview: *mut super::status_preview::Preview,
     #[cfg(not(feature = "display-uc8253"))]
@@ -53,36 +50,6 @@ pub(in crate::app) struct PaintedList {
 const _: () = assert!(size_of::<PaintedList>() == 48);
 
 pub(super) struct NativeMemory;
-/// The record of a settings screen lies behind the commands of its picture.
-#[cfg(all(feature = "display-uc8253", crust_shipping))]
-unsafe impl super::scene::shown_list::Record for xp_ui::settings::root::Commands<NativeMemory> {
-    unsafe fn extent(this: *const Self) -> (*const u8, usize) {
-        let bytes = (*this).allocation().size();
-        ((*this).pointer().cast_const().cast(), bytes)
-    }
-}
-unsafe impl Memory for NativeMemory {
-    #[cfg(all(crust_shipping, feature = "display-uc8253"))]
-    fn list_layout(commands: Allocation) -> Allocation {
-        painted::recorded::storage(commands).0
-    }
-    fn allocate(layout: Allocation) -> *mut u8 {
-        assert!(layout.align() <= core::mem::align_of::<usize>());
-        let p = unsafe {
-            (app().expect("settings App").resources.buffer_allocate)(
-                abi::MEMORY_DEFAULT,
-                layout.size(),
-            )
-        };
-        if !p.is_null() {
-            unsafe { p.write_bytes(0, layout.size()) };
-        }
-        p
-    }
-    unsafe fn release(p: *mut u8, _: Allocation) {
-        unsafe { (app().expect("settings App").resources.buffer_release)(abi::MEMORY_DEFAULT, p) };
-    }
-}
 use core::{cell::UnsafeCell, ptr};
 use crust_app::{
     settings::section::Section,
@@ -125,150 +92,15 @@ impl Root for Settings {
 pub(super) struct NativeHost {
     pub(super) app: &'static App,
 }
-fn text(value: &CStr) -> abi::Text {
-    abi::Text::from_terminated(value.to_bytes_with_nul())
-}
 /// The settings root and File Transfer share the oriented list style.
 #[inline(never)]
-pub(super) fn sample_layout(out: &mut Layout) {
+pub(super) fn sample_layout(out: &mut xp_ui::settings::view::Layout) {
     let mut facts = xp_ui::utility::Facts::default();
-    // SAFETY: Both repr(C) outputs are exclusive during this synchronous
-    // sample. The app keeps the renderer and active theme stable for layout.
-    unsafe { crust_platform::settings_metrics(&mut facts, out) };
+    super::scene::list_host::sample(&mut facts, out);
     out.compose_root(&facts);
 }
 
-unsafe impl Host for NativeHost {
-    type Memory = NativeMemory;
-    fn lock(&self) -> impl Drop + '_ {
-        crust_platform::model_lock()
-    }
-    fn translate(&self, id: u16) -> &'static CStr {
-        // SAFETY: The host accepts any translation key and returns a static string.
-        let value = unsafe { self.app.resources.translate(id) };
-        if value.len == 0 {
-            c""
-        } else {
-            // SAFETY: Nonempty translations include a trailing NUL.
-            unsafe { CStr::from_ptr(value.data.cast()) }
-        }
-    }
-    fn layout(&self, out: &mut Layout) {
-        sample_layout(out);
-    }
-    fn width(&self, value: &CStr, font: i32, style: u8) -> i32 {
-        // SAFETY: The host measures the borrowed string synchronously.
-        unsafe { self.app.resources.text_width(text(value), font, style) }
-    }
-    fn height(&self, value: &CStr, font: i32, style: u8, lines: u8, width: i16) -> i32 {
-        // SAFETY: The host wraps the borrowed string before returning.
-        i32::from(unsafe {
-            self.app
-                .resources
-                .wrapped_height(text(value), font, width, style, lines)
-        })
-    }
-    fn line(&self, font: i32) -> i32 {
-        // SAFETY: The current font table stays installed during layout.
-        unsafe { self.app.resources.line_height(font) }
-    }
-    #[cfg(not(all(
-        feature = "display-uc8253",
-        crust_shipping,
-        not(feature = "simple-band-compare")
-    )))]
-    type Painted<'a> = super::scene::Painted<'a>;
-    #[cfg(all(
-        feature = "display-uc8253",
-        crust_shipping,
-        not(feature = "simple-band-compare")
-    ))]
-    type Painted<'a> = super::startup::replay::menu::Painted;
-    #[inline(never)]
-    fn paint<'a>(
-        &self,
-        scene: &'a Scene<'_>,
-        arena: &'a Commands<Self::Memory>,
-        labels: &[&'static CStr; 6],
-        resources: &mut impl Resources,
-    ) -> Option<Self::Painted<'a>> {
-        super::scene::painter::Binding::new(resources).root(self.app, scene, arena, labels)
-    }
-    fn text(&self, command: &Command, clip: Rect, value: &CStr) {
-        // SAFETY: RenderLock covers the target and the text is live through draw.
-        unsafe { self.app.resources.draw_text(command, clip, text(value)) };
-    }
-    fn chrome(&self, command: &Command, clip: Rect, _title: &CStr, icon: u8) {
-        if icon == 0 {
-            // SAFETY: The locked header borrows the title and version synchronously.
-            #[cfg(not(any(test, feature = "app-test", feature = "band-only")))]
-            unsafe {
-                super::header::with_right_label(
-                    command.rect,
-                    text(_title),
-                    text(super::startup::version()),
-                )
-            };
-        } else {
-            // SAFETY: The render lock covers the active plan or writable target.
-            unsafe { super::icons::settings(icon, command.rect, clip, command.paint) };
-        }
-    }
-    // Keep the footer label array off the shared header resource callback stack.
-    #[cfg_attr(feature = "simple-band-compare", inline(never))]
-    fn footer(&self) {
-        let labels = [STR_BACK, STR_SELECT, STR_DIR_UP, STR_DIR_DOWN]
-            .map(|id| abi::TerminatedText::from_cstr(self.translate(id)));
-        // SAFETY: The four static labels and locked target cover the call.
-        unsafe { self.app.resources.draw_footer(&labels) };
-    }
-    fn refresh(&self, refresh: Refresh) {
-        // SAFETY: The caller holds the render lock through refresh.
-        unsafe { (self.app.resources.refresh)(refresh as u8) };
-    }
-    fn request_update(&self) {
-        self.app.request(false);
-    }
-    fn haptic(&self) {
-        unsafe { (self.app.runtime.touch_feedback)(0) };
-    }
-    fn home(&self) {
-        self.app.go_home(0, false);
-    }
-    fn theme_reload(&self) {
-        unsafe { xp_settings_shell_theme_reload(false) };
-    }
-    #[inline(never)]
-    fn log(&self, event: Log) {
-        if matches!(event, Log::Enter | Log::Exit | Log::Scroll(_))
-            && !super::epub::logging::compiled(0)
-        {
-            return;
-        }
-        let mut buffer = LogBuffer {
-            bytes: [0; 80],
-            len: 0,
-        };
-        let (level, tag, message) = match event {
-            Log::Enter => (0, c"ACT", c"Entering activity: SettingsList"),
-            Log::Exit => (0, c"ACT", c"Exiting activity: SettingsList"),
-            Log::Build => (1, c"RUI", c"Cannot build scene in SettingsList"),
-            Log::Paint => (1, c"RUI", c"Invalid scene in SettingsList"),
-            Log::Arena(bytes) => {
-                write!(&mut buffer, "Cannot allocate {bytes} command bytes")
-                    .expect("bounded settings log");
-                (1, c"RUI", buffer.message())
-            }
-            Log::Scroll(delta) => {
-                write!(&mut buffer, "SettingsList swipe delta={delta} count=6")
-                    .expect("bounded settings log");
-                (0, c"LIST", buffer.message())
-            }
-        };
-        unsafe { self.app.epub.log_line(level, text(tag), text(message)) };
-    }
-}
-struct LogBuffer {
+pub(super) struct LogBuffer {
     bytes: [u8; 80],
     len: usize,
 }
@@ -284,10 +116,17 @@ impl Write for LogBuffer {
     }
 }
 impl LogBuffer {
-    fn message(&self) -> &CStr {
+    pub(super) fn new() -> Self {
+        Self {
+            bytes: [0; 80],
+            len: 0,
+        }
+    }
+    pub(super) fn message(&self) -> &CStr {
         CStr::from_bytes_with_nul(&self.bytes[..=self.len]).expect("terminated settings log")
     }
 }
+
 #[inline(never)]
 pub(super) fn create(app: &'static App, section: u8) -> Option<Owner> {
     if section > 6 {

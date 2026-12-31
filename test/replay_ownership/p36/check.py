@@ -45,7 +45,7 @@ UNTYPED = (
 # The types with their own extent, by file. Any other record starts with its source.
 EXTENTS = {
     "scene/shown_list.rs": ["$record", "MaybeUninit<R>", "[Command]", "[Command; N]"],
-    "settings.rs": ["xp_ui::settings::root::Commands<NativeMemory>"],
+    "scene/list_host.rs": ["xp_ui::settings::root::Commands<NativeMemory>"],
 }
 
 # xp_native_source_forget only knows the renderer's own source, which xp_native_replay_publish sets. Each

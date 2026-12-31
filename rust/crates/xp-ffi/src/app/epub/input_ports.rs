@@ -219,3 +219,21 @@ impl XpEpubLeaves {
         }
     }
 }
+
+impl EpubSession {
+    pub(super) fn consume_rejected_input(&self) -> bool {
+        if !self.model(|state| state.scene_gate.needs_input()) {
+            return false;
+        }
+        let mut input = xp_ui::model::Input::default();
+        // SAFETY: The loop samples the installed input owner outside the model
+        // lock. The synchronous call borrows only this initialized output.
+        unsafe { self.leaves.input_snapshot(&mut input) };
+        let (failed, consume) = self.model(|state| state.scene_gate.consume(&input));
+        if failed {
+            self.request_update();
+            self.cancel_rejected_input(&input);
+        }
+        consume
+    }
+}

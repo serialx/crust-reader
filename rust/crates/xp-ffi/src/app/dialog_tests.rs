@@ -43,12 +43,12 @@ unsafe extern "C" fn destroy(p: *mut c_void) {
 pub(super) fn host_dropped() {
     state(|s| s.destroyed += 1);
 }
-extern "C" fn ignored(_: *mut c_void) {}
-extern "C" fn nothing() {}
-extern "C" fn no(_: *mut c_void) -> u8 {
+unsafe extern "C" fn ignored(_: *mut c_void) {}
+unsafe extern "C" fn nothing() {}
+unsafe extern "C" fn no(_: *mut c_void) -> u8 {
     0
 }
-extern "C" fn no_turn(_: *mut c_void, _: u8, _: u8) -> u8 {
+unsafe extern "C" fn no_turn(_: *mut c_void, _: u8, _: u8) -> u8 {
     0
 }
 unsafe extern "C" fn shot(_: *const c_void, _: abi::ScreenshotSink, _: *mut c_void) {
@@ -63,8 +63,8 @@ unsafe extern "C" fn old_result(_: *mut c_void, _: abi::ResultSink, _: *mut c_vo
 unsafe extern "C" fn delivery(_: *mut c_void, _: *const c_void) {
     panic!("native projection")
 }
-extern "C" fn facts(_: *const c_void, _: u8, _: u8) -> abi::LegacyFacts {
-    abi::LegacyFacts::default()
+unsafe extern "C" fn facts(_: *const c_void, _: u8, _: u8) -> abi::LegacyFacts {
+    unsafe { core::mem::zeroed() }
 }
 unsafe extern "C" fn render_lock() -> *mut c_void {
     state(|s| {
@@ -91,13 +91,13 @@ unsafe extern "C" fn model_unlock() {
         s.model = false;
     });
 }
-extern "C" fn before(_: u8) -> u8 {
+unsafe extern "C" fn before(_: u8) -> u8 {
     1
 }
-extern "C" fn frontlight() -> u8 {
+unsafe extern "C" fn frontlight() -> u8 {
     0
 }
-extern "C" fn feedback(_: u8) {}
+unsafe extern "C" fn feedback(_: u8) {}
 pub(super) fn build_app() -> &'static App {
     let legacy = Box::into_raw(Box::new(abi::Legacy {
         create,
@@ -473,7 +473,7 @@ unsafe extern "C" fn snapshot(_: u8, full: u8, _: u8, out: *mut abi::MappedSnaps
         (*out).input = state(|s| s.input)
     };
 }
-extern "C" fn translate(_: u16) -> abi::Text {
+unsafe extern "C" fn translate(_: u16) -> abi::Text {
     abi::Text::from_terminated(b"label\0")
 }
 unsafe extern "C" fn text(_: *const Command, _: Rect, t: abi::Text) {
@@ -481,7 +481,7 @@ unsafe extern "C" fn text(_: *const Command, _: Rect, t: abi::Text) {
         assert_eq!(unsafe { *t.data.add(t.len) }, 0);
     }
 }
-extern "C" fn refresh(_: u8) {}
+unsafe extern "C" fn refresh(_: u8) {}
 unsafe extern "C" fn paint(scene: *const SceneView, p: *const Paint) -> u8 {
     if state(|s| s.paint_fail) {
         return 0;
@@ -537,7 +537,7 @@ fn descriptor(kind: u8) -> dialog::Launch {
         },
     }
 }
-extern "C" fn body_height(_: i32) -> i32 {
+unsafe extern "C" fn body_height(_: i32) -> i32 {
     20
 }
 unsafe extern "C" fn theme(home: *mut abi::Theme, out: *mut xp_ui::utility::Facts) {

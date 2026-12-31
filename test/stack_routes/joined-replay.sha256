@@ -80,7 +80,7 @@ b424fa24811cae48021eb9ffc5b1ad068c008b0ef48ea646dd5d2807aca8655e  rust/crates/xp
 d775184676dab20bfb0ac610a2b3653a6a740eeed2f94f2484537851d78c6b5e  rust/crates/xp-ffi/src/app/epub/recovery.rs
 f21d6f320c19d071c24238adbdae5a646f6fb441443f28a63fc3f280af482c8e  rust/crates/xp-ffi/include/xp_app.h
 68ff0f8a65a7906df8cf8998cf64a60c225d095b178f40c185099e479f26ade3  src/activities/RustAppResources.cpp
-324becb1e3bf354451ed17d36034b58e2f59ee8489bf5717ae1b0b03579c649d  rust/crates/xp-ffi/src/app/abi.rs
+67a5ece5c7570eeb3c1243a4c7335f0f941e481c4545c305b2f93eb5f85027c7  rust/crates/xp-ffi/src/app/abi.rs
 72aa2f554bcf24236081d86c4a11bf2fe7f88d13d8a0e96c2667404eca69d417  rust/crates/xp-ui/src/home/activity.rs
 9f7654239d64cfedbe07ce754319265804e98c93973fc9f67d240891ba7c60aa  rust/crates/xp-ffi/src/app/epub/children/list.rs
 70bbdd2e9c8c6112bae6cceb619b85ca92946b0018a6ba09bd9d79e729a42c77  rust/crates/xp-ffi/src/app/epub/children/end.rs

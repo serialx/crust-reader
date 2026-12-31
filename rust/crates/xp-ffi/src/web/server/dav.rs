@@ -214,7 +214,7 @@ unsafe extern "C" fn content(p: *mut c_void, op: u32, data: *const u8, len: usiz
             }
         }
         2 => c.failed = c.reply.content(&mut c.channel, &c.scratch).is_err(),
-        3 => c.failed = c.content(span).is_err(),
+        3 => c.failed = c.content(span.bytes()).is_err(),
         _ => {}
     }
 }

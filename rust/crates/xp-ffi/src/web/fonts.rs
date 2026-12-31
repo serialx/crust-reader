@@ -465,7 +465,7 @@ impl FontRequest<'_> {
         state.vector = false;
         state.bytes = 0;
         self.release(state);
-        let family = self.r().arg_or(b"family\0", b"")?;
+        let family = self.r().arg_or(c"family", b"")?;
         if !self.install(
             Install::ValidFamily,
             family.ptr(),

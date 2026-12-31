@@ -229,19 +229,22 @@ impl Request<'_> {
     fn memory_error(&self) -> &[u8] {
         unsafe { core::ffi::CStr::from_ptr((self.services.memory_error)(self.ctx)).to_bytes() }
     }
-    fn arg(&self, key: &'static [u8]) -> Result<Option<Text>> {
-        let value = unsafe { (self.services.argument)(self.ctx, key.as_ptr().cast()) };
+    fn arg(&self, key: &'static core::ffi::CStr) -> Result<Option<Text>> {
+        // SAFETY: the live request looks up a terminated key synchronously.
+        let value = unsafe { (self.services.argument)(self.ctx, key.as_ptr()) };
         if value.data.is_null() {
             Ok(None)
         } else {
+            // SAFETY: copy this argument before releasing it or looking up another.
             let text = Text::new(unsafe { value.bytes() });
+            // SAFETY: the copy holds no loan, even when allocation failed.
             unsafe {
                 (self.services.argument)(self.ctx, core::ptr::null());
             }
             text.map(Some)
         }
     }
-    fn arg_or(&self, key: &'static [u8], fallback: &[u8]) -> Result<Text> {
+    fn arg_or(&self, key: &'static core::ffi::CStr, fallback: &[u8]) -> Result<Text> {
         match self.arg(key)? {
             Some(text) => Ok(text),
             None => Text::new(fallback),
@@ -282,8 +285,9 @@ impl Request<'_> {
         unsafe { (self.services.send)(self.ctx, status, mime.as_ptr(), data) }
     }
     #[inline(never)]
-    fn header(&self, key: &'static [u8], value: &[u8]) {
-        unsafe { (self.services.header)(self.ctx, key.as_ptr().cast(), Span::new(value)) }
+    fn header(&self, key: &'static core::ffi::CStr, value: &[u8]) {
+        // SAFETY: the active response copies the terminated key and value now.
+        unsafe { (self.services.header)(self.ctx, key.as_ptr(), Span::new(value)) }
     }
     #[inline(never)]
     fn event(&self, event: Event, a: &[u8], b: &[u8]) {
@@ -369,7 +373,7 @@ impl Request<'_> {
         }
     }
     fn download(&self) -> Result<()> {
-        let Some(path) = self.arg(b"path\0")? else {
+        let Some(path) = self.arg(c"path")? else {
             self.send(400, b"Missing path");
             return Ok(());
         };
@@ -417,7 +421,7 @@ impl Request<'_> {
         disposition.append(name)?;
         disposition.append(b"\"")?;
         self.length(self.file(Io::Size, 0));
-        self.header(b"Content-Disposition\0", disposition.bytes());
+        self.header(c"Content-Disposition", disposition.bytes());
         let mime = if epub(path.bytes()) {
             c"application/epub+zip"
         } else {
@@ -429,7 +433,7 @@ impl Request<'_> {
         Ok(())
     }
     fn mkdir(&self) -> Result<()> {
-        let Some(name) = self.arg(b"name\0")? else {
+        let Some(name) = self.arg(c"name")? else {
             self.send(400, b"Missing folder name");
             return Ok(());
         };
@@ -447,7 +451,7 @@ impl Request<'_> {
             self.send(403, b"Cannot create protected item");
             return Ok(());
         }
-        let mut path = self.arg_or(b"path\0", b"/")?.normalized()?;
+        let mut path = self.arg_or(c"path", b"/")?.normalized()?;
         path.join(name.bytes())?;
         self.event(Event::FolderCreate, path.bytes(), b"");
         if self.fs(Io::Exists, 0, &path) != 0 {
@@ -466,8 +470,8 @@ impl Request<'_> {
         Ok(())
     }
     fn move_file(&self, rename: bool) -> Result<()> {
-        let path = self.arg(b"path\0")?;
-        let other = self.arg(if rename { b"name\0" } else { b"dest\0" })?;
+        let path = self.arg(c"path")?;
+        let other = self.arg(if rename { c"name" } else { c"dest" })?;
         let (Some(path), Some(other)) = (path, other) else {
             self.send(
                 400,
@@ -595,8 +599,8 @@ impl Request<'_> {
         Ok(())
     }
     fn delete(&self) -> Result<()> {
-        let single = self.arg(b"path\0")?;
-        let multiple = self.arg(b"paths\0")?;
+        let single = self.arg(c"path")?;
+        let multiple = self.arg(c"paths")?;
         let mut failures = Text::new(b"")?;
         match (single, multiple) {
             (None, None) => {
@@ -669,7 +673,7 @@ impl Request<'_> {
     // Keep the listing buffers off other routes' stack frames.
     #[inline(never)]
     fn list(&self) -> Result<()> {
-        let path = self.arg_or(b"path\0", b"/")?.normalized()?;
+        let path = self.arg_or(c"path", b"/")?.normalized()?;
         self.length(usize::MAX);
         self.response(200, c"application/json", Some(b""));
         let mut bytes = [0; 1024];
@@ -731,7 +735,7 @@ impl Request<'_> {
             self.send(204, b"");
             return Ok(());
         }
-        let uri = self.arg_or(b"\0", b"")?;
+        let uri = self.arg_or(c"", b"")?;
         let mut body = Text::new(b"404 Not Found\n\nURI: ")?;
         body.append(uri.bytes())?;
         body.append(b"\n")?;
@@ -1074,7 +1078,7 @@ impl Transfer<'_> {
                     self.diagnostic(TransferEvent::UploadUnsafe, name, b"", 0, 0, 0);
                     return Ok(());
                 }
-                let path = self.r.arg(b"path\0")?.ok_or(())?;
+                let path = self.r.arg(c"path")?.ok_or(())?;
                 if !path
                     .bytes()
                     .split(|&b| b == b'/')

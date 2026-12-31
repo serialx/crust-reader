@@ -184,8 +184,8 @@ impl<'a> Context<'a> {
         self.reply
             .send(&mut self.channel, self.minor, status, mime, body);
     }
-    unsafe fn content(&mut self, body: Span) -> wire::Result<()> {
-        self.reply.content(&mut self.channel, body.bytes())
+    fn content(&mut self, body: &[u8]) -> wire::Result<()> {
+        self.reply.content(&mut self.channel, body)
     }
     fn ptr(&mut self) -> *mut c_void {
         ptr::from_mut(self).cast()
@@ -244,7 +244,7 @@ unsafe extern "C" fn header(p: *mut c_void, key: *const c_char, value: Span) {
         .header(CStr::from_ptr(key).to_bytes(), value.bytes())
 }
 unsafe extern "C" fn chunk(p: *mut c_void, data: Span) {
-    let _ = context(p).content(data);
+    let _ = context(p).content(data.bytes());
 }
 unsafe extern "C" fn length(p: *mut c_void, n: usize) {
     context(p).reply.length(n)

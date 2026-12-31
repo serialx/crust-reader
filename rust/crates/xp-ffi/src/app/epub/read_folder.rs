@@ -32,7 +32,7 @@ impl EpubSession {
         unsafe { (self.leaves.path_mkdir)(app_abi::Text::from_terminated(b"/read\0")) };
         let mut destination = Text::default();
         destination.assign_parts(&[b"/read/", filename]).ok()?;
-        if unsafe { (self.resources.path_exists)(destination.wire()) } == 0 {
+        if !self.resources.exists(&destination) {
             return Some(destination);
         }
         let dot = filename
@@ -52,7 +52,7 @@ impl EpubSession {
                     extension,
                 ])
                 .ok()?;
-            let exists = unsafe { (self.resources.path_exists)(destination.wire()) } != 0;
+            let exists = self.resources.exists(&destination);
             if !exists || suffix == 99 {
                 break;
             }

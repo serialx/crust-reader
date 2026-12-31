@@ -11,11 +11,11 @@ struct Storage<'a>(&'a EpubSession);
 impl Storage<'_> {
     fn source(&self, path: &[u8]) -> Option<Text> {
         let mut name = Text::copy(path).ok()?;
-        if unsafe { (self.0.resources.path_exists)(name.wire()) != 0 } {
+        if self.0.resources.exists(&name) {
             return Some(name);
         }
         name.assign_parts(&[path, b".bak"]).ok()?;
-        (unsafe { (self.0.resources.path_exists)(name.wire()) != 0 }).then_some(name)
+        self.0.resources.exists(&name).then_some(name)
     }
 }
 impl persistence::Storage for Storage<'_> {
@@ -24,7 +24,7 @@ impl persistence::Storage for Storage<'_> {
     }
     fn mkdir(&self, path: &[u8]) {
         if let Ok(path) = Text::copy(path) {
-            unsafe { (self.0.leaves.path_mkdir)(path.wire()) };
+            self.0.leaves.make_directory(&path);
         }
     }
     fn read_file<T>(&self, path: &[u8], consume: impl FnOnce(&[u8]) -> T) -> Option<T> {

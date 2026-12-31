@@ -125,7 +125,7 @@ impl EpubSession {
             self.index_shortage(indexing);
             return false;
         };
-        let uncached = unsafe { (self.resources.path_exists)(cache.wire()) } == 0;
+        let uncached = !self.resources.exists(&cache);
         drop(cache);
         if uncached && show_index {
             self.disable_fast_initial_refresh();

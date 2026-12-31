@@ -127,10 +127,8 @@ impl PendingSleep {
         };
         let mut path = Text::copy(self.path.bytes()).ok()?;
         let cache = session_book::find_cache_path(&path, app.epub, app.resources)?;
-        unsafe {
-            if (app.resources.path_exists)(cache.wire()) == 0 {
-                (app.epub.path_mkdir)(cache.wire());
-            }
+        if !app.resources.exists(&cache) {
+            app.epub.make_directory(&cache);
         }
         let book = ReaderBook::load_sync(
             &mut path,

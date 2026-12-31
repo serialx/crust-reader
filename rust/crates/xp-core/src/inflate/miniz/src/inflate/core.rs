@@ -1,4 +1,4 @@
-#![allow(unsafe_code)]
+#![forbid(unsafe_code)]
 // Modified miniz_oxide 0.9.1; see ../../README.md and retained license notices.
 //! Core decompression functionality.
 //!
@@ -889,34 +889,36 @@ pub(super) fn transfer(
             || (out_buf_size_mask == usize::MAX && source_pos < out_pos)
     );
     let end = out_pos + match_len;
-    let bytes = out_slice.as_mut_ptr();
     if source_pos + match_len <= out_slice.len() {
         while end - out_pos >= 3 {
-            // SAFETY: both ranges are checked above; interleaving preserves
-            // matches with distances one and two.
-            unsafe {
-                bytes.add(out_pos).write(bytes.add(source_pos).read());
-                bytes
-                    .add(out_pos + 1)
-                    .write(bytes.add(source_pos + 1).read());
-                bytes
-                    .add(out_pos + 2)
-                    .write(bytes.add(source_pos + 2).read());
-            }
+            // Distances one and two depend on the preceding writes.
+            out_slice[out_pos] = out_slice[source_pos];
+            out_slice[out_pos + 1] = out_slice[source_pos + 1];
+            out_slice[out_pos + 2] = out_slice[source_pos + 2];
             out_pos += 3;
             source_pos += 3;
         }
     }
     while out_pos < end {
-        // SAFETY: the destination is checked above. Ring masks keep the source
-        // in bounds; non-wrapping sources start before the destination and move
-        // at the same rate. Reads precede writes, including overlapping matches.
-        unsafe {
-            bytes.add(out_pos).write(bytes.add(source_pos).read());
-        }
+        out_slice[out_pos] = out_slice[source_pos];
         out_pos += 1;
         source_pos = (source_pos + 1) & out_buf_size_mask;
     }
+}
+
+#[test]
+fn overlapping_matches_read_the_bytes_just_written() {
+    let mut one = *b"a.......";
+    transfer(&mut one, 0, 1, 7, usize::MAX);
+    assert_eq!(&one, b"aaaaaaaa");
+
+    let mut two = *b"ab......";
+    transfer(&mut two, 0, 2, 6, usize::MAX);
+    assert_eq!(&two, b"abababab");
+
+    let mut ring = *b"......ab";
+    transfer(&mut ring, 6, 0, 8, 7);
+    assert_eq!(&ring, b"abababab");
 }
 
 #[inline(always)]

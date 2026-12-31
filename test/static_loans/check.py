@@ -247,6 +247,7 @@ PROOFS = {
         "app/transfer/paint": r"\btr\(|\bbytes\(|translate",
         "app/web_services": ("tr",),
         "app/library_list/session": ("label",),
+        "app/dialog": ("translated_title",),
         "app/catalog/opds": ("tr",),
         "app/catalog/plugins/binding/screen": ("tr",),
     },
@@ -623,7 +624,7 @@ for record in RECORDS.splitlines():
     REVIEWED[key, fingerprint] = category
 
 PROOF_HASHES = {
-    "translation": "4a50130c9a7d2447",
+    "translation": "1417cbd36281494c",
     "opds": "b33ae9a80a987bcb",
     "rows": "46f56815dfc4c0ef",
     "font": "2e57bd3bd32c8e74",

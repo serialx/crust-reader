@@ -256,20 +256,24 @@ mod app {
             pub unsafe fn replay_label(d: &Display, handle: u32) -> *const u8 {
                 d.0.at(handle)
             }
-            /// The mask of a file name, or of its number in Library.
-            pub unsafe fn icon_bits(name: *const u8, size: u16) -> *const u8 {
-                assert_eq!(size, 24);
-                name
-            }
-            pub fn numbered_icon(number: u8, size: u16) -> *const u8 {
-                assert_eq!((number, size), (b'7', 32));
-                b"seven".as_ptr()
-            }
         }
+    }
+    pub fn file_icon(name: &[u8]) -> u8 {
+        assert_eq!(name, b"x.epub");
+        4
     }
     pub mod library_list {
         pub mod session {
             use crate::Table;
+            pub mod browser_widget {
+                pub fn numbered_icon(number: u8, size: u16) -> *const u8 {
+                    match (number, size) {
+                        (4, 24) => b"x.epub".as_ptr(),
+                        (b'7', 32) => b"seven".as_ptr(),
+                        _ => panic!("unexpected icon {number} at size {size}"),
+                    }
+                }
+            }
             pub struct Window(pub Table);
             pub struct HeaderHits {
                 pub published: u32,

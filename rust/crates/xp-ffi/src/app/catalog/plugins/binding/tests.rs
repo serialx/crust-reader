@@ -1,3 +1,5 @@
+#![forbid(unsafe_code)]
+
 use super::*;
 use crate::app::home_test_allocator::quiet;
 use install::Failure;
@@ -12,18 +14,23 @@ use xp_ui::catalog::state::{BROWSING, DOWNLOADING, PLUGINS};
 mod memory;
 mod visit;
 
-type Trace = Rc<RefCell<Vec<usize>>>;
+// File and directory iterators can outlive a move of the card.
+#[derive(Default)]
+struct Trace {
+    reads: RefCell<Vec<usize>>,
+    memory: Cell<bool>,
+}
 struct File {
     raw: Bytes,
     directory: bool,
     short: bool,
     cursor: usize,
     fail: Option<usize>,
-    trace: Trace,
+    trace: Rc<Trace>,
 }
 impl Drop for File {
     fn drop(&mut self) {
-        self.trace.borrow_mut().push(1)
+        self.trace.reads.borrow_mut().push(1)
     }
 }
 impl Reader for File {
@@ -31,7 +38,7 @@ impl Reader for File {
         (!self.directory).then_some(self.raw.len())
     }
     fn read(&mut self, buf: &mut [u8]) -> isize {
-        self.trace.borrow_mut().push(buf.len());
+        self.trace.reads.borrow_mut().push(buf.len());
         if Some(self.cursor) == self.fail {
             return -1;
         }
@@ -56,7 +63,7 @@ struct Card {
     deny: [usize; 2],
     replies: VecDeque<Reply>,
     requests: usize,
-    trace: Trace,
+    trace: Rc<Trace>,
     largest: Option<usize>,
     short: bool,
     fail: Option<usize>,
@@ -68,8 +75,6 @@ struct Card {
     reads: Vec<Bytes>,
     events: usize,
     table: Option<Box<Table>>,
-    // FilesIo::memory, as Device keeps it.
-    memory: Cell<bool>,
     // A missing reply is a failed exchange instead of a test failure.
     lenient: bool,
 }
@@ -86,7 +91,7 @@ fn device_copy(memory: &Cell<bool>, n: usize) -> bool {
 /// openNextFile names, each copied as Directory::next does.
 struct Names {
     names: std::vec::IntoIter<(Bytes, bool)>,
-    memory: *const Cell<bool>,
+    trace: Rc<Trace>,
 }
 impl Iterator for Names {
     type Item = (Bytes, bool);
@@ -95,12 +100,12 @@ impl Iterator for Names {
             let _quiet = quiet();
             self.names.next()?
         };
-        device_copy(unsafe { &*self.memory }, item.0.len()).then_some(item)
+        device_copy(&self.trace.memory, item.0.len()).then_some(item)
     }
 }
 impl Card {
     fn path(&self, p: &[u8]) -> bool {
-        device_copy(&self.memory, p.len() + 1)
+        device_copy(&self.trace.memory, p.len() + 1)
     }
     fn call(&mut self, op: char) -> bool {
         self.ops.push(op);
@@ -127,7 +132,7 @@ impl FilesIo for Card {
             self.reads.push(p.to_vec());
             self.fs.get(p).filter(|s| s.len() <= n).cloned()?
         };
-        device_copy(&self.memory, raw.len()).then_some(raw)
+        device_copy(&self.trace.memory, raw.len()).then_some(raw)
     }
     fn write(&mut self, p: &[u8], value: &[u8]) -> bool {
         if !self.path(p) {
@@ -141,10 +146,10 @@ impl FilesIo for Card {
         true
     }
     fn memory(&self) {
-        self.memory.set(true)
+        self.trace.memory.set(true)
     }
     fn out_of_memory(&self) -> bool {
-        self.memory.get()
+        self.trace.memory.get()
     }
 }
 impl Disk for Card {
@@ -166,7 +171,7 @@ impl Disk for Card {
             .into_iter();
         Some(Names {
             names,
-            memory: &self.memory,
+            trace: self.trace.clone(),
         })
     }
     fn exists(&mut self, p: &[u8]) -> bool {
@@ -175,7 +180,8 @@ impl Disk for Card {
 }
 impl Client for Card {
     fn request(&mut self, r: &Spec, n: usize, file: Option<&[u8]>) -> (i32, Bytes) {
-        if file.is_some_and(|p| !self.path(p)) || !device_copy(&self.memory, r.headers.len()) {
+        if file.is_some_and(|p| !self.path(p)) || !device_copy(&self.trace.memory, r.headers.len())
+        {
             return (-1, vec![]);
         }
         let quiet = quiet();
@@ -195,7 +201,7 @@ impl Client for Card {
         } else {
             drop(quiet);
             // transport::run copies the body out before the release.
-            if !device_copy(&self.memory, reply.data.len()) {
+            if !device_copy(&self.trace.memory, reply.data.len()) {
                 return (-1, vec![]);
             }
             (reply.status, reply.data)
@@ -211,7 +217,7 @@ impl Hal for Card {
         let _quiet = quiet();
         assert!(p == RESPONSE || p.ends_with(b"/README.md"));
         let raw = self.fs.get(p)?;
-        let mut trace = self.trace.borrow_mut();
+        let mut trace = self.trace.reads.borrow_mut();
         assert!(trace.is_empty() || trace.last() == Some(&1));
         trace.push(0);
         Some(File {
@@ -229,7 +235,7 @@ impl Hal for Card {
     fn session(&mut self, reuse: Option<bool>) {
         assert!(reuse.is_none() || self.session.is_none());
         // The physical session constructor returns null on allocation failure.
-        self.session = reuse.filter(|_| device_copy(&self.memory, 1));
+        self.session = reuse.filter(|_| device_copy(&self.trace.memory, 1));
         self.closed = self.session.is_none()
     }
     fn remove(&mut self, p: &[u8]) -> bool {
@@ -275,7 +281,9 @@ impl Hal for Card {
         let Some(longest) = staged.iter().map(Vec::len).max() else {
             return Ok(());
         };
-        if !device_copy(&self.memory, longest + 1) || !device_copy(&self.memory, longest + 1) {
+        if !device_copy(&self.trace.memory, longest + 1)
+            || !device_copy(&self.trace.memory, longest + 1)
+        {
             return Err(0);
         }
         let _quiet = quiet();
@@ -295,7 +303,7 @@ impl Hal for Card {
         self.hidden
     }
     fn install_file(&mut self, r: &RequestBytes, p: &[u8]) -> Result<(), Failure> {
-        if !device_copy(&self.memory, r.spec.headers.len()) {
+        if !device_copy(&self.trace.memory, r.spec.headers.len()) {
             return Err(Failure::File);
         }
         let _quiet = quiet();
@@ -327,7 +335,7 @@ impl Hal for Card {
         self.path(dest);
     }
     fn sanitize(&self, name: &[u8]) -> Bytes {
-        if !device_copy(&self.memory, name.len()) {
+        if !device_copy(&self.trace.memory, name.len()) {
             return Bytes::new();
         }
         let _quiet = quiet();
@@ -337,7 +345,7 @@ impl Hal for Card {
         [b'a'; 32]
     }
     fn reset_memory(&mut self) {
-        self.memory.set(false)
+        self.trace.memory.set(false)
     }
 }
 
@@ -438,7 +446,7 @@ fn updates_then_details_reopen_each_pass_and_keep_bundle_arrays() {
             .count(),
         3
     );
-    assert_eq!(*host.io.trace.borrow(), [0, 1024, 1024, 1].repeat(3));
+    assert_eq!(*host.io.trace.reads.borrow(), [0, 1024, 1024, 1].repeat(3));
     host.io.replies.push_back(Reply {
         status: 200,
         data: b"remote".to_vec(),
@@ -448,7 +456,7 @@ fn updates_then_details_reopen_each_pass_and_keep_bundle_arrays() {
     });
     let details = host.details(0).unwrap();
     assert!(details.found && details.html && details.description == b"remote");
-    assert_eq!(*host.io.trace.borrow(), [0, 1024, 1024, 1].repeat(5));
+    assert_eq!(*host.io.trace.reads.borrow(), [0, 1024, 1024, 1].repeat(5));
     host.io.reply(404, b"");
     assert_eq!(host.details(0).unwrap().description, b"local");
     assert_eq!(host.activate(&mut visit, &mut s, 2), Action::Fetch(2));
@@ -468,7 +476,7 @@ fn compatible_static_window_counts_shown_rows_and_keeps_partial_results() {
     );
     h.fetch(&mut v, &mut s).unwrap();
     assert!(h.more && h.rows[0].row.fields[0] == b"B");
-    assert_eq!(*h.io.trace.borrow(), [0, 1024, 1024, 1].repeat(2));
+    assert_eq!(*h.io.trace.reads.borrow(), [0, 1024, 1024, 1].repeat(2));
     h.doc.as_mut().unwrap().compatibility = Default::default();
     let mut data = br#"{"rows":[{"title":"A"},{"title":"B"}"#.to_vec();
     data.resize(1024, b' ');
@@ -486,7 +494,7 @@ fn xml_history_directory_sort_and_short_read() {
     let body = br#"<r><f u="a"/><f u="Z"><dir/></f><f u="B"/></r>"#;
     h.io.reply(207, body);
     h.fetch(&mut v, &mut s).unwrap();
-    assert_eq!(*h.io.trace.borrow(), [0, 2048, 2048, 1]);
+    assert_eq!(*h.io.trace.reads.borrow(), [0, 2048, 2048, 1]);
     assert!(h.rows[0].directory && h.rows[1].row.fields[0] == b"a");
     s.set_mode(BROWSING);
     assert_eq!(h.count(&v, &s), 3);

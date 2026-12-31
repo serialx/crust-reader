@@ -206,7 +206,7 @@ fn readme_checks_the_heap_floor_and_closes_before_child_delivery() {
     visit.picker(&mut s, &mut host);
     let trace = host.io.trace.clone();
     assert!(!visit.readme(&mut host, 0, |_, _| unreachable!()));
-    assert_eq!(*trace.borrow(), [0, 1]);
+    assert_eq!(*trace.reads.borrow(), [0, 1]);
     host.io.put(path, b"setup");
     for (largest, short, fail, push) in [
         (516, false, None, false),
@@ -214,20 +214,20 @@ fn readme_checks_the_heap_floor_and_closes_before_child_delivery() {
         (517, false, Some(0), false),
         (517, false, None, true),
     ] {
-        trace.borrow_mut().clear();
+        trace.reads.borrow_mut().clear();
         host.io.largest = Some(largest);
         host.io.short = short;
         host.io.fail = fail;
         let mut delivered = false;
         assert!(!visit.readme(&mut host, 0, |_, text| {
-            assert_eq!(*trace.borrow(), [0, 5, 1]);
+            assert_eq!(*trace.reads.borrow(), [0, 5, 1]);
             assert_eq!(text.bytes(), b"setup");
             delivered = true;
             false
         }));
         assert_eq!(delivered, push);
         assert_eq!(
-            trace.borrow().as_slice(),
+            trace.reads.borrow().as_slice(),
             if largest < 517 {
                 &[0, 1][..]
             } else {

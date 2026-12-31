@@ -198,11 +198,11 @@ impl Document {
         io: &mut C,
         previous: Option<i32>,
     ) -> Result<(), i32> {
-        let io = io as *mut C;
+        let raw_io = io as *mut C;
         let path = |s: &[u8]| {
             Ok::<_, i32>(File {
                 name: vars.join(&[s]).ok_or(-1)?,
-                io,
+                io: raw_io,
             })
         };
         let config = path(&self.config_file)?;
@@ -214,7 +214,7 @@ impl Document {
         let mut g = Grant {
             vars,
             doc: self,
-            io,
+            io: raw_io,
             request: None,
             reply: Bytes::new(),
             minted: addr_of_mut!(minted),
@@ -266,7 +266,7 @@ impl Document {
         } else if result.is_err() {
             // A new token whose document could not be allocated: the grant
             // succeeded, but nothing was saved (STR_MEMORY_ERROR).
-            unsafe { (*io).memory() };
+            io.memory();
             Err(previous.unwrap_or(-1))
         } else if g.refused {
             Err(REFUSED)

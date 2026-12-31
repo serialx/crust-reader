@@ -135,12 +135,16 @@ impl Text {
         Ok(())
     }
 
-    pub fn wire(&self) -> abi::Text {
+    pub(crate) fn label(&self) -> Label<'_> {
         if self.bytes.is_empty() {
-            abi::Text::from_terminated(b"\0")
+            Label::new(b"\0")
         } else {
-            abi::Text::from_terminated(&self.bytes)
+            Label::new(&self.bytes)
         }
+    }
+
+    pub fn wire(&self) -> abi::Text {
+        self.label().wire()
     }
 
     pub fn is_empty(&self) -> bool {
@@ -395,6 +399,10 @@ pub(crate) struct Label<'a> {
 }
 
 impl<'a> Label<'a> {
+    pub(crate) fn from_cstr(text: &'a core::ffi::CStr) -> Self {
+        Self::new(text.to_bytes_with_nul())
+    }
+
     pub(crate) fn new(bytes: &'a [u8]) -> Self {
         Self {
             wire: abi::Text::from_terminated(bytes),

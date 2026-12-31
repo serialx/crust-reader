@@ -78,7 +78,7 @@ paired heap.
 | --- | --- | --- |
 | Unit | The worker on the last commit of every firmware unit, against the task parent | Formatting, Rust workspace tests, the [host tests of the unit](#host-tests-of-a-unit), the `default` build with image size and static RAM, the [port gate](../../scripts/rust_ports/README.md), the stack audit with no ceiling raised, the [unit's own X3 cases](#case-selection) with paired heap on each. For a change specific to one board family, also build one profile of that family. A Rust source change needs all eight [feature checks](#feature-checks). Run all [rows proven on the Mac](#rows-proven-on-the-mac) for each family the unit touches. |
 | Join | The worker that puts several finished units on one branch | Builds, [code quality checks](#code-quality), Rust workspace tests, firmware report tests, the whole default host lane, the stack audit, the port gate and the [ratchet step check](../../scripts/rust_ports/README.md#moving-rust-code-between-crates) from the previous confirmed step (`python3 scripts/idiom_ratchet.py step BASE HEAD`). It judges each first-parent merge separately. Compare on the emulator only the screen groups that two or more units touch, plus anything a conflict resolution changed. |
-| Batch | The coordinator's preparation and integration workers once per integration step, on the stacked commits | All unit checks plus [selected boards](hardware-resources.md#flash-size), `device_control`, the [comparison checks when required](#comparison-image) and [step cases](#case-selection) with paired heap. Run `python3 scripts/check_cached_build.py` once per step. Qualify the full set before release or RC. Run the [mutation lane](#code-quality) when a unit of the step changes an owner that it tests or a sensitivity harness, and once before a release or RC. |
+| Batch | The coordinator's preparation and integration workers once per integration step, on the stacked commits | All unit checks plus [selected boards](hardware-resources.md#flash-size), `device_control`, the [comparison checks when required](#comparison-image) and [step cases](#case-selection) with paired heap. Run `python3 scripts/check_cached_build.py` once per step. Qualify the full set before release or RC. Run [mutation tests](#code-quality) whose owner or sensitivity harness changed since the previous confirmed step, plus any with unknown owners. Run the whole lane once before a release or RC. |
 
 A join does not repeat the cases each unit already ran. Start the batch
 tier on the join commit at once. The accepted cost: a fault from the
@@ -194,8 +194,14 @@ build to print the CTest command.
 Report the commit, test count and results. With a coordinator report
 `whole default lane: not run in this unit, run at the join`.
 The join runs the whole default lane once on its last commit. The batch
-tier runs it again only on a different commit. Without a coordinator run
-the whole lane once on your last commit. For the whole lane set
+tier runs it again only on a different commit. Merge every unit of the
+step before the join runs its checks, host-only tool units and document
+units included. If a merge follows that run, the checks of the join run
+again on the new last commit. Only the emulator and heap checks may be
+skipped, and only with the
+[proof for firmware-identical builds](#firmware-identical-builds).
+Without a coordinator run the whole lane once on your last commit.
+For the whole lane set
 `CCACHE_NODIRECT=1` for both the build and CTest as explained on
 [the lane page](../../test/host-test-lanes.md). Report the commit and
 test count. A reader the search missed can fail at the join. The join
@@ -245,10 +251,12 @@ runs stack tests through `stack_routes`. To select them alone use
 `ctest --test-dir build/test -R '^stack_routes$'`.
 
 The default lane excludes the mutation lane
-(`test/run_host_tests.sh mutation build/test`). Run the mutation lane at
-the batch tier when a unit of the step changes an owner tested by a test
-with the label `mutation`, or a sensitivity harness. Run the whole lane
-once before a release or RC. Report the number of its tests.
+(`test/run_host_tests.sh mutation build/test`). At the batch tier run the
+registrations of the lane whose owner or sensitivity harness changed since
+the previous confirmed step: `python3 test/select_mutations.py BASE HEAD`
+prints them, and a registration whose owners it cannot tell is always due.
+Run the whole lane once before a release or RC. Report the registrations
+that ran, their number, and the number that was not due.
 
 CI runs cppcheck on each push to `develop`. Run the command below locally
 when check settings, suppressions or the tool version change, or to

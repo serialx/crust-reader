@@ -4,6 +4,7 @@ import argparse
 import ast
 from bisect import bisect_left
 from collections import defaultdict, deque
+import csv
 from dataclasses import dataclass
 from fnmatch import fnmatch
 import json
@@ -267,6 +268,18 @@ class Readers:
 
     def register(self, test):
         key = "test:" + test.name
+        # These are readers even when a more specific history prefix wins.
+        if test.name == "home_app_owners":
+            # The host crate includes app/mod.rs with its test submodules.
+            for path in self.changed:
+                if path.startswith("rust/crates/xp-ffi/src/app/"):
+                    self.edges[path][key] = "test/home_ui/app_owner/lib.rs:26"
+        if test.name in {"files_border", "settings_border"}:
+            for table in ("scope.tsv", "kernels.tsv"):
+                manifest = Path("test") / test.name / table
+                with manifest.open() as stream:
+                    for line, row in enumerate(csv.DictReader(stream, delimiter="\t"), 2):
+                        self.edges[row["path"]][key] = f"{manifest}:{line}"
         self.edges[test.location][key] = test.location
         self.edges["registration:" + test.name][key] = test.location
         file, line = test.location.rsplit(":", 1)

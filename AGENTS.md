@@ -111,9 +111,12 @@ change specific to one board family, also build one profile of that family.
 Run [the unit's own cases](.agents/rules/testing-debugging.md#case-selection)
 against the parent on X3, with paired heap on each. Use the task card,
 [coverage map](test/ui_screens/coverage.json) and caller review.
-Once per step the join runs the whole default host lane. The batch tier
-runs the step plan on the joined image. Repeat the whole lane at the
-batch tier only if the commit changed.
+The join runs the whole default host lane after merging every unit,
+including host tools and documents. After a later merge rerun the join
+checks on the new last commit. Only emulator and heap checks may be
+skipped, with the [proof for firmware-identical builds](.agents/rules/testing-debugging.md#firmware-identical-builds).
+The batch tier runs the step plan on the joined image. Repeat the whole
+lane at the batch tier only if the commit changed.
 Record what was deferred and why.
 The unit tier ends here. A unit with a coordinator does not build
 device_control or the comparison profile and does not run their gates.
@@ -151,8 +154,10 @@ and run its port gate and stack audit. On each push to `develop`, CI
 builds all ten profiles, runs cppcheck and checks the Linux release
 image against its size and stack limits. Repair failures
 before confirming the next step. Keep the scheduled hardware spot checks.
-Run the mutation lane when a unit of the step changes an owner that it
-tests or a sensitivity harness, and once before each release or RC.
+Run [mutation tests](.agents/rules/testing-debugging.md#code-quality)
+whose owner or sensitivity harness changed since the previous confirmed
+step, plus any with unknown owners. Run the whole lane once before each
+release or RC.
 Compare with the previous confirmed step. Run the guards, core set, lane
 set, all paired cases, the batch card's wanted cases and recorded witnesses.
 For each changed function that no case executes, add a case or name the

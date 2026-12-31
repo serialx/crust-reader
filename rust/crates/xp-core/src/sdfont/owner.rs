@@ -601,7 +601,7 @@ fn unused_services() -> pool::Services {
         diagnostic: None,
     }
 }
-unsafe extern "C" fn unused_free(_: *mut u8, _: bool) {}
+extern "C" fn unused_free(_: *mut u8, _: bool) {}
 impl Drop for FaceOwner<'_> {
     fn drop(&mut self) {
         unsafe {
@@ -637,22 +637,22 @@ impl Drop for FaceOwner<'_> {
         }
     }
 }
-unsafe extern "C" fn open(_: *mut c_void) -> bool {
+extern "C" fn open(_: *mut c_void) -> bool {
     false
 }
-unsafe extern "C" fn close(_: *mut c_void, _: bool) {}
-unsafe extern "C" fn read(_: *mut c_void, _: u32, _: *mut u8, _: usize, _: bool) -> bool {
+extern "C" fn close(_: *mut c_void, _: bool) {}
+extern "C" fn read(_: *mut c_void, _: u32, _: *mut u8, _: usize, _: bool) -> bool {
     false
 }
-unsafe extern "C" fn alloc(_: usize, _: bool) -> *mut u8 {
+extern "C" fn alloc(_: usize, _: bool) -> *mut u8 {
     ptr::null_mut()
 }
-unsafe extern "C" fn heap(_: bool) -> u32 {
+extern "C" fn heap(_: bool) -> u32 {
     0
 }
-unsafe extern "C" fn clock() -> u32 {
+extern "C" fn clock() -> u32 {
     0
 }
-unsafe extern "C" fn corrupt(_: *mut c_void, _: *const crate::font::raw::Glyph, _: u32) {}
+extern "C" fn corrupt(_: *mut c_void, _: *const crate::font::raw::Glyph, _: u32) {}
 
 const _: () = assert!(mem::size_of::<FaceOwner<'_>>() == mem::size_of::<usize>());

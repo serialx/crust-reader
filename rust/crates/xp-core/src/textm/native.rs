@@ -831,17 +831,17 @@ mod tests {
         unsafe { (*out).advance = (cp + u32::from(style) * 7) as _ };
         1
     }
-    unsafe extern "C" fn coverage(_: *mut c_void, _: i32, _: u32, _: u8) -> u8 {
+    extern "C" fn coverage(_: *mut c_void, _: i32, _: u32, _: u8) -> u8 {
         1
     }
-    unsafe extern "C" fn kern(_: *mut c_void, _: i32, left: u32, right: u32, _: u8) -> i8 {
+    extern "C" fn kern(_: *mut c_void, _: i32, left: u32, right: u32, _: u8) -> i8 {
         (left as i8).wrapping_sub(right as i8) % 5
     }
-    unsafe extern "C" fn no_bidi() -> *mut bidi::Workspace {
+    extern "C" fn no_bidi() -> *mut bidi::Workspace {
         ptr::null_mut()
     }
-    unsafe extern "C" fn release() {}
-    unsafe extern "C" fn prewarm(_: *mut c_void, _: i32, _: *const u8, _: usize, _: u8) {}
+    extern "C" fn release() {}
+    extern "C" fn prewarm(_: *mut c_void, _: i32, _: *const u8, _: usize, _: u8) {}
 
     fn provider(data: &mut FontData) -> Provider {
         Provider {
@@ -862,7 +862,7 @@ mod tests {
     #[test]
     fn frozen_sd_miss_keeps_the_original_key_and_borrows_the_replacement() {
         use crate::font::raw::{Glyph as Record, Interval};
-        unsafe extern "C" fn miss(_: *mut c_void, _: u32) -> *const Record {
+        extern "C" fn miss(_: *mut c_void, _: u32) -> *const Record {
             ptr::null()
         }
         let mut data: FontData = unsafe { core::mem::zeroed() };
@@ -923,11 +923,11 @@ mod tests {
             (*out).advance = if id == 2 { 80 } else { 160 };
             1
         }
-        unsafe extern "C" fn companion(_: *mut c_void, _: i32, _: u8) -> i32 {
+        extern "C" fn companion(_: *mut c_void, _: i32, _: u8) -> i32 {
             2
         }
         let mut data: FontData = unsafe { core::mem::zeroed() };
-        unsafe extern "C" fn miss(_: *mut c_void, _: u32) -> *const crate::font::raw::Glyph {
+        extern "C" fn miss(_: *mut c_void, _: u32) -> *const crate::font::raw::Glyph {
             ptr::null()
         }
         data.glyph_miss_handler = Some(miss);

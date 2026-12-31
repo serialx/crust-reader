@@ -92,11 +92,15 @@ fn percent_widths(alphabet: &Alphabet, widths: &mut Vec<i32>) -> Option<()> {
 }
 
 #[inline(never)]
-unsafe fn time_widths(alphabet: &Alphabet, twelve: bool, widths: &mut Vec<i32>) -> Option<()> {
+fn time_widths(alphabet: &Alphabet, twelve: bool, widths: &mut Vec<i32>) -> Option<()> {
+    use crate::hal::clock::xp_hal_clock_format;
+
     for hour in 0..24 {
         for minute in 0..60 {
             let mut s = [0; 9];
-            crate::hal::clock::xp_hal_clock_format(s.as_mut_ptr(), s.len(), twelve, hour, minute);
+            // SAFETY: the formatter writes at most nine bytes including NUL
+            // and does not retain the pointer to this local array.
+            unsafe { xp_hal_clock_format(s.as_mut_ptr(), s.len(), twelve, hour, minute) };
             unique(widths, alphabet.width(&s))?;
         }
     }
@@ -116,7 +120,7 @@ fn measure_title(run: &Run, font: i32, text: &[u8]) -> Option<i32> {
     Some(run.width(font, whole.as_z()))
 }
 
-unsafe fn title_layouts(
+fn title_layouts(
     f: &Facts,
     initial: &Layout,
     alphabet: Option<&Alphabet>,
@@ -328,7 +332,8 @@ impl Prepared {
             }
             if self.bookmark {
                 let x = layout.bookmark();
-                bookmark(s, f, x, layout.text_y);
+                // The prepared bookmark uses the same live status snapshot.
+                bookmark(s, &*f.bookmark.cast::<[u8; 28]>(), x, layout.text_y);
             }
         });
         if !self.titles.is_empty() {

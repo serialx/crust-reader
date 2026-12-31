@@ -1751,7 +1751,7 @@ def qualify(out, prefix, native=False, in_memory=False, locations=None):
         kept_ends.update(kept_routes.chunks(direct, descend, size))
         kept_ends.update(kept_routes.card(direct, physical["roots"], frames))
         kept_routes.check_options()
-        kept_lists, receipts["KeptList"] = kept_routes.owners(functions, (work / "firmware.elf").read_bytes(), kept_ports)
+        kept_lists, receipts["KeptList"] = kept_routes.owners(functions, (work / "firmware.elf").read_bytes(), kept_ports, nm)
         for name, group in kept_lists.items():
             deliver, strip, where = kept_routes.DELIVERY[name]
             bind(owned, name, "PresentationSource.h:")

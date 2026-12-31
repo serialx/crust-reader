@@ -99,8 +99,25 @@ def check_options(root=ROOT):
             and "popups.any(|p| !matches!(p, Entry::Message(..)))" in layers, "Review the options above a kept list")
 
 
-def tables(elf, word):
-    """Addresses of every aligned loaded word with this value."""
+def tries(symbols):
+    """Read-only arrays of bytes embedded by xp-layout/src/hyphen/data.rs, never callback tables."""
+    for line in symbols:
+        match = re.fullmatch(r"([0-9a-f]+) ([0-9a-f]+) r xp_layout::hyphen::data::([A-Z]{2})", line)
+        if match:
+            yield int(match[1], 16), int(match[2], 16), match[3].lower()
+
+
+def trie_word(elf, place, at, data):
+    for base, size, language in data:
+        if base <= place and place + 4 <= base + size:
+            trie = (ROOT / f"rust/crates/xp-layout/data/hyph/{language}.bin").read_bytes()
+            start = at - (place - base)
+            return start >= 0 and place + 4 <= base + len(trie) and elf.startswith(trie, start)
+    return False
+
+
+def tables(elf, word, data=()):
+    """All aligned loaded matches except words proven to be hyphenation bytes."""
     phoff = struct.unpack_from("<I", elf, 28)[0]
     phsize, phnum = struct.unpack_from("<HH", elf, 42)
     found = []
@@ -111,24 +128,26 @@ def tables(elf, word):
             continue
         at = elf.find(needle, offset, offset + filled)
         while at >= 0:
-            if (address + at - offset) % 4 == 0:
-                found.append(address + at - offset)
+            place = address + at - offset
+            if place % 4 == 0 and not trie_word(elf, place, at, data):
+                found.append(place)
             at = elf.find(needle, at + 1, offset + filled)
     return sorted(set(found))
 
 
-def owners(functions, elf, ports):
+def owners(functions, elf, ports, symbols=()):
     """Bind the table of each owner with its replay group, and refuse a new or missing owner."""
     entries = {n for n in functions if n.endswith(SIGNATURE) and "::_FUN" not in n and not n.startswith("OwnedPresentation::")}
     require(not entries, f"Review native owners of a kept screen: {sorted(entries)}")
     names = {int(row["address"], 16): n for n, row in functions.items()}
     # The port gate records every table that Rust gives to the renderer.
     require(ports[PORT] == set(RUST), f"Add the stack route of a Rust kept screen: {sorted(ports[PORT] ^ set(RUST))}")
+    data = list(tries(symbols))
     found = {}
     for name in RUST:
         destroy = name.removesuffix("rows") + "destroy"
         require(destroy in ports[RELEASE], f"Missing release of {name}")
-        places = tables(elf, int(functions[name]["address"], 16))
+        places = tables(elf, int(functions[name]["address"], 16), data)
         words = [_elf_words(elf, at, 2) for at in places]
         require(len(words) == 1 and words[0] and names.get(words[0][1]) == destroy, f"Changed kept screen table of {name}")
         found[name] = dict(address=f"{places[0]:x}", words=words[0])

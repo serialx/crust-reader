@@ -13,7 +13,7 @@ struct Frame<'a> {
     state: &'a State,
 }
 
-unsafe extern "C" fn valid(_: *mut c_void, h: u32, g: u32) -> u8 {
+extern "C" fn valid(_: *mut c_void, h: u32, g: u32) -> u8 {
     u8::from(
         g == 1
             && matches!(

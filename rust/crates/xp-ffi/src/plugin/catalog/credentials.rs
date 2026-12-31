@@ -36,7 +36,7 @@ unsafe extern "C" fn scratch(p: Context, n: usize) -> *mut u8 {
 unsafe extern "C" fn release(p: Context) {
     *p.cast::<Bytes>() = Bytes::new()
 }
-unsafe extern "C" fn denied(_: *const c_void) {}
+extern "C" fn denied(_: *const c_void) {}
 unsafe extern "C" fn append(p: Context, s: *const u8, n: usize) {
     if n != 0 {
         (*p.cast::<Bytes>()).extend_from_slice(core::slice::from_raw_parts(s, n))
@@ -148,7 +148,7 @@ unsafe extern "C" fn send<C: Client>(
     });
     true
 }
-unsafe extern "C" fn close(_: Context, _: *const Response) {}
+extern "C" fn close(_: Context, _: *const Response) {}
 unsafe extern "C" fn finish<C>(p: Context, _: Context) {
     let g = &mut *p.cast::<Grant<'_, '_, C>>();
     g.request = None;
@@ -162,7 +162,7 @@ unsafe extern "C" fn get(p: *mut i32) -> i32 {
     p.write(0);
     0
 }
-unsafe extern "C" fn set(_: i32) -> i32 {
+extern "C" fn set(_: i32) -> i32 {
     0
 }
 

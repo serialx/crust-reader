@@ -225,7 +225,7 @@ struct Capture {
     status_top: Option<i16>,
     previous: u32,
 }
-unsafe extern "C" fn valid(_: *mut c_void, h: u32, g: u32) -> u8 {
+extern "C" fn valid(_: *mut c_void, h: u32, g: u32) -> u8 {
     (g == 1
         && (matches!(h, HEADER | FOOTER)
             || (cv::SUBHEADER..=cv::COMPLETED).contains(&h)

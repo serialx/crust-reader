@@ -791,7 +791,7 @@ pub extern "C" fn xp_ui_plan_clear(plan: &mut Plan, byte: u8) {
     }
 }
 #[no_mangle]
-pub unsafe extern "C" fn xp_ui_plan_shape(
+pub extern "C" fn xp_ui_plan_shape(
     plan: &mut Plan,
     cmd: &Command,
     clip: Clip,
@@ -812,7 +812,7 @@ pub extern "C" fn xp_ui_plan_text_cursor(plan: &Plan) -> u32 {
     (u32::from(plan.last) << 16) | plan.positions.next as u32
 }
 #[no_mangle]
-pub unsafe extern "C" fn xp_ui_plan_bytes(plan: &Plan) -> usize {
+pub extern "C" fn xp_ui_plan_bytes(plan: &Plan) -> usize {
     size_of::<Plan>() + 8 + plan.owned_overhead + usize::from(plan.arena.count) * (PAGE + 8)
 }
 #[no_mangle]

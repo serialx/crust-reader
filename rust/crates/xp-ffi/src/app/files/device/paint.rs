@@ -301,7 +301,7 @@ pub(in crate::app) unsafe fn replay_label(d: &Display, h: u32) -> *const u8 {
         .unwrap_or(ptr::null())
 }
 #[cfg(not(feature = "band-only"))]
-unsafe extern "C" fn valid(_: *mut c_void, _: u32, g: u32) -> u8 {
+extern "C" fn valid(_: *mut c_void, _: u32, g: u32) -> u8 {
     (g == 1) as u8
 }
 struct Target<'a> {

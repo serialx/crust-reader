@@ -260,7 +260,7 @@ impl Labels {
 }
 
 #[no_mangle]
-unsafe extern "C" fn xp_menu_valid(_: Raw, handle: u32, generation: u32) -> bool {
+extern "C" fn xp_menu_valid(_: Raw, handle: u32, generation: u32) -> bool {
     generation == 1 && handle != 0
 }
 #[no_mangle]

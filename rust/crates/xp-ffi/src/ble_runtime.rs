@@ -263,7 +263,7 @@ unsafe fn inconclusive() {
 unsafe fn refused(why: Why) {
     restart_event(RestartEvent::Refused, why);
 }
-unsafe fn heap_inputs(phase: u8, heap: Heap, storage_busy: bool) -> RadioInputs {
+fn heap_inputs(phase: u8, heap: Heap, storage_busy: bool) -> RadioInputs {
     RadioInputs {
         phase,
         location: if FROM_HOME.load(Relaxed) { HOME } else { 0 },

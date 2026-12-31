@@ -463,14 +463,12 @@ impl<R: Resources> Canvas for Renderer<'_, R> {
                         rect: Rect { x, y, w, h },
                         ..Command::default()
                     };
-                    unsafe {
-                        crate::ui_plan::xp_ui_plan_shape(
-                            plan,
-                            &command,
-                            target.clip,
-                            target.orientation,
-                        );
-                    }
+                    crate::ui_plan::xp_ui_plan_shape(
+                        plan,
+                        &command,
+                        target.clip,
+                        target.orientation,
+                    );
                 }
             }
             return;

@@ -558,7 +558,7 @@ pub(super) mod tests {
     static IO_FAILED: AtomicBool = AtomicBool::new(false);
     static METADATA_READS: AtomicU8 = AtomicU8::new(0);
 
-    pub unsafe extern "C" fn library_open() -> *mut c_void {
+    pub extern "C" fn library_open() -> *mut c_void {
         core::ptr::NonNull::<u8>::dangling().as_ptr().cast()
     }
     pub unsafe extern "C" fn library_count(_: *mut c_void, header: *mut u8) -> u64 {
@@ -572,7 +572,7 @@ pub(super) mod tests {
         unsafe { header.cast::<Header>().write_unaligned(h) };
         u64::from(h.size)
     }
-    pub unsafe extern "C" fn library_close(_: *mut c_void, rejection: u8) {
+    pub extern "C" fn library_close(_: *mut c_void, rejection: u8) {
         assert_eq!(rejection, 0);
     }
     pub unsafe extern "C" fn recent_missing(path: abi::Text) -> u8 {

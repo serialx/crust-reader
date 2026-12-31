@@ -73,7 +73,7 @@ fn recorder(labels: &Labels) -> Recorder {
         preview: ptr::null_mut(),
     }
 }
-unsafe extern "C" fn check(_: *mut c_void, h: u32, generation: u32) -> bool {
+extern "C" fn check(_: *mut c_void, h: u32, generation: u32) -> bool {
     generation == 1 && matches!(h, view::LOGO | view::VERSION..=view::SUBTITLE)
 }
 

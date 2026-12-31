@@ -303,7 +303,7 @@ fn buffered(
     }
 }
 
-unsafe extern "C" fn valid(_: *mut c_void, h: u32, generation: u32) -> u8 {
+extern "C" fn valid(_: *mut c_void, h: u32, generation: u32) -> u8 {
     (generation == 1
         && matches!(
             h,

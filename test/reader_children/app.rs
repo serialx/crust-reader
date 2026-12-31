@@ -22,8 +22,13 @@ pub(crate) mod epub;
 pub(crate) mod resources;
 #[path = "../../rust/crates/xp-ffi/src/app/text_fit.rs"]
 mod text_fit;
+#[path = "../../rust/crates/xp-ffi/src/app/qr.rs"]
+pub(crate) mod qr;
+#[path = "../../rust/crates/xp-ffi/src/app/scene/loan.rs"]
+pub(crate) mod loan;
 // Owner fixtures observe commands through their historical paint callback.
 pub(crate) mod scene {
+    pub(crate) use super::loan as painter;
     pub(crate) unsafe fn paint(
         services: &super::abi::Resources,
         scene: *const xp_ui::ffi::SceneView,

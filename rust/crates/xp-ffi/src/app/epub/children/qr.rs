@@ -1,13 +1,21 @@
 #![allow(unsafe_code)]
+// SAFETY(unsafe_code): The render lock guards the frame and raw replay slots.
+// The owner withdraws the record before reuse and on drop.
 use super::{
-    owned::Qr,
+    owned::{Qr, QrFrame},
     physical::{Fonts, Physical},
 };
-use crate::app::abi;
+use crate::app::{
+    abi,
+    resources::Buffer,
+    scene::painter::{Canvas, PaintTarget, Painter},
+};
 use core::ffi::c_void;
-use xp_core::{glyph::GlyphTarget, i18n::ids::STR_BACK};
+use xp_core::{
+    assets,
+    i18n::ids::{STR_BACK, STR_DISPLAY_QR},
+};
 use xp_ui::{
-    ffi::{Paint, SceneView},
     scene::{Arena, Command, Error, Rect, Refresh},
     utility::{self, Texts},
 };
@@ -15,89 +23,37 @@ use xp_ui::{
 struct Drawing<'a> {
     services: &'static abi::Resources,
     physical: &'a Physical,
-    payload: abi::Text,
+    payload: &'a crate::app::resources::Text,
 }
-#[cfg(feature = "app-test")]
-include!("../../../../../../test/qr_encode.rs");
 
 impl Drawing<'_> {
-    // The scene lends its current target exclusively for this synchronous resource.
-    // Band preparation freezes compact modules separately, before transfer.
     #[inline(never)]
-    unsafe fn modules(&self, rect: Rect, target: *const GlyphTarget) {
-        use crate::app::resources::Buffer;
-        use xp_core::{assets, glyph::Surface};
-
-        let Some(text) = (unsafe { self.payload.bytes() }) else {
-            return;
-        };
-        let (payload, version, bytes) = assets::qr_bitmap_plan(text);
-        #[allow(unused_mut)]
+    fn modules(&self, rect: Rect, target: PaintTarget<'_>) {
+        let (payload, version, bytes) = assets::qr_bitmap_plan(self.payload.bytes());
         let mut bitmap = Buffer::allocate(self.services, abi::MEMORY_DEFAULT, bytes);
-        #[cfg(feature = "app-test")]
-        let encoded = self.encode_fixture(payload, version, bitmap.as_ref(), bytes);
-        #[cfg(not(feature = "app-test"))]
-        let encoded = crate::app::qr::fill(self.services, payload, version, bitmap.as_mut(), bytes);
-        if !encoded {
-            return;
+        if let Some(grid) =
+            self.physical
+                .grid(self.services, payload, version, bitmap.as_mut(), bytes)
+        {
+            target.qr(grid, version * 4 + 17, rect);
         }
-        let (Some(bitmap), Some(target)) = (bitmap, unsafe { target.as_ref() }) else {
-            return;
-        };
-        if target.buffer.is_null() || !target.valid() {
-            return;
-        }
-        let modules = unsafe { core::slice::from_raw_parts(bitmap.as_ptr(), bytes) };
-        let buffer =
-            unsafe { core::slice::from_raw_parts_mut(target.buffer, target.buffer_len as usize) };
-        let mut surface = unsafe { Surface::from_validated(target, buffer) };
-        assets::paint_qr(
-            &mut surface,
-            modules,
-            version * 4 + 17,
-            [rect.x.into(), rect.y.into(), rect.w.into(), rect.h.into()],
-        );
+    }
+}
+
+impl Painter for Drawing<'_> {
+    fn valid(&self, handle: u32, generation: u32) -> bool {
+        generation == 1 && matches!(handle, utility::HEADER | utility::FOOTER | utility::QR)
     }
 
-    unsafe extern "C" fn valid(_: *mut c_void, handle: u32, generation: u32) -> u8 {
-        u8::from(
-            generation == 1 && matches!(handle, utility::HEADER | utility::FOOTER | utility::QR),
-        )
-    }
-    unsafe extern "C" fn paint(
-        context: *mut c_void,
-        target: *const GlyphTarget,
-        command: *const Command,
-        clip: Rect,
-    ) {
-        let this = unsafe { &*context.cast::<Self>() };
-        let command = unsafe { &*command };
+    #[inline(always)]
+    fn paint(&mut self, target: PaintTarget<'_>, command: &Command, clip: Rect) {
         match command.resource {
-            utility::HEADER => {
-                #[cfg(not(any(feature = "app-test", feature = "band-only")))]
-                unsafe {
-                    let title = this.services.translate(xp_core::i18n::ids::STR_DISPLAY_QR);
-                    crate::app::header::reader(command.rect, title, false)
-                };
-                #[cfg(feature = "app-test")]
-                this.fixture_header(command.rect)
-            }
+            utility::HEADER => self.physical.qr_header(command.rect, self.services),
             utility::FOOTER => {
-                let empty = abi::Text::from_terminated(b"\0");
-                let labels = [
-                    unsafe { this.services.translate(STR_BACK) },
-                    empty,
-                    empty,
-                    empty,
-                ];
-                #[cfg(feature = "app-test")]
-                this.fixture_footer(clip, &labels);
-                #[cfg(not(feature = "app-test"))]
-                unsafe {
-                    crate::app::hints::paint(this.services, &labels, Some(clip))
-                };
+                self.physical
+                    .qr_footer(self.services, clip, self.services.label(STR_BACK))
             }
-            utility::QR => unsafe { this.modules(command.rect, target) },
+            utility::QR => self.modules(command.rect, target),
             _ => {}
         }
     }
@@ -160,7 +116,7 @@ impl Qr {
         );
         frame.layout = utility::Layout::default();
         sample(&mut frame.layout);
-        let result = unsafe { self.draw(services, physical) };
+        let result = self.draw(frame, services, physical);
         self.model.with(|model| {
             if result.is_err() {
                 model.gate.reject();
@@ -172,20 +128,20 @@ impl Qr {
     }
 
     #[inline(never)]
-    unsafe fn draw(
+    fn draw(
         &self,
+        frame: &mut QrFrame,
         services: &'static abi::Resources,
         physical: &Physical,
     ) -> Result<u16, Error> {
         let snapshot = self.model.with(|model| model.state);
-        let frame = unsafe { &mut *self.frame.get() };
         if !frame.commands.recover(services) {
             return Err(Error::Capacity);
         }
         let mut drawing = Drawing {
             services,
             physical,
-            payload: self.payload.wire(),
+            payload: &self.payload,
         };
         let mut arena = Arena::new(frame.commands.as_mut_slice(), &mut [], &mut [])?;
         let (_, refresh) = utility::view(
@@ -197,24 +153,7 @@ impl Qr {
             Default::default(),
         )?;
         let scene = arena.finish(refresh, 1)?;
-        let view = SceneView {
-            commands: scene.commands.as_ptr(),
-            text: core::ptr::null(),
-            interactions: core::ptr::null(),
-            generation: 1,
-            command_count: scene.commands.len() as u16,
-            text_len: 0,
-            interaction_count: 0,
-            refresh: Refresh::None as u8,
-            reserved: 0,
-        };
-        let paint = Paint {
-            context: (&mut drawing as *mut Drawing<'_>).cast(),
-            clear: None,
-            text: None,
-            resource_valid: Some(Drawing::valid),
-            resource: Some(Drawing::paint),
-        };
+        let count = scene.commands.len() as u16;
         #[cfg(all(
             feature = "display-uc8253",
             crust_shipping,
@@ -225,20 +164,20 @@ impl Qr {
             let storage = &mut frame.layout;
             #[cfg(target_pointer_width = "64")]
             let storage = &mut frame.shown;
-            if unsafe { self.show_recorded(services, storage, &view, refresh, &snapshot) } {
-                return Ok(view.command_count);
+            if unsafe { self.show_recorded(services, storage, &scene, refresh, &snapshot) } {
+                return Ok(count);
             }
         }
-        if unsafe { crate::app::scene::paint(services, &view, &paint) } == 0 {
+        if !Canvas(services).submit(&mut drawing, scene.commands) {
             return Err(Error::Invalid);
         }
         self.publish(services, refresh, &snapshot);
-        Ok(view.command_count)
+        Ok(count)
     }
 
     fn publish(&self, services: &abi::Resources, refresh: Refresh, snapshot: &utility::State) {
         self.model.with(|model| model.state.publish(snapshot));
-        unsafe { (services.refresh)(refresh as u8) };
+        Canvas(services).refresh(refresh);
     }
 
     /// Record the picture and lend it to the panel until the refresh returns. The caller
@@ -254,12 +193,11 @@ impl Qr {
         services: &abi::Resources,
         #[cfg(not(target_pointer_width = "64"))] layout: &mut utility::Layout,
         #[cfg(target_pointer_width = "64")] layout: &mut replay::Storage,
-        view: &SceneView,
+        built: &xp_ui::scene::Scene<'_>,
         refresh: Refresh,
         snapshot: &utility::State,
     ) -> bool {
-        let commands = core::slice::from_raw_parts(view.commands, view.command_count.into());
-        let scene = crate::app::scene::shown_list::scene(commands);
+        let scene = crate::app::scene::shown_list::scene(built.commands);
         let Some(_update) = replay::show(layout, &scene, self.payload.wire()) else {
             return false;
         };
@@ -323,7 +261,6 @@ pub(super) mod replay {
         App,
     };
     use core::ptr;
-    use xp_core::i18n::ids::STR_DISPLAY_QR;
     use xp_ui::scene::{Kind, Scene};
 
     type Raw = *mut c_void;
@@ -352,11 +289,11 @@ pub(super) mod replay {
         publish: Publish::Complete,
     };
 
-    unsafe fn leaf(app: &App, payload: abi::Text, handle: u32) -> Option<Leaf> {
+    fn leaf(app: &App, payload: abi::Text, handle: u32) -> Option<Leaf> {
         Some(match handle {
-            utility::HEADER => {
-                Leaf::Header(Header::titled(app.resources.translate(STR_DISPLAY_QR).data))
-            }
+            utility::HEADER => Leaf::Header(Header::titled(
+                app.resources.label(STR_DISPLAY_QR).wire().data,
+            )),
             utility::FOOTER => Hints::Back.leaf(),
             utility::QR => Leaf::Custom(Custom {
                 draw: xp_qr_leaf,

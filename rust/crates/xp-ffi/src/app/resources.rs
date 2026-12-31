@@ -385,3 +385,46 @@ impl abi::Resources {
         }
     }
 }
+
+/// A terminated byte span tied to the translation table or the owner's buffer.
+/// The wire value alone cannot express this lifetime.
+#[derive(Clone, Copy)]
+pub(crate) struct Label<'a> {
+    wire: abi::Text,
+    loan: core::marker::PhantomData<&'a [u8]>,
+}
+
+impl<'a> Label<'a> {
+    pub(crate) fn new(bytes: &'a [u8]) -> Self {
+        Self {
+            wire: abi::Text::from_terminated(bytes),
+            loan: core::marker::PhantomData,
+        }
+    }
+
+    pub(crate) fn wire(self) -> abi::Text {
+        self.wire
+    }
+
+    pub(crate) fn bytes(self) -> &'a [u8] {
+        // SAFETY: only new and label construct spans. Both retain the source
+        // through 'a. The trailing NUL is outside the published length.
+        unsafe { self.wire.bytes() }.unwrap_or_default()
+    }
+}
+
+impl abi::Resources {
+    pub(crate) fn translation(&self, id: u16) -> abi::TerminatedText {
+        // SAFETY: The platform and the fixture both lend static translations.
+        unsafe { self.translate_terminated(id) }
+    }
+    pub(crate) fn label(&self, id: u16) -> Label<'_> {
+        // SAFETY: the platform and the fixture both lend static translations
+        // (abi::Resources::translate_terminated). Shorten that loan to self.
+        let wire = self.translation(id).text();
+        Label {
+            wire,
+            loan: core::marker::PhantomData,
+        }
+    }
+}

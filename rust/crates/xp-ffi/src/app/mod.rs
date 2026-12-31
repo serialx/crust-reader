@@ -93,7 +93,6 @@ mod popup;
 mod presentation_source;
 #[cfg(feature = "display-uc8253")]
 mod preview_page;
-#[cfg(not(feature = "app-test"))]
 mod qr;
 #[cfg(all(feature = "display-uc8253", crust_shipping, not(feature = "app-test")))]
 mod qr_plan;

@@ -23,7 +23,7 @@ CONFIG = dict(
              "KO and File Transfer", "Device and Mac renderer"},
     # The BLE screen has its own state and was never a Settings member.
     excluded=("rust/crates/xp-ui/src/settings/ble.rs",),
-    kernel_count=12,
+    kernel_count=13,
     ceilings={
         SESSION: (153, 5, 16, 13, 92, 253),
         "broad": (191, 9, 24, 19, 97, 284),

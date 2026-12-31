@@ -20,6 +20,7 @@ struct Record {
     orientation: u8,
     pixels: Vec<u8>,
     bounds: Rect,
+    encoded: Vec<u8>,
 }
 thread_local! { static RECORD: RefCell<Record> = RefCell::default(); }
 unsafe extern "C" fn translate(key: u16) -> abi::Text {
@@ -42,7 +43,13 @@ unsafe extern "C" fn footer(clip: Rect, labels: *const abi::Text) {
     }
     RECORD.with(|r| r.borrow_mut().calls.push("footer"));
 }
-const BLACK: [usize; 5] = [0, 7, 32, 35, 1088];
+fn expected_grid() -> [u8; 137] {
+    let code = xp_core::assets::qr::Version::new(4).unwrap();
+    let mut bits = [0; 137];
+    code.encode(b"owned payload", &mut bits, &mut vec![0; code.scratch()])
+        .unwrap();
+    bits
+}
 unsafe extern "C" fn qr(payload: abi::Text, version: u8, bitmap: *mut u8, bytes: usize) -> bool {
     RECORD.with(|r| {
         let mut r = r.borrow_mut();
@@ -57,10 +64,7 @@ unsafe extern "C" fn qr(payload: abi::Text, version: u8, bitmap: *mut u8, bytes:
         if r.fail_encode {
             return false;
         }
-        bitmap.write_bytes(0, bytes);
-        for bit in BLACK {
-            *bitmap.add(bit / 8) |= 0x80 >> (bit % 8);
-        }
+        r.encoded = core::slice::from_raw_parts(bitmap, bytes).to_vec();
         true
     })
 }
@@ -186,6 +190,12 @@ fn geometry() -> utility::Layout {
         ..Default::default()
     }
 }
+fn render(owner: &Qr) -> Result<u16, xp_ui::scene::Error> {
+    // SAFETY: Each test owns its frame on this thread. The callbacks return
+    // before the next input, draw or destruction of the owner.
+    unsafe { owner.render(services(), &physical(), |out| *out = geometry()) }
+}
+
 #[test]
 fn qr_borrows_moved_payload_and_reuses_only_four_commands() {
     tests::reset(0);
@@ -201,10 +211,7 @@ fn qr_borrows_moved_payload_and_reuses_only_four_commands() {
         }
     });
     for _ in 0..2 {
-        assert_eq!(
-            unsafe { owner.render(services(), &physical(), |out| *out = geometry()) }.unwrap(),
-            4
-        );
+        assert_eq!(render(&owner).unwrap(), 4);
     }
     RECORD.with(|r| {
         assert_eq!(
@@ -218,8 +225,12 @@ fn qr_borrows_moved_payload_and_reuses_only_four_commands() {
         [
             (true, 128),
             (true, 137),
+            (true, 359),
+            (false, 359),
             (false, 137),
             (true, 137),
+            (true, 359),
+            (false, 359),
             (false, 137),
             (false, 128)
         ]
@@ -240,8 +251,8 @@ fn qr_allocation_and_paint_failure_do_not_refresh_or_copy_payload() {
             ..Default::default()
         }
     });
-    assert!(unsafe { owner.render(services(), &physical(), |out| *out = geometry()) }.is_err());
-    assert!(unsafe { owner.render(services(), &physical(), |out| *out = geometry()) }.is_err());
+    assert!(render(&owner).is_err());
+    assert!(render(&owner).is_err());
     RECORD.with(|r| assert!(r.borrow().calls.is_empty()));
     drop(owner);
     assert_eq!(
@@ -266,7 +277,7 @@ fn failed_qr_paint_suppresses_old_release_after_recovery() {
             ..Default::default()
         }
     });
-    assert!(unsafe { owner.render(services(), &physical(), |out| *out = geometry()) }.is_err());
+    assert!(render(&owner).is_err());
     assert!(
         owner
             .input(Input {
@@ -292,7 +303,7 @@ fn failed_qr_paint_suppresses_old_release_after_recovery() {
         ..Default::default()
     });
     RECORD.with(|r| r.borrow_mut().fail = false);
-    assert!(unsafe { owner.render(services(), &physical(), |out| *out = geometry()) }.is_ok());
+    assert!(render(&owner).is_ok());
     assert_eq!(
         owner
             .input(Input {
@@ -332,7 +343,7 @@ fn qr_grid_and_background_match_in_every_orientation() {
                 ..Default::default()
             }
         });
-        unsafe { owner.render(services(), &physical(), |out| *out = geometry()) }.unwrap();
+        render(&owner).unwrap();
         RECORD.with(|r| {
             let r = r.borrow();
             let rect = r.bounds;
@@ -341,7 +352,9 @@ fn qr_grid_and_background_match_in_every_orientation() {
             let left = rect.x + (rect.w - 33 * side) / 2;
             let top = rect.y + (rect.h - 33 * side) / 2;
             let mut expected = vec![0xff; r.pixels.len()];
-            for bit in BLACK {
+            let grid = expected_grid();
+            assert_eq!(r.encoded, grid);
+            for bit in (0..33 * 33).filter(|bit| grid[bit / 8] & (0x80 >> (bit % 8)) != 0) {
                 let x0 = left + (bit % 33) as i16 * side;
                 let y0 = top + (bit / 33) as i16 * side;
                 for y in y0..y0 + side {
@@ -378,7 +391,7 @@ fn bitmap_or_encoder_failure_keeps_the_background_and_refresh() {
                 ..Default::default()
             }
         });
-        unsafe { owner.render(services(), &physical(), |out| *out = geometry()) }.unwrap();
+        render(&owner).unwrap();
         RECORD.with(|r| {
             let r = r.borrow();
             assert!(r.pixels.iter().all(|&byte| byte == 0xff));
@@ -395,7 +408,7 @@ fn bitmap_or_encoder_failure_keeps_the_background_and_refresh() {
         drop(owner);
         let mut events = vec![(true, 128), (true, 137)];
         if fail_encode {
-            events.push((false, 137));
+            events.extend([(true, 359), (false, 359), (false, 137)]);
         }
         events.push((false, 128));
         assert_eq!(tests::allocation_events(), events);

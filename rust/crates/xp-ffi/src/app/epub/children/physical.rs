@@ -2,8 +2,10 @@
 use crate::app::abi;
 #[cfg(feature = "app-test")]
 use core::ffi::c_void;
-#[cfg(feature = "app-test")]
 use xp_ui::scene::Rect;
+#[cfg(feature = "app-test")]
+#[path = "../../../../../../test/qr_encode.rs"]
+mod drawing_fixture;
 use xp_ui::{
     model::Metrics,
     reader_chrome::{
@@ -80,9 +82,10 @@ const _: () = {
     assert!(core::mem::align_of::<Physical>() == core::mem::align_of::<unsafe extern "C" fn()>());
     assert!(core::mem::offset_of!(Physical, list_theme) == 0);
     #[cfg(feature = "app-test")]
-    assert!(core::mem::offset_of!(Physical, header) == pointer);
-    #[cfg(feature = "app-test")]
-    assert!(core::mem::offset_of!(Physical, utility_footer) == 2 * pointer);
+    {
+        assert!(core::mem::offset_of!(Physical, header) == pointer);
+        assert!(core::mem::offset_of!(Physical, utility_footer) == 2 * pointer);
+    }
     assert!(core::mem::offset_of!(Physical, qr) == (1 + 2 * font_fields) * pointer);
     #[cfg(feature = "app-test")]
     assert!(core::mem::offset_of!(Physical, toolbar_icon) == 4 * pointer);
@@ -110,3 +113,48 @@ const _: fn(&Physical) = |p| {
         u32,
     ) = p.prewarm_rows;
 };
+
+#[cfg(not(feature = "app-test"))]
+impl Physical {
+    pub(super) fn delete_key(
+        _leaves: &crate::app::epub::abi::XpEpubLeaves,
+        command: &xp_ui::scene::Command,
+        clip: Rect,
+    ) {
+        // SAFETY: The renderer lends the icon and clip for this command only.
+        unsafe { super::icons::draw(3, command.rect, clip, command.paint) };
+    }
+
+    pub(super) fn qr_header(&self, _rect: Rect, _services: &abi::Resources) {
+        #[cfg(not(feature = "band-only"))]
+        {
+            let title = _services.label(xp_core::i18n::ids::STR_DISPLAY_QR);
+            // SAFETY: The terminated title stays live through the synchronous header draw.
+            unsafe { crate::app::header::reader(_rect, title.wire(), false) };
+        }
+    }
+
+    pub(super) fn qr_footer(
+        &self,
+        services: &abi::Resources,
+        clip: Rect,
+        back: crate::app::resources::Label<'_>,
+    ) {
+        let mut labels = [abi::Text::from_terminated(b"\0"); 4];
+        labels[0] = back.wire();
+        // SAFETY: The four labels outlive this clipped draw.
+        unsafe { crate::app::hints::paint(services, &labels, Some(clip)) };
+    }
+
+    #[inline(always)]
+    pub(super) fn grid<'a>(
+        &self,
+        services: &'static abi::Resources,
+        payload: &[u8],
+        version: u8,
+        bitmap: Option<&'a mut crate::app::resources::Buffer>,
+        bytes: usize,
+    ) -> Option<&'a [u8]> {
+        crate::app::qr::grid(services, payload, version, bitmap, bytes)
+    }
+}

@@ -12,7 +12,7 @@ mod transaction;
 mod host;
 
 use alloc::{alloc::alloc, boxed::Box, vec::Vec};
-use core::{alloc::Layout, ptr::NonNull};
+use core::{alloc::Layout, mem::MaybeUninit, ptr::NonNull};
 use io::{File, Io};
 use record::{Index, Record, PER_BLOCK, TEXT_MAX};
 use transaction::Change;
@@ -59,6 +59,28 @@ fn append(parts: &[&[u8]]) -> Result<Vec<u8>> {
     Ok(out)
 }
 
+// Both the store and its record blocks use the same fallible allocation path.
+fn try_slot<T>() -> Option<Box<MaybeUninit<T>>> {
+    const { assert!(core::mem::size_of::<T>() != 0) };
+    let layout = Layout::new::<MaybeUninit<T>>();
+    // SAFETY: layout is nonzero and describes the complete slot.
+    let slot = NonNull::new(unsafe { alloc(layout) })?;
+    // SAFETY: the global allocator returned a unique block of this layout.
+    // MaybeUninit needs no initialized bytes and Box takes ownership once.
+    Some(unsafe { Box::from_raw(slot.cast().as_ptr()) })
+}
+
+fn record_block() -> Option<Box<[Record; PER_BLOCK]>> {
+    let mut block = try_slot::<[Record; PER_BLOCK]>()?;
+    // Initialize one record at a time without putting the slab on the task stack.
+    let slots: &mut [MaybeUninit<Record>; PER_BLOCK] = block.as_mut().as_mut();
+    for slot in slots {
+        slot.write(Record::default());
+    }
+    // SAFETY: the loop initialized every element of this exact array.
+    Some(unsafe { block.assume_init() })
+}
+
 impl<I: Io, const BLOCKS: usize> Store<I, BLOCKS> {
     fn error(&self, arguments: core::fmt::Arguments<'_>, tail: &[&[u8]]) {
         self.io.log(1, arguments, tail);
@@ -79,11 +101,10 @@ impl<I: Io, const BLOCKS: usize> Store<I, BLOCKS> {
     }
 
     pub fn try_new(io: I) -> Option<Box<Self>> {
-        let pointer = NonNull::new(unsafe { alloc(Layout::new::<Self>()).cast::<Self>() })?;
-        // No fallible step after allocation; initialize the header directly in its allocation.
-        unsafe {
-            let p = pointer.as_ptr();
-            p.write(Self {
+        let slot = try_slot()?;
+        Some(Box::write(
+            slot,
+            Self {
                 io,
                 index: Index::new(),
                 count: 0,
@@ -93,9 +114,8 @@ impl<I: Io, const BLOCKS: usize> Store<I, BLOCKS> {
                 title: Vec::new(),
                 author: Vec::new(),
                 path: Vec::new(),
-            });
-            Some(Box::from_raw(p))
-        }
+            },
+        ))
     }
 
     pub fn count(&self) -> usize {

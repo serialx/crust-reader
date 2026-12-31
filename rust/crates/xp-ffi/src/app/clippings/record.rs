@@ -2,7 +2,7 @@
 
 extern crate alloc;
 
-use alloc::{boxed::Box, vec::Vec};
+use alloc::boxed::Box;
 
 pub const PER_BLOCK: usize = 16;
 pub const TEXT_MAX: usize = 4096;
@@ -86,13 +86,7 @@ impl<const BLOCKS: usize> Index<BLOCKS> {
             return false;
         }
         while self.capacity < count {
-            // Reserve one exact slab and initialize each record in it off the task stack.
-            let mut records = Vec::new();
-            if records.try_reserve_exact(PER_BLOCK).is_err() {
-                return false;
-            }
-            records.resize_with(PER_BLOCK, Record::default);
-            let Ok(block) = records.try_into() else {
+            let Some(block) = super::record_block() else {
                 return false;
             };
             self.blocks[self.capacity / PER_BLOCK] = Some(block);

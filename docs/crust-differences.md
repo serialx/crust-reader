@@ -409,9 +409,9 @@ for them. In each case, 2.1.0-crust.10 now follows CrossPoint 2.1.0.
 
 ## CrossPoint repairs after 2.1.0
 
-CrossPoint made these repairs after 2.1.0. Crust includes them after
-`2.1.0-crust.10`. In these cases Crust follows the later CrossPoint
-behavior instead of CrossPoint 2.1.0.
+CrossPoint made these repairs after 2.1.0. The first Crust release
+to include them is `2.1.0-crust.11`. In these cases Crust follows the
+later CrossPoint behaviour.
 
 - **Automatic page turn.** The reader stays awake while pages turn
   automatically. The sleep timer starts again when turning stops, even
@@ -845,6 +845,44 @@ a received packet at the time of the reading (412 to 5,864 bytes). We
 also found the packet at other times in 2.1.0-crust.9. None of the 9,540
 memory checks on each build reported a corrupt memory pool.
 
+### 2.1.0-crust.11 against 2.1.0-crust.10 in the X3 emulator
+
+We compared test builds of 2.1.0-crust.10 and the 2.1.0-crust.11 candidate.
+We counted the first run of each case on each build.
+
+On the X3, both the pictures and the entire sequence sent to the display
+matched in **2,559 of 2,576 cases**. Of 6,794 pictures, 6,773 matched
+exactly. Each build sent 713,350 display records and made 40,812
+refreshes. Of the records, 713,184 matched at the same position.
+
+In the X4 emulator, both the pictures and the display sequence matched
+in **226 of 228 cases**. Of 942 pictures, 936 matched exactly. Each
+build sent 197,944 display records and made 3,662 refreshes. Of the
+records, 197,878 matched at the same position.
+
+The pictures or the display sequence differed in 19 cases.
+
+| What differed | X3 cases | X4 cases | Total |
+|---|---:|---:|---:|
+| The two **Time Zone** labels for Los Angeles and Phoenix / Vancouver | 14 | 2 | 16 |
+| The port number of the test server shown on screen | 3 | 0 | 3 |
+
+When we repeated the three tests with the same port number, the
+pictures and the entire display sequence matched.
+
+In two other cases, one EPUB and one XTC book, 2.1.0-crust.10 replaced
+a saved reading position it could not read. The candidate kept the file
+in both cases. In 70 cases the candidate made extra directory reads
+before saving a position. The writes in those cases matched.
+
+Clock readings, file times and screenshot names could vary between
+runs of the same build. The timing of network traffic also affected
+how much memory was free when we measured it.
+
+In the X3 emulator, the time from **Confirm** to the first complete
+refresh in Files rose by 27 ms for a folder of 1,000 empty files and
+83 ms for 3,000 (median of three runs per build and folder).
+
 ### Step 53 in the X3 emulator
 
 On 27 December 2026 we compared the step 53 release build
@@ -917,6 +955,21 @@ If a task asks to change the same part of the application’s state twice
 before it finishes the first change, the firmware now stops and restarts.
 It normally shows **System Crash**. Before, the result was undefined.
 We know of no way for a person to trigger this.
+
+### X3 and X4 image size for 2.1.0-crust.11
+
+Built on a Mac, the X3/X4 release image for 2.1.0-crust.11 takes
+**5,159,904 bytes**, up 1,248 bytes from 5,158,656 for
+2.1.0-crust.10. The Rust part grew by 1,414 bytes and the rest of the
+image shrank by 166 bytes. Static RAM use rose from 65,652 to 65,676
+bytes. The extra 24 bytes let the reader keep a separate record for
+each paired Bluetooth remote.
+
+### Idle work in the X3 emulator
+
+In development builds tested at step 72 in the X3 emulator, the idle
+reader went from 3,532,354 to 2,857,770 instructions per second of
+emulated time, a drop of 19.1%.
 
 ### First layout and drawing
 

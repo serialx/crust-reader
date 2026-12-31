@@ -46,62 +46,61 @@ Crust lacks the release key for LCP-protected books. If you need LCP, use an off
 
 See the [list of differences](docs/crust-differences.md) for details, measurements and known gaps.
 
-## What changes in 2.1.0-crust.10
+## What changes in 2.1.0-crust.11
 
-- **Transparent sleep in the Library.** You can now see the Library
-  behind the picture, even with a menu font from the SD card. For a new
-  PNG, Crust saves the same
-  [copy on the SD card](docs/crust-differences.md#transparent-sleep-with-wi-fi-on)
-  as on other screens, in `/.crosspoint/sleep_<number>.ovl`.
-- **Transparent sleep in a book.** With a menu font from the SD card,
-  the reader menu and lists now stay visible behind the picture.
-  You can also see **Text Settings** through the picture in
-  **Transparent** mode and, for a book without a cover, in
-  **Cover + Transparent** mode.
-  For a new PNG in **Transparent** mode,
-  **Text Settings** now saves the same copy as the Library.
-- [**Bookmarks and Clippings**](docs/crust-differences.md#fixes-in-210-crust10).
-  With a menu font from the SD card, the first long press on **Confirm**
-  could open nothing in 2.1.0-crust.9. It now opens the pop-up. In our
-  tests, **Power + Down** also saved a screenshot on the first visit to
-  either list.
-- **Dictionary.** When you go back to the book after looking up words,
-  the cursor rests on one word and the button says **Select** again.
-- **Reader errors.** The X3 and X4 now show **Back** on “Failed to
-  index - invalid book” and “Bluetooth still busy. Reopen the book”,
-  as in CrossPoint 2.1.0.
-- [**Button labels**](docs/crust-differences.md#fixes-in-210-crust10)
-  stay visible in landscape. On an empty Home screen in the RoundedRaff
-  theme, the battery and clock now appear when enabled. Both follow
-  CrossPoint 2.1.0.
-- **Confirmation boxes**, the options in Plugin Hub and updates, and the
-  keys in **Go to %** fit inside the screen in all four orientations.
-- **Fonts from the SD card.** The status preview now shows the letters
-  in “AM” and “PM” when the menu font has them. If your reading font
-  has a table for shaping letters, Crust may lay out a saved
-  chapter once more when you open it. It then reuses the new layout.
-- **Font downloads.** During a download, Crust redraws the progress bar
-  at most once every five seconds.
-- **Calibre on the X4 with a UC8279 panel.** During a transfer, Crust
-  refreshes only the status area when the rest of the screen is unchanged.
-  The X4 Pro and X4 Classic still refresh the whole screen.
-- **Opening pictures on the X3.** The [picture viewer](docs/crust-differences.md#opening-pictures-on-the-x3-in-210-crust10)
-  opened a 128 × 96 BMP 52 ms faster and a PNG of the same size 18 ms
-  faster in a test on one X3 during development. CrossPoint 2.1.0 was
-  still faster in that test.
-- **X3/X4 release image.** [Built on a Mac](docs/crust-differences.md#x3-and-x4-image-size-for-210-crust10),
-  it takes 5,158,656 bytes, up from 5,147,696 in 2.1.0-crust.9.
-  CrossPoint 2.1.0 takes 5,446,960 bytes. Static RAM use is unchanged
-  from 2.1.0-crust.9.
+CrossPoint made [these eleven repairs](docs/crust-differences.md#crosspoint-repairs-after-210)
+after 2.1.0, and in these cases Crust follows the later CrossPoint
+behaviour.
+
+- **Automatic page turn.** The reader stays awake while pages turn
+  automatically. The sleep timer starts again when turning stops, even if
+  the reader gets stuck loading the rest of a chapter.
+- **Wi-Fi scan.** If the radio refuses a scan just after a failed
+  connection, Crust tries again up to three times. Scanning can take
+  about two seconds longer.
+- **Wi-Fi connection.** On each visit to Wi-Fi, the first saved network
+  gets 15 seconds to connect. Later automatic attempts get seven seconds
+  each. Manual connections still get 15 seconds.
+- **End-of-book menu.** While the next-book menu is open, a short press
+  of **Power** assigned to **Footnotes** or **Create clipping** leaves
+  the menu in control.
+- **SD fonts.** The font converter’s `cjk` preset now includes U+3200
+  through U+32FF. Convert the font again to include characters such as ㈱,
+  ㉑ and ㋐ if the original font has them.
+- **Manage Fonts.** On readers that support TTF fonts, a TTF family with
+  the same name as a downloadable font appears as installed and is
+  skipped during updates. Crust asks before deleting a family folder and
+  leaves loose files alone. After a failed deletion, **Retry** reloads
+  the list.
+- **System folders.** The web file manager, WebDAV and the Library ignore
+  letter case when checking `XTCache` and `System Volume Information`.
+  The file manager also checks the name without leading spaces or
+  trailing spaces and dots. Books in those folders disappear from the
+  Library on its next scan.
+- **Browser uploads.** If the browser refuses to open a WebSocket, the
+  Files page retries the upload over HTTP and uses HTTP for the rest of
+  the batch. You can cancel the retry.
+- **Reading position.** When Crust opens an EPUB, text, Markdown or XTC
+  book and cannot read the saved position, it keeps the existing file
+  until you move and the new position saves successfully.
+- **Time zones.** Vancouver now appears with Phoenix at fixed UTC−7. An
+  earlier **Los Angeles / Vancouver** selection still follows Los Angeles
+  daylight saving time. Choose **Phoenix / Vancouver** for fixed UTC−7.
+- **Bluetooth.** Pairing another remote no longer erases the first
+  remote’s keys. If a remote already lost its keys, pair it again.
+- **X3/X4 release image.** [Built on a Mac](docs/crust-differences.md#x3-and-x4-image-size-for-210-crust11),
+  it takes 5,159,904 bytes, up from 5,158,656 in 2.1.0-crust.10.
+  CrossPoint 2.1.0 takes 5,446,960 bytes. Static RAM use rose from 65,652
+  to 65,676 bytes.
 
 ## Measurements so far
 
-In the [X3 emulator comparison with 2.1.0-crust.9](docs/crust-differences.md#210-crust10-against-210-crust9-in-the-x3-emulator),
-the 2.1.0-crust.10 candidate matched both the pictures and the entire
-sequence sent to the display in 1,824 cases out of 2,544 compared.
-In the other 720 cases, every difference in the pictures or display
-sequence came from a change listed above. Of the 6,650 pictures taken,
-5,994 matched exactly.
+In the [X3 emulator comparison with 2.1.0-crust.10](docs/crust-differences.md#210-crust11-against-210-crust10-in-the-x3-emulator),
+the 2.1.0-crust.11 candidate matched both the pictures and the entire
+sequence sent to the display in 2,559 of 2,576 cases. Of the 6,794
+pictures taken, 6,773 matched exactly. The **Time Zone** labels changed
+in 14 cases. In the other three cases that differed, the screen showed
+a different port number for the test server.
 
 In the [step 53 X3 emulator tests](docs/crust-differences.md#step-53-in-the-x3-emulator),
 a gray XTC page that needed resizing took longer to turn in Crust than
@@ -178,6 +177,27 @@ The readings were the same on all three starts at each screen.
 
 In both cases the heap held 259,560 bytes and the largest free block
 was 114,676 bytes. We did not test the X4 on hardware.
+
+### X3 device tests with 2.1.0-crust.11
+
+On the same Xteink X3 we compared two development builds with serial
+control, one of 2.1.0-crust.10 and one of step 79, just before the
+version change. With the built-in menu font we opened the Library,
+Files, EPUB and XTC books, a text file and a picture. In three runs
+of 53 stops, 143 of 159 screenshots matched exactly. The other 16
+differed only in the battery and charging area.
+
+In Files, opening a folder of 1,000 empty files took 1,086 ms on
+2.1.0-crust.10 and 1,075 ms on step 79, from **Confirm** to the end
+of the refresh. We took the median of three runs of three visits each.
+One of the nine refresh times on step 79 was missing from the log.
+
+On step 79 the reader copied four font tables for a book with Indic
+text to internal flash and verified all four. We saw joined letters
+on the first page. We did not check every letter.
+
+These results are for development builds. We did not test deep sleep,
+a real wake or an X4.
 
 ### Earlier X3 device tests
 

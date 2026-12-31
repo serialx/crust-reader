@@ -1,7 +1,5 @@
 // SAFETY(unsafe_code): Home owns the native index handle from open through close.
 use super::super::{abi, home_library, home_platform};
-#[cfg(feature = "app-test")]
-use crate::library::builder::{self, Stats};
 use core::{ffi::c_void, ptr::NonNull};
 use xp_core::library::format::Header;
 
@@ -45,7 +43,7 @@ impl Drop for IndexFile {
 pub extern "C" fn xp_test_home_library_build(
     _setup: abi::LibraryRebuild,
     metadata: u8,
-    stats: &mut Stats,
+    stats: &mut crate::library::builder::Stats,
 ) -> u8 {
-    u8::from(builder::rebuild(b"/\0", stats, metadata != 0))
+    crate::library::builder::rebuild(b"/\0", stats, metadata != 0).into()
 }

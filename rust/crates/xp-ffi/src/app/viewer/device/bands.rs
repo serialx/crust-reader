@@ -4,7 +4,7 @@ use application::{
     popup::{over_bands, Place},
 };
 use composed::Composed;
-use core::mem;
+use core::{cell::Cell, mem};
 
 type Use = list::Use;
 type ReplayFn = list::Replay;
@@ -48,17 +48,23 @@ enum Base {
 }
 
 #[repr(C)]
-pub(super) struct Record {
-    // `remember` writes the labels while a synchronous replay borrows the record.
-    labels: UnsafeCell<ActionLabels>,
+#[derive(Clone, Copy)]
+struct ReplayImage {
     path: abi::Text,
     base: Base,
-    generation: u32,
-    diagnostic: u16,
-    hints: u8,
-    pub(super) selection: u8,
-    pub(super) loading: bool,
-    pending: bool,
+}
+
+#[repr(C)]
+pub(super) struct Record {
+    // Replay can synchronously remember labels. Never borrow the whole record mutably.
+    labels: Cell<ActionLabels>,
+    image: Cell<ReplayImage>,
+    generation: Cell<u32>,
+    diagnostic: Cell<u16>,
+    hints: Cell<u8>,
+    pub(super) selection: Cell<u8>,
+    pub(super) loading: Cell<bool>,
+    pending: Cell<bool>,
     // Keeps the former heap block of the viewer, so fixed heap marks do not move.
     _reserved: [MaybeUninit<u32>; 3],
 }
@@ -76,15 +82,17 @@ use super::diagnostic::confirmation;
 impl Record {
     pub(super) unsafe fn init(out: *mut Self) {
         out.write(Self {
-            labels: UnsafeCell::new(CLEAR),
-            path: abi::Text::from_bytes(b""),
-            base: Base::White,
-            generation: 0,
-            diagnostic: 0,
-            hints: 0,
-            selection: 255,
-            loading: false,
-            pending: false,
+            labels: Cell::new(CLEAR),
+            image: Cell::new(ReplayImage {
+                path: abi::Text::from_bytes(b""),
+                base: Base::White,
+            }),
+            generation: Cell::new(0),
+            diagnostic: Cell::new(0),
+            hints: Cell::new(0),
+            selection: Cell::new(255),
+            loading: Cell::new(false),
+            pending: Cell::new(false),
             _reserved: [MaybeUninit::uninit(); 3],
         });
     }
@@ -103,13 +111,17 @@ impl Record {
             repeat,
         };
         let r = &*p.cast::<Self>();
-        if r.base == Base::Uncommitted {
+        let image = r.image.get();
+        if image.base == Base::Uncommitted {
             return false;
         }
-        if matches!(r.base, Base::Confirmation | Base::White) {
-            let mut underlay =
-                Underlay::new(r.path.bytes().unwrap_or_default(), r.base, r.selection);
-            if r.loading {
+        if matches!(image.base, Base::Confirmation | Base::White) {
+            let mut underlay = Underlay::new(
+                image.path.bytes().unwrap_or_default(),
+                image.base,
+                r.selection.get(),
+            );
+            if r.loading.get() {
                 underlay.popups[0] = Popup {
                     message: tr(STR_LOADING_POPUP).data,
                     progress: i16::MIN,
@@ -122,13 +134,13 @@ impl Record {
             owner: p,
             root: Self::replay,
             page: Self::bare,
-            labels: *r.labels.get(),
+            labels: r.labels.get(),
             remember: Self::remember,
         };
         replay_labels(&source, use_rows, context, detached, repeat)
     }
     unsafe fn remember(p: Raw, labels: &ActionLabels) -> bool {
-        (*p.cast::<Self>()).labels.get().write(*labels);
+        (*p.cast::<Self>()).labels.set(*labels);
         true
     }
     unsafe extern "C" fn bare(
@@ -139,19 +151,20 @@ impl Record {
         repeat: bool,
     ) -> bool {
         let r = &*p.cast::<Self>();
+        let image = r.image.get();
         let loan = Loan {
             use_rows,
             context,
             detached,
             repeat,
         };
-        if r.base == Base::Diagnostic {
-            return diagnostic::paint(r.diagnostic, r.hints, loan);
+        if image.base == Base::Diagnostic {
+            return diagnostic::paint(r.diagnostic.get(), r.hints.get(), loan);
         }
-        let Ok(mut page) = load(r.path.bytes().unwrap_or_default(), false) else {
+        let Ok(mut page) = load(image.path.bytes().unwrap_or_default(), false) else {
             return false;
         };
-        if page.generation() != r.generation || !page.hints(r.hints, true) {
+        if page.generation() != r.generation.get() || !page.hints(r.hints.get(), true) {
             return false;
         }
         rows::image(page.pixels, loan.use_rows, loan.context, loan.detached)
@@ -360,14 +373,20 @@ fn popup(
     true
 }
 impl Screen {
+    pub(super) fn record(&self) -> &Record {
+        // SAFETY: Screen initializes the slot before exposure. All later loans, including
+        // replay, are shared. The render lock serializes changes through the cells.
+        unsafe { &*self.record.get() }
+    }
     fn publish(&self, v: &Visit, base: Base) {
-        unsafe {
-            let r = self.record.get();
-            (*r).base = base;
-            (*r).path = v.path.wire();
-            (*r).hints = v.hints;
-            list::xp_native_replay_publish(r.cast(), Record::replay);
-        }
+        let r = self.record();
+        r.image.set(ReplayImage {
+            path: v.path.wire(),
+            base,
+        });
+        r.hints.set(v.hints);
+        // SAFETY: the locked screen pins the record until leave forgets this source.
+        unsafe { list::xp_native_replay_publish(self.record.get().cast(), Record::replay) };
     }
     #[inline(never)]
     fn draw(&self, v: &mut Visit, mut parsed: Option<(&mut Bitmap, &Size)>) -> Result<()> {
@@ -385,13 +404,11 @@ impl Screen {
                 return Err(Error::Shortage);
             }
             v.commit_image();
-            unsafe {
-                let r = &mut *self.record.get();
-                r.generation = page.generation();
-                r.pending = false;
-                r.selection = 255;
-                r.labels.get().write(CLEAR);
-            }
+            let r = self.record();
+            r.generation.set(page.generation());
+            r.pending.set(false);
+            r.selection.set(255);
+            r.labels.set(CLEAR);
             self.publish(v, Base::Image);
             Ok(())
         };
@@ -409,16 +426,12 @@ impl Screen {
     }
     fn fail(&self, v: &mut Visit, id: u16, flags: u8) {
         let ok = diagnostic::paint(id, flags, Loan::default());
-        unsafe {
-            let r = &mut *self.record.get();
-            r.diagnostic = id;
-            r.pending = !ok;
-            r.hints = flags;
-            if ok {
-                r.labels.get().write(CLEAR);
-            }
-        }
+        let r = self.record();
+        r.diagnostic.set(id);
+        r.pending.set(!ok);
+        r.hints.set(flags);
         if ok {
+            r.labels.set(CLEAR);
             v.hints = flags;
             self.publish(v, Base::Diagnostic);
             v.model.gate.publish(true);
@@ -427,12 +440,12 @@ impl Screen {
         }
     }
     pub(super) fn retry_error(&self, v: &mut Visit) -> bool {
-        let r = unsafe { &*self.record.get() };
-        if r.pending {
+        let r = self.record();
+        if r.pending.get() {
             if !v.model.gate.retry_queued() {
                 return false;
             }
-            self.fail(v, r.diagnostic, r.hints)
+            self.fail(v, r.diagnostic.get(), r.hints.get())
         } else {
             self.paint(v, None)
         }
@@ -446,12 +459,10 @@ impl Screen {
             Err(Error::Shortage) => {
                 v.model.retry.index = v.model.image.selected;
                 v.model.retry.current = 1;
-                unsafe {
-                    (*self.record.get()).labels.get().write(ActionLabels {
-                        messages: [tr(STR_LOADING_POPUP).data, ptr::null()],
-                        progress: [if bitmap { 50 } else { 20 }, 255],
-                    });
-                }
+                self.record().labels.set(ActionLabels {
+                    messages: [tr(STR_LOADING_POPUP).data, ptr::null()],
+                    progress: [if bitmap { 50 } else { 20 }, 255],
+                });
                 if v.displayed < 0 {
                     application::popup::restore_navigation();
                 }
@@ -462,13 +473,12 @@ impl Screen {
     pub(super) fn paint(&self, v: &mut Visit, mut out: Option<&mut Underlay<'_>>) {
         // Replay must stop borrowing the old image before a sibling can
         // release its path. A recovery publishes the old path again.
-        unsafe {
-            let r = &mut *self.record.get();
-            if r.base == Base::Image {
-                r.base = Base::Uncommitted;
-            }
-            r.path = v.path.wire();
+        let mut r = self.record().image.get();
+        if r.base == Base::Image {
+            r.base = Base::Uncommitted;
         }
+        r.path = v.path.wire();
+        self.record().image.set(r);
         v.model.retry.committed = 0;
         v.model.gate.publish(true);
         let mut bounds = Rect::default();
@@ -526,10 +536,8 @@ impl Screen {
     }
     #[inline(never)]
     pub(super) fn save_bands(&self, v: &mut Visit, selection: u8) {
-        let r = self.record.get();
-        unsafe {
-            (*r).selection = selection;
-        }
+        let r = self.record();
+        r.selection.set(selection);
         let base = if selection <= 1 {
             Base::Confirmation
         } else {
@@ -547,9 +555,7 @@ impl Screen {
         let Some(cover) = Cover::for_image(path, overlay()) else {
             return;
         };
-        unsafe {
-            (*r).loading = true;
-        }
+        r.loading.set(true);
         let result = cover.write(path, true, &mut Writer);
         if result == Err(Error::Shortage) {
             v.model.retry.cover = 1;
@@ -564,9 +570,7 @@ impl Screen {
             } else {
                 transfer(None)
             };
-            unsafe {
-                (*r).loading = !restored;
-            }
+            r.loading.set(!restored);
             self.publish(v, base);
             return;
         }

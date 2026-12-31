@@ -1,9 +1,9 @@
 // Exercise the probe's own refusal paths with values inside the lent buffer.
-#include "../../rust/crates/crust-sim/native/file_checks.h"
-
 #include <cstdio>
 #include <cstdlib>
 #include <string_view>
+
+#include "../../rust/crates/crust-sim/native/file_checks.h"
 
 void check(bool ok, const char* reason) {
   if (!ok) {

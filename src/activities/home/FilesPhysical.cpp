@@ -48,11 +48,11 @@ extern "C" XpFilesGesture xp_browser_gesture() {
 #if !FREEINK_BAND_ONLY || FREEINK_DEVICE_X3
 extern "C" const uint8_t* xp_browser_mask(uint8_t id, uint16_t size) {
   static constexpr const uint8_t* small[] = {icon_folder_24_bits, icon_file_text_24_bits, icon_image_24_bits,
-                                            icon_book_24_bits, icon_file_24_bits};
+                                             icon_book_24_bits, icon_file_24_bits};
   if (id < 1 || id > 5) return nullptr;
 #if FREEINK_DEVICE_X3
   static constexpr const uint8_t* large[] = {icon_folder_32_bits, icon_file_text_32_bits, icon_image_32_bits,
-                                            icon_book_32_bits, icon_file_32_bits};
+                                             icon_book_32_bits, icon_file_32_bits};
   if (size == 32) return large[id - 1];
 #endif
   return size == 24 ? small[id - 1] : nullptr;

@@ -1,5 +1,6 @@
 // Single-threaded recursive resource lock for the shipping update canvas.
 #include <Arduino.h>
+
 #include "boot.h"
 
 struct StaticSemaphore_t {

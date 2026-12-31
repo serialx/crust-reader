@@ -1,9 +1,9 @@
 // Keep the controller's calls intact. test/reference/bus.rs owns D/C tagging,
 // row order and chip-select boundaries for both host checks.
-#include <../src/driver/PanelDriver.h>
-#include <EInkDisplay.h>
-#include <../src/driver/RustPanelDriver.h>
 #include <../src/bus/X3BandTransfer.h>
+#include <../src/driver/PanelDriver.h>
+#include <../src/driver/RustPanelDriver.h>
+#include <EInkDisplay.h>
 #include <xp_display.h>
 #include <xp_hal.h>
 

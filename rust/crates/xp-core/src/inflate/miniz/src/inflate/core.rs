@@ -419,6 +419,8 @@ impl<T: HuffmanStorage> Default for DecompressorOxide<T> {
 
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+// DecoderState::initialize relies on an all-zero tag selecting Start.
+#[repr(u8)]
 #[non_exhaustive]
 enum State {
     Start = 0,

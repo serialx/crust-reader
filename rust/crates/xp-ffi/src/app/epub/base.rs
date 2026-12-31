@@ -56,7 +56,7 @@ impl EpubSession {
     pub(in crate::app) fn enter(&self) {
         self.activity_log(true);
         self.log_memory(true);
-        if !self.resources.exists(self.path()) {
+        if unsafe { (self.resources.path_exists)(self.path().wire()) } == 0 {
             self.loop_log_at(
                 1,
                 b"READER",

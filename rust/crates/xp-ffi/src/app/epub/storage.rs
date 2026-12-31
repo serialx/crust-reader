@@ -146,7 +146,7 @@ impl EpubSession {
         let Some(path) = self.cache_path(access, b"/links.bin") else {
             return;
         };
-        if !self.resources.exists(&path) {
+        if unsafe { (self.resources.path_exists)(path.wire()) } == 0 {
             return;
         }
         if let Some(file) = self.open_file(access, &path, FileMode::Read) {
@@ -178,6 +178,6 @@ impl EpubSession {
                 self.loop_log(format_args!("Loaded link stack, depth {depth}"), &[]);
             }
         }
-        self.leaves.remove(&path);
+        unsafe { (self.leaves.path_remove)(path.wire()) };
     }
 }

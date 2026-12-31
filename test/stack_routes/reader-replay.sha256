@@ -1,5 +1,5 @@
-478ca6fb9e5863dc99af62490c66f552221170a47eed13e1c81ecd7253118fbf  rust/crates/xp-ffi/src/app/epub/base.rs
-192a0e701df86a4145f769fac372f3a2a6592e60d7229c509449613dbe7e45cc  rust/crates/xp-ffi/src/app/epub/lifetime.rs
+6cae7a8f24715c9b2e4a315be55afd5ef8bcbb7f7935a480dffe510f03be75ee  rust/crates/xp-ffi/src/app/epub/base.rs
+e063b70b4b8d93d95167b7aa98d6d18d0caded10bc7456f23af7ebda54939e31  rust/crates/xp-ffi/src/app/epub/lifetime.rs
 1a154084e9d560fb37c473a9696d505699479a4d524863fff5fa97dee5847717  rust/crates/xp-ffi/src/app/epub/render.rs
 c4bcd3212f8dfa2c6ddcc153ba977eaefeb77998260b4b00ecc262f71b69992a  rust/crates/xp-ffi/src/app/epub/toolbar_bands.rs
 fe557e148128d1a451785c18fb6eaa3cd0e0ed83f589ebbd5922b11bc978f654  rust/crates/xp-ffi/src/app/epub/render/pages.rs

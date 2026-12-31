@@ -98,7 +98,10 @@ impl DefinitionSession {
             }
         }
         let lookup = !self.lookup.is_null();
-        if lookup && !failed && unsafe { !(*self.navigation.get()).pending.is_empty() } {
+        // SAFETY: this is loop-owned state. End the loan before navigation or
+        // action takes the next one. The intervening samples do not call either.
+        let nav = unsafe { &mut *self.navigation.get() };
+        if lookup && !failed && !nav.pending.is_empty() {
             unsafe { self.navigate(false, runtime, leaves, fonts) };
             return None;
         }
@@ -139,7 +142,7 @@ impl DefinitionSession {
             (effect, dismiss)
         });
         if effect.value != 0 {
-            unsafe { (*self.navigation.get()).selection.valid = 0 };
+            nav.selection.valid = 0;
         }
         if dismiss {
             let token = unsafe { (runtime.render_try_lock)() };

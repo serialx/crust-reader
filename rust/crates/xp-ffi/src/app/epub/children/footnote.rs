@@ -1,5 +1,8 @@
 #![allow(unsafe_code)]
-use super::{selection_owned::Footnote, selection_scene};
+use super::{
+    selection_owned::{Footnote, FootnoteFrame},
+    selection_scene,
+};
 use crate::app::{abi, epub::abi::XpEpubLeaves, resources::Buffer};
 use xp_core::i18n::ids::*;
 use xp_ui::{
@@ -182,8 +185,10 @@ impl Footnote {
                 if self.count == 0 {
                     return Ok(Rect::default());
                 }
-                self.highlight::<false>(services, leaves, screen)?;
-                Ok((*self.frame.get()).region.snapshot)
+                // SAFETY: this synchronous callback ends before the frame is published.
+                let frame = unsafe { &mut *self.frame.get() };
+                self.highlight::<false>(frame, services, leaves, screen)?;
+                Ok(frame.region.snapshot)
             };
             if super::lookup_bands::footnote(
                 services,
@@ -207,6 +212,8 @@ impl Footnote {
             (*self.frame.get()).snapshot_index = SOURCE_BACKED;
             return Err(Error::Capacity);
         }
+        // SAFETY: RenderLock excludes replay and input uses the model. The
+        // buffered path reborrows this frame for each synchronous highlight.
         let frame = unsafe { &mut *self.frame.get() };
         if frame.snapshot_index >= 0
             && self.count != 0
@@ -216,7 +223,7 @@ impl Footnote {
                 snapshot.write(frame.region.snapshot, 0, 4096);
             }
             // A failed differential snapshot follows native full-page repaint.
-            let differential = unsafe { self.highlight::<true>(services, leaves, screen) };
+            let differential = unsafe { self.highlight::<true>(frame, services, leaves, screen) };
             if differential.is_err() {
                 self.model.with(|model| model.gate.reject());
             }
@@ -228,23 +235,16 @@ impl Footnote {
                 return Ok(());
             }
         }
-        // End the frame borrow before highlight reuses its commands.
-        unsafe {
-            (*self.frame.get()).commands[0] = Command {
-                kind: Kind::Clear as u8,
-                ..Default::default()
-            }
+        frame.commands[0] = Command {
+            kind: Kind::Clear as u8,
+            ..Default::default()
         };
-        selection_scene::paint(
-            services,
-            unsafe { &(&(*self.frame.get()).commands)[..1] },
-            &selection_scene::empty(),
-        )?;
+        selection_scene::paint(services, &frame.commands[..1], &selection_scene::empty())?;
         self.page
             .borrow()
             .paint(leaves, font, self.margins[0], self.margins[1]);
         if self.count != 0 {
-            unsafe { self.highlight::<true>(services, leaves, screen) }?;
+            unsafe { self.highlight::<true>(frame, services, leaves, screen) }?;
         }
         unsafe {
             Self::hints(services, leaves);
@@ -255,11 +255,11 @@ impl Footnote {
 
     unsafe fn highlight<const SAVE: bool>(
         &self,
+        frame: &mut FootnoteFrame,
         services: &abi::Resources,
         leaves: &XpEpubLeaves,
         screen: Rect,
     ) -> Result<bool, Error> {
-        let frame = unsafe { &mut *self.frame.get() };
         let [link_index, _] = self.links[frame.rendering_selected as usize];
         let view = self.page.view();
         let link = view.link(link_index).map_err(|_| Error::Invalid)?;

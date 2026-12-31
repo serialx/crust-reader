@@ -1,7 +1,8 @@
 #![allow(unsafe_code)]
 use super::{
-    definition_owned::{DefinitionSession, HistoryEntry, PayloadSlot},
+    definition_owned::{DefinitionSession, HistoryEntry, Navigation, PayloadSlot},
     definition_physical::SelectionPosition,
+    definition_text::OwnedText,
     owned::Fixed,
 };
 use crate::app::{
@@ -194,14 +195,14 @@ impl DefinitionSession {
         );
         unsafe { leaves.log_line(0, abi::Text::from_bytes(b"DICT"), message.wire()) };
     }
-    unsafe fn find(&self, slot: PayloadSlot, word: abi::Text) -> Result<(), u8> {
+    unsafe fn find(&self, slot: PayloadSlot, word: &OwnedText) -> Result<(), u8> {
         // SAFETY: the candidate slot is exclusive until commit or release.
         let result = unsafe {
             crate::dictionary::nested(
                 self.payload.get().cast(),
                 slot as u8,
                 self.lookup.cast(),
-                word,
+                word.view(),
             )
         };
         if result == 0 {
@@ -212,20 +213,19 @@ impl DefinitionSession {
     }
     unsafe fn recover(
         &self,
-        back: bool,
-        styled: bool,
+        nav: &mut Navigation,
+        restore_styled: Option<bool>,
         error: u16,
         fonts: abi::FontOwner,
         runtime: &abi::Runtime,
         leaves: &XpEpubLeaves,
     ) {
-        let nav = unsafe { &mut *self.navigation.get() };
         nav.pending.clear();
         unsafe {
             (self.physical.payload_release)(self.payload.get(), PayloadSlot::Candidate as u8, 0);
             leaves.font_release(fonts);
         }
-        if back {
+        let Some(styled) = restore_styled else {
             unsafe {
                 Self::log(
                     leaves,
@@ -235,9 +235,9 @@ impl DefinitionSession {
                 *self.result.get() = Some(false);
             }
             return;
-        }
+        };
         let page = self.model.with(|model| model.state.page);
-        let restored = unsafe { self.find(PayloadSlot::Current, nav.query.view()) }
+        let restored = unsafe { self.find(PayloadSlot::Current, &nav.query) }
             .ok()
             .and_then(|()| unsafe { self.prepare(PayloadSlot::Current, !styled, leaves, fonts) });
         if let Some(view) =
@@ -256,12 +256,10 @@ impl DefinitionSession {
             }
         }
     }
-    fn cancel_pending_if_rejected(&self, back: bool) -> bool {
+    fn cancel_pending_if_rejected(&self, nav: &mut Navigation, back: bool) -> bool {
         if !back && self.model.with(|model| model.gate.failed()) {
-            unsafe {
-                (*self.navigation.get()).pending.clear();
-                crate::app::request_update();
-            }
+            nav.pending.clear();
+            crate::app::request_update();
             true
         } else {
             false
@@ -275,16 +273,19 @@ impl DefinitionSession {
         leaves: &XpEpubLeaves,
         fonts: abi::FontOwner,
     ) {
+        // SAFETY: only the loop edits navigation. The paint task reads the
+        // published model and payload, never this pending word or history.
+        let nav = unsafe { &mut *self.navigation.get() };
         {
             let _guard = Self::lock(runtime);
-            if self.cancel_pending_if_rejected(back) {
+            if self.cancel_pending_if_rejected(nav, back) {
                 return;
             }
             self.message(STR_DICT_LOOKING_UP, runtime);
         }
         unsafe { (leaves.child_selection_physical.wait_paint)() };
         let _guard = Self::lock(runtime);
-        if self.cancel_pending_if_rejected(back) {
+        if self.cancel_pending_if_rejected(nav, back) {
             return;
         }
         let (state, styled) = self.model.with(|model| {
@@ -298,12 +299,13 @@ impl DefinitionSession {
                 Self::log_heap(leaves);
             }
         }
-        let nav = unsafe { &mut *self.navigation.get() };
+        // A failed Back exits. Only a failed forward lookup restores the current page.
+        let restore_styled = (!back).then_some(styled);
         let depth = usize::from(state.history_depth);
         let word = if back {
-            nav.history[depth - 1].query.view()
+            &nav.history[depth - 1].query
         } else {
-            nav.pending.view()
+            &nav.pending
         };
         if let Err(result) = unsafe { self.find(PayloadSlot::Candidate, word) } {
             let error = match result {
@@ -312,13 +314,22 @@ impl DefinitionSession {
                 3 => STR_DICT_DECOMPRESS_ERROR,
                 _ => STR_DICT_READ_FAILED,
             };
-            unsafe { self.recover(back, styled, error, fonts, runtime, leaves) };
+            unsafe { self.recover(nav, restore_styled, error, fonts, runtime, leaves) };
             return;
         }
         let plain = back && !nav.history[depth - 1].styled;
         let Some(view) = (unsafe { self.prepare(PayloadSlot::Candidate, plain, leaves, fonts) })
         else {
-            unsafe { self.recover(back, styled, STR_DICT_LOW_MEMORY, fonts, runtime, leaves) };
+            unsafe {
+                self.recover(
+                    nav,
+                    restore_styled,
+                    STR_DICT_LOW_MEMORY,
+                    fonts,
+                    runtime,
+                    leaves,
+                )
+            };
             return;
         };
         let page;
@@ -328,8 +339,8 @@ impl DefinitionSession {
                 unsafe {
                     Self::log(leaves, 1, b"Cannot restore definition layout");
                     self.recover(
-                        back,
-                        styled,
+                        nav,
+                        restore_styled,
                         STR_DICT_RESTORE_FAILED,
                         fonts,
                         runtime,

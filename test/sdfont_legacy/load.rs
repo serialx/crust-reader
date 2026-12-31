@@ -284,12 +284,12 @@ pub unsafe fn clear(
     pool.clear_overflow();
     generation();
     pool.clear_advances();
-    let io = &*pool.services;
+    let io = pool.services;
     for i in 0..if all { count } else { 4 } {
         let slot = if all {
             i + 1
         } else {
-            *pool.slots.add(usize::from(i))
+            pool.slots[usize::from(i)]
         };
         if slot == 0 {
             continue;

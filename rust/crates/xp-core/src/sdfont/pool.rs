@@ -2,7 +2,7 @@
 //! SD font cache state. The facade lends stable slots; this module owns their buffers.
 use super::Header;
 use crate::font::raw::{Advance, BmpInterval, FontData, Glyph, Interval, KernClass, Ligature};
-use core::{ffi::c_void, mem, ptr, slice};
+use core::{cell::Cell, ffi::c_void, mem, ptr, slice};
 
 const PAGE_LIMIT: usize = 512;
 const ADVANCE_LIMIT: usize = 768;
@@ -130,19 +130,19 @@ impl Services {
     }
 }
 #[repr(C)]
-pub struct Cache {
+pub struct Cache<'a, S = &'a Services> {
     pub styles: *mut Resident,
-    pub slots: *const u8,
+    pub slots: &'a [u8; 4],
     pub advances: *mut *mut Advance,
     pub advance_sizes: *mut u32,
     pub advance_capacities: *mut u32,
     pub overflow: *mut Overflow,
-    pub overflow_count: *mut u32,
-    pub overflow_next: *mut u32,
+    pub overflow_count: &'a Cell<u32>,
+    pub overflow_next: &'a Cell<u32>,
     pub stats: *mut Stats,
     pub file_size: u32,
     pub loaded: bool,
-    pub services: *const Services,
+    pub services: S,
 }
 
 fn sort_unique(values: &mut [u32]) -> usize {
@@ -531,36 +531,32 @@ impl Resident {
         d.ligature_pair_count = u32::from(self.header.ligature_pair_count);
     }
 }
-impl Cache {
-    unsafe fn io(&self) -> &Services {
-        unsafe { &*self.services }
+impl<'a> Cache<'a> {
+    fn io(&self) -> &'a Services {
+        self.services
     }
-    unsafe fn has(&self, style: usize) -> bool {
-        unsafe { *self.slots.add(style & 3) != 0 }
+}
+impl<S> Cache<'_, S> {
+    fn has(&self, style: usize) -> bool {
+        self.slots[style & 3] != 0
     }
     unsafe fn resident(&self, style: usize) -> *mut Resident {
-        unsafe { self.styles.add(usize::from(*self.slots.add(style) - 1)) }
+        unsafe { self.styles.add(usize::from(self.slots[style] - 1)) }
     }
-    /// # Safety
-    /// The facade lends valid, exclusively owned cache slots and paired services.
-    /// All referenced arrays must remain live for the complete operation.
-    pub unsafe fn resolve(&self, style: usize) -> usize {
+    pub fn resolve(&self, style: usize) -> usize {
         const FALLBACK: [[usize; 4]; 4] = [[0, 1, 2, 3], [1, 0, 3, 2], [2, 0, 3, 1], [3, 1, 2, 0]];
         for &i in &FALLBACK[style & 3] {
-            if unsafe { self.has(i) } {
+            if self.has(i) {
                 return i;
             }
         }
         0
     }
-    /// # Safety
-    /// The facade lends valid, exclusively owned cache slots and paired services.
-    /// All referenced arrays must remain live for the complete operation.
-    pub unsafe fn mask(&self, requested: u8) -> u8 {
+    pub fn mask(&self, requested: u8) -> u8 {
         let mut result = 0;
         for i in 0..4 {
             if requested & (1 << i) != 0 {
-                result |= 1 << unsafe { self.resolve(i) };
+                result |= 1 << self.resolve(i);
             }
         }
         result
@@ -582,12 +578,14 @@ impl Cache {
             .filter(|v| v.codepoint == cp)
             .map(|v| v.advance_x)
     }
+}
+impl Cache<'_> {
     unsafe fn grow(&self, style: usize, needed: u32) -> bool {
         let capacity = unsafe { &mut *self.advance_capacities.add(style) };
         if needed <= *capacity {
             return true;
         }
-        let io = unsafe { self.io() };
+        let io = self.io();
         let mut cap = needed.max(*capacity * 2).max(64).min(ADVANCE_LIMIT as u32);
         let mut grown = unsafe { (io.alloc)(cap as usize * 8, true) }.cast::<Advance>();
         if grown.is_null() && cap > needed {
@@ -614,7 +612,8 @@ impl Cache {
         }
         let cap = (old + new.len()).min(ADVANCE_LIMIT);
         if !unsafe { self.grow(style, cap as u32) } {
-            unsafe { self.io() }.log(Diagnostic::AdvanceMerge, cap as u32, style as u32, 0, 0);
+            self.io()
+                .log(Diagnostic::AdvanceMerge, cap as u32, style as u32, 0, 0);
             return;
         }
         let p = unsafe { *self.advances.add(style) };
@@ -658,14 +657,14 @@ impl Cache {
     /// All referenced arrays must remain live for the complete operation.
     #[inline(always)]
     pub unsafe fn clear_overflow(&mut self) {
-        for i in 0..unsafe { *self.overflow_count } as usize {
+        for i in 0..self.overflow_count.get() as usize {
             let e = unsafe { &mut *self.overflow.add(i) };
             unsafe { free(&mut e.bitmap, self.io().free) };
             e.codepoint = 0;
         }
-        unsafe {
-            *self.overflow_count = 0;
-            *self.overflow_next = 0;
+        {
+            self.overflow_count.set(0);
+            self.overflow_next.set(0);
         }
     }
     /// Release all storage of a face from one frame. The shared helpers need the services in memory.
@@ -680,11 +679,11 @@ impl Cache {
             self.drop_advances();
         }
         // SAFETY: the cache owner lends its services and all four style slots.
-        let release = unsafe { (*self.services).free };
+        let release = self.services.free;
         // SAFETY: only populated slots index resident styles, exclusively held during clear.
         unsafe {
             for style in 0..4 {
-                let slot = *self.slots.add(style);
+                let slot = self.slots[style];
                 if slot != 0 {
                     let s = &mut *self.styles.add(usize::from(slot - 1));
                     s.drop_mini(release);
@@ -698,7 +697,7 @@ impl Cache {
     /// All referenced arrays must remain live for the complete operation.
     pub unsafe fn clear_cache(&mut self) {
         unsafe { self.clear_overflow() };
-        let io = unsafe { self.io() };
+        let io = self.io();
         for style in 0..4 {
             // Releasing an earlier style can restore the retention floor.
             if unsafe { self.has(style) && (io.heap)(false) < RETAIN_HEAP } {
@@ -710,15 +709,17 @@ impl Cache {
         if s.valid_glyph(g, self.file_size) {
             return true;
         }
-        let io = unsafe { &*self.services };
+        let io = self.services;
         unsafe { (io.corrupt)(io.context, g, cp) };
         false
     }
+}
+impl<S> Cache<'_, S> {
     /// # Safety
     /// The facade lends valid, exclusively owned cache slots and paired services.
     /// All referenced arrays must remain live for the complete operation.
     pub unsafe fn coverage(&self, style: usize, cp: u32) -> bool {
-        if !unsafe { self.has(style) } {
+        if !self.has(style) {
             return false;
         }
         let s = unsafe { &*self.resident(style) };
@@ -824,7 +825,7 @@ impl Texts {
         }
     }
 }
-impl Cache {
+impl Cache<'_> {
     unsafe fn fetch_advances(&mut self, cps: &[u32], style: usize) -> i32 {
         if unsafe { *self.advance_sizes.add(style) } >= ADVANCE_LIMIT as u32
             || cps
@@ -833,7 +834,7 @@ impl Cache {
         {
             return 0;
         }
-        let io = unsafe { &*self.services };
+        let io = self.services;
         let s = unsafe { &*self.resident(style) };
         let mappings = Buffer::<Mapping>::new(cps.len(), io);
         if !mappings.ok() {
@@ -937,14 +938,14 @@ impl Cache {
         if !self.loaded {
             return -1;
         }
-        let mask = unsafe { self.mask(mask) };
+        let mask = self.mask(mask);
         if mask == 0 {
             return 0;
         }
-        let io = unsafe { &*self.services };
+        let io = self.services;
         let start = unsafe { (io.clock)() };
         for style in 0..4 {
-            if mask & (1 << style) == 0 || !unsafe { self.has(style) } {
+            if mask & (1 << style) == 0 || !self.has(style) {
                 continue;
             }
             let size = unsafe { *self.advance_sizes.add(style) };
@@ -958,7 +959,7 @@ impl Cache {
         let mut open = 0;
         for style in 0..4 {
             if mask & (1 << style) != 0
-                && unsafe { self.has(style) }
+                && self.has(style)
                 && unsafe { *self.advance_sizes.add(style) } < ADVANCE_LIMIT as u32
             {
                 open |= 1 << style;
@@ -1045,14 +1046,14 @@ impl Cache {
     /// Same exclusive cache loan as build_advances; returned glyph is invalidated
     /// when its overflow slot is evicted or the cache is cleared.
     pub unsafe fn miss(&mut self, style: usize, cp: u32) -> *const Glyph {
-        if !self.loaded || style >= 4 || !unsafe { self.has(style) } {
+        if !self.loaded || style >= 4 || !self.has(style) {
             return ptr::null();
         }
         let s = unsafe { &*self.resident(style) };
         if s.full_intervals.is_null() && s.bmp_intervals.is_null() {
             return ptr::null();
         }
-        for i in 0..unsafe { *self.overflow_count } as usize {
+        for i in 0..self.overflow_count.get() as usize {
             let e = unsafe { &*self.overflow.add(i) };
             if e.codepoint == cp && usize::from(e.style) == style {
                 return &e.glyph;
@@ -1061,7 +1062,7 @@ impl Cache {
         let Some(index) = (unsafe { s.index(cp) }) else {
             return ptr::null();
         };
-        let io = unsafe { &*self.services };
+        let io = self.services;
         let Some(file) = File::open(io) else {
             io.log(Diagnostic::OverflowOpen, 0, 0, 0, 0);
             return ptr::null();
@@ -1101,14 +1102,14 @@ impl Cache {
                 return ptr::null();
             }
         }
-        let slot = unsafe { *self.overflow_next } as usize;
+        let slot = self.overflow_next.get() as usize;
         let e = unsafe { &mut *self.overflow.add(slot) };
-        if unsafe { *self.overflow_count } == 8 {
+        if self.overflow_count.get() == 8 {
             unsafe { (io.free)(e.bitmap, true) }
         } else {
-            unsafe { *self.overflow_count += 1 };
+            self.overflow_count.set(self.overflow_count.get() + 1);
         }
-        unsafe { *self.overflow_next = ((slot + 1) % 8) as u32 };
+        self.overflow_next.set(((slot + 1) % 8) as u32);
         e.glyph = glyph;
         e.bitmap = bitmap;
         e.codepoint = cp;
@@ -1410,7 +1411,7 @@ impl PrewarmInput<'_> {
     }
 }
 
-impl Cache {
+impl Cache<'_> {
     /// # Safety
     /// Input callback returns terminated strings valid until its next invocation.
     /// All state is exclusively lent; services cannot reenter this cache.
@@ -1458,7 +1459,7 @@ impl Cache {
         mask: u8,
         ligatures: bool,
     ) -> usize {
-        let io = unsafe { &*self.services };
+        let io = self.services;
         let mut count = 0;
         let mut compacted = false;
         for i in 0..input.count() {
@@ -1494,7 +1495,7 @@ impl Cache {
         }
         if ligatures {
             for style in 0..4 {
-                if mask & (1 << style) == 0 || !unsafe { self.has(style) } {
+                if mask & (1 << style) == 0 || !self.has(style) {
                     continue;
                 }
                 let s = unsafe { &mut *self.resident(style) };
@@ -1537,16 +1538,16 @@ impl Cache {
             return -1;
         }
         let text_count = input.count();
-        let mask = unsafe { self.mask(mask) };
+        let mask = self.mask(mask);
         if mask == 0 {
             return 0;
         }
-        let io = unsafe { &*self.services };
+        let io = self.services;
         let start = unsafe { (io.clock)() };
         let mut budget = PAGE_LIMIT;
         if !metadata && text_count > 1 {
             for style in 0..4 {
-                if mask & (1 << style) == 0 || !unsafe { self.has(style) } {
+                if mask & (1 << style) == 0 || !self.has(style) {
                     continue;
                 }
                 let s = unsafe { &*self.resident(style) };
@@ -1576,7 +1577,7 @@ impl Cache {
         let cps = unsafe { table(buffer.data, count) };
         let mut missed = 0;
         for style in 0..4 {
-            if mask & (1 << style) == 0 || !unsafe { self.has(style) } {
+            if mask & (1 << style) == 0 || !self.has(style) {
                 continue;
             }
             let mut result = unsafe { self.prewarm_style(style, cps, metadata, kern, accumulate) };
@@ -1622,7 +1623,7 @@ impl Cache {
         accumulate: bool,
     ) -> i32 {
         let s = unsafe { &mut *self.resident(style) };
-        let io = unsafe { &*self.services };
+        let io = self.services;
         // SAFETY: the owner keeps its heap query live for the whole prewarm.
         let heap = |largest| unsafe { (io.heap)(largest) };
         let release_mini = |resident: &mut Resident| {

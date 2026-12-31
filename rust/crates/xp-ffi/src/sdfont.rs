@@ -178,22 +178,36 @@ pub unsafe extern "C" fn xp_sdfont_pool_advances(
     pool.build_advances(texts, mask)
 }
 #[no_mangle]
-pub unsafe extern "C" fn xp_sdfont_pool_advance(pool: *const Cache, cp: u32, style: u8) -> u16 {
+pub unsafe extern "C" fn xp_sdfont_pool_advance(
+    pool: *const Cache<'_, *const xp_core::sdfont::pool::Services>,
+    cp: u32,
+    style: u8,
+) -> u16 {
     pool.as_ref()
         .and_then(|p| p.advance(usize::from(style & 3), cp))
         .unwrap_or(0)
 }
 #[no_mangle]
-pub unsafe extern "C" fn xp_sdfont_pool_resolve(pool: *const Cache, style: u8) -> u8 {
+pub unsafe extern "C" fn xp_sdfont_pool_resolve(
+    pool: *const Cache<'_, *const xp_core::sdfont::pool::Services>,
+    style: u8,
+) -> u8 {
     pool.as_ref()
         .map_or(0, |p| p.resolve(usize::from(style)) as u8)
 }
 #[no_mangle]
-pub unsafe extern "C" fn xp_sdfont_pool_mask(pool: *const Cache, mask: u8) -> u8 {
+pub unsafe extern "C" fn xp_sdfont_pool_mask(
+    pool: *const Cache<'_, *const xp_core::sdfont::pool::Services>,
+    mask: u8,
+) -> u8 {
     pool.as_ref().map_or(0, |p| p.mask(mask))
 }
 #[no_mangle]
-pub unsafe extern "C" fn xp_sdfont_pool_coverage(pool: *const Cache, cp: u32, style: u8) -> bool {
+pub unsafe extern "C" fn xp_sdfont_pool_coverage(
+    pool: *const Cache<'_, *const xp_core::sdfont::pool::Services>,
+    cp: u32,
+    style: u8,
+) -> bool {
     pool.as_ref()
         .is_some_and(|p| p.coverage(usize::from(style & 3), cp))
 }
@@ -228,7 +242,7 @@ pub extern "C" fn xp_sdfont_pool_layout(field: u32) -> usize {
 
 #[no_mangle]
 pub unsafe extern "C" fn xp_sdfont_pool_lookup(
-    pool: *const Cache,
+    pool: *const Cache<'_, *const xp_core::sdfont::pool::Services>,
     cp: u32,
     style: u8,
     out: *mut u16,

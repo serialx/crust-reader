@@ -92,7 +92,7 @@ impl<R: Copy + Eq> Session<R> {
             let guard = app.render_lock();
             self.apply(io, reload);
             drop(guard);
-            app.request(true);
+            app.request(false);
         }
     }
 
@@ -1002,6 +1002,9 @@ struct Fixture {
     destroyed: fn() -> usize,
     before: Cell<usize>,
     returned: Cell<usize>,
+    notifications_at_return: Cell<usize>,
+    replace_on_return: Cell<Option<Owner>>,
+    progress_on_return: Cell<bool>,
     failed: Cell<usize>,
     exited: Cell<bool>,
     paint: Cell<bool>,
@@ -1024,6 +1027,9 @@ impl Fixture {
             },
             before: Cell::default(),
             returned: Cell::default(),
+            notifications_at_return: Cell::default(),
+            replace_on_return: Cell::default(),
+            progress_on_return: Cell::default(),
             failed: Cell::default(),
             exited: Cell::default(),
             paint: Cell::default(),
@@ -1106,9 +1112,22 @@ impl crate::app::Session for Files {
             self as *const Files
         );
         f.returned.set(f.returned.get() + 1);
+        f.notifications_at_return
+            .set(dialog_tests::files_notifications());
         let mut visit = self.visit.borrow_mut();
         visit.returned(app, &f.card, result);
         assert!(visit.pending.is_none());
+        if f.progress_on_return.get() {
+            // Like OPDS, show Loading before doing synchronous work.
+            app.request(true);
+            assert_eq!(
+                dialog_tests::files_notifications(),
+                f.notifications_at_return.get() + 1
+            );
+        }
+        if let Some(next) = f.replace_on_return.take() {
+            app.replace(next);
+        }
     }
 
     fn failed_push(&self) {
@@ -1118,6 +1137,73 @@ impl crate::app::Session for Files {
         f.failed.set(f.failed.get() + 1);
         self.visit.borrow_mut().failed_push();
     }
+}
+
+#[test]
+fn return_draw_waits_for_navigation() {
+    let _serial = dialog_tests::APP_LOCK.lock().unwrap();
+    let app = dialog_tests::build_app();
+    let parent = Fixture::new(true);
+    parent.install(app);
+    for cancel in [true, false] {
+        parent.action.set(Some(Action::Delete));
+        app.activity_loop();
+        dialog_tests::files_confirmation(app, cancel);
+        assert_eq!(parent.card.tree.borrow().contains(SOURCE), cancel);
+        // A confirmed delete also requests a draw. Count actual notifications
+        // so a duplicate from the generic pop cannot hide behind the flag.
+        assert_eq!(
+            dialog_tests::files_notifications() - parent.notifications_at_return.get(),
+            1,
+            "cancel = {cancel}"
+        );
+    }
+    let before = dialog_tests::files_notifications();
+    app.request(false);
+    assert_eq!(dialog_tests::files_notifications(), before);
+    app.request(true);
+    assert_eq!(dialog_tests::files_notifications(), before + 1);
+    app.flush_update();
+    assert_eq!(dialog_tests::files_notifications(), before + 2);
+    dialog_tests::drop_app();
+}
+
+#[test]
+fn return_progress_draw_is_immediate() {
+    let _serial = dialog_tests::APP_LOCK.lock().unwrap();
+    let app = dialog_tests::build_app();
+    let parent = Fixture::new(true);
+    parent.install(app);
+    parent.progress_on_return.set(true);
+    parent.action.set(Some(Action::Delete));
+    app.activity_loop();
+    dialog_tests::files_confirmation(app, true);
+    assert_eq!(
+        dialog_tests::files_notifications() - parent.notifications_at_return.get(),
+        2
+    );
+    dialog_tests::drop_app();
+}
+
+#[test]
+fn return_with_pending_replacement_skips_parent_draw() {
+    let _serial = dialog_tests::APP_LOCK.lock().unwrap();
+    let app = dialog_tests::build_app();
+    let parent = Fixture::new(true);
+    parent.install(app);
+    let next = Fixture::new(true);
+    let owner = Visit::launch(Launch::PickFirmware, |v| next.owner(v)).unwrap();
+    parent.replace_on_return.set(Some(owner));
+    parent.action.set(Some(Action::Delete));
+    app.activity_loop();
+    dialog_tests::files_confirmation(app, true);
+    assert!(parent.exited.get());
+    assert_eq!(app.navigation.pending_kind(), TransitionKind::None);
+    assert_eq!(
+        dialog_tests::files_notifications(),
+        parent.notifications_at_return.get()
+    );
+    dialog_tests::drop_app();
 }
 
 #[test]

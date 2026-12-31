@@ -95,6 +95,8 @@ with tempfile.TemporaryDirectory() as tmp:
 
     compile_bridge('bridge')
     if sys.argv[2]=='results':
+        import return_draw
+        return_draw.check()
         subprocess.run([str(out/'bridge'), 'screenshot'], check=True)
         failed_copy = subprocess.run([str(out/'bridge'), 'keyboard-result-oom'], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         assert failed_copy.returncode == -signal.SIGABRT, failed_copy.returncode

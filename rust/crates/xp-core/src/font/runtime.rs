@@ -337,6 +337,29 @@ impl FontCacheOwner {
         ptr::write_bytes(out, 0, 1);
         ptr::addr_of_mut!((*(*out).cache.get()).hot_index).write(u16::MAX);
     }
+    // Read and write the flags by value. Avoid borrowing the entire scan
+    // while prewarm may still hold text in the codepoint buffer.
+    fn scan_mode(&self) -> ScanMode {
+        // SAFETY: initialization sets None. This !Sync owner serializes access,
+        // and recording excludes reentry while it holds the scan exclusively.
+        unsafe { (*self.scan.get()).mode }
+    }
+    fn set_scan_mode(&self, mode: ScanMode) {
+        // SAFETY: the serialized owner writes only this field inside UnsafeCell.
+        // No reference to the mode escapes, including during batch admission.
+        unsafe { (*self.scan.get()).mode = mode }
+    }
+    fn scan_warning(&self) -> bool {
+        // SAFETY: the serialized scan initializes warned to false. No callback
+        // may reenter while record has an exclusive borrow.
+        unsafe { (*self.scan.get()).warned }
+    }
+    fn set_scan_warning(&self, warned: bool) {
+        // SAFETY: the serialized owner writes only the flag, disjoint from
+        // borrowed batch text. No reference to the flag escapes.
+        unsafe { (*self.scan.get()).warned = warned }
+    }
+
     pub fn scanning(&self) -> bool {
         unsafe { (*self.scan.get()).mode == ScanMode::Scanning }
     }
@@ -356,35 +379,33 @@ impl FontCacheOwner {
         if !self.begin_screen() {
             return false;
         }
-        unsafe { (*self.scan.get()).mode = ScanMode::FileMetrics };
+        self.set_scan_mode(ScanMode::FileMetrics);
         true
     }
 
     pub fn file_metrics(&self) -> bool {
         matches!(
-            unsafe { (*self.scan.get()).mode },
+            self.scan_mode(),
             ScanMode::FileMetrics | ScanMode::MissingFilePixels
         )
     }
 
     // Keep declared metric dependencies when switching to the clipped pixel set.
     pub fn bind_file_metrics(&self) -> bool {
-        let scan = unsafe { &mut *self.scan.get() };
-        scan.mode = match scan.mode {
+        self.set_scan_mode(match self.scan_mode() {
             ScanMode::FileMetrics => ScanMode::ScanningPixels,
             ScanMode::MissingFilePixels => ScanMode::MissingPixels,
             _ => return false,
-        };
+        });
         true
     }
 
     pub fn begin_pixel_check(&self) -> bool {
-        let scan = unsafe { &mut *self.scan.get() };
-        if scan.mode != ScanMode::None {
+        if self.scan_mode() != ScanMode::None {
             return false;
         }
-        scan.warned = false;
-        scan.mode = ScanMode::CheckingPixels;
+        self.set_scan_warning(false);
+        self.set_scan_mode(ScanMode::CheckingPixels);
         true
     }
 
@@ -392,56 +413,51 @@ impl FontCacheOwner {
         if !self.begin_screen() {
             return false;
         }
-        unsafe { (*self.scan.get()).mode = ScanMode::ScanningPixels };
+        self.set_scan_mode(ScanMode::ScanningPixels);
         true
     }
 
     pub fn scanning_pixels(&self) -> bool {
         matches!(
-            unsafe { (*self.scan.get()).mode },
+            self.scan_mode(),
             ScanMode::ScanningPixels | ScanMode::MissingPixels
         )
     }
 
     /// Preserve the recorded groups for the shallow prewarm after all glyph loans end.
     pub fn take_pixel_scan(&self) -> bool {
-        let scan = unsafe { &mut *self.scan.get() };
-        if matches!(
-            scan.mode,
-            ScanMode::ScanningPixels | ScanMode::MissingPixels
-        ) {
-            scan.mode = ScanMode::CollectingScreen;
+        if self.scanning_pixels() {
+            self.set_scan_mode(ScanMode::CollectingScreen);
             return true;
         }
         false
     }
 
     pub fn checking_pixels(&self) -> bool {
-        (unsafe { (*self.scan.get()).mode == ScanMode::CheckingPixels }) || self.scanning_pixels()
+        self.scan_mode() == ScanMode::CheckingPixels || self.scanning_pixels()
     }
 
     pub fn reject_pixels(&self) {
-        let scan = unsafe { &mut *self.scan.get() };
-        match scan.mode {
+        match self.scan_mode() {
             ScanMode::FileMetrics | ScanMode::MissingFilePixels => {
-                scan.mode = ScanMode::MissingFilePixels
+                self.set_scan_mode(ScanMode::MissingFilePixels)
             }
             ScanMode::ScanningPixels | ScanMode::MissingPixels => {
-                scan.mode = ScanMode::MissingPixels
+                self.set_scan_mode(ScanMode::MissingPixels)
             }
-            _ => scan.warned = true,
+            _ => self.set_scan_warning(true),
         }
     }
 
     pub fn pixels_valid(&self) -> bool {
-        let scan = unsafe { &*self.scan.get() };
-        scan.mode != ScanMode::MissingPixels
-            && (scan.mode != ScanMode::CheckingPixels || !scan.warned)
+        let mode = self.scan_mode();
+        mode != ScanMode::MissingPixels
+            && (mode != ScanMode::CheckingPixels || !self.scan_warning())
     }
 
     pub fn screen_resident(&self) -> bool {
         matches!(
-            unsafe { (*self.scan.get()).mode },
+            self.scan_mode(),
             ScanMode::ResidentScreen
                 | ScanMode::FileMetrics
                 | ScanMode::MissingFilePixels
@@ -452,20 +468,18 @@ impl FontCacheOwner {
     }
 
     pub fn collecting_screen(&self) -> bool {
-        unsafe { (*self.scan.get()).mode == ScanMode::CollectingScreen }
+        self.scan_mode() == ScanMode::CollectingScreen
     }
 
     pub fn decline_screen(&self) {
-        let scan = unsafe { &mut *self.scan.get() };
-        if scan.mode == ScanMode::CollectingScreen {
-            scan.mode = ScanMode::DeclinedScreen;
+        if self.collecting_screen() {
+            self.set_scan_mode(ScanMode::DeclinedScreen);
         }
     }
 
     pub fn end_screen(&self) {
-        let scan = unsafe { &mut *self.scan.get() };
         if matches!(
-            scan.mode,
+            self.scan_mode(),
             ScanMode::CollectingScreen
                 | ScanMode::ResidentScreen
                 | ScanMode::FileMetrics
@@ -475,7 +489,7 @@ impl FontCacheOwner {
                 | ScanMode::MissingPixels
                 | ScanMode::DeclinedScreen
         ) {
-            scan.mode = ScanMode::None;
+            self.set_scan_mode(ScanMode::None);
         }
     }
 
@@ -581,6 +595,7 @@ impl FontCacheOwner {
     }
     /// # Safety
     /// Canonical style; scan mutation excludes every active batch/scan loan.
+    /// The diagnostic callback must not reenter the scan during recording.
     pub unsafe fn record_resolved(&self, font: i32, text: &[u8], style: u8, io: &Physical) {
         (*self.scan.get()).record(font, text, style, io, false);
     }

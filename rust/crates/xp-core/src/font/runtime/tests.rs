@@ -877,3 +877,40 @@ fn screen_capture_releases_scan_after_capacity_and_residency_failures() {
     cache.end_screen();
     assert!(!cache.screen_resident());
 }
+
+#[test]
+fn screen_checks_latch_misses_only_until_the_next_capture() {
+    let cache = owner();
+    assert!(!cache.bind_file_metrics());
+    assert!(!cache.take_pixel_scan());
+    assert!(cache.begin_file_metrics());
+    assert!(!cache.begin_pixel_scan());
+    cache.reject_pixels();
+    assert!(cache.file_metrics());
+    assert!(cache.bind_file_metrics());
+    assert!(cache.scanning_pixels());
+    assert!(!cache.pixels_valid());
+    assert!(cache.take_pixel_scan());
+    assert!(cache.collecting_screen());
+    cache.decline_screen();
+    assert!(!cache.collecting_screen());
+    cache.end_screen();
+
+    assert!(cache.begin_pixel_check());
+    assert!(cache.pixels_valid());
+    cache.reject_pixels();
+    assert!(!cache.begin_pixel_check());
+    assert!(!cache.pixels_valid());
+    cache.end_screen();
+    assert!(cache.begin_pixel_check());
+    assert!(cache.pixels_valid());
+    cache.end_screen();
+
+    assert!(cache.begin_pixel_scan());
+    assert!(cache.checking_pixels());
+    assert!(cache.pixels_valid());
+    cache.reject_pixels();
+    assert!(!cache.pixels_valid());
+    cache.end_screen();
+    assert!(!cache.screen_resident());
+}

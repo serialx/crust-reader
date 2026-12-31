@@ -7,7 +7,7 @@ use crate::{
     page_render::gray,
 };
 use core::{
-    cell::{Cell, RefCell, UnsafeCell},
+    cell::{Cell, RefCell},
     ffi::c_void,
     mem::MaybeUninit,
     ptr, slice,
@@ -184,21 +184,26 @@ impl Status {
                 .buffer
                 .write_bytes(background, self.target.glyphs.buffer_len as usize);
             paint(&mut self.target);
-            self.pack(dst, black);
+            // The logical bytes start after the native mask. The optional black
+            // mask is a separate allocation. Borrow both only after paint returns.
+            let (_, stride, first, end) = self.region();
+            let len = stride * (end - first);
+            dst.write_bytes(background, len);
+            let native = slice::from_raw_parts_mut(dst, len);
+            let t = &self.target.glyphs;
+            let logical = slice::from_raw_parts(t.buffer, t.buffer_len as usize);
+            self.pack(native, logical, black);
         }
     }
 
     #[optimize(speed)]
-    unsafe fn pack(&self, dst: *mut u8, black: bool) {
+    fn pack(&self, native: &mut [u8], logical: &[u8], black: bool) {
         let panel_geometry = crate::app::epub::band_geometry::BandGeometry::current();
         let t = &self.target.glyphs;
-        let logical = slice::from_raw_parts(t.buffer, t.buffer_len as usize);
         let logical_stride = t.stride as usize;
         let top = t.origin_y as usize;
         let orientation = self.orientation;
-        let (left, row_bytes, first, end) = self.region();
-        let native = slice::from_raw_parts_mut(dst, row_bytes * (end - first));
-        native.fill(if black { 0 } else { 255 });
+        let (left, row_bytes, first, _) = self.region();
         for (index, &byte) in logical.iter().enumerate() {
             let bits = if black { byte } else { !byte };
             if bits == 0 {
@@ -287,7 +292,7 @@ struct BandTurn<'a, 'b, P, C> {
     dither: bool,
     mixed: bool,
     absolute: bool,
-    source: UnsafeCell<MaybeUninit<DisplayPlaneSource>>,
+    source: Cell<MaybeUninit<DisplayPlaneSource>>,
     status: RefCell<Option<Status>>,
     fonts: RefCell<Option<crate::font_runtime::PresentationFonts>>,
     upload: Cell<Upload>,
@@ -408,7 +413,7 @@ fn present<P: physical::Physical, C: Context>(
                 highlights,
                 mixed: !matches!(body, Body::Text) && call.replay.context.elements() > 1,
                 dither: matches!(body, Body::Pixels(_)) && !call.replay.context.has_images(),
-                source: UnsafeCell::new(MaybeUninit::uninit()),
+                source: Cell::new(MaybeUninit::uninit()),
                 status: RefCell::new(None),
                 fonts: RefCell::new(None),
                 upload: Cell::new(Upload::First),
@@ -737,22 +742,19 @@ impl<P: physical::Physical, C: Context> BandTurn<'_, '_, P, C> {
         } {
             return Err(Refusal::FirstBand);
         }
-        let source = self.source.get().cast::<DisplayPlaneSource>();
-        unsafe {
-            source.write(DisplayPlaneSource {
-                source: DisplaySource {
-                    struct_size: core::mem::size_of::<DisplayPlaneSource>() as u32,
-                    ctx: ptr::from_ref(self).cast_mut().cast(),
-                    scratch,
-                    capacity: (panel_geometry.stride * ROWS) as u32,
-                    rows: ROWS as u16,
-                    width: panel_geometry.width as u16,
-                    paint: Some(paint::<P, C>),
-                },
-                paint_plane: Some(paint_plane::<P, C>),
-            });
-        }
-        if !call.replay.physical.source(source.cast()) {
+        self.source.set(MaybeUninit::new(DisplayPlaneSource {
+            source: DisplaySource {
+                struct_size: core::mem::size_of::<DisplayPlaneSource>() as u32,
+                ctx: ptr::from_ref(self).cast_mut().cast(),
+                scratch,
+                capacity: (panel_geometry.stride * ROWS) as u32,
+                rows: ROWS as u16,
+                width: panel_geometry.width as u16,
+                paint: Some(paint::<P, C>),
+            },
+            paint_plane: Some(paint_plane::<P, C>),
+        }));
+        if !call.replay.physical.source(self.source.as_ptr().cast()) {
             return Err(Refusal::Install);
         }
         let pin = lease.into_presentation();

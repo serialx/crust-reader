@@ -293,15 +293,11 @@ impl<'a> FaceOwner<'a> {
         }
     }
     pub fn valid_metric(&self, style: usize, bytes: &[u8; 16]) -> bool {
-        let glyph = unsafe {
-            bytes
-                .as_ptr()
-                .cast::<crate::font::raw::Glyph>()
-                .read_unaligned()
-        };
-        self.parsed()
-            .style(style as u8)
-            .is_some_and(|s| s.valid_glyph(&glyph, unsafe { self.face.as_ref().file_size }))
+        self.parsed().style(style as u8).is_some_and(|s| {
+            // SAFETY: read sets the size on the live face before publishing it.
+            let size = unsafe { self.face.as_ref().file_size };
+            super::glyph_valid(bytes, s.header.is2_bit, s.offsets[6], size)
+        })
     }
     pub fn metric_offset(&self, style: usize, cp: u32) -> Option<u32> {
         let s = self.parsed().style(style as u8)?;

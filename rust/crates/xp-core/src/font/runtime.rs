@@ -463,7 +463,7 @@ impl FontCacheOwner {
                 let selected = data(entry, style);
                 if selected.is_null() {
                     style & 3
-                } else if is_sd(selected) {
+                } else if is_sd(&*selected) {
                     sd.resolve_style(font, style & 3)
                 } else {
                     (0..4)
@@ -588,13 +588,12 @@ unsafe fn data(entry: Entry, style: u8) -> *const FontData {
         slot.read()
     }
 }
-unsafe fn is_sd(data: *const FontData) -> bool {
-    !data.is_null() && !(*data).glyph_miss_ctx.is_null() && (*data).vector_bitmap_handler.is_none()
+fn is_sd(data: &FontData) -> bool {
+    !data.glyph_miss_ctx.is_null() && data.vector_bitmap_handler.is_none()
 }
-unsafe fn backend(data: *const FontData) -> Option<Backend> {
-    if data.is_null() {
-        None
-    } else if (*data).vector_bitmap_handler.is_some() {
+fn backend(data: Option<&FontData>) -> Option<Backend> {
+    let data = data?;
+    if data.vector_bitmap_handler.is_some() {
         Some(Backend::Vector)
     } else if is_sd(data) {
         Some(Backend::Sd)
@@ -605,7 +604,7 @@ unsafe fn backend(data: *const FontData) -> Option<Backend> {
 unsafe fn for_backend(registry: *const Registry, kind: Backend, mut call: impl FnMut(i32)) {
     for i in 0..(*registry).len() {
         let entry = (*registry).at(i).unwrap();
-        if backend(data(entry, 0)) == Some(kind) {
+        if backend(data(entry, 0).as_ref()) == Some(kind) {
             call(entry.id);
         }
     }
@@ -623,7 +622,7 @@ unsafe fn prewarm(
     if slot.is_null() {
         return 0;
     }
-    if let Some(backend) = backend(slot.read()) {
+    if let Some(backend) = backend(slot.read().as_ref()) {
         let missed = sd.prewarm(font, backend, request);
         if missed > 0 {
             io.log(

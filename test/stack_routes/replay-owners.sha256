@@ -1,6 +1,6 @@
 e21a923578c38a23c03ee8f7b0c17f0b58262d273a0b0353567368e13f708c8e  lib/GfxRenderer/GfxRenderer.h
 e97aa216c59ae878d149e334c28ee41b37c3581f1b02b494628f082f2f93bae6  lib/GfxRenderer/PresentationSource.h
-d3ae035551af59381bc837af8e860382450437b1509e0f31f27ce98ab30a6ecf  rust/crates/xp-ffi/src/app/dialog.rs
+7f218f2429face451ba1400810f4c98b7c9e48b55cf9cd3739306dacafc9b07a  rust/crates/xp-ffi/src/app/dialog.rs
 efb870041d7c610085ee2333b84345da6c08161f2a7289b582d8939cb385f600  rust/crates/xp-ffi/src/app/driver.rs
 02dbd9aef619d99320ce232adcbc6bf7cde16b15bd37656ba1142d12385686d8  rust/crates/xp-ffi/src/app/epub/children/activity.rs
 0dd9649b8210e450c69afa850c467a8423454740a59da7988e0057f71aa5fcfa  rust/crates/xp-ffi/src/app/epub/children/owned.rs

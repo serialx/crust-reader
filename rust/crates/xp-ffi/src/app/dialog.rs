@@ -114,7 +114,7 @@ unsafe impl Host for NativeHost {
         layout
     }
     fn with_translation<R>(&self, id: u16, consume: impl FnOnce(&CStr) -> R) -> R {
-        let text = unsafe { self.app.resources.translate(id) };
+        let text = self.app.resources.translation(id).text();
         consume(if text.len == 0 {
             c""
         } else {

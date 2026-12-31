@@ -1,5 +1,5 @@
 """Exercise the CLI against a real diff and an unbuilt CTest tree."""
-from contextlib import chdir, redirect_stderr
+from contextlib import chdir, redirect_stderr, redirect_stdout
 import csv
 from io import StringIO
 import os
@@ -11,8 +11,9 @@ import tempfile
 import unittest
 
 if __package__:
-    from . import select_tests
+    from . import select_mutations, select_tests
 else:
+    import select_mutations
     import select_tests
 
 SCRIPT = Path(__file__).with_name("select_tests.py").resolve()
@@ -40,6 +41,50 @@ class ApplicationReaders(unittest.TestCase):
                         paths = [row["path"] for row in csv.DictReader(stream, delimiter="\t")]
                         self.assertTrue(paths)
                         self.check_paths(name, paths)
+
+
+class MutationSelection(unittest.TestCase):
+    def test_configured_lane(self):
+        build = Path.cwd() if Path("CTestTestfile.cmake").exists() else SCRIPT.parents[1] / "build/test"
+        if not (build / "CTestTestfile.cmake").exists():
+            self.skipTest("configure the host tests to check the mutation inventory")
+        with chdir(SCRIPT.parents[1]):
+            tests = select_mutations.registrations(build)
+            # Changing every driver must account for the entire lane, even
+            # registrations that lack a command or a recognizable source.
+            drivers = {os.path.relpath(arg) for test in tests
+                       for arg in test.get("command", []) if arg.endswith(".py")}
+            output = StringIO()
+            with redirect_stdout(output):
+                select_mutations.report(tests, drivers)
+            lines = output.getvalue().splitlines()
+            self.assertEqual({line.split(":")[0] for line in lines[:-1]}, {t["name"] for t in tests})
+            self.assertEqual(lines[-1], f"{len(tests)} due of {len(tests)}, 0 not due")
+            for test in tests:
+                with self.subTest(name=test["name"]):
+                    sources = select_mutations.inputs(test.get("command", []))
+                    if not sources:
+                        self.assertIn(test["name"] + ": always due (unknown owners)", lines)
+                    else:
+                        self.assertTrue(sources - drivers)
+
+    def test_owner_harness_and_unknown(self):
+        folder = "test/reader_lifecycle/"
+        tests = [
+            {"name": "menu", "command": [folder + "test_menu_parent.py"]},
+            {"name": "child", "command": [folder + "test_child_handle_composition.py"]},
+            {"name": "other", "command": [folder + "test_navigation.py"]},
+            {"name": "missing"},
+        ]
+        owner = "rust/crates/xp-ffi/src/app/epub/overlay_actions.rs"
+        helper = folder + "child_handle_mutants.py"
+        output = StringIO()
+        with chdir(SCRIPT.parents[1]), redirect_stdout(output):
+            select_mutations.report(tests, {owner, helper})
+        self.assertEqual(output.getvalue().splitlines(), [
+            "menu: " + owner, "child: " + helper, "missing: always due (unknown owners)",
+            "3 due of 4, 1 not due",
+        ])
 
 
 class Selection(unittest.TestCase):

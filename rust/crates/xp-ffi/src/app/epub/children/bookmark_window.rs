@@ -1,34 +1,20 @@
-#![allow(unsafe_code)]
+#![forbid(unsafe_code)]
 use super::owned::Fixed;
 use crate::app::{bookmarks::Record, resources::Text};
-use core::{fmt::Write, ptr};
+use core::fmt::Write;
 
 pub(super) const ROWS: usize = 24;
 // The TOC sink appends its borrowed title directly to the final subtitle.
 pub(super) trait Toc {
     fn subtitle(&mut self, spine: u16, prefix: &[u8], output: &mut Text) -> bool;
 }
+#[derive(Default)]
 pub(in crate::app) struct Window {
     subtitles: [Text; ROWS],
     first: Option<usize>,
     count: u8,
 }
 impl Window {
-    /// Initialize only the handles inside the single allocated child owner.
-    pub(super) unsafe fn initialize(out: *mut Self) {
-        for index in 0..ROWS {
-            unsafe {
-                ptr::addr_of_mut!((*out).subtitles)
-                    .cast::<Text>()
-                    .add(index)
-                    .write(Text::default())
-            };
-        }
-        unsafe {
-            ptr::addr_of_mut!((*out).first).write(None);
-            ptr::addr_of_mut!((*out).count).write(0);
-        }
-    }
     pub(super) fn invalidate(&mut self) {
         self.first = None;
         self.count = 0;

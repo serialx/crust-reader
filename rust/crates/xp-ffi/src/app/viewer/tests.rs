@@ -1,3 +1,5 @@
+#![forbid(unsafe_code)]
+
 use super::*;
 use crate::app::files::tests::Card;
 use xp_ui::model::{CONFIRM, LEFT, RIGHT};
@@ -300,7 +302,7 @@ fn cover_order_and_refusal_do_not_mix_storage_and_memory_errors() {
 #[test]
 fn cover_dialog_returns_to_the_same_session_after_destroying_the_child() {
     use crate::app::{dialog_tests as fixture, ActivityResult, Owner, Session, Target};
-    use std::{cell::Cell, rc::Rc};
+    use std::{boxed::Box, cell::Cell, rc::Rc};
     #[derive(Default)]
     struct Parent {
         created: Cell<bool>,
@@ -313,7 +315,12 @@ fn cover_dialog_returns_to_the_same_session_after_destroying_the_child() {
         fn facts(&self) -> abi::LegacyFacts {
             abi::LegacyFacts {
                 kind: abi::BITMAP,
-                ..unsafe { core::mem::zeroed() }
+                reader: 0,
+                remote_input: 0,
+                prevent_sleep: 0,
+                exclusive_storage: 0,
+                skip_delay: 0,
+                input_over_page: 0,
             }
         }
         fn enter(&self, _: &App) {}
@@ -350,9 +357,9 @@ fn cover_dialog_returns_to_the_same_session_after_destroying_the_child() {
     let _guard = fixture::APP_LOCK.lock().unwrap();
     let app = fixture::build_app();
     let parent = Rc::new(Parent::default());
-    let owner =
-        unsafe { Owner::session(|out: *mut Screen| out.write(Screen(parent.clone()))) }.unwrap();
-    app.replace(owner);
+    let session: Box<dyn Session> =
+        crate::app::stable_owner::initialized(|| Screen(parent.clone())).unwrap();
+    app.replace(Owner::Session(session.into()));
     for adoption in [false, true] {
         fixture::files_fail_dialog(adoption);
         app.activity_loop();

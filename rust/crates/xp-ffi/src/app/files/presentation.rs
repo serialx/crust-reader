@@ -1,7 +1,5 @@
 #![forbid(unsafe_code)]
 use super::{file, hits, mem, storage, utf8, Facts, Rows, Session, State, Storage, Text, Vec};
-#[cfg(test)]
-use crate::app::row_presenter::Frozen;
 use crate::app::row_presenter::{
     self as presenter, Commands, Cuts, Failure, Key, Prepared, Surface,
 };
@@ -20,19 +18,6 @@ pub enum Action {
     Open,
     Delete,
     Rename,
-}
-
-/// Synchronous loan. A popup may use only the exact source that supplied its rows.
-#[cfg(test)]
-pub trait Popup<R> {
-    fn prewarm(&mut self);
-    fn active(&self) -> bool;
-    fn show(&mut self, headline: &[u8], options: &[Action]);
-    fn current(&self, receipt: &R) -> bool;
-    /// Stage the overlay synchronously. No panel writes until transfer.
-    fn submit(&mut self, key: Key<R>, loan: Loan<'_>) -> bool;
-    fn transfer(&mut self);
-    fn plain(&mut self) -> bool;
 }
 
 #[derive(Clone, Copy)]
@@ -140,13 +125,6 @@ pub struct Frame<'a, R> {
 }
 
 impl<R: Copy + Eq> Session<R> {
-    #[cfg(test)]
-    pub fn show_options(&mut self, popup: &mut impl Popup<R>) -> Option<()> {
-        if popup.active() {
-            return None;
-        }
-        self.show_using(|headline, actions| popup.show(headline, actions))
-    }
     pub(super) fn show_using(&mut self, show: impl FnOnce(&[u8], &[Action])) -> Option<()> {
         if self.model.state.picker != 0 || self.pending.is_some() {
             return None;
@@ -170,91 +148,12 @@ impl<R: Copy + Eq> Session<R> {
         self.model.state.activate_bound(self.facts())
     }
 
-    fn loan(&self, current: impl FnOnce(&R) -> bool) -> Option<Loan<'_>> {
+    pub(super) fn loan(&self, current: impl FnOnce(&R) -> bool) -> Option<Loan<'_>> {
         let frame = self.completed.as_ref()?;
         if !self.model.current(frame.key) || !current(&frame.key.source) {
             return None;
         }
         Loan::checked(self.path(), &self.rows, &self.commands, frame)
-    }
-
-    #[cfg(test)]
-    pub fn present_options(
-        &self,
-        popup: &mut impl Popup<R>,
-        chrome: &dyn Chrome,
-    ) -> Result<bool, Failure> {
-        if !popup.active() {
-            return Ok(false);
-        }
-        if let Some(frame) = &self.completed {
-            if let Some(loan) = self.loan(|r| popup.current(r)) {
-                popup.prewarm();
-                if loan.label_signature(chrome) == Some(frame.labels)
-                    && popup.current(&frame.key.source)
-                    && popup.submit(frame.key, loan)
-                    && popup.current(&frame.key.source)
-                {
-                    popup.transfer();
-                    return Ok(true);
-                }
-            }
-        }
-        popup
-            .plain()
-            .then_some(true)
-            .ok_or(Failure::Rejected(Error::Invalid))
-    }
-
-    #[cfg(test)]
-    pub fn freeze(&self, current: impl Fn(&R) -> bool, chrome: &dyn Chrome) -> Option<Frozen<R>> {
-        let loan = self.loan(&current)?;
-        let frame = self.completed.as_ref()?;
-        Frozen::capture(frame.key, loan.commands, |emit| {
-            let mut hash = 0;
-            loan.labels(chrome, &mut |s| {
-                hash = presenter::extend(hash, s);
-                emit(s)
-            })?;
-            (hash == frame.labels && current(&frame.key.source)).then_some(())
-        })
-    }
-
-    #[cfg(test)]
-    pub fn render_frame(
-        &mut self,
-        layout: Layout,
-        metrics: &mut impl Metrics,
-        target: &mut impl Target<R>,
-        popup: &mut impl Popup<R>,
-    ) -> Result<(), Failure> {
-        if self.present_options(popup, metrics.chrome())? {
-            return Ok(());
-        }
-        self.paint(layout, metrics, target)
-    }
-
-    #[cfg(test)]
-    pub fn paint(
-        &mut self,
-        layout: Layout,
-        metrics: &mut impl Metrics,
-        target: &mut impl Target<R>,
-    ) -> Result<(), Failure> {
-        let (model, frame) = self.frame();
-        frame.paint(model, layout, metrics, target, &mut Stage::default())
-    }
-
-    #[cfg(test)]
-    pub fn frame(&mut self) -> (&mut super::Model<State, hits::Layout, R>, Frame<'_, R>) {
-        let frame = Frame::new(
-            &self.directory,
-            &self.rows,
-            &mut self.commands,
-            &mut self.prewarmed,
-            &mut self.completed,
-        );
-        (&mut self.model, frame)
     }
 
     /// The host freezes any popup labels synchronously while the list is alive.
@@ -748,6 +647,13 @@ fn rebuild(
     view: View<'_>,
     metrics: &mut dyn Metrics,
 ) -> Result<Built, Error> {
+    // Only layout needs the adjusted copy. Release it before replay paints.
+    let mut state = *state;
+    if let Names::Saved(window) = view.names {
+        state.list.top = window.first as i32;
+        state.list.follow = 0;
+        state.list.pending_scroll = 0;
+    }
     let mut cuts = Cuts::read(metrics.generation(), &[]);
     let mut labels = Labels {
         cuts: &mut cuts,
@@ -757,7 +663,7 @@ fn rebuild(
     };
     let built = build(
         commands,
-        *state,
+        state,
         facts,
         layout,
         &mut labels,
@@ -799,14 +705,11 @@ impl<R: Copy> Navigation<R> {
             if !current(self.key) {
                 return false;
             }
-            let mut state = self.state;
+            let state = &self.state;
             let scanned;
             let _scratch;
             let (names, count, folder) = if let Some(w) = &self.window {
                 layout.replay_rows = w.entries.len() as u8;
-                state.list.top = w.first as i32;
-                state.list.follow = 0;
-                state.list.pending_scroll = 0;
                 (Names::Saved(w), w.count, w.selected_folder)
             } else {
                 layout.replay_rows = 0;
@@ -842,7 +745,7 @@ impl<R: Copy> Navigation<R> {
             if commands.reserve(self.count as u16).is_err() {
                 commands = Commands::default();
             }
-            if let Ok(built) = rebuild(&mut commands, &state, facts, layout, view, metrics) {
+            if let Ok(built) = rebuild(&mut commands, state, facts, layout, view, metrics) {
                 let commands = &commands[..built.count];
                 if let Some(visible) = view.visible(commands) {
                     let loan = Loan {

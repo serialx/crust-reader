@@ -1,4 +1,4 @@
-use super::presentation::{Action, Metrics, Popup, View};
+use super::presentation::{Action, Chrome, Frame, Metrics, Stage, View};
 use super::*;
 use crate::app::{
     dialog_tests, home_test_allocator::Probe, keyboard_tests, Target, Transition, TransitionKind,
@@ -12,6 +12,182 @@ use xp_ui::{
     home::file_view::{Feedback, Layout},
     scene::{Command, Error, Rect},
 };
+
+use crate::app::row_presenter::{Frozen, Key};
+mod options;
+
+// The host serializes visits. The firmware presenter must guard row access
+// across tasks before enabling this shell on a board.
+struct Owned<R, H> {
+    visit: core::cell::RefCell<Box<Session<R>>>,
+    host: H,
+}
+
+impl<R, H> Owned<R, H>
+where
+    Self: crate::app::Session + 'static,
+{
+    fn new(visit: Box<Session<R>>, host: H) -> Option<Owner> {
+        let session: Box<dyn crate::app::Session> =
+            crate::app::stable_owner::initialized(|| Self {
+                visit: RefCell::new(visit),
+                host,
+            })?;
+        Some(Owner::Session(session.into()))
+    }
+}
+
+/// Synchronous loan. A popup may use only the exact source that supplied its rows.
+pub trait Popup<R> {
+    fn prewarm(&mut self);
+    fn active(&self) -> bool;
+    fn show(&mut self, headline: &[u8], options: &[Action]);
+    fn current(&self, receipt: &R) -> bool;
+    /// Stage the overlay synchronously. No panel writes until transfer.
+    fn submit(&mut self, key: Key<R>, loan: Loan<'_>) -> bool;
+    fn transfer(&mut self);
+    fn plain(&mut self) -> bool;
+}
+
+impl<R: Copy + Eq> Session<R> {
+    pub fn update(
+        &mut self,
+        input: Input,
+        touch: bool,
+        long_confirm: bool,
+        long_touch: bool,
+        gesture: (i16, i16),
+    ) -> file::Update {
+        let root = self.path() == b"/";
+        Self::update_model(
+            &mut self.model,
+            &self.rows,
+            root,
+            input,
+            touch,
+            long_confirm,
+            long_touch,
+            gesture,
+        )
+    }
+
+    pub fn dispatch(
+        &mut self,
+        io: &impl Storage,
+        popup: &mut impl Popup<R>,
+        effect: Effect,
+    ) -> Option<Route> {
+        match effect.kind {
+            file::OPTIONS => {
+                self.show_options(popup)?;
+                Some(Route::Refresh)
+            }
+            DELETE => self.choose(io, presentation::Action::Delete),
+            _ => self.navigate(io, effect),
+        }
+    }
+
+    pub fn returned(&mut self, app: &App, io: &impl Storage, result: ActivityResult) {
+        if let Some(reload) = complete(&mut self.pending, self.scratch.as_deref_mut(), io, result) {
+            let guard = app.render_lock();
+            self.apply(io, reload);
+            drop(guard);
+            app.request(true);
+        }
+    }
+
+    fn dialog_returned(
+        &mut self,
+        io: &impl Storage,
+        result: Option<dialog::Result>,
+    ) -> Option<Reload> {
+        delete(&mut self.pending, self.scratch.as_deref_mut(), io, result)
+    }
+
+    fn keyboard_returned(&mut self, io: &impl Storage, stem: Option<&[u8]>) -> Option<Reload> {
+        rename(&mut self.pending, io, stem)
+    }
+
+    pub fn show_options(&mut self, popup: &mut impl Popup<R>) -> Option<()> {
+        if popup.active() {
+            return None;
+        }
+        self.show_using(|headline, actions| popup.show(headline, actions))
+    }
+    pub fn present_options(
+        &self,
+        popup: &mut impl Popup<R>,
+        chrome: &dyn Chrome,
+    ) -> Result<bool, Failure> {
+        if !popup.active() {
+            return Ok(false);
+        }
+        if let Some(frame) = &self.completed {
+            if let Some(loan) = self.loan(|r| popup.current(r)) {
+                popup.prewarm();
+                if loan.label_signature(chrome) == Some(frame.labels)
+                    && popup.current(&frame.key.source)
+                    && popup.submit(frame.key, loan)
+                    && popup.current(&frame.key.source)
+                {
+                    popup.transfer();
+                    return Ok(true);
+                }
+            }
+        }
+        popup
+            .plain()
+            .then_some(true)
+            .ok_or(Failure::Rejected(Error::Invalid))
+    }
+
+    pub fn freeze(&self, current: impl Fn(&R) -> bool, chrome: &dyn Chrome) -> Option<Frozen<R>> {
+        let loan = self.loan(&current)?;
+        let frame = self.completed.as_ref()?;
+        Frozen::capture(frame.key, loan.commands, |emit| {
+            let mut hash = 0;
+            loan.labels(chrome, &mut |s| {
+                hash = crate::app::row_presenter::extend(hash, s);
+                emit(s)
+            })?;
+            (hash == frame.labels && current(&frame.key.source)).then_some(())
+        })
+    }
+
+    pub fn render_frame(
+        &mut self,
+        layout: Layout,
+        metrics: &mut impl Metrics,
+        target: &mut impl ListTarget<R>,
+        popup: &mut impl Popup<R>,
+    ) -> Result<(), Failure> {
+        if self.present_options(popup, metrics.chrome())? {
+            return Ok(());
+        }
+        self.paint(layout, metrics, target)
+    }
+
+    pub fn paint(
+        &mut self,
+        layout: Layout,
+        metrics: &mut impl Metrics,
+        target: &mut impl ListTarget<R>,
+    ) -> Result<(), Failure> {
+        let (model, frame) = self.frame();
+        frame.paint(model, layout, metrics, target, &mut Stage::default())
+    }
+
+    pub fn frame(&mut self) -> (&mut super::Model<State, hits::Layout, R>, Frame<'_, R>) {
+        let frame = Frame::new(
+            &self.directory,
+            &self.rows,
+            &mut self.commands,
+            &mut self.prewarmed,
+            &mut self.completed,
+        );
+        (&mut self.model, frame)
+    }
+}
 
 #[derive(Default)]
 pub(in crate::app) struct Card {
@@ -238,12 +414,30 @@ fn release(visit: &mut Visit, card: &Rc<Card>, button: u32) -> Route {
 }
 
 #[test]
+fn refused_placement_skips_the_factory() {
+    let probe = Probe::new(Allocation::new::<Scratch>());
+    let called = Cell::new(false);
+    let build = || {
+        called.set(true);
+        [0u8; LIMIT]
+    };
+    probe.fail_next();
+    let result = crate::app::stable_owner::initialized(build);
+    assert!(result.is_none());
+    assert_eq!(probe.counts(), (1, 0, 0, 0, 1));
+    assert!(!called.get());
+}
+
+#[test]
 fn allocation_boundaries() {
     let probe = Probe::new(Allocation::new::<Visit>());
     probe.fail_next();
     assert!(Visit::launch(Launch::Books(b""), Some).is_none());
     probe.fail_next();
-    assert!(std::panic::catch_unwind(|| Visit::launch(Launch::PickFirmware, Some)).is_err());
+    assert!(matches!(
+        Visit::try_launch(Launch::PickFirmware, Some),
+        Err(PickerAllocationFailed)
+    ));
     let fixture = Fixture::new(false);
     for launch in [Launch::Books(b"/"), Launch::PickFirmware] {
         let owner = Visit::launch(launch, |visit| {

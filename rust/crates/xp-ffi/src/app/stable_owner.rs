@@ -2,7 +2,7 @@
 extern crate alloc;
 
 use alloc::{alloc::alloc, boxed::Box};
-use core::{alloc::Layout, ops::Deref, ptr::NonNull};
+use core::{alloc::Layout, mem::MaybeUninit, ops::Deref, ptr::NonNull};
 
 // Initialize in place to keep large owners off the render-task stack.
 // The initializer must initialize every field without failing or unwinding.
@@ -11,6 +11,15 @@ pub(crate) unsafe fn allocate<T>(initialize: impl FnOnce(*mut T)) -> Option<Box<
     let owner = NonNull::new(alloc(Layout::new::<T>()).cast::<T>())?;
     initialize(owner.as_ptr());
     Some(Box::from_raw(owner.as_ptr()))
+}
+
+/// Build only after admission. The slot also owns the allocation if build unwinds.
+// Keep construction temporaries out of the frame that adopts the owner.
+#[inline(never)]
+pub(crate) fn initialized<T>(build: impl FnOnce() -> T) -> Option<Box<T>> {
+    // SAFETY: an untouched slot is already valid as MaybeUninit<T>.
+    let slot: Box<MaybeUninit<T>> = unsafe { allocate(|_| {}) }?;
+    Some(Box::write(slot, build()))
 }
 
 // Sole owner of one existing Box allocation. Moving this handle must not retag

@@ -1,4 +1,5 @@
-use super::{allocate, Box, Text, Vec};
+#![forbid(unsafe_code)]
+use super::{Box, Text, Vec};
 use crate::app::{home_books, image_path, stable_owner::StableOwner};
 use core::ffi::CStr;
 
@@ -8,8 +9,7 @@ pub const LIMIT: usize = 500;
 pub type Scratch = [u8; LIMIT];
 
 pub fn scratch() -> Option<Box<Scratch>> {
-    // Zero is valid for every byte. Keep the scan buffer off the loop stack.
-    unsafe { allocate(|p: *mut Scratch| p.write_bytes(0, 1)) }
+    crate::app::stable_owner::initialized(|| [0; LIMIT])
 }
 
 /// An open HAL handle. Drop closes it under the storage mutex.
@@ -63,28 +63,42 @@ impl Drop for Chunk {
     }
 }
 
-// The sorter can permute the pointers but cannot construct one or retain it.
-#[repr(transparent)]
-struct Name<'a>(*const u8, core::marker::PhantomData<&'a [u8]>);
+// Each permutation entry stays one word. Files uses byte offsets in the
+// sealed chain (including unused chunk tails), Viewer uses indices in Text.
+#[derive(Clone, Copy)]
+pub(in crate::app) struct Name(usize);
 
-impl Name<'_> {
-    fn text(&self) -> &CStr {
-        // SAFETY: Both callers lend terminated names until the sort returns.
-        unsafe { CStr::from_ptr(self.0.cast()) }
+impl Name {
+    pub(in crate::app) fn text(self, texts: &[Text]) -> Option<&CStr> {
+        Some(texts.get(self.0)?.card_name())
     }
 }
 
-fn sort(io: &impl Storage, index: &mut [*const u8]) -> Option<()> {
-    // SAFETY: Name is transparent. Files retains the chunk chain and Viewer
-    // retains the texts. No name can move or expire during this exclusive loan.
-    order::sort(io, unsafe {
-        core::slice::from_raw_parts_mut(index.as_mut_ptr().cast(), index.len())
-    })
+enum Names<'a> {
+    Files(Option<&'a Chunk>),
+    Viewer(&'a [Text]),
+}
+
+impl<'a> Names<'a> {
+    fn get(&self, name: Name) -> Option<&'a CStr> {
+        match self {
+            Self::Viewer(texts) => name.text(texts),
+            Self::Files(first) => {
+                let mut offset = name.0;
+                let mut chunk = (*first)?;
+                while offset >= chunk.data.len() {
+                    offset -= chunk.data.len();
+                    chunk = chunk.next.as_deref()?;
+                }
+                CStr::from_bytes_until_nul(chunk.data.get(offset..chunk.used)?).ok()
+            }
+        }
+    }
 }
 
 #[derive(Default)]
 pub struct Rows {
-    index: Vec<*const u8>,
+    index: Vec<Name>,
     chunks: Option<StableOwner<Chunk>>,
 }
 
@@ -94,9 +108,8 @@ impl Rows {
     }
 
     pub fn get(&self, i: usize) -> Option<&[u8]> {
-        // The index is built after the last mutation of the boxed chunks.
-        // Both are private and destroyed together, without moving the bytes.
-        Some(unsafe { CStr::from_ptr((*self.index.get(i)?).cast()).to_bytes() })
+        let offset = *self.index.get(i)?;
+        Some(Names::Files(self.chunks.as_deref()).get(offset)?.to_bytes())
     }
 
     pub fn find(&self, name: &[u8]) -> i32 {
@@ -146,14 +159,11 @@ impl Rows {
                 tail = &mut tail.as_mut()?.next;
             }
             if tail.is_none() {
-                // Initialize the byte array in place and write both remaining fields.
-                *tail = Some(unsafe {
-                    allocate(|p: *mut Chunk| {
-                        (&raw mut (*p).data).write_bytes(0, 1);
-                        (&raw mut (*p).used).write(0);
-                        (&raw mut (*p).next).write(None);
-                    })
-                }?);
+                *tail = Some(crate::app::stable_owner::initialized(|| Chunk {
+                    data: [0; 1024],
+                    used: 0,
+                    next: None,
+                })?);
             }
             let chunk = tail.as_mut()?;
             let out = &mut chunk.data[chunk.used..][..bytes];
@@ -170,17 +180,23 @@ impl Rows {
             chunks: chunks.map(StableOwner::from),
         };
         rows.index.try_reserve_exact(count).ok()?;
+        let mut base = 0usize;
         let mut current = rows.chunks.as_deref();
         while let Some(chunk) = current {
             let mut data = &chunk.data[..chunk.used];
             while !data.is_empty() {
                 let name = CStr::from_bytes_until_nul(data).ok()?;
-                rows.index.push(data.as_ptr());
+                rows.index.push(Name(base + (chunk.used - data.len())));
                 data = &data[name.to_bytes_with_nul().len()..];
             }
+            base = base.checked_add(chunk.data.len())?;
             current = chunk.next.as_deref();
         }
-        sort(io, rows.index.get_mut(..count)?)?;
+        order::sort(
+            io,
+            &Names::Files(rows.chunks.as_deref()),
+            rows.index.get_mut(..count)?,
+        )?;
         Some(rows)
     }
 }
@@ -274,10 +290,10 @@ pub fn delete(io: &impl Storage, path: Text, buf: &mut Scratch) -> Option<()> {
     Some(())
 }
 
-pub(in crate::app) fn ordered_names(io: &impl Storage, texts: &[Text]) -> Option<Vec<*const u8>> {
+pub(in crate::app) fn ordered_names(io: &impl Storage, texts: &[Text]) -> Option<Vec<Name>> {
     let mut names = Vec::new();
     names.try_reserve_exact(texts.len()).ok()?;
-    names.extend(texts.iter().map(|t| t.wire().data));
-    sort(io, &mut names)?;
+    names.extend((0..texts.len()).map(Name));
+    order::sort(io, &Names::Viewer(texts), &mut names)?;
     Some(names)
 }

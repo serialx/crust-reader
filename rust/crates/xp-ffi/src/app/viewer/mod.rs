@@ -27,17 +27,7 @@ use dialog::Push as Confirmation;
 #[inline(never)]
 fn confirm(app: &App, path: &[u8], created: impl FnOnce()) -> Confirmation {
     use xp_core::i18n::ids::STR_SET_SLEEP_COVER_CONFIRM;
-    let descriptor = dialog::Launch {
-        heading: unsafe {
-            app.resources
-                .translate_terminated(STR_SET_SLEEP_COVER_CONFIRM)
-        }
-        .text(),
-        body: abi::Text::from_bytes(split(path).1),
-        // XP_DIALOG_CONFIRMATION, default labels, no interval.
-        ..unsafe { core::mem::zeroed() }
-    };
-    let status = unsafe { dialog::xp_app_dialog_push(&descriptor) };
+    let status = dialog::confirm(app, STR_SET_SLEEP_COVER_CONFIRM, split(path).1);
     if status != Confirmation::Unavailable {
         created();
     }
@@ -47,7 +37,7 @@ fn confirm(app: &App, path: &[u8], created: impl FnOnce()) -> Confirmation {
 #[derive(Default)]
 struct Siblings {
     names: Vec<Text>,
-    order: Vec<*const u8>,
+    order: Vec<storage::Name>,
 }
 
 impl Siblings {
@@ -90,10 +80,8 @@ impl Siblings {
     }
 
     fn get(&self, index: i32) -> Option<&[u8]> {
-        let p = *self.order.get(index as usize)?;
-        // The sorter only permutes pointers. The immutable texts keep each
-        // NUL-terminated allocation live for the whole visit.
-        Some(unsafe { core::ffi::CStr::from_ptr(p.cast()).to_bytes() })
+        let name = self.order.get(index as usize)?;
+        Some(name.text(&self.names)?.to_bytes())
     }
 
     fn select(&self, path: &[u8]) -> ImageState {

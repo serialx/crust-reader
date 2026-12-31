@@ -38,6 +38,29 @@ card names each family, its rows, the recording set with the SHA-256 of
 its list of checksums, and the command. Report the number of rows and the
 last line of the runner.
 
+The batch tier runs every proven row twice on the final commit of the
+step and reads every byte of each stored set. If another merge follows,
+repeat the run on the new final commit.
+
+Read each stored set with recording tools whose producer files match
+the digests in its receipts. For each
+[sealed Reader set](../../rust/crates/crust-sim/README.md#verify-and-replay-a-sealed-reader-set),
+the [roster](../../rust/crates/crust-sim/reader_sets.py) names a revision
+with matching tools. `reader_sets.py run` takes the tools from that
+revision. The [source check](../../test/reference/recording.py) rejects
+the tools if any producer file differs. Never weaken or bypass this
+check to read an older set.
+
+Use `--full --runs 2` at the batch tier. Add each new set to the roster in
+the unit that records it. Settings, Files/Grid/launch and damaged Reader
+rows are outside the roster and use archived copies of their recording
+tools.
+
+A unit that changes a file listed in
+[`PRODUCERS`](../../test/reference/recording.py) also runs at least one
+proven row from every stored set with that set's tracked command.
+Report the last line for each set.
+
 On the emulator the unit runs only its [own cases](#case-selection):
 
 1. Every case that must show a wanted change of output. List each differing state.
@@ -64,6 +87,10 @@ combination shows at the batch tier and may need a bisect.
 For batch checks the parent below is the previous confirmed step.
 For an unwanted screen difference follow [case selection](#case-selection).
 Bisect other differences to find the unit and hold or repair it. Confirm the step only after the batch tier passes.
+
+The batch tier stores the step's images, the candidate stack audit and the
+port gate output for comparison in the next step. Keep a separate list of
+checksums for each image, the audit and the port gate output.
 
 With a coordinator, the unit worker reports each batch check as
 “not run in this unit, run at the batch tier”. Without a coordinator,
@@ -175,6 +202,24 @@ test count. A reader the search missed can fail at the join. The join
 names the unit and that unit repairs it. A test that also fails on the
 parent is inherited. Show it on the parent, report it and repair it only
 if the task card says so.
+
+When a unit adds, moves or removes a test registration or a row of
+[`test/select_map.tsv`](../../test/select_map.tsv), report for each
+affected test whether it is registered inside `if(APPLE)`.
+
+If a Linux machine or container is available, the join also configures
+the host tests on Linux. Run `select_map`, `select_tests` and the tests
+selected by the command below. Use the previous confirmed step for
+`BASE` and run the CTest command it prints.
+
+```sh
+python3 test/select_tests.py BASE HEAD --build build/test --ctest
+```
+
+If a selected test needs a missing build product, you may report it as
+`not run on Linux in this join: needs a build product`. If Linux is
+unavailable, report the check as not run. The hosted lane after the push
+is then the first Linux run.
 
 **Which tests enter the default lane.** A default-lane test runs shipping code (a shipping source file, or the host archive of the firmware crates),
 compares shipping code with a reference, or checks a tool that a unit, a join, a step or a release runs (selectors, planners, size and stack tools, the scoreboard).
@@ -299,6 +344,12 @@ unset for normal development. It also affects `ui_oracle`, so set it for both
 images there too. Release profiles ignore it and keep their configured
 versions.
 
+For each stack audit, use the tools from the revision that built the ELF.
+Use the audit that the parent's batch tier stored with its images. Check
+the audit's list of checksums before use. If there is no stored audit,
+run the parent's tools in a checkout of the parent with its generated
+files. Say in the hand-back which parent audit you compared.
+
 Firmware and host builds use a compiler cache only when `ccache` is on PATH
 or `CRUST_CCACHE` names it. On the Mac mini it is in
 `/tmp/crust/keep/ccache/bin`. Put that directory on PATH. The cache does not
@@ -367,8 +418,8 @@ symbol tables. A moved source line has this effect. All five must hold:
    sections that differ.
 3. The stack audit passes on the unit's ELF, and `compare_audits.py`
    reports `no difference` against the audit of the parent's ELF. The audit
-   reads call-frame information, which the chip does not load. Make both
-   audits with the audit tools of the unit's tree.
+   reads call-frame information, which the chip does not load. Use
+   [each revision's own audit tools](#build-size-and-stack).
 4. The port gate on the unit's build reports `0 errors`, and its inventory,
    summary and dynamic lines equal those of the parent's build.
 5. Check builds of `ui_oracle` for the parent and the unit have BINs that

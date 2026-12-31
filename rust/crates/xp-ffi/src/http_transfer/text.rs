@@ -50,8 +50,8 @@ impl<'a> Pool<'a> {
         self.used.set(self.used.get() | (1 << slot));
         slot
     }
-    unsafe fn storage(&self, slot: usize) -> *mut TextStorage {
-        (*self.slots[slot].get()).as_mut_ptr()
+    fn storage(&self, slot: usize) -> *mut TextStorage {
+        self.slots[slot].get().cast()
     }
     pub unsafe fn copy(&'a self, bytes: Bytes) -> Text<'a> {
         let slot = self.take();

@@ -31,24 +31,65 @@ def charged(chain, restored):
     return tuple(a for a, b in zip(chain, chain[1:]) if (a, b) not in restored) + (chain[-1],)
 
 
+def dispatches_by_pc(data):
+    return {site["pc"]: (site["kind"], site["mode"])
+            for group in data["sites"].values() for site in group}
+
+
+def replay_identity(row, common, dispatches):
+    prefix = row["prefix"]
+    # Distinguish an empty prefix from one with no surviving names.
+    stable = tuple(name for name in prefix if name in common) if prefix else None
+    return row["task"], stable, dispatches.get(row["pc"]), tuple(sorted(row["targets"]))
+
+
 def stable_prefixes(outputs):
-    """Pair routes by the part of the prefix with invariant multiplicity.
+    """Settle equally frequent full identities before pairing changed callbacks."""
+    audits = [json.loads((out / "replay-stack.json").read_bytes()) for out in outputs]
 
-    A shared callee can disappear into its caller on just one side. Always
-    keep its full chain for charging and report both raw row numbers.
-    """
-    def frequencies(out):
-        rows = json.loads((out / "replay-stack.json").read_bytes())["routes"]
-        return Counter(name for row in rows for name in row["prefix"])
+    def frequencies(data):
+        return Counter(name for row in data["routes"] for name in row["prefix"])
 
-    left, right = map(frequencies, outputs)
-    return {key for key in left if left[key] == right[key]}
+    left, right = map(frequencies, audits)
+    common = {name for name in left if left[name] == right[name]}
+
+    def identities(data):
+        dispatches = dispatches_by_pc(data)
+        return Counter(replay_identity(row, common, dispatches) for row in data["routes"])
+
+    before, after = map(identities, audits)
+    settled = {identity for identity in before if before[identity] == after[identity]}
+    return common, settled
+
+
+def check_resident(stack, resident):
+    """The same pairing must apply to both modes, even when their charges differ."""
+    require(len(stack) == len(resident), "Different replay row counts across modes")
+    for index, (a, b) in enumerate(zip(stack, resident)):
+        require(all(a[field] == b[field] for field in ("task", "prefix", "pc"))
+                and a["targets"].keys() == b["targets"].keys(),
+                f"Different replay dispatch across modes at row {index}")
+
+
+def replay_sites(routes, mode, pairing, dispatches):
+    """Number settled rows and fallback rows independently in audit order."""
+    common, settled = pairing
+    counts = Counter()
+    for index, row in enumerate(routes):
+        full = replay_identity(row, common, dispatches)
+        task, stable, dispatch, targets = full
+        # JSON null marks a fallback and cannot equal a target list, even [].
+        identity = (stable, dispatch, targets if full in settled else None)
+        group = sha256(json.dumps(identity).encode()).hexdigest()[:24]
+        counts[task, group] += 1
+        yield index, row, f"{mode}/site/{task}/{group}/{counts[task, group]}"
 
 
 class Bounds:
     def __init__(self):
         self.rows = {}
         self.sites = {}
+        self.site_details = {}
 
     def add(self, key, total, limit, chain):
         """Do not let one equal winner conceal another owner's frame."""
@@ -58,21 +99,16 @@ class Bounds:
         elif total == old[0] and chain not in old[2]:
             old[2].append(chain)
 
-    def replays(self, data, mode, limits, restored, extend, common):
-        counts = Counter()
+    def replays(self, data, mode, limits, restored, extend, pairing, dispatches=None):
         joins = {}
         for key, match in data["matched"].items():
             for index in match.get("ties", [match["replay"]]):
                 joins.setdefault(index, []).append(key)
-        for index, row in enumerate(data["routes"]):
+        for index, row, site in replay_sites(data["routes"], mode, pairing, dispatches or {}):
             task = row["task"]
             prefix = row["prefix"]
-            # The same dispatch can occur at several sites. PCs and row
-            # indexes move between images. Number sites within that prefix.
-            group = sha256("\0".join(name for name in prefix if name in common).encode()).hexdigest()[:24]
-            counts[task, group] += 1
-            site = f"{group}/{counts[task, group]}"
-            self.sites[mode + "/site/" + task + "/" + site] = index
+            self.sites[site] = index
+            self.site_details[site] = index, task, row["pc"], tuple(prefix[-3:])
             for target, value in row["targets"].items():
                 tail = data["tails"][value["tail"]]
                 chain = extend(charged(prefix + tail["chain"], restored), "returning", tail["extra"])
@@ -82,7 +118,7 @@ class Bounds:
                 if route:
                     limit = (budgets.LOOP if task == "loop" else budgets.RENDER)[route]
                     self.add(f"{mode}/named/{task}/{route}", total, limit, chain)
-                self.add(f"{mode}/site/{task}/{site}/{target}", total, limit, chain)
+                self.add(f"{site}/{target}", total, limit, chain)
                 self.add(f"{mode}/maximum/{task}/{target}", total, limits[task], chain)
                 for key in joins.get(index, ()):
                     label = key.split("/", 1)[1]
@@ -95,7 +131,7 @@ class Bounds:
                         self.add(f"{mode}/popup/{task}/{lane}", total, limits[task], chain)
 
 
-def read(out, digest, common):
+def read(out, digest, pairing):
     result = Bounds()
     add = result.add
 
@@ -145,9 +181,13 @@ def read(out, digest, common):
 
     stored = load("replay-stack")
     restored = set(map(tuple, stored["restored"]))
+    # Both modes use the same linked sites. Only the stack file lists them.
+    dispatches = dispatches_by_pc(stored)
     for mode, limits in (("stack", budgets.ALL), ("resident", budgets.IN_MEMORY)):
         data = stored if mode == "stack" else load("replay-resident")
-        result.replays(data, mode, limits, restored, extend, common)
+        if mode == "resident":
+            check_resident(stored["routes"], data["routes"])
+        result.replays(data, mode, limits, restored, extend, pairing, dispatches)
         for key, match in data["matched"].items():
             total, limit, paths = result.rows["screen/" + key]
             require(total == match["before"], f"Unmatched screen {key}")

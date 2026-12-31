@@ -25,6 +25,8 @@ use xp_ui::{
 #[cfg(all(feature = "display-uc8253", crust_shipping))]
 mod bands;
 
+pub(super) mod index;
+
 #[cfg(any(test, all(feature = "display-uc8253", crust_shipping)))]
 mod masks;
 

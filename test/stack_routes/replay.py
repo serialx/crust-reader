@@ -837,7 +837,7 @@ def resident_rasters(release, traces, frames, one, anon):
     return {one("ResidentImageFrame::raster(")}
 
 
-def qualify(out, prefix, native=False, in_memory=False, locations=None):
+def qualify(out, prefix, native=False, in_memory=False, locations=None, source_root=None):
     """Measure every stored replay. An in-memory run leaves out font files and Indic shaping."""
     work = out / "stack/candidate/default"
     data = json.loads((out / "simple-screen-stack.json").read_bytes())
@@ -1246,7 +1246,8 @@ def qualify(out, prefix, native=False, in_memory=False, locations=None):
             image_files.SWITCH, lambda n: plain if n == image_files.SWITCH else direct[n], terminal, size, set())[None]
     picture = {}
     if page:
-        file, book = resident_decode.endings(frames, direct, traces, terminal, walk, size, rows, work, continuations)
+        file, book = resident_decode.endings(frames, direct, traces, terminal, walk, size, rows, work, continuations,
+                                             source_root)
         # The decoder reads the book itself only after the picture file was lost. The
         # in-memory measurement leaves that case out, like a font file.
         used = file if in_memory else max(file, book, key=lambda pair: size(pair[0]) + pair[1])
@@ -1321,7 +1322,7 @@ def qualify(out, prefix, native=False, in_memory=False, locations=None):
 
     if viewer.UNDERLAY in freeze:
         viewer_edges = defaultdict(set)
-        for group, caller, target, source in viewer.bindings(frames, traces):
+        for group, caller, target, source in viewer.bindings(frames, traces, source_root):
             (joined_edges[group] if group else handlers)[caller].add(bind(caller, target, source))
             viewer_edges[caller].add(target)
         viewer.check(direct, traces, viewer_edges)

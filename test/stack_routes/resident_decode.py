@@ -62,7 +62,7 @@ def check_sources(texts=None):
                 f"Review the file operations of Decode::{name}")
 
 
-def bindings(names, traces):
+def bindings(names, traces, source_root=None):
     """The stored callbacks below recovery.rs decode()."""
     def one(start):
         found = [n for n in names if n == start] or [n for n in names if n.startswith(start)]
@@ -70,7 +70,7 @@ def bindings(names, traces):
         return found[0]
 
     edges = defaultdict(set)
-    for group, caller, target, _ in viewer.bindings(names, traces):
+    for group, caller, target, _ in viewer.bindings(names, traces, source_root):
         if group == viewer.UNDERLAY and caller not in (viewer.READ, viewer.WRITE) \
                 and target not in {one(viewer.ANON + n) for n in VIEWER_JPEG}:
             edges[caller].add(target)
@@ -83,7 +83,7 @@ def bindings(names, traces):
     return edges
 
 
-def book(names, direct, traces, leaves):
+def book(names, direct, traces, leaves, source_root=None):
     """The ZIP calls that no recorded extraction ends with: the open and the member search."""
     edges = defaultdict(set)
     seen, stack = set(), [IMAGE_STREAM]
@@ -97,10 +97,17 @@ def book(names, direct, traces, leaves):
         stack.extend(direct[n])
         for _, _, locations in traces.get(n, ()):
             for location in locations:
-                path = location.split(" ")[0].rsplit(":", 1)[0]
-                if location.endswith(":?") or not (RUST / path).is_file():
+                path = location.rsplit(":", 1)[0]
+                if location.endswith(":?"):
                     continue
-                line = viewer.source_line(location)
+                if source_root is None:
+                    if not (RUST / path).is_file():
+                        continue
+                    line = viewer.source_line(location)
+                else:
+                    if not viewer.crate_path(path):  # Inlined library code outside the firmware.
+                        continue
+                    line = viewer.source_line(location, source_root)
                 # Inlined XpEpubLeaves methods now own the raw logging calls.
                 if path.endswith("/app/epub/logging.rs"):
                     found = re.findall(r"\(self\.(log|log_enabled)\)\(", line)
@@ -123,14 +130,14 @@ def recorded(rows, start):
     return found
 
 
-def endings(functions, direct, traces, terminal, walk, size, rows, work, continuations):
+def endings(functions, direct, traces, terminal, walk, size, rows, work, continuations, source_root=None):
     """Return the deepest chain with the picture file, and the one that reads the book."""
     overlays, extractions = recorded(rows, START), recorded(rows, IMAGE_STREAM)
     check_sources()
-    edges = bindings(functions, traces)
+    edges = bindings(functions, traces, source_root)
     leaves = {r["field"]: r["function"] for r in
               json.loads((work / "linked-epub-leaves.json").read_text())["leaves"] if "function" in r}
-    stream = book(functions, direct, traces, leaves)
+    stream = book(functions, direct, traces, leaves, source_root)
     # No operation but these opens carries a path here, see image_files.py.
     plain = image_files.children(direct)
     opened = plain | {n for n in direct[FILE] if n.startswith("HalStorage::openPagePicture(")}

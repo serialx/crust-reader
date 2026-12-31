@@ -105,6 +105,22 @@ class ResidentDecode(unittest.TestCase):
             with self.assertRaisesRegex(ConfigError, "Unknown book service"):
                 decode.book(direct, direct, traces, {k: v for k, v in leaves.items() if k != "log"})
 
+    def test_recorded_workspace_can_be_gone(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            file = root / "rust/crates/xp-ffi/src/app/epub/logging.rs"
+            file.parent.mkdir(parents=True)
+            file.write_text("(self.log)(severity, origin, text)\n")
+            file.with_name("zip.rs").write_text("(leaves.file_open_read)(path)\n(leaves.file_read)(bytes)\n")
+            name = decode.IMAGE_STREAM
+            folder = f"/old build/{file.parent.relative_to(root)}"
+            traces = {name: [(str(i), [name], ["/library/core/src/iter.rs:1", f"{folder}/{loc}"])
+                             for i, loc in enumerate(("logging.rs:1", "zip.rs:1", "zip.rs:2"))]}
+            leaves = dict(file_open_read="open", file_read="read", log="log")
+            self.assertEqual(decode.book({name}, {name: set()}, traces, leaves, root), {name: set(leaves.values())})
+            with self.assertRaisesRegex(ConfigError, "app/epub/logging.rs"):
+                decode.book({name}, {name: set()}, traces, leaves, root / "missing")
+
     def test_only_the_epub_logger_supplies_the_inlined_book_callbacks(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

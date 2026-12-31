@@ -52,6 +52,7 @@ args.add_argument("--gh-release", action="store_true", help="Check the linked gh
 args.add_argument("--baseline-without-gray-plan", action="store_true",
                   help="audit a reference ELF built before X3 placement replay")
 args.add_argument("--out", required=True, type=Path)
+args.add_argument("--source-root", type=Path, help="read Rust debug locations under this firmware checkout")
 args.add_argument("--tool-prefix", default="riscv32-esp-elf-")
 args.add_argument("--screen-mode", choices=("release", "compare"), help="qualify FBF-3 on this image")
 args.add_argument("--unit-base-audit", type=Path, help="audit output for the pinned 5caf54ee9 ELF")
@@ -1681,9 +1682,9 @@ if options.screen_mode:
         locations.summarize(out)
         compare_routes.summarize(out)
         raise SystemExit(2 if screen.returncode else 0)
-    replay.qualify(out, options.tool_prefix, locations=locations)
+    replay.qualify(out, options.tool_prefix, locations=locations, source_root=options.source_root)
     if inspection["elf_sha256"] != SCREEN_BASE:
-        replay.qualify(out, options.tool_prefix, in_memory=True, locations=locations)
+        replay.qualify(out, options.tool_prefix, in_memory=True, locations=locations, source_root=options.source_root)
 elif inspection["elf_sha256"] != SCREEN_BASE:
     args.error("cannot qualify stored replay without the linked screen routes")
 locations.summarize(out)

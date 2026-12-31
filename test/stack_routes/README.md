@@ -20,6 +20,12 @@ For example, the release dictionary
 selection path reaches `operator delete` through `HtmlPages::resize` and a
 page deleter. [The release proof](release_proof.py) checks both frames.
 
+When the build workspace has moved, changed or been deleted, pass
+`--source-root /path/to/checkout` to `audit.py`. The tree must be the revision
+that built the ELF. The audit reads Rust files named by debug locations under
+that tree’s `rust/crates/` and stops if a required file is missing. Keep the
+matching SDK and generated headers in the checkout that runs the audit.
+
 Use `--tool-prefix /path/to/riscv32-esp-elf-` for a different toolchain installation.
 
 The X3 `default` audit at `8ffb6d1e0` counted 3,893 selected routes and 1,280

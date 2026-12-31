@@ -1050,7 +1050,7 @@ pub unsafe extern "C" fn xp_ui_keyboard_update(
 mod tests {
     use super::*;
     use core::mem::{align_of, offset_of, size_of};
-    unsafe extern "C" fn row(_: *mut c_void, id: u8, _: u8, _: u8, _: u8, r: u8) -> Row {
+    extern "C" fn row(_: *mut c_void, id: u8, _: u8, _: u8, _: u8, r: u8) -> Row {
         if id < 10 && r == 0 {
             Row {
                 count: 1,
@@ -1060,7 +1060,7 @@ mod tests {
             Row::default()
         }
     }
-    unsafe extern "C" fn key(_: *mut c_void, _: u8, _: u8, _: u8, _: u8, _: u8, _: u8) -> WireKey {
+    extern "C" fn key(_: *mut c_void, _: u8, _: u8, _: u8, _: u8, _: u8, _: u8) -> WireKey {
         WireKey {
             label: c"é".as_ptr(),
             output: c"é".as_ptr(),
@@ -1079,7 +1079,7 @@ mod tests {
     }
     #[test]
     fn linear_buttons_reach_every_key_and_wrap_in_both_directions() {
-        unsafe extern "C" fn linear(_: *mut c_void, _: u8, _: u8, _: u8, _: u8, r: u8) -> Row {
+        extern "C" fn linear(_: *mut c_void, _: u8, _: u8, _: u8, _: u8, r: u8) -> Row {
             Row {
                 count: [3, 2, 0, 0, 0][usize::from(r)],
                 linear: 1,
@@ -1145,13 +1145,13 @@ mod tests {
     }
     #[test]
     fn published_active_index_survives_a_shorter_page() {
-        unsafe extern "C" fn rows(_: *mut c_void, id: u8, _: u8, _: u8, _: u8, row: u8) -> Row {
+        extern "C" fn rows(_: *mut c_void, id: u8, _: u8, _: u8, _: u8, row: u8) -> Row {
             Row {
                 count: if row == 0 { 1 + u8::from(id == 1) } else { 0 },
                 ..Row::default()
             }
         }
-        unsafe extern "C" fn keys(
+        extern "C" fn keys(
             _: *mut c_void,
             _: u8,
             shift: u8,
@@ -1162,7 +1162,7 @@ mod tests {
         ) -> WireKey {
             WireKey {
                 value: 1000 + i16::from(shift) * 1000 + i16::from(col),
-                ..unsafe { key(core::ptr::null_mut(), 0, 0, 0, 0, 0, 0) }
+                ..key(core::ptr::null_mut(), 0, 0, 0, 0, 0, 0)
             }
         }
         let layouts = Layouts {
@@ -1290,13 +1290,13 @@ mod tests {
 #[cfg(test)]
 mod touch_tests {
     use super::*;
-    unsafe extern "C" fn row(_: *mut c_void, _: u8, _: u8, _: u8, _: u8, r: u8) -> Row {
+    extern "C" fn row(_: *mut c_void, _: u8, _: u8, _: u8, _: u8, r: u8) -> Row {
         Row {
             count: if r == 0 { 2 } else { 0 },
             ..Row::default()
         }
     }
-    unsafe extern "C" fn key(_: *mut c_void, _: u8, _: u8, _: u8, _: u8, _: u8, c: u8) -> WireKey {
+    extern "C" fn key(_: *mut c_void, _: u8, _: u8, _: u8, _: u8, _: u8, c: u8) -> WireKey {
         WireKey {
             label: c"a".as_ptr(),
             output: c"a".as_ptr(),

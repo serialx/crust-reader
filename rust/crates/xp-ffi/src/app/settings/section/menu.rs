@@ -90,7 +90,7 @@ impl Editor {
         true
     }
 
-    pub(super) unsafe fn sample_menu(&self, menu: Menu, paint: &mut rows::Paint) {
+    pub(super) fn sample_menu(&self, menu: Menu, paint: &mut rows::Paint) {
         let tr = |id| self.host().translate(id).as_ptr();
         match menu {
             Menu::Home => {
@@ -154,7 +154,7 @@ impl Editor {
             self.host().translate(options[i]).as_ptr()
         });
     }
-    pub(super) unsafe fn choose_menu(&self, menu: Menu, choice: i32) {
+    pub(super) fn choose_menu(&self, menu: Menu, choice: i32) {
         let index = self.model.with(|m| m.state.selected) as usize;
         choose(live(), menu, index, choice, super::super::save_edit);
     }

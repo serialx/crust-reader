@@ -230,6 +230,8 @@ impl Host for Device<'_> {
             metalio: facts().metalio,
         }
     }
+    // Stack audit: replay.py names this function as a display source. Inlined into a sleep picture, the audit loses the route behind it.
+    #[inline(never)]
     fn transfer(&self, kind: sleep::Transfer) {
         let mode = match kind {
             sleep::Transfer::Fast => Refresh::Fast,

@@ -896,7 +896,7 @@ def qualify(out, prefix, native=False, in_memory=False, locations=None):
     release = data.get("gh_release", False)
     if not native:
         bind(present, refresh[0], "list.rs:328" if joined else "list.rs:389")
-        bind(transfer, refresh[0], "sleep_device.rs:243")
+        bind(transfer, refresh[0], "sleep_device.rs:245")
         for refresher in list_refreshers - ends:
             bind(refresher, refresh[0], "")  # The call of show() has no line of its own.
         if page:

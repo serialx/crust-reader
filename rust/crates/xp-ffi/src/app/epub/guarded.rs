@@ -499,7 +499,7 @@ impl EpubSession {
         }
         let link = unsafe { (*self.guarded_ptr(access)).page_metadata.link(index) }?;
         Some(super::page_records::XpEpubLink {
-            href: metadata_text(link.href),
+            href: app_abi::Text::from_terminated(metadata_text(link.href).to_bytes_with_nul()),
             x: i32::from(link.x),
             y: i32::from(link.y),
             width: i32::from(link.width),
@@ -541,7 +541,7 @@ impl EpubSession {
             });
         }
         let link = unsafe { (*self.guarded_ptr(access)).page_metadata.link(index) }?;
-        Text::copy(unsafe { metadata_text(link.href).bytes() }?).ok()
+        Text::copy(metadata_text(link.href).to_bytes()).ok()
     }
 
     pub(super) fn metadata_footnote_href(
@@ -578,7 +578,7 @@ impl EpubSession {
             });
         }
         let (_, href) = unsafe { (*self.guarded_ptr(access)).page_metadata.footnote(index) }?;
-        Text::copy(unsafe { metadata_text(href).bytes() }?).ok()
+        Text::copy(metadata_text(href).to_bytes()).ok()
     }
 
     pub(super) fn release_page_metadata(&self, access: &ResourceAccess<'_>) {
@@ -590,10 +590,6 @@ impl EpubSession {
     }
 }
 
-fn metadata_text(record: &[u8]) -> app_abi::Text {
-    let length = record
-        .iter()
-        .position(|byte| *byte == 0)
-        .expect("terminated Page metadata");
-    app_abi::Text::from_terminated(&record[..=length])
+fn metadata_text(record: &[u8]) -> &core::ffi::CStr {
+    core::ffi::CStr::from_bytes_until_nul(record).expect("terminated Page metadata")
 }

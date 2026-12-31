@@ -9,7 +9,7 @@ use crate::app::{abi, stable_owner::StableOwner, sync::ModelCell};
 use alloc::{alloc::alloc, boxed::Box};
 use core::{
     alloc::Layout as Allocation,
-    cell::{Cell, UnsafeCell},
+    cell::UnsafeCell,
     ffi::c_void,
     ptr::{self, NonNull},
 };
@@ -67,8 +67,8 @@ pub(crate) struct DefinitionSession {
     pub(super) payload: UnsafeCell<PayloadStorage>,
     pub(super) lookup: *mut LookupStorage,
     pub(super) physical: &'static DefinitionPhysical,
-    initialized: Cell<bool>,
-    html: Cell<bool>,
+    initialized: UnsafeCell<bool>,
+    pub(super) html: UnsafeCell<bool>,
     pub(in crate::app) result: UnsafeCell<Option<bool>>,
 }
 pub(crate) struct DefinitionOwner(StableOwner<DefinitionSession>);
@@ -130,8 +130,8 @@ impl DefinitionOwner {
             ptr::addr_of_mut!((*out).payload).write_bytes(0, 1);
             ptr::addr_of_mut!((*out).lookup).write(lookup);
             ptr::addr_of_mut!((*out).physical).write(physical);
-            ptr::addr_of_mut!((*out).initialized).write(Cell::new(false));
-            ptr::addr_of_mut!((*out).html).write(Cell::new(false));
+            ptr::addr_of_mut!((*out).initialized).write(UnsafeCell::new(false));
+            ptr::addr_of_mut!((*out).html).write(UnsafeCell::new(false));
             ptr::addr_of_mut!((*out).result).write(UnsafeCell::new(None));
             Some(Self(StableOwner::from(Box::from_raw(out))))
         }
@@ -153,7 +153,9 @@ impl DefinitionOwner {
         {
             return None;
         }
-        owner.initialized.set(true);
+        unsafe {
+            *owner.initialized.get() = true;
+        }
         Some(owner)
     }
     pub(crate) unsafe fn try_native(
@@ -166,8 +168,10 @@ impl DefinitionOwner {
         if unsafe { (physical.payload_native)(owner.payload.get(), transfer, &mut html) } == 0 {
             return None;
         }
-        owner.initialized.set(true);
-        owner.html.set(html != 0);
+        unsafe {
+            *owner.initialized.get() = true;
+            *owner.html.get() = html != 0;
+        }
         Some(owner)
     }
     pub(crate) unsafe fn try_lookup(
@@ -193,8 +197,10 @@ impl DefinitionOwner {
         {
             return None;
         }
-        owner.initialized.set(true);
-        owner.html.set(html != 0);
+        unsafe {
+            *owner.initialized.get() = true;
+            *owner.html.get() = html != 0;
+        }
         Some(owner)
     }
 }
@@ -202,10 +208,11 @@ impl Drop for DefinitionOwner {
     fn drop(&mut self) {
         self.forget_source();
         // Destroy native interior pointers before StableOwner reconstructs and retags the Box.
-        if self.initialized.get() {
-            // SAFETY: only a successful native constructor sets initialized.
-            unsafe { (self.physical.payload_drop)(self.payload.get()) };
-            self.initialized.set(false);
+        if unsafe { *self.initialized.get() } {
+            unsafe {
+                (self.physical.payload_drop)(self.payload.get());
+                *self.initialized.get() = false;
+            }
         }
     }
 }
@@ -235,7 +242,7 @@ impl DefinitionSession {
         fonts: abi::FontOwner,
     ) -> Option<PayloadView> {
         let body = unsafe { self.body() };
-        let html = self.html.get();
+        let html = unsafe { *self.html.get() };
         #[cfg(feature = "app-test")]
         {
             let _ = (leaves, fonts);

@@ -18,7 +18,7 @@ pub(super) struct Drawing<'a> {
     services: &'a abi::Resources,
     pub(super) leaves: &'a XpEpubLeaves,
     pub(super) message: abi::Text,
-    prewarm: &'a Cell<FontScan>,
+    prewarm: *mut FontScan,
     started: Cell<bool>,
 }
 impl Drawing<'_> {
@@ -58,7 +58,7 @@ impl Drawing<'_> {
         }
         let started = unsafe {
             this.leaves
-                .font_begin(this.prewarm.as_ptr(), this.services.font_owner)
+                .font_begin(this.prewarm, this.services.font_owner)
         };
         this.started.set(started);
         let paint = || {
@@ -73,7 +73,7 @@ impl Drawing<'_> {
         };
         paint();
         if started {
-            unsafe { this.leaves.font_finish(this.prewarm.as_ptr()) };
+            unsafe { this.leaves.font_finish(this.prewarm) };
         }
         paint();
     }
@@ -89,7 +89,7 @@ impl Metrics for Drawing<'_> {
 impl Drop for Drawing<'_> {
     fn drop(&mut self) {
         if self.started.get() {
-            unsafe { self.leaves.font_end(self.prewarm.as_ptr()) };
+            unsafe { self.leaves.font_end(self.prewarm) };
         }
     }
 }
@@ -126,17 +126,14 @@ impl LookupData {
             STR_DICT_DECOMPRESS_ERROR,
             STR_DICT_ERROR,
         ];
-        let message = services
-            .translation(messages[usize::from(state.message)])
-            .text();
+        let message = unsafe { services.translate(messages[usize::from(state.message)]) };
         let frame = self.frame.get();
         let mut drawing = Drawing {
             owner: self,
             services,
             leaves,
             message,
-            // SAFETY: RenderLock holds this disjoint scan slot through Drawing::drop.
-            prewarm: Cell::from_mut(unsafe { &mut (*frame).prewarm }),
+            prewarm: unsafe { core::ptr::addr_of_mut!((*frame).prewarm).cast() },
             started: Cell::new(false),
         };
         #[cfg(all(
@@ -162,17 +159,16 @@ impl LookupData {
                 ..Default::default()
             };
         }
-        // SAFETY: the band pass has returned without publishing. Only the
-        // buffered painter uses the initialized commands until unlock.
-        let commands = unsafe { &mut (*frame).commands };
-        drawing.paint(&commands[..2])?;
+        drawing.paint(unsafe { &(&(*frame).commands)[..2] })?;
         if state.popup != 0 {
-            // SAFETY: popup is disjoint from both commands and the font scan.
-            let layout = unsafe { &mut (*frame).popup };
-            unsafe { (leaves.child_selection_physical.dictionary_popup_layout)(layout) };
-            let mut arena = Arena::new(commands, &mut [], &mut [])?;
+            unsafe {
+                (leaves.child_selection_physical.dictionary_popup_layout)(core::ptr::addr_of_mut!(
+                    (*frame).popup
+                ))
+            };
+            let mut arena = Arena::new(unsafe { &mut (*frame).commands }, &mut [], &mut [])?;
             popup::view(
-                layout,
+                unsafe { &(*frame).popup },
                 unsafe { message.bytes() }.ok_or(Error::Invalid)?,
                 &mut drawing,
                 &mut arena,

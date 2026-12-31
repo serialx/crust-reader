@@ -4,7 +4,7 @@ use crate::app::{
     abi,
     epub::{abi::XpEpubLeaves, render_resources::FontScan},
 };
-use core::{cell::Cell, ffi::c_void};
+use core::{cell::Cell, ffi::c_void, ptr};
 use xp_core::{glyph::GlyphTarget, i18n::ids::*};
 use xp_ui::{
     dictionary::{definition, popup, view},
@@ -18,9 +18,7 @@ pub(super) struct Drawing<'a> {
     services: &'a abi::Resources,
     pub(super) leaves: &'a XpEpubLeaves,
     pub(super) message: abi::Text,
-    state: &'a definition::State,
-    layout: &'a definition::Layout,
-    prewarm: &'a Cell<FontScan>,
+    prewarm: *mut FontScan,
     started: Cell<bool>,
 }
 impl Drawing<'_> {
@@ -102,7 +100,7 @@ impl Drawing<'_> {
     ) {
         let this = unsafe { &*context.cast::<Self>() };
         let command = unsafe { &*command };
-        let state = this.state;
+        let state = unsafe { &(*this.owner.frame.get()).state };
         match command.resource {
             view::HEADER => {
                 // A resident display already froze this header with the page.
@@ -127,12 +125,12 @@ impl Drawing<'_> {
             view::BODY => {
                 this.started.set(unsafe {
                     this.leaves
-                        .font_begin(this.prewarm.as_ptr(), this.services.font_owner)
+                        .font_begin(this.prewarm, this.services.font_owner)
                 });
                 let body = || unsafe { this.body(command, clip, state.page) };
                 body();
                 if this.started.get() {
-                    unsafe { this.leaves.font_finish(this.prewarm.as_ptr()) };
+                    unsafe { this.leaves.font_finish(this.prewarm) };
                 }
                 body();
             }
@@ -189,7 +187,7 @@ pub unsafe extern "C" fn xp_app_test_definition_rows(
 
 pub(super) fn footer(resources: &abi::Resources, state: &definition::State) {
     let empty = abi::TerminatedText::from_cstr(c"");
-    let translate = |id| resources.translation(id);
+    let translate = |id| unsafe { resources.translate_terminated(id) };
     let labels = [
         translate(STR_BACK),
         if state.lookup != 0 {
@@ -221,7 +219,7 @@ impl Metrics for Drawing<'_> {
 impl Drop for Drawing<'_> {
     fn drop(&mut self) {
         if self.started.get() {
-            unsafe { self.leaves.font_end(self.prewarm.as_ptr()) };
+            unsafe { self.leaves.font_end(self.prewarm) };
         }
     }
 }
@@ -258,14 +256,12 @@ impl DefinitionSession {
     ) -> Drawing<'a> {
         self.forget_source();
         let frame = self.frame.get();
-        // SAFETY: RenderLock excludes other writers. Callbacks only read this snapshot.
-        let state = unsafe { &mut (*frame).state };
-        *state = self.model.with(|model| model.state);
-        // SAFETY: layout is a separate initialized slot in this locked frame.
-        let layout = unsafe { &mut (*frame).layout };
-        unsafe { (self.physical.layout)(layout, -1, -1) };
-        let message = if state.message_visible != 0 {
-            services.translation(state.message).text()
+        unsafe {
+            (*frame).state = self.model.with(|model| model.state);
+            (self.physical.layout)(ptr::addr_of_mut!((*frame).layout), -1, -1);
+        }
+        let message = if unsafe { (*frame).state.message_visible } != 0 {
+            unsafe { services.translate((*frame).state.message) }
         } else {
             abi::Text::from_bytes(b"")
         };
@@ -274,10 +270,7 @@ impl DefinitionSession {
             services,
             leaves,
             message,
-            state,
-            layout,
-            // SAFETY: the scan slot is disjoint and stays locked through Drawing::drop.
-            prewarm: Cell::from_mut(unsafe { &mut (*frame).prewarm }),
+            prewarm: unsafe { ptr::addr_of_mut!((*frame).prewarm).cast() },
             started: Cell::new(false),
         }
     }
@@ -313,25 +306,21 @@ impl DefinitionSession {
         let frame = self.frame.get();
         let mut drawing = self.drawing(services, leaves);
         let message = drawing.message;
-        // SAFETY: the locked drawing borrows prewarm separately. Its callbacks
-        // only read state and never reuse the command arena.
-        let commands = unsafe { &mut (*frame).commands };
-        let visible = drawing.state.message_visible != 0;
         let result = (|| {
             {
-                let mut arena = Arena::new(commands, &mut [], &mut [])?;
-                definition::view(drawing.layout, &mut arena)?;
+                let mut arena = Arena::new(unsafe { &mut (*frame).commands }, &mut [], &mut [])?;
+                definition::view(unsafe { &(*frame).layout }, &mut arena)?;
                 let scene = arena.finish(Refresh::Fast, 1)?;
                 drawing.paint(scene.commands)?;
-                if !visible {
+                if unsafe { (*frame).state.message_visible } == 0 {
                     self.publish_scene();
                     unsafe { (services.refresh)(Refresh::Fast as u8) };
                 }
             }
-            if visible {
+            if unsafe { (*frame).state.message_visible } != 0 {
                 let mut layout = popup::Layout::default();
                 unsafe { (leaves.child_selection_physical.dictionary_popup_layout)(&mut layout) };
-                let mut arena = Arena::new(commands, &mut [], &mut [])?;
+                let mut arena = Arena::new(unsafe { &mut (*frame).commands }, &mut [], &mut [])?;
                 popup::view(
                     &layout,
                     unsafe { message.bytes() }.ok_or(Error::Invalid)?,

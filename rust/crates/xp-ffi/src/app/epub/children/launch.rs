@@ -29,7 +29,7 @@ pub(super) fn menu_progress(
     if known_percent {
         write!(percent, "{}", book_percent).ok()?;
     }
-    let translated = |id| unsafe { services.translate(id).bytes().unwrap_or_default() };
+    let translated = |id| services.label(id).bytes();
     let mut progress = Text::default();
     let chapter = pages > 0;
     progress
@@ -40,16 +40,12 @@ pub(super) fn menu_progress(
                 b""
             },
             if chapter {
-                unsafe { current.wire().bytes() }?
+                current.label().bytes()
             } else {
                 b""
             },
             if chapter { b"/" } else { b"" },
-            if chapter {
-                unsafe { total.wire().bytes() }?
-            } else {
-                b""
-            },
+            if chapter { total.label().bytes() } else { b"" },
             if chapter && known_percent {
                 translated(ids::STR_PAGES_SEPARATOR)
             } else {
@@ -60,7 +56,7 @@ pub(super) fn menu_progress(
             } else {
                 b""
             },
-            unsafe { percent.wire().bytes() }?,
+            percent.label().bytes(),
             if known_percent { b"%" } else { b"" },
         ])
         .ok()?;

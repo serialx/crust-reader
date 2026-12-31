@@ -49,12 +49,12 @@ fn clipping_text(window: &Window, services: &abi::Resources, handle: u32) -> Opt
         _ => None,
     };
     if let Some(key) = key {
-        return Some(unsafe { services.translate(key) });
+        return Some(services.translation(key).text());
     }
     let row = window.row(i32::from(RowSlot::decode(handle)?.0))?;
     match RowSlot::decode(handle)?.1 {
         RowSlot::Label => Some(if row.chapter[0] == 0 {
-            unsafe { services.translate(STR_CLIPPINGS) }
+            services.translation(STR_CLIPPINGS).text()
         } else {
             let end = row.chapter.iter().position(|byte| *byte == 0)?;
             abi::Text::from_terminated(&row.chapter[..=end])
@@ -147,7 +147,7 @@ impl list::Resources for ClippingRows<'_> {
 // Keep this transient clear scene off the list's render frame.
 #[inline(never)]
 unsafe fn loading(services: &abi::Resources, screen: Rect) -> Result<(), Error> {
-    let message = unsafe { services.translate(STR_LOADING_POPUP) };
+    let message = services.translation(STR_LOADING_POPUP).text();
     #[cfg(all(
         feature = "display-uc8253",
         feature = "band-only",

@@ -157,7 +157,7 @@ impl Footnote {
             STR_DIR_UP,
             STR_DIR_DOWN,
         ]
-        .map(|id| unsafe { services.translate(id) });
+        .map(|id| services.translation(id).text());
         unsafe {
             leaves
                 .child_selection_physical

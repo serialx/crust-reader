@@ -140,9 +140,9 @@ fn chapter_text(
     handle: u32,
 ) -> Option<abi::Text> {
     match handle {
-        list::HEADER => Some(unsafe { services.translate(STR_SELECT_CHAPTER) }),
+        list::HEADER => Some(services.translation(STR_SELECT_CHAPTER).text()),
         list::EMPTY => Some(if present {
-            unsafe { services.translate(STR_NO_CHAPTERS) }
+            services.translation(STR_NO_CHAPTERS).text()
         } else {
             abi::Text::from_terminated(b"\0")
         }),

@@ -68,7 +68,7 @@ fn bookmark_text<N: Label>(
         _ => None,
     };
     if let Some(key) = key {
-        return Some(unsafe { services.translate(key) });
+        return Some(services.translation(key).text());
     }
     let (index, slot) = RowSlot::decode(handle)?;
     window.subtitle(usize::from(index))?;
@@ -124,7 +124,7 @@ impl<N: Label> Rows for BookmarkRows<'_, N> {
     fn paint_special(&self, command: &Command, clip: Rect) -> bool {
         if command.resource == list::FOOTER {
             let mut labels = [STR_BACK, STR_SELECT, STR_DIR_UP, STR_DIR_DOWN]
-                .map(|key| unsafe { self.services.translate_terminated(key) });
+                .map(|key| self.services.translation(key));
             if self.records.is_empty() {
                 labels[1] = abi::TerminatedText::from_cstr(c"");
             }

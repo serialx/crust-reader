@@ -306,6 +306,11 @@ impl Clip {
                         span,
                         effect.action,
                         state.selected < state.range_start,
+                        |i| {
+                            // SAFETY: extract keeps the NUL-terminated page words in
+                            // visual order. Clip retains their pages through this copy.
+                            unsafe { CStr::from_ptr(span[i].text) }
+                        },
                     ) {
                         return self.finish(Some(selected));
                     }

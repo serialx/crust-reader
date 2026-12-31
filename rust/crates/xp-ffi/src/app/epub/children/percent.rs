@@ -32,7 +32,7 @@ impl<const N: usize> Fixed<N> {
         self.len += count;
         self.bytes[self.len] = 0;
     }
-    fn label(&self) -> Label<'_> {
+    pub(super) fn label(&self) -> Label<'_> {
         Label::new(&self.bytes[..=self.len])
     }
     pub(super) fn wire(&self) -> abi::Text {

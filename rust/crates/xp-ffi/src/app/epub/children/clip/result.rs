@@ -1,3 +1,5 @@
+#![forbid(unsafe_code)]
+
 use super::{abi, CStr, Vec, Word};
 use crate::app::clippings::record::TEXT_MAX;
 
@@ -12,8 +14,14 @@ pub(crate) struct Selection {
     reversed: bool,
 }
 impl Selection {
-    // Words borrow NUL-terminated strings until this copy completes.
-    pub(super) unsafe fn from_words(words: &[Word], action: u8, reversed: bool) -> Option<Self> {
+    // The owner lends each retained string by its visual index, even when
+    // the source offsets require a different copy order.
+    pub(super) fn from_words<'a>(
+        words: &'a [Word],
+        action: u8,
+        reversed: bool,
+        text_at: impl Fn(usize) -> &'a CStr,
+    ) -> Option<Self> {
         let mut text = Vec::new();
         text.try_reserve_exact(TEXT_MAX + 1).ok()?;
         let mut order = Vec::new();
@@ -45,7 +53,7 @@ impl Selection {
         let mut previous: Option<&Word> = None;
         for i in order {
             let w = &words[i as usize];
-            let mut bytes = CStr::from_ptr(w.text).to_bytes();
+            let mut bytes = text_at(i as usize).to_bytes();
             if let Some(rest) = bytes.strip_prefix(b"\xe2\x80\x83") {
                 bytes = rest;
             }
@@ -115,24 +123,37 @@ impl Selection {
 mod tests {
     use super::*;
 
-    fn word(text: &[u8], start: u32, end: u32) -> Word {
-        assert_eq!(text.last(), Some(&0));
+    fn word(text: &CStr, start: u32, end: u32) -> Word {
         Word {
-            text: text.as_ptr().cast(),
+            x: 0,
+            y: 0,
+            width: 0,
+            height: 0,
+            row: 0,
+            pageOffset: 0,
+            characterSpacing: 0,
+            pageWordIndex: 0,
+            reserved: 0,
+            fontId: 0,
             startOffset: start,
             endOffset: end,
-            ..unsafe { core::mem::zeroed() }
+            text: text.as_ptr(),
+            style: 0,
+            paragraphStart: 0,
+            isRtl: 0,
+            discretionaryHyphen: 0,
         }
     }
 
     #[test]
     fn known_offsets_sort_logically_with_visual_ties_and_unknowns_keep_visual_order() {
+        let text = [c"\u{2003}\t\u{a0}last", c"a", c"b"];
         let mut words = [
-            word(b"\xe2\x80\x83\t\xc2\xa0last\0", 10, 14),
-            word(b"a\0", 0, 1),
-            word(b"b\0", 0, 1),
+            word(text[0], 10, 14),
+            word(text[1], 0, 1),
+            word(text[2], 0, 1),
         ];
-        let sorted = unsafe { Selection::from_words(&words, 1, true) }.unwrap();
+        let sorted = Selection::from_words(&words, 1, true, |i| text[i]).unwrap();
         assert_eq!(sorted.text, b"ab last\0");
         assert_eq!((sorted.start, sorted.end), (0, 14));
         assert_eq!(
@@ -141,7 +162,7 @@ mod tests {
         );
         words[0].endOffset = u32::MAX;
         words[1].row = 1;
-        let visual = unsafe { Selection::from_words(&words, 0, false) }.unwrap();
+        let visual = Selection::from_words(&words, 0, false, |i| text[i]).unwrap();
         assert_eq!(visual.text, b"last ab\0");
         assert_eq!((visual.start, visual.end), (u32::MAX, u32::MAX));
     }
@@ -150,10 +171,11 @@ mod tests {
     fn text_limit_counts_separators_and_excludes_the_terminator() {
         let mut bytes = [b'x'; TEXT_MAX];
         bytes[TEXT_MAX - 1] = 0;
-        let mut words = [word(&bytes, 0, 1), word(b"y\0", 1, 2)];
-        let full = unsafe { Selection::from_words(&words, 0, false) }.unwrap();
+        let text = [CStr::from_bytes_with_nul(&bytes).unwrap(), c"y"];
+        let mut words = [word(text[0], 0, 1), word(text[1], 1, 2)];
+        let full = Selection::from_words(&words, 0, false, |i| text[i]).unwrap();
         assert_eq!(full.text.len(), TEXT_MAX + 1);
         words[1].paragraphStart = 1;
-        assert!(unsafe { Selection::from_words(&words, 0, false) }.is_none());
+        assert!(Selection::from_words(&words, 0, false, |i| text[i]).is_none());
     }
 }

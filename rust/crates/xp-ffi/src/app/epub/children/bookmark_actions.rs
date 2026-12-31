@@ -126,7 +126,7 @@ impl Bookmarks {
         let launched = parent.with_bookmarks(&access, |rows| {
             let row = rows.get(index)?;
             Some(keyboard::launch(&keyboard::Launch {
-                title: unsafe { parent.resources.translate(ids::STR_RENAME) },
+                title: parent.resources.translation(ids::STR_RENAME).text(),
                 initial: abi::Text::from_terminated(row.name.terminated()),
                 maximum: 128,
                 input_type: 0,

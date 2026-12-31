@@ -632,8 +632,12 @@ def detach_lines(decoded, pcs):
     return found
 
 
+INLINE_DETACH = re.compile(r"^(\w+):\s+\w+\s+lw\s+(\w+),252\(a0\)\n"
+                           r"(\w+):\s+\w+\s+li\s+a0,0\n(\w+):\s+\w+\s+jr\s+\2$", re.M)
+
+
 def direct_detaches(blocks, leaves, decoded):
-    """Prove each inline display_source tail on default and comparison images."""
+    """Prove each inline display_source tail."""
     leaf = [(r["index"], r.get("function")) for r in leaves if r["field"] == "display_source"]
     tails = {}
     for caller in DIRECT_DETACHES:
@@ -641,11 +645,10 @@ def direct_detaches(blocks, leaves, decoded):
         body = blocks.get(caller, "")
         # One dispatch only. A second jump must not inherit this target.
         jumps = re.findall(r"^\w+:\s+\w+\s+(?:j|jr|jal|jalr)\s+", body, re.M)
-        tail = re.search(r"^(\w+):\s+\w+\s+lw\s+(\w+),252\(a0\)\n"
-                         r"\w+:\s+\w+\s+li\s+a0,0\n(\w+):\s+\w+\s+jr\s+\2$", body, re.M)
+        tail = INLINE_DETACH.search(body)
         require(tail and tail[2] not in ("a0", "zero", "ra") and len(jumps) == 1,
                 f"Review display_source dispatch in {caller}")
-        tails[caller] = (tail[1], tail[3])
+        tails[caller] = (tail[1], tail[4])
 
     lines = detach_lines(decoded, {int(pc, 16) for pair in tails.values() for pc in pair})
     entries = []
@@ -659,9 +662,56 @@ def direct_detaches(blocks, leaves, decoded):
     return entries
 
 
+def detach_edges(blocks, addresses):
+    # Include numeric branches to the middle of a tail.
+    edge = re.compile(r"^(\w+):\s+\w+\s+(.+?)[,\s]+(" + "|".join(addresses) + r")(?: <.*>)?$", re.M)
+    for name, body in blocks.items():
+        if any(dest in body for dest in addresses):
+            for jump in edge.finditer(body):
+                yield name, *jump.groups()
+
+
+def inline_drop(freed, blocks, leaves, decoded):
+    body = blocks.get(freed, "")
+    guard = re.search(r"^(\w+):\s+\w+\s+beqz\s+a0,(\w+)(?: <.*>)?\n"
+                      r"(\w+):\s+\w+\s+lw\s+(\w+),252\(a0\)\n"
+                      r"(\w+):\s+\w+\s+li\s+a0,0\n(\w+):\s+\w+\s+jalr\s+\4\n\2:", body, re.M)
+    require(guard and guard[4] not in ("a0", "zero", "ra")
+            and len(re.findall(r"^\w+:\s+\w+\s+(?:jr|jalr)\s+", body, re.M)) == 1,
+            f"Review display_source dispatch in {freed}")
+    before, _, load, _, argument, dispatch = guard.groups()
+    lines = detach_lines(decoded, {int(pc, 16) for pc in (before, load, dispatch)})
+    for pc, file, line in ((before, "scene/shown.rs", 170), (load, "scene/shown.rs", 171),
+                           (dispatch, "epub/render_physical.rs", 48)):
+        actual = lines[int(pc, 16)]
+        require(actual == {("crates/xp-ffi/src/app/" + file, line)},
+                f"Changed display_source location in {freed} at {pc}: {actual}")
+
+    entries = direct_detaches(blocks, leaves, decoded)
+    # No jump may bypass the guard or enter an inline or leftover shared tail.
+    addresses = {load, argument, dispatch}
+    for block in blocks.values():
+        if "252(a0)" in block:
+            for tail in INLINE_DETACH.finditer(block):
+                addresses.update(tail.group(1, 3, 4))
+    for name, pc, _, _ in detach_edges(blocks, addresses):
+        raise ConfigError(f"Unexpected display_source entry from {name} at {pc}")
+    # As on default, bind must also find the source in the indirect call's inline trace.
+    return [dict(caller=freed, target=DISPLAY_SOURCE, source="epub/render_physical.rs:", pcs=None), *entries]
+
+
 def detach_tail(freed, direct, blocks, leaves, decoded):
-    """Prove the shared release tail and every edge into it, independently of its debug origin."""
+    """Prove either the inline release dispatches or all three entries to one shared tail."""
+    shown = (ROOT / "rust/crates/xp-ffi/src/app/scene/shown.rs").read_text().splitlines()
+    require(shown[169].strip() == "if let Some(app) = crate::app::app() {"
+            and shown[170].strip() == "app.epub.source(ptr::null_mut());",
+            f"Changed source of {SHOWN_DROP}")
+    if SHOWN_DROP not in direct[freed] and SHOWN_DROP not in blocks:
+        return inline_drop(freed, blocks, leaves, decoded)
     require(SHOWN_DROP in direct[freed], f"Missing {SHOWN_DROP} in {freed}")
+    for name in (freed, *DETACH_CALLERS):
+        require(not re.search(r"^\w+:\s+\w+\s+(?:jr|jalr)\s+", blocks.get(name, ""), re.M),
+                f"Unexpected display_source dispatch in {name}")
     leaf = [(r["index"], r.get("function")) for r in leaves if r["field"] == "display_source"]
     tail = (r"(\w+) <[^\n]+>:\n\1:\s+\w+\s+lw\s+(\w+),252\(a0\)\n"
             r"(\w+):\s+\w+\s+li\s+a0,0\n(\w+):\s+\w+\s+jr\s+\2")
@@ -671,27 +721,16 @@ def detach_tail(freed, direct, blocks, leaves, decoded):
     helper, match = matches[0]
     address, _, argument, dispatch = match.groups()
     entries = {}
-    # Check every jump, including numeric branches to the middle of the tail.
-    addresses = (address, argument, dispatch)
-    edge = re.compile(r"^(\w+):\s+\w+\s+(.+?)[,\s]+(" + "|".join(addresses) + r")(?: <.*>)?$", re.M)
-    for name, body in blocks.items():
-        if not any(dest in body for dest in addresses):
-            continue
-        for jump in edge.finditer(body):
-            pc, op, dest = jump.groups()
-            require(name in DETACH_CALLERS and name not in entries and op == "j" and dest == address,
-                    f"Unexpected display_source entry from {name} at {pc}")
-            entries[name] = pc
+    for name, pc, op, dest in detach_edges(blocks, (address, argument, dispatch)):
+        require(name in DETACH_CALLERS and name not in entries and op == "j" and dest == address,
+                f"Unexpected display_source entry from {name} at {pc}")
+        entries[name] = pc
     for name, targets in direct.items():
         require(helper not in targets or name in entries, f"Unresolved display_source entry from {name}")
     for name in DETACH_CALLERS:
         require(name in entries, f"Missing display_source entry from {name}")
 
     # The shown jump has line 0. It follows the app() guard on 170 and implements the call on 171.
-    shown = (ROOT / "rust/crates/xp-ffi/src/app/scene/shown.rs").read_text().splitlines()
-    require(shown[169].strip() == "if let Some(app) = crate::app::app() {"
-            and shown[170].strip() == "app.epub.source(ptr::null_mut());",
-            f"Changed source of {SHOWN_DROP}")
     guard = re.search(r"^(\w+):\s+\w+\s+beqz\s+a0,[^\n]+\n" + entries[SHOWN_DROP] + ":",
                       blocks[SHOWN_DROP], re.M)
     require(guard, f"Missing guard in {SHOWN_DROP}")
@@ -708,8 +747,8 @@ def detach_tail(freed, direct, blocks, leaves, decoded):
                     f"Changed display_source location in {name}: {actual}")
         else:
             require(actual == {(path, line)}, f"Changed display_source location in {name}: {actual}")
-        evidence.append((name, pc, f"{file}:{line}", target))
-    return helper, dispatch, evidence
+        evidence.append(dict(caller=helper, pcs=[dispatch], source=f"{name} at {pc} {file}:{line}", target=target))
+    return evidence
 
 
 def function_references(functions, blocks, symbols):
@@ -1359,14 +1398,13 @@ def qualify(out, prefix, native=False, in_memory=False, locations=None):
     leaves = json.loads((work / "linked-epub-leaves.json").read_bytes())["leaves"]
     decoded = _tool(prefix, "readelf", "--debug-dump=decodedline", "--wide", work / "firmware.elf")
     if release:
-        helper, pc, entries = detach_tail(freed, direct, blocks, leaves, decoded)
-        for caller, jump, source, target in entries:
-            handlers[helper].add(bind(helper, target, f"{caller} at {jump} {source}", verified=[pc]))
+        entries = detach_tail(freed, direct, blocks, leaves, decoded)
     else:
         callback(freed, lend, "epub/render_physical.rs:")
-        for entry in direct_detaches(blocks, leaves, decoded):
-            caller = entry["caller"]
-            handlers[caller].add(bind(caller, entry["target"], entry["source"], verified=entry["pcs"]))
+        entries = direct_detaches(blocks, leaves, decoded)
+    for entry in entries:
+        caller = entry["caller"]
+        handlers[caller].add(bind(caller, entry["target"], entry["source"], verified=entry["pcs"]))
     require(release_strip in direct[freed], f"Missing strip release in {freed}")
     # Its value 1 never asks the shown source again (RustEpubResources.cpp: XP_EPUB_RENDER_CLEANUP).
     require("cleanup.value = 1;" in (ROOT / "rust/crates/xp-ffi/src/app/scene/shown.rs").read_text(),

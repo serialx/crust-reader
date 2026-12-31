@@ -632,12 +632,11 @@ render_physical.rs - 0x404"""
         return replay.detach_tail("glue", self.direct, self.blocks, [self.leaf], self.lines)
 
     def test_all_three_callers_have_their_own_evidence(self):
-        name, pc, entries = self.check_tail()
-        self.assertEqual((name, pc), ("shared", "106"))
-        self.assertEqual({(n, p, t) for n, p, _, t in entries}, {
-            (self.drop, "202", self.target), (self.layers, "300", self.target),
-            (self.resources, "400", self.target)})
-        self.assertEqual(len(entries), 3)
+        self.assertEqual(self.check_tail(), [
+            dict(caller="shared", pcs=["106"], target=self.target, source=f"{name} at {pc} {source}")
+            for name, pc, source in ((self.drop, "202", "scene/shown.rs:171"),
+                                     (self.layers, "300", "scene/list/layered.rs:376"),
+                                     (self.resources, "400", "epub/render_physical.rs:25"))])
 
     def test_unknown_caller(self):
         for edge in ("j 100 <shared>", "jal t0,100 <shared>", "beqz a0,104 <shared+0x4>"):
@@ -648,6 +647,11 @@ render_physical.rs - 0x404"""
     def test_missing_caller(self):
         del self.blocks[self.layers]
         with self.assertRaisesRegex(linked.ConfigError, "layers::Frame"):
+            self.check_tail()
+
+    def test_shared_tail_and_indirect_call_in_glue(self):
+        self.blocks["glue"] = "500: 1111 jalr a1"
+        with self.assertRaisesRegex(linked.ConfigError, "Unexpected display_source dispatch in glue"):
             self.check_tail()
 
     def test_call_or_duplicate_jump(self):
@@ -697,6 +701,67 @@ render_physical.rs - 0x408"""
 
     def check(self):
         return replay.direct_detaches(self.blocks, [self.leaf], self.lines)
+
+    def release(self):
+        return replay.detach_tail("glue", {"glue": {"app", "strip"}}, self.blocks, [self.leaf], self.lines)
+
+    def inline_drop(self):
+        self.blocks["glue"] = """200: 1111 jal t0,600 <app>
+204: 2222 beqz a0,20e <skip>
+206: 3333 lw a1,252(a0)
+20a: 4444 li a0,0
+20c: 5555 jalr a1
+20e: 6666 j 700 <strip>"""
+        self.lines += """
+crates/xp-ffi/src/app/scene/shown.rs:
+shown.rs 170 0x204
+shown.rs 171 0x206
+crates/xp-ffi/src/app/epub/render_physical.rs:
+render_physical.rs 48 0x20a
+render_physical.rs - 0x20e"""
+
+    def test_inline_release(self):
+        self.inline_drop()
+        self.assertEqual(self.release(), [
+            dict(caller="glue", pcs=None, target=DisplayDetach.target, source="epub/render_physical.rs:"),
+            *self.check()])
+
+    def test_release_mixed_with_shared_tail(self):
+        self.inline_drop()
+        self.blocks["shared"] = "100 <shared>:\n100: abcd lw a5,252(a0)\n104: abcd li a0,0\n106: abcd jr a5"
+        self.blocks["other"] = "500: 1111 j 100 <shared>"
+        with self.assertRaisesRegex(linked.ConfigError, "entry from other"):
+            self.release()
+
+    def test_release_glue_dispatch(self):
+        self.inline_drop()
+        for old, new in (("beqz", "bnez"), ("20e <skip>", "20c"), ("252", "256"), ("li a0,0", "li a0,1"),
+                         ("jalr a1", "jalr a3"), ("200:", "1fe: abcd jalr a4\n200:")):
+            with self.subTest(new=new), patch.dict(self.blocks):
+                self.blocks["glue"] = self.blocks["glue"].replace(old, new)
+                with self.assertRaisesRegex(linked.ConfigError, "Review display_source dispatch in glue"):
+                    self.release()
+
+    def test_release_missing_dispatch(self):
+        self.inline_drop()
+        self.blocks[self.resources] = "400: 3333 ret"
+        with self.assertRaisesRegex(linked.ConfigError, "dispatch in .*detach_source"):
+            self.release()
+
+    def test_release_jump_past_load(self):
+        self.inline_drop()
+        for pc in ("206", "20a", "20c", "304", "306", "404", "406"):
+            self.blocks["other"] = f"500: 1111 beqz a0,{pc}"
+            with self.subTest(pc=pc), self.assertRaisesRegex(linked.ConfigError, "entry from other"):
+                self.release()
+
+    def test_release_glue_locations(self):
+        self.inline_drop()
+        original = self.lines
+        for line in ("170 0x204", "171 0x206", "48 0x20a"):
+            self.lines = original.replace(line, "999 " + line.split()[1])
+            with self.subTest(line=line), self.assertRaisesRegex(linked.ConfigError, "location in glue"):
+                self.release()
 
     def test_both_dispatches(self):
         self.assertEqual(self.check(), [

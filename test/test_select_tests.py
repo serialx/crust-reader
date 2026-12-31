@@ -1,5 +1,6 @@
 """Exercise the CLI against a real diff and an unbuilt CTest tree."""
 from contextlib import chdir, redirect_stderr
+import csv
 from io import StringIO
 import os
 from pathlib import Path
@@ -15,6 +16,30 @@ else:
     import select_tests
 
 SCRIPT = Path(__file__).with_name("select_tests.py").resolve()
+
+
+class ApplicationReaders(unittest.TestCase):
+    def check_paths(self, name, paths):
+        readers = select_tests.Readers(set(paths))
+        readers.register(select_tests.Test(name, [], [], "test/CMakeLists.txt:1"))
+        missing = [path for path in paths if name not in dict(readers.find(path))]
+        self.assertEqual(missing, [])
+
+    def test_app_modules(self):
+        self.check_paths("home_app_owners", [
+            "rust/crates/xp-ffi/src/app/home_tests.rs",
+            "rust/crates/xp-ffi/src/app/home_test_allocator.rs",
+            "rust/crates/xp-ffi/src/app/files/device/paint.rs",
+        ])
+
+    def test_border_inputs(self):
+        with chdir(SCRIPT.parents[1]):
+            for name in ("files_border", "settings_border"):
+                for table in ("scope.tsv", "kernels.tsv"):
+                    with self.subTest(name=name, table=table), (Path("test") / name / table).open() as stream:
+                        paths = [row["path"] for row in csv.DictReader(stream, delimiter="\t")]
+                        self.assertTrue(paths)
+                        self.check_paths(name, paths)
 
 
 class Selection(unittest.TestCase):

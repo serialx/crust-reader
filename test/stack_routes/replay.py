@@ -9,7 +9,7 @@ from inline_sites import Reader
 import sys
 
 from graph_inventory import graph, reachable
-from linked import ConfigError, _elf_words, aliases, digest, require
+from linked import ConfigError, _tool, _elf_words, aliases, digest, require
 import platform_names
 import dialog_routes
 import display_routes
@@ -593,17 +593,90 @@ def native_bindings(functions, blocks):
     return {REPLAY: slots}, evidence
 
 
-def shown_release_site(work, freed, direct, blocks):
-    """Frame::drop can tail-call a shared display_source(null) sequence."""
-    drop = "<xp_ffi::app::scene::shown::Frame as core::ops::drop::Drop>::drop"
-    if drop not in direct[freed]:
-        return freed
-    leaves = json.loads((work / "linked-epub-leaves.json").read_bytes())["leaves"]
-    offset, = (4 * row["index"] for row in leaves if row["field"] == "display_source")
-    tail = rf"\blw\s+(\w+),{offset}\(a0\)\n\w+:\s+\w+\s+li\s+a0,0\n\w+:\s+\w+\s+jr\s+\1\s*$"
-    sites = [n for n in direct[drop] if n.startswith("OUTLINED_FUNCTION_") and re.search(tail, blocks[n])]
-    require(len(sites) == 1, f"Review the shown frame display release: {sites}")
-    return sites[0]
+SHOWN_DROP = "<xp_ffi::app::scene::shown::Frame as core::ops::drop::Drop>::drop"
+DISPLAY_SOURCE = "(anonymous namespace)::physicalDisplaySource(XpDisplaySource*)"
+DETACH_CALLERS = {
+    SHOWN_DROP: ("scene/shown.rs", 171, DISPLAY_SOURCE),
+    list_frame.UPDATE + "detach": ("scene/list/layered.rs", 376, DISPLAY_SOURCE),
+    ("<xp_ffi::app::epub::abi::XpEpubLeaves as "
+     "xp_ffi::app::epub::render_resources::PhysicalResources>::detach_source"):
+        ("epub/render_physical.rs", 25, DISPLAY_SOURCE),
+}
+
+
+def detach_lines(decoded, pcs):
+    """Use the caller's line table. addr2line can report only the codegen unit at a function boundary."""
+    found = defaultdict(set)
+    previous = None
+    path = ""
+    for line in decoded.splitlines():
+        if line.endswith(":"):
+            path = line[:-1]
+            continue
+        fields = line.split()
+        if len(fields) < 3 or not fields[2].startswith("0x"):
+            continue
+        pc = int(fields[2], 16)
+        if previous:
+            start, file, number = previous
+            for wanted in pcs:
+                if start <= wanted < pc:
+                    found[wanted].add((file, number))
+        previous = None if fields[1] == "-" else (pc, path, int(fields[1]))
+    return found
+
+
+def detach_tail(freed, direct, blocks, leaves, decoded):
+    """Prove the shared release tail and every edge into it, independently of its debug origin."""
+    require(SHOWN_DROP in direct[freed], f"Missing {SHOWN_DROP} in {freed}")
+    leaf = [(r["index"], r.get("function")) for r in leaves if r["field"] == "display_source"]
+    tail = (r"(\w+) <[^\n]+>:\n\1:\s+\w+\s+lw\s+(\w+),252\(a0\)\n"
+            r"(\w+):\s+\w+\s+li\s+a0,0\n(\w+):\s+\w+\s+jr\s+\2")
+    matches = [(n, m) for n in direct.get(SHOWN_DROP, ())
+               if (m := re.fullmatch(tail, blocks.get(n, "").strip()))]
+    require(len(matches) == 1, f"Review display_source tail of {SHOWN_DROP}")
+    helper, match = matches[0]
+    address, _, argument, dispatch = match.groups()
+    entries = {}
+    # Check every jump, including numeric branches to the middle of the tail.
+    addresses = (address, argument, dispatch)
+    edge = re.compile(r"^(\w+):\s+\w+\s+(.+?)[,\s]+(" + "|".join(addresses) + r")(?: <.*>)?$", re.M)
+    for name, body in blocks.items():
+        if not any(dest in body for dest in addresses):
+            continue
+        for jump in edge.finditer(body):
+            pc, op, dest = jump.groups()
+            require(name in DETACH_CALLERS and name not in entries and op == "j" and dest == address,
+                    f"Unexpected display_source entry from {name} at {pc}")
+            entries[name] = pc
+    for name, targets in direct.items():
+        require(helper not in targets or name in entries, f"Unresolved display_source entry from {name}")
+    for name in DETACH_CALLERS:
+        require(name in entries, f"Missing display_source entry from {name}")
+
+    # The shown jump has line 0. It follows the app() guard on 170 and implements the call on 171.
+    shown = (ROOT / "rust/crates/xp-ffi/src/app/scene/shown.rs").read_text().splitlines()
+    require(shown[169].strip() == "if let Some(app) = crate::app::app() {"
+            and shown[170].strip() == "app.epub.source(ptr::null_mut());",
+            f"Changed source of {SHOWN_DROP}")
+    guard = re.search(r"^(\w+):\s+\w+\s+beqz\s+a0,[^\n]+\n" + entries[SHOWN_DROP] + ":",
+                      blocks[SHOWN_DROP], re.M)
+    require(guard, f"Missing guard in {SHOWN_DROP}")
+    before = int(guard[1], 16)
+    lines = detach_lines(decoded, {before, *(int(pc, 16) for pc in entries.values())})
+    evidence = []
+    for name, (file, line, target) in DETACH_CALLERS.items():
+        require(leaf == [(63, target)], f"Changed display_source for {name}: {leaf}")
+        pc = entries[name]
+        path = "crates/xp-ffi/src/app/" + file
+        actual = lines[int(pc, 16)]
+        if name == SHOWN_DROP:
+            require(lines[before] == {(path, 170)} and actual in ({(path, 0)}, {(path, line)}),
+                    f"Changed display_source location in {name}: {actual}")
+        else:
+            require(actual == {(path, line)}, f"Changed display_source location in {name}: {actual}")
+        evidence.append((name, pc, f"{file}:{line}", target))
+    return helper, dispatch, evidence
 
 
 def function_references(functions, blocks, symbols):
@@ -1250,7 +1323,14 @@ def qualify(out, prefix, native=False, in_memory=False, locations=None):
         require(reserve in direct[caller], f"Missing strip allocation in {caller}")
     callback(redraw_rows, lend, "epub/render_physical.rs:")
     callback(border, render_operation, "epub/render_physical.rs:")
-    callback(shown_release_site(work, freed, direct, blocks), lend, "epub/render_physical.rs:")
+    if release:
+        leaves = json.loads((work / "linked-epub-leaves.json").read_bytes())["leaves"]
+        decoded = _tool(prefix, "readelf", "--debug-dump=decodedline", "--wide", work / "firmware.elf")
+        helper, pc, entries = detach_tail(freed, direct, blocks, leaves, decoded)
+        for caller, jump, source, target in entries:
+            handlers[helper].add(bind(helper, target, f"{caller} at {jump} {source}", verified=[pc]))
+    else:
+        callback(freed, lend, "epub/render_physical.rs:")
     require(release_strip in direct[freed], f"Missing strip release in {freed}")
     # Its value 1 never asks the shown source again (RustEpubResources.cpp: XP_EPUB_RENDER_CLEANUP).
     require("cleanup.value = 1;" in (ROOT / "rust/crates/xp-ffi/src/app/scene/shown.rs").read_text(),

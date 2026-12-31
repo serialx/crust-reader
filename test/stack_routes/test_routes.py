@@ -601,22 +601,82 @@ class JoinedReplayBudgets(unittest.TestCase):
                                      [("replay/" + task + "/" + export, limit + 16, limit)])
 
 
-class ReplayRoutes(unittest.TestCase):
-    def test_frame_release_follows_only_the_display_source_tail(self):
-        drop = "<xp_ffi::app::scene::shown::Frame as core::ops::drop::Drop>::drop"
-        tail = "OUTLINED_FUNCTION_7"
-        direct = {"glue": {drop}, drop: {tail}}
-        body = "ab: 0000 lw a5,348(a0)\nac: 0000 li a0,0\nad: 0000 jr a5\n"
-        with tempfile.TemporaryDirectory() as tmp:
-            work = Path(tmp)
-            (work / "linked-epub-leaves.json").write_text(
-                '{"leaves":[{"index":87,"field":"display_source"}]}')
-            self.assertEqual(replay.shown_release_site(work, "glue", {"glue": set()}, {}), "glue")
-            self.assertEqual(replay.shown_release_site(work, "glue", direct, {tail: body}), tail)
-            for old, new in [("348", "352"), ("a0,0", "a0,1"), ("jr a5", "jr a4")]:
-                with self.subTest(old=old), self.assertRaises(linked.ConfigError):
-                    replay.shown_release_site(work, "glue", direct, {tail: body.replace(old, new)})
+class DisplayDetach(unittest.TestCase):
+    drop = "<xp_ffi::app::scene::shown::Frame as core::ops::drop::Drop>::drop"
+    layers = "<xp_ffi::app::scene::list::layers::Frame<xp_ffi::app::scene::list::layered::Device>>::detach"
+    resources = ("<xp_ffi::app::epub::abi::XpEpubLeaves as "
+                 "xp_ffi::app::epub::render_resources::PhysicalResources>::detach_source")
+    target = "(anonymous namespace)::physicalDisplaySource(XpDisplaySource*)"
 
+    def setUp(self):
+        self.direct = {"glue": {self.drop}, self.drop: {"other", "shared"}}
+        self.leaf = dict(index=63, field="display_source", function=self.target)
+        self.blocks = {
+            "shared": "100 <shared>:\n100: abcd lw a5,252(a0)\n104: abcd li a0,0\n106: abcd jr a5\n",
+            self.drop: "200: 1111 beqz a0,206 <skip>\n202: 2222 j 100 <shared>",
+            self.layers: "300: 3333 j 100 <shared>",
+            self.resources: "400: 4444 j 100 <shared>",
+        }
+        self.lines = """crates/xp-ffi/src/app/scene/shown.rs:
+shown.rs 170 0x200
+shown.rs 0 0x202
+shown.rs - 0x206
+crates/xp-ffi/src/app/scene/list/layered.rs:
+layered.rs 376 0x2fc
+layered.rs - 0x304
+crates/xp-ffi/src/app/epub/render_physical.rs:
+render_physical.rs 25 0x400
+render_physical.rs - 0x404"""
+
+    def check_tail(self):
+        return replay.detach_tail("glue", self.direct, self.blocks, [self.leaf], self.lines)
+
+    def test_all_three_callers_have_their_own_evidence(self):
+        name, pc, entries = self.check_tail()
+        self.assertEqual((name, pc), ("shared", "106"))
+        self.assertEqual({(n, p, t) for n, p, _, t in entries}, {
+            (self.drop, "202", self.target), (self.layers, "300", self.target),
+            (self.resources, "400", self.target)})
+        self.assertEqual(len(entries), 3)
+
+    def test_unknown_caller(self):
+        for edge in ("j 100 <shared>", "jal t0,100 <shared>", "beqz a0,104 <shared+0x4>"):
+            self.blocks["unexpected"] = "500: 1111 " + edge
+            with self.subTest(edge=edge), self.assertRaisesRegex(linked.ConfigError, "unexpected"):
+                self.check_tail()
+
+    def test_missing_caller(self):
+        del self.blocks[self.layers]
+        with self.assertRaisesRegex(linked.ConfigError, "layers::Frame"):
+            self.check_tail()
+
+    def test_call_or_duplicate_jump(self):
+        for body in ("300: 1111 jal 100 <shared>", "300: 1111 j 100 <shared>\n304: 2222 j 100 <shared>"):
+            self.blocks[self.layers] = body
+            with self.assertRaisesRegex(linked.ConfigError, "layers::Frame"):
+                self.check_tail()
+
+    def test_changed_target(self):
+        self.leaf["function"] = "another_target"
+        with self.assertRaisesRegex(linked.ConfigError, "shown::Frame"):
+            self.check_tail()
+
+    def test_changed_slot_or_tail(self):
+        body = self.blocks["shared"]
+        for old, new in (("252", "256"), ("a0,0", "a0,1"), ("jr a5", "jr a4")):
+            self.blocks["shared"] = body.replace(old, new)
+            with self.subTest(old=old), self.assertRaisesRegex(linked.ConfigError, "shown::Frame"):
+                self.check_tail()
+
+    def test_wrong_line_for_each_caller(self):
+        original = self.lines
+        for old, name in (("170", "shown::Frame"), ("376", "layers::Frame"), ("25", "detach_source")):
+            self.lines = original.replace(old, "999")
+            with self.subTest(old=old), self.assertRaisesRegex(linked.ConfigError, name):
+                self.check_tail()
+
+
+class ReplayRoutes(unittest.TestCase):
     def measure(self, extra, added=True):
         # A new policy line alone adds a second live target. Both the
         # caller and visitor stay live across the nested paint callback.

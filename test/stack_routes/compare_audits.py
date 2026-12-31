@@ -68,11 +68,11 @@ def comparison(folder):
     return rows, {task: summary["maxima"][task][0] for task in ("loop", "render")}
 
 
-def default(folder, common):
+def default(folder, pairing):
     digest = load(folder / "summary.json")["elf"]
     # Drop the charged chains before reading the next audit. Keep the same
     # replay occurrence numbers on both sides even when a call was inlined.
-    bounds = owned_routes.read(folder, digest, common)
+    bounds = owned_routes.read(folder, digest, pairing)
     rows = {k: v[:2] for k, v in bounds.rows.items()}
     selected = load(folder / owned_routes.WORK / "selected-production-chains.json")["routes"]
     peaks = {}
@@ -104,16 +104,27 @@ def read_exceptions(path):
     return reasons
 
 
-def report_sites(side, keys, rows, details, spare, explanations):
+def report_sites(side, keys, rows, details, partners, spare, explanations):
     """Group diagnostics by raw row, keeping both modes and every target check."""
     groups = defaultdict(lambda: defaultdict(list))
+    callbacks = Counter()
+    reported = set()
     for key in keys:
         parts = key.split("/", 5)
         site = "/".join(parts[:5])
-        if site in details:
-            groups[details[site]][parts[0]].append(key)
+        if site not in details:
+            continue
+        if site in partners:
+            # Only a callback differs. Keep the individual new-below report.
+            if side == "before":
+                callbacks[parts[0], parts[2], parts[5], bool(explanations[key])] += 1
+                reported.add(key)
+            continue
+        groups[details[site]][parts[0]].append(key)
 
-    reported = set()
+    for (mode, task, target, explained), count in sorted(callbacks.items()):
+        reason = "explained" if explained else "unexplained"
+        print(f"removed callback {mode}/{task}/{target}: {count} sites, {reason}")
     for (index, task, pc, prefix), modes in sorted(groups.items()):
         print(f"{side} only: {task} row {index}, PC {pc or '-'}, prefix ends: {' -> '.join(prefix) or '-'}")
         for mode, targets in sorted(modes.items()):
@@ -146,8 +157,8 @@ def compare(before, after, spare, removed, accepted, sites=None):
     explanations = {key: removed.intersection(key.split("/")) for key in lost}
     lost_sites = added_sites = set()
     if sites is not None:
-        lost_sites = report_sites("before", lost, old, sites[0], spare, explanations)
-        added_sites = report_sites("after", added, new, sites[1], spare, None)
+        lost_sites = report_sites("before", lost, old, sites[0], sites[1], spare, explanations)
+        added_sites = report_sites("after", added, new, sites[1], sites[0], spare, None)
     failed = not all(explanations.values())
     for key in sorted(lost - lost_sites):
         print("removed", key, ", ".join(sorted(explanations[key])) or "unexplained", sep="\t")
@@ -206,9 +217,9 @@ def main():
         folders = args.before, args.after
         sites = None
         if mode == "default":
-            common = owned_routes.stable_prefixes(folders)
-            before, left = default(args.before, common)
-            after, right = default(args.after, common)
+            pairing = owned_routes.stable_prefixes(folders)
+            before, left = default(args.before, pairing)
+            after, right = default(args.after, pairing)
             sites = left, right
         else:
             before, after = map(release if mode == "release" else comparison, folders)

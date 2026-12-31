@@ -48,20 +48,28 @@ release gates give the gate output directories containing
 python3 test/stack_routes/compare_audits.py BEFORE AFTER --spare 256
 ```
 
-For default audits, a replay site key is
-`mode/site/task/group/occurrence/target`. The opaque group digest covers
-the prefix names that occur equally often in both audits, in call order,
-the dispatch kind and mode from the linked site (absent for synthetic
-rows), and the sorted target names. A prefix with no surviving names
-stays distinct from an empty full prefix. The occurrence counts from one
-within each group and task, in audit order. The full chain still sets
-the bound. A shifted address or row number does not change the key.
+Default audits use `mode/site/task/group/occurrence/target`. The reader
+counts rows in both stack audits before assigning keys. A full identity
+includes the task, stable prefix, linked dispatch kind and mode (absent
+for synthetic rows), and sorted target names. The stable prefix keeps
+names that occur equally often in both audits, in call order. An empty
+full prefix stays distinct from one with no surviving names.
 
-For a row on only one side the report groups its targets by mode under
-the zero-based row number, task, PC and last three full prefix names.
-It gives the largest bound and counts unexplained removals. A change to
-the target set makes the old and new rows separate groups. Every lost
-target still needs an explanation.
+1. If the counts agree, the group digest includes the target list.
+2. All rows of an identity with unequal counts use a fallback group.
+   Its digest uses a null marker in place of the list. A changed set
+   of callbacks can then keep its partner without renumbering the
+   equal-count groups.
+
+Occurrences count from one per task and group in audit order. The
+resident rows must match the stack rows in order, task, full prefix,
+PC and targets. Both modes use the same pairing. Each bound still uses
+the full chain. The PC and row number are only for finding the dispatch.
+
+For a row on only one side, the report groups targets by mode under the
+zero-based row number, task, PC and last three full prefix names. It
+gives the largest bound and counts unexplained removals. For paired rows
+it counts removed callbacks by name. Every lost key needs an explanation.
 
 Release audits compare physical bounds by task and key. Comparison audits
 use ordinary routes, screens, theme guards and sleep continuations.

@@ -15,11 +15,11 @@ SCRIPT = Path(__file__).with_name("compare_audits.py")
 
 
 class ReplaySites(unittest.TestCase):
-    @staticmethod
-    def bounds(*rows, **options):
+    def bounds(self, *rows, pairing=None, **options):
         data = dict(routes=rows, matched={}, tails=[dict(chain=["tail"], extra=0)])
         result = owned_routes.Bounds()
-        result.replays(data, "stack", {"loop": 8192}, set(), lambda chain, *_: chain, set(), **options)
+        result.replays(data, "stack", {"loop": 8192}, set(), lambda chain, *_: chain,
+                       pairing or self.pairing(rows, rows), **options)
         return result
 
     @staticmethod
@@ -30,16 +30,18 @@ class ReplaySites(unittest.TestCase):
     def test_unstable_prefix_before_empty_prefix(self):
         extra = self.row(["inlined"], "release")
         kept = self.row([], "release")
-        before = list(owned_routes.replay_sites([extra, kept], "stack", set(), {}))
-        after = list(owned_routes.replay_sites([kept], "stack", set(), {}))
+        pairing = self.pairing([extra, kept], [kept])
+        before = list(owned_routes.replay_sites([extra, kept], "stack", pairing, {}))
+        after = list(owned_routes.replay_sites([kept], "stack", pairing, {}))
         self.assertEqual(before[1][2], after[0][2])
         self.assertNotEqual(before[0][2], after[0][2])
 
     def test_one_sided_feed_does_not_renumber_releases(self):
         feed = self.row(["paint"], "draw")
         releases = [self.row(["drain"], "release"), self.row(["replace"], "release", total=640)]
-        before = self.bounds(feed, *releases)
-        after = self.bounds(*releases)
+        pairing = self.pairing([feed, *releases], releases)
+        before = self.bounds(feed, *releases, pairing=pairing)
+        after = self.bounds(*releases, pairing=pairing)
         for site, index in after.sites.items():
             self.assertEqual(before.sites[site], index + 1)
             self.assertEqual(before.rows[site + "/release"], after.rows[site + "/release"])
@@ -47,8 +49,10 @@ class ReplaySites(unittest.TestCase):
     def test_target_sets_separate_occurrences(self):
         paint = self.row(["source"], "paint", "read")
         release = self.row(["source"], "release", "read")
-        before = self.bounds(paint, release)
-        after = self.bounds(release, self.row(["source"], "read", "paint"))
+        reordered = self.row(["source"], "read", "paint")
+        pairing = self.pairing([paint, release], [release, reordered])
+        before = self.bounds(paint, release, pairing=pairing)
+        after = self.bounds(release, reordered, pairing=pairing)
         self.assertEqual(before.rows, after.rows)
         keys = [key for key in before.rows if "/site/" in key]
         self.assertEqual(len(keys), 4)
@@ -87,6 +91,87 @@ class ReplaySites(unittest.TestCase):
             self.assertIn("caller -> dispatch", report)
             self.assertIn(f"2 targets, largest bound 512 B, {2 - len(removed)} unexplained", report)
             self.assertNotIn("removed\t", report)
+
+    def pairing(self, left, right):
+        with tempfile.TemporaryDirectory() as scratch:
+            paths = [Path(scratch) / side for side in ("old", "new")]
+            for path, rows in zip(paths, (left, right)):
+                path.mkdir()
+                data = dict(routes=rows, sites={})
+                (path / "replay-stack.json").write_text(json.dumps(data))
+            return owned_routes.stable_prefixes(paths)
+
+    def compare_sites(self, left, right, lost=(), added=(), removed=(), status=0):
+        pairing = self.pairing(left, right)
+
+        def sites(rows):
+            bounds = owned_routes.Bounds()
+            data = dict(routes=rows, matched={}, tails=[dict(chain=["tail"], extra=0)])
+            for mode in ("stack", "resident"):
+                bounds.replays(data, mode, {"loop": 8192}, set(), lambda chain, *_: chain, pairing)
+            return {k: v[:2] for k, v in bounds.rows.items() if "/site/" in k}, bounds.site_details
+
+        old, before = sites(left)
+        new, after = sites(right)
+        for keys, expected in [(old.keys() - new.keys(), lost), (new.keys() - old.keys(), added)]:
+            for mode in ("stack", "resident"):
+                actual = [k.split("/", 5)[5] for k in keys if k.startswith(mode + "/")]
+                self.assertCountEqual(actual, expected)
+        output = StringIO()
+        with redirect_stdout(output):
+            result = compare_audits.compare((old, {}), (new, {}), 256, set(removed), {}, (before, after))
+        self.assertEqual(result, status, output.getvalue())
+        return output.getvalue()
+
+    def test_callback_added(self):
+        old = self.row(["source"], "paint")
+        new = self.row(["source"], "paint", "read")
+        report = self.compare_sites([old] * 3, [new] * 3, added=["read"] * 3)
+        self.assertNotIn("after only:", report)
+
+    def test_callback_removed(self):
+        old = self.row(["source"], "paint", "read")
+        new = self.row(["source"], "paint")
+        self.compare_sites([old] * 3, [new] * 3, lost=["read"] * 3, status=1)
+        report = self.compare_sites([old] * 3, [new] * 3, lost=["read"] * 3, removed=["read"])
+        self.assertNotIn("before only:", report)
+        self.assertIn("removed callback stack/loop/read: 3 sites, explained", report)
+
+    def test_callback_renamed(self):
+        old = [self.row(["source"], "paint", "read")] * 3
+        new = [self.row(["source"], "paint", "load")] * 3
+        for removed, status in [((), 1), (("read",), 0)]:
+            self.compare_sites(old, new, ["read"] * 3, ["load"] * 3, removed, status)
+
+    def test_callback_added_beside_one_sided_prefix(self):
+        empty = self.row([], "release")
+        extra = self.row(["inlined"], "release")
+        left = [empty] + [self.row(["source"], "paint")] * 3
+        right = [extra, empty] + [self.row(["source"], "paint", "read")] * 3
+        pairing = self.pairing(left, right)
+
+        def keys(rows, mode):
+            return {(site, name) for _, row, site in owned_routes.replay_sites(rows, mode, pairing, {})
+                    for name in row["targets"]}
+
+        for mode in ("stack", "resident"):
+            before, after = keys(left, mode), keys(right, mode)
+            self.assertFalse(before - after)
+            self.assertCountEqual([name for _, name in after - before], ["release", "read", "read", "read"])
+
+    def test_resident_dispatch_must_agree(self):
+        row = self.row(["source"], "paint")
+        owned_routes.check_resident([row], [self.row(["source"], "paint", total=640)])
+        for other in ([], [dict(row, pc=None)], [dict(row, task="render")],
+                      [self.row(["other"], "paint")], [self.row(["source"], "paint", "read")]):
+            with self.assertRaisesRegex(ValueError, "Different replay"):
+                owned_routes.check_resident([row], other)
+
+    def test_unequal_multiplicity(self):
+        row = self.row(["source"], "paint", "read")
+        report = self.compare_sites([row] * 3, [row] * 2, lost=["paint", "read"], status=1)
+        self.assertEqual(report.count("before only:"), 1)
+        self.assertIn("loop row 2,", report)
 
 
 class AuditDifference(unittest.TestCase):

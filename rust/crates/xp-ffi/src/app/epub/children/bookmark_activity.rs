@@ -119,7 +119,7 @@ impl Bookmarks {
         access: &ResourceAccess<'_>,
         physical: &Physical,
     ) -> bool {
-        let popup = unsafe { (*self.popup.get()).handle }
+        let popup = unsafe { (*self.popup.target.get()).handle }
             .filter(|handle| unsafe { (parent.leaves.popup_active)(handle.as_ptr()) != 0 });
         if popup.is_some_and(|h| unsafe { (*self.frame.get()).list.present_popup(parent, h) }) {
             return true;

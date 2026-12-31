@@ -1,13 +1,12 @@
 #![allow(unsafe_code)]
 use super::{
     bookmark_window::Window,
-    owned::{allocate, ListFrame, ListPublication},
+    owned::{allocate, ListFrame, ListPublication, PopupTarget},
 };
 use crate::app::{abi, bookmarks::Record, resources::Text, sync::ModelCell};
 use core::{
-    cell::UnsafeCell,
-    ffi::c_void,
-    ptr::{self, NonNull},
+    cell::{Cell, UnsafeCell},
+    ptr,
 };
 extern crate alloc;
 use alloc::boxed::Box;
@@ -30,17 +29,16 @@ pub(super) enum OptionKind {
     Delete,
 }
 pub(super) struct Popup {
-    pub(super) handle: Option<NonNull<c_void>>,
-    pub(super) parent: *const c_void,
-    pub(super) option: OptionKind,
-    pub(super) choice: Option<i32>,
-    pub(super) confirming_delete: bool,
-    pub(super) rename_index: Option<usize>,
+    pub(super) target: UnsafeCell<PopupTarget>,
+    pub(super) option: Cell<OptionKind>,
+    pub(super) choice: Cell<Option<i32>>,
+    pub(super) confirming_delete: Cell<bool>,
+    pub(super) rename_index: Cell<Option<usize>>,
 }
 pub(crate) struct Bookmarks {
     pub(super) model: ModelCell<ListPublication>,
     pub(super) frame: UnsafeCell<Frame>,
-    pub(super) popup: UnsafeCell<Popup>,
+    pub(super) popup: Popup,
     result: UnsafeCell<Option<Option<Position>>>,
 }
 impl Bookmarks {
@@ -53,14 +51,13 @@ impl Bookmarks {
                 let frame = ptr::addr_of_mut!((*out).frame).cast::<Frame>();
                 ListFrame::initialize(ptr::addr_of_mut!((*frame).list), 40);
                 ptr::addr_of_mut!((*frame).window).write(Window::default());
-                ptr::addr_of_mut!((*out).popup).write(UnsafeCell::new(Popup {
-                    handle: None,
-                    parent: ptr::null(),
-                    option: OptionKind::Actions,
-                    choice: None,
-                    confirming_delete: false,
-                    rename_index: None,
-                }));
+                ptr::addr_of_mut!((*out).popup).write(Popup {
+                    target: UnsafeCell::new(PopupTarget::default()),
+                    option: Cell::new(OptionKind::Actions),
+                    choice: Cell::new(None),
+                    confirming_delete: Cell::new(false),
+                    rename_index: Cell::new(None),
+                });
                 ptr::addr_of_mut!((*out).result).write(UnsafeCell::new(None));
             })
         }

@@ -28,7 +28,7 @@ impl Clippings {
     pub(super) unsafe fn exit_clippings(&self, parent: &EpubSession) {
         self.model.with(|model| model.ready = false);
         unsafe { &mut *self.frame.get() }.list.commands.clear();
-        if let Some(handle) = unsafe { &mut *self.popup.get() }.handle.take() {
+        if let Some(handle) = unsafe { &mut *self.popup.target.get() }.handle.take() {
             unsafe { (parent.leaves.popup_close)(handle.as_ptr()) };
         }
     }
@@ -40,7 +40,7 @@ impl Clippings {
         parent: &EpubSession,
         physical: &Physical,
     ) -> bool {
-        if let Some(handle) = unsafe { (*self.popup.get()).handle } {
+        if let Some(handle) = unsafe { (*self.popup.target.get()).handle } {
             if unsafe { (parent.leaves.popup_active)(handle.as_ptr()) } != 0 {
                 unsafe {
                     if !(*self.frame.get()).list.present_popup(parent, handle) {

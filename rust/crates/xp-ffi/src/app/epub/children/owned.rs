@@ -13,7 +13,7 @@ use super::{
 use crate::app::{abi, resources::Text, stable_owner::StableOwner, sync::ModelCell};
 use alloc::boxed::Box;
 use core::{
-    cell::UnsafeCell,
+    cell::{Cell, UnsafeCell},
     ffi::c_void,
     ptr::{self, NonNull},
 };
@@ -286,19 +286,25 @@ pub(crate) struct Clippings {
     pub(super) model: ModelCell<ListPublication>,
     pub(super) frame: UnsafeCell<ClippingFrame>,
     pub(super) result: UnsafeCell<Option<ReaderChildResult>>,
-    pub(super) popup: UnsafeCell<ClippingPopup>,
+    pub(super) popup: ClippingPopup,
 }
 #[derive(Clone, Copy)]
 pub(super) enum ClippingOption {
     Open,
     Delete,
 }
-pub(super) struct ClippingPopup {
+// Only the native popup and its retained parent need a raw loan. The choice
+// callback can write a scalar without borrowing either of them.
+#[derive(Default)]
+pub(super) struct PopupTarget {
     pub(super) handle: Option<NonNull<c_void>>,
     pub(super) parent: *const c_void,
-    pub(super) option: ClippingOption,
-    pub(super) choice: Option<i32>,
-    pub(super) confirming_delete: bool,
+}
+pub(super) struct ClippingPopup {
+    pub(super) target: UnsafeCell<PopupTarget>,
+    pub(super) option: Cell<ClippingOption>,
+    pub(super) choice: Cell<Option<i32>>,
+    pub(super) confirming_delete: Cell<bool>,
 }
 impl Clippings {
     pub(super) fn try_new(runtime: &'static abi::Runtime) -> Option<Box<Self>> {
@@ -312,13 +318,12 @@ impl Clippings {
                 clipping_window::Window::initialize(ptr::addr_of_mut!((*frame).window));
                 ptr::addr_of_mut!((*frame).initial).write(true);
                 ptr::addr_of_mut!((*out).result).write(UnsafeCell::new(None));
-                ptr::addr_of_mut!((*out).popup).write(UnsafeCell::new(ClippingPopup {
-                    handle: None,
-                    parent: core::ptr::null(),
-                    option: ClippingOption::Open,
-                    choice: None,
-                    confirming_delete: false,
-                }));
+                ptr::addr_of_mut!((*out).popup).write(ClippingPopup {
+                    target: UnsafeCell::new(PopupTarget::default()),
+                    option: Cell::new(ClippingOption::Open),
+                    choice: Cell::new(None),
+                    confirming_delete: Cell::new(false),
+                });
             })
         }
     }

@@ -197,7 +197,7 @@ impl Bookmarks {
     pub(super) unsafe fn exit(&self, close: impl FnOnce(*mut core::ffi::c_void)) {
         self.model.with(|model| model.ready = false);
         unsafe { (*self.frame.get()).list.commands.clear() };
-        if let Some(handle) = unsafe { (*self.popup.get()).handle.take() } {
+        if let Some(handle) = unsafe { (*self.popup.target.get()).handle.take() } {
             close(handle.as_ptr());
         }
     }

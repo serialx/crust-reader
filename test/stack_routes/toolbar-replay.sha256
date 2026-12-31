@@ -4,7 +4,7 @@ c4bcd3212f8dfa2c6ddcc153ba977eaefeb77998260b4b00ecc262f71b69992a  rust/crates/xp
 5d2d2fe6e333cfcfd0de91120b9012d60868c575100a4a10b884df6793557016  rust/crates/xp-ffi/src/app/epub/toolbar_bands/recipe.rs
 1c50fb1910c4808e8b093fba8292ba7791b8e92c198de795778772357a4feae9  rust/crates/xp-ffi/src/app/epub/view_values.rs
 23c5718dd5610f8eb31cecb36f85407999450b4a4fa0873620d353cb3f45c7dd  rust/crates/xp-ffi/src/app/epub/children/toolbar_view.rs
-0dd9649b8210e450c69afa850c467a8423454740a59da7988e0057f71aa5fcfa  rust/crates/xp-ffi/src/app/epub/children/owned.rs
+a7d505d0d5c754e41f46ae4fb369bee00213d82ef600f2a856d942200d3061b5  rust/crates/xp-ffi/src/app/epub/children/owned.rs
 6cae7a8f24715c9b2e4a315be55afd5ef8bcbb7f7935a480dffe510f03be75ee  rust/crates/xp-ffi/src/app/epub/base.rs
 93f01724113ff89d4cf9793b060f361807b287a8ce286da92aa55d47e5ef59cd  src/activities/reader/RustEpubResources.cpp
 bda261565ff5247fd210a34a0e5132c6849e79acee26a87ab1b4ae3f83b78606  freeink-sdk/libs/display/FreeInkDisplay/src/FreeInkDisplay.cpp

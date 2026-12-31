@@ -25,9 +25,9 @@ unsafe extern "C" fn label(
     sink_context: *mut c_void,
 ) -> u8 {
     let owner = unsafe { &*context.cast::<Bookmarks>() };
-    let popup = unsafe { &*owner.popup.get() };
-    let parent = unsafe { &*popup.parent.cast::<EpubSession>() };
-    let keys: &[u16] = match popup.option {
+    let target = unsafe { &*owner.popup.target.get() };
+    let parent = unsafe { &*target.parent.cast::<EpubSession>() };
+    let keys: &[u16] = match owner.popup.option.get() {
         OptionKind::Actions => &[ids::STR_OPEN, ids::STR_RENAME, ids::STR_DELETE],
         OptionKind::Delete => &[ids::STR_CANCEL, ids::STR_DELETE],
     };
@@ -36,7 +36,9 @@ unsafe extern "C" fn label(
     })
 }
 unsafe extern "C" fn choose(context: *mut c_void, index: i32) {
-    unsafe { (*(*context.cast::<Bookmarks>()).popup.get()).choice = Some(index) };
+    // SAFETY: popup_show retains the stable child as context until close.
+    let owner = unsafe { &*context.cast::<Bookmarks>() };
+    owner.popup.choice.set(Some(index));
 }
 impl Bookmarks {
     #[inline(never)]
@@ -45,25 +47,25 @@ impl Bookmarks {
         if parent.with_bookmarks(&access, |rows| rows.is_empty()) {
             return;
         }
-        let popup = unsafe { &mut *self.popup.get() };
-        if let Some(handle) = popup.handle {
+        let target = unsafe { &mut *self.popup.target.get() };
+        if let Some(handle) = target.handle {
             if unsafe { (parent.leaves.popup_active)(handle.as_ptr()) } != 0 {
                 return;
             }
         } else {
-            popup.handle = NonNull::new(unsafe { (parent.leaves.popup_open)() });
+            target.handle = NonNull::new(unsafe { (parent.leaves.popup_open)() });
         }
-        let Some(handle) = popup.handle else {
+        let Some(handle) = target.handle else {
             parent.request_update();
             return;
         };
-        popup.parent = (parent as *const EpubSession).cast();
-        popup.option = option;
-        popup.choice = None;
+        target.parent = (parent as *const EpubSession).cast();
+        self.popup.option.set(option);
+        self.popup.choice.set(None);
         let (title, count) = match option {
             OptionKind::Actions => (ids::STR_BOOKMARKS, 3),
             OptionKind::Delete => {
-                popup.confirming_delete = true;
+                self.popup.confirming_delete.set(true);
                 (ids::STR_CONFIRM_DELETE_BOOKMARK, 2)
             }
         };
@@ -133,7 +135,7 @@ impl Bookmarks {
             }))
         });
         match launched {
-            Some(true) => unsafe { (*self.popup.get()).rename_index = Some(index) },
+            Some(true) => self.popup.rename_index.set(Some(index)),
             Some(false) => error(parent, b"OOM: bookmark rename keyboard"),
             None => {}
         }
@@ -141,7 +143,7 @@ impl Bookmarks {
 
     #[inline(never)]
     unsafe fn renamed(&self, parent: &EpubSession, result: Option<keyboard::Result>) {
-        let Some(index) = (unsafe { (*self.popup.get()).rename_index.take() }) else {
+        let Some(index) = self.popup.rename_index.take() else {
             return;
         };
         let Some(name) = result.and_then(Name::from_result) else {
@@ -163,7 +165,7 @@ impl Bookmarks {
 
     #[inline(never)]
     unsafe fn choose_option(&self, parent: &EpubSession, choice: i32) {
-        match unsafe { (*self.popup.get()).option } {
+        match self.popup.option.get() {
             OptionKind::Actions => match choice {
                 0 => unsafe { self.open_selected(parent) },
                 1 => unsafe { self.start_rename(parent) },
@@ -171,7 +173,7 @@ impl Bookmarks {
                 _ => {}
             },
             OptionKind::Delete => {
-                unsafe { (*self.popup.get()).confirming_delete = false };
+                self.popup.confirming_delete.set(false);
                 if choice == 1 {
                     unsafe { self.delete_selected(parent) };
                 }
@@ -191,9 +193,9 @@ impl Bookmarks {
             unsafe { self.finish(None) };
             return true;
         }
-        if let Some(handle) = unsafe { (*self.popup.get()).handle } {
+        if let Some(handle) = unsafe { (*self.popup.target.get()).handle } {
             let response = unsafe { parent.leaves.popup_input(handle) };
-            let choice = unsafe { (*self.popup.get()).choice.take() };
+            let choice = self.popup.choice.take();
             if let Some(choice) = choice {
                 unsafe { self.choose_option(parent, choice) };
             }
@@ -204,8 +206,7 @@ impl Bookmarks {
                 return unsafe { self.finished() };
             }
         }
-        if unsafe { (*self.popup.get()).confirming_delete } {
-            unsafe { (*self.popup.get()).confirming_delete = false };
+        if self.popup.confirming_delete.take() {
             parent.request_update();
             return false;
         }

@@ -99,8 +99,8 @@ impl State {
         self.assemble(|a, f, s| a.finish(f, s));
         !self.oom && !self.stopped
     }
-    pub(super) fn call_create_paragraph(&mut self, style: *const Block) {
-        let style = unsafe { *style };
+    pub(super) fn call_create_paragraph(&mut self, style: &Block) {
+        let style = *style;
         match OwnedParagraph::create(style, self.assembly.options, &mut self.sink()) {
             Ok(paragraph) => self.assembly.paragraph = Some(paragraph),
             Err(_) => self.oom = true,
@@ -295,29 +295,29 @@ impl State {
             backend.table_file(self, super::table::use_reader);
         }
     }
-    pub(super) fn call_start_block(&mut self, style: *const Block, end: u8) {
-        let style = unsafe { *style };
+    pub(super) fn call_start_block(&mut self, style: &Block, end: u8) {
+        let style = *style;
         self.assemble(|a, f, s| a.start_block(style, end != 0, f, s));
     }
     pub(super) fn call_flush_anchor(&mut self) {
         self.assemble(|a, f, s| a.flush_anchor(f, s));
     }
-    pub(super) fn call_open_box(&mut self, style: *mut Block, css: *const u8) {
-        let css = unsafe { *css.cast::<Css>() };
+    pub(super) fn call_open_box(&mut self, style: &mut Block, css: &Css) {
+        let css = *css;
         if !self.assembly.accepts_box(&css, self.table_depth) {
             return;
         }
         if self.word_len > 0 {
             self.flush_word();
         }
-        self.assemble(|a, f, s| a.open_box(unsafe { &mut *style }, &css, f, s));
+        self.assemble(|a, f, s| a.open_box(style, &css, f, s));
     }
     #[inline(never)]
     pub(super) fn call_close_box(&mut self) {
         self.assemble(|a, f, s| a.close_box(f, s));
     }
-    pub(super) fn call_line_break(&mut self, style: *const Block) {
-        let style = unsafe { *style };
+    pub(super) fn call_line_break(&mut self, style: &Block) {
+        let style = *style;
         self.assemble(|a, f, s| a.break_text_line(style, f, s));
     }
     pub(super) fn call_table_fallback(&mut self) {
@@ -348,8 +348,8 @@ impl State {
         self.assemble(|a, f, s| a.make_pages(last != 0, end != 0, f, s));
     }
     #[inline(never)]
-    pub(super) fn call_horizontal_rule(&mut self, style: *const Block) {
-        let style = unsafe { *style };
+    pub(super) fn call_horizontal_rule(&mut self, style: &Block) {
+        let style = *style;
         if self.word_len > 0 {
             self.flush_word();
         }

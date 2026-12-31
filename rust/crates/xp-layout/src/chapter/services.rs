@@ -117,9 +117,9 @@ impl State {
     pub(super) fn call_size_slot(&mut self, scale: f32) -> u8 {
         unsafe { self.paragraph.as_mut().map_or(0, |p| p.size_slot(scale)) }
     }
-    pub(super) fn call_set_paragraph_style(&mut self, style: *const Block) {
+    pub(super) fn call_set_paragraph_style(&mut self, style: &Block) {
         if let Some(p) = unsafe { self.paragraph.as_mut() } {
-            p.block = unsafe { *style };
+            p.block = *style;
         }
     }
     pub(super) fn call_word_style(&mut self, index: u32) -> u8 {
@@ -213,7 +213,7 @@ impl State {
     }
     #[cfg(feature = "chapter-trace")]
     #[inline]
-    pub(super) fn call_trace(&mut self, record: *const Trace) {
-        self.backend.trace(unsafe { &*record })
+    pub(super) fn call_trace(&mut self, record: &Trace) {
+        self.backend.trace(record)
     }
 }

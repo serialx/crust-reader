@@ -6,7 +6,7 @@ use core::ffi::c_void;
 pub struct SplitRequest {
     pub context: *mut c_void,
     pub measure: unsafe extern "C" fn(*mut c_void, *const u8, usize, u8, u8, u8) -> u16,
-    pub boundary: unsafe extern "C" fn(u32, u32) -> u8,
+    pub boundary: extern "C" fn(u32, u32) -> u8,
     pub inserted: unsafe extern "C" fn(*mut c_void, usize),
     pub index: usize,
     pub available: i32,

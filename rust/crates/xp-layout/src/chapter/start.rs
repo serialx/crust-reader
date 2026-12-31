@@ -488,7 +488,7 @@ impl State {
             }
             self.font_scale(&mut style, &css, tag);
             style.keep_with_next = 1;
-            self.call_open_box(&mut style, css.0 .0.as_ptr());
+            self.call_open_box(&mut style, &css);
             let accumulated = self.parent().combine(style);
             self.push_block(accumulated);
             self.start_block(accumulated.without_bottom(), true);
@@ -510,7 +510,7 @@ impl State {
                 self.current_css = css;
                 let mut style = user;
                 self.font_scale(&mut style, &css, tag);
-                self.call_open_box(&mut style, css.0 .0.as_ptr());
+                self.call_open_box(&mut style, &css);
                 let accumulated = self.parent().combine(style);
                 self.push_block(accumulated);
                 self.start_block(accumulated.without_bottom(), true);

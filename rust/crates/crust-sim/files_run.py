@@ -33,6 +33,7 @@ READER.extend(f"x3-o0-d{dark}-{group}" for dark in (0, 1) for group in (
     "indic-builtin", "indic-large-font", "table-book", "xtc-damaged",
 ))
 RENAME = [f"x3-o0-d{dark}-files-t{theme}" for dark in (0, 1) for theme in range(4)]
+GRID_RENAME = [f"x3-o0-d{dark}-files-t4" for dark in (0, 1)]
 CANCEL = [f"x3-o0-d{dark}-file-cancel" for dark in (0, 1)]
 
 
@@ -247,7 +248,7 @@ def main():
     args = parser.parse_args()
     defaults, allowed, definitions = {
         "stock": (STOCK, CASES + BROKEN + PAGES + READER, recording.definitions),
-        "rename": (RENAME, RENAME, rename_contracts),
+        "rename": (RENAME, RENAME + GRID_RENAME, rename_contracts),
         "launch": (CANCEL, CANCEL, cancel_contracts),
     }[args.lane]
     names = args.cases or defaults

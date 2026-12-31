@@ -1,5 +1,7 @@
 //! Fixed browser-executed job queue. Storage is acquired on the first valid submission.
-use super::{c_bytes, component, Output, Request, Services, Span};
+#[cfg(not(crust_shipping))]
+use super::Span;
+use super::{c_bytes, component, Output, Request, Services};
 use core::ffi::{c_char, c_ulong, c_void, CStr};
 
 #[repr(u8)]
@@ -61,8 +63,10 @@ pub(crate) enum Event {
     Done,
     Failed,
 }
+// Only xp_web_job_route pairs the live context and callbacks. Handlers
+// cannot request another argument and invalidate a borrow from that call.
 struct JobRequest<'a> {
-    r: Request<'a>,
+    ctx: *mut c_void,
     s: &'a JobServices,
 }
 fn copy_text(out: &mut [u8], bytes: &[u8]) {
@@ -103,7 +107,16 @@ fn status_id(mut bytes: &[u8]) -> u32 {
 }
 impl JobRequest<'_> {
     fn send(&self, code: u16, text: &CStr) {
-        unsafe { (self.s.send)(self.r.ctx, code, text.as_ptr()) }
+        // SAFETY: the live service copies the terminated text synchronously.
+        unsafe { (self.s.send)(self.ctx, code, text.as_ptr()) }
+    }
+    fn reply(&self, bytes: &mut [u8]) {
+        if let Some(last) = bytes.last_mut() {
+            *last = 0;
+            // SAFETY: this request's service consumes the nonempty, now
+            // NUL-terminated buffer before the caller can reuse it.
+            unsafe { (self.s.send)(self.ctx, 200, bytes.as_ptr().cast()) }
+        }
     }
     fn event(&self, event: Event, job: &Job) {
         #[cfg(crust_shipping)]
@@ -112,9 +125,10 @@ impl JobRequest<'_> {
         }
         #[cfg(not(crust_shipping))]
         if let Some(diagnostic) = self.s.diagnostic {
+            // SAFETY: diagnostics copy both job fields before returning.
             unsafe {
                 diagnostic(
-                    self.r.ctx,
+                    self.ctx,
                     event as u32,
                     job.id,
                     Span::new(c_bytes(&job.plugin)),
@@ -124,29 +138,23 @@ impl JobRequest<'_> {
         }
     }
     fn time(&self) -> u32 {
-        unsafe { (self.s.time)(self.r.ctx) }
+        // SAFETY: the route holds the live context for this clock call.
+        unsafe { (self.s.time)(self.ctx) }
     }
-    fn arg(&self, key: &CStr) -> Span {
-        unsafe { (self.r.services.argument)(self.r.ctx, key.as_ptr()) }
-    }
-    fn document(&self) -> Option<crate::json::Value<'_>> {
-        // The server argument remains borrowed until another argument is requested.
-        let body = self.arg(c"plain");
-        if body.data.is_null() {
+    fn document<'a>(&self, body: Option<&'a [u8]>) -> Option<crate::json::Value<'a>> {
+        let Some(body) = body else {
             self.send(400, c"{\"error\":\"missing body\"}");
             return None;
-        }
-        let root =
-            crate::json::Value::parse(unsafe { body.bytes() }, xp_core::json::reader::MAX_DEPTH)
-                .ok();
+        };
+        let root = crate::json::Value::parse(body, xp_core::json::reader::MAX_DEPTH).ok();
         if root.is_none() {
             self.send(400, c"{\"error\":\"bad json\"}");
         }
         root
     }
 
-    fn submit(&self, allocate: unsafe extern "C" fn(*mut c_void) -> *mut Queue) {
-        let Some(root) = self.document() else {
+    fn submit<'a>(&self, body: Option<&[u8]>, allocate: impl FnOnce() -> Option<&'a mut Queue>) {
+        let Some(root) = self.document(body) else {
             return;
         };
         let (mut plugin, mut action) = ([0; 24], [0; 24]);
@@ -189,7 +197,7 @@ impl JobRequest<'_> {
             self.send(400, c"{\"error\":\"bad plugin/action/args\"}");
             return;
         }
-        let Some(q) = (unsafe { allocate(self.r.ctx).as_mut() }) else {
+        let Some(q) = allocate() else {
             self.send(503, c"{\"error\":\"out of memory\"}");
             return;
         };
@@ -207,7 +215,8 @@ impl JobRequest<'_> {
             self.send(503, c"{\"error\":\"job queue full\"}");
             return;
         };
-        // Zero is valid for every field, including State::Empty; no large stack temporary.
+        // SAFETY: this slot is exclusive and zero is valid for all its fields,
+        // including State::Empty. Initialize in place to avoid a large stack copy.
         unsafe { core::ptr::write_bytes(job, 0, 1) };
         job.id = q.next_id;
         q.next_id = q.next_id.wrapping_add(1);
@@ -222,11 +231,10 @@ impl JobRequest<'_> {
         out.add(b"{\"id\":");
         out.number(job.id as usize);
         out.add(b"}\0");
-        unsafe { (self.s.send)(self.r.ctx, 200, bytes.as_ptr().cast()) }
+        self.reply(&mut bytes);
     }
-    fn claim(&self, q: Option<&mut Queue>) {
-        let plugin = self.arg(c"plugin");
-        let plugin = c_bytes(unsafe { plugin.bytes() });
+    fn claim(&self, q: Option<&mut Queue>, plugin: &[u8]) {
+        let plugin = c_bytes(plugin);
         let now = self.time();
         let Some(q) = q else {
             self.send(200, c"{\"id\":0}");
@@ -250,8 +258,8 @@ impl JobRequest<'_> {
         }
         self.send(200, c"{\"id\":0}");
     }
-    fn complete(&self, q: Option<&mut Queue>) {
-        let Some(root) = self.document() else {
+    fn complete(&self, q: Option<&mut Queue>, body: Option<&[u8]>) {
+        let Some(root) = self.document(body) else {
             return;
         };
         let int = |key: &[u8]| {
@@ -305,8 +313,8 @@ impl JobRequest<'_> {
         }
         self.send(404, c"{\"error\":\"no such running job\"}");
     }
-    fn status(&self, q: Option<&Queue>) {
-        let id = status_id(unsafe { self.arg(c"id").bytes() });
+    fn status(&self, q: Option<&Queue>, id: &[u8]) {
+        let id = status_id(id);
         for job in q.into_iter().flat_map(|queue| &queue.jobs) {
             if job.id == id && job.state != State::Empty {
                 self.describe(job, false);
@@ -318,7 +326,7 @@ impl JobRequest<'_> {
         out.add(b"{\"id\":");
         out.number(id as usize);
         out.add(b",\"state\":\"unknown\",\"result\":null}\0");
-        unsafe { (self.s.send)(self.r.ctx, 200, bytes.as_ptr().cast()) }
+        self.reply(&mut bytes);
     }
     #[inline(never)]
     fn describe(&self, job: &Job, claim: bool) {
@@ -350,7 +358,7 @@ impl JobRequest<'_> {
         };
         out.add(value);
         out.add(b"}\0");
-        unsafe { (self.s.send)(self.r.ctx, 200, bytes.as_ptr().cast()) }
+        self.reply(&mut bytes);
     }
 }
 #[unsafe(no_mangle)]
@@ -364,6 +372,10 @@ pub unsafe extern "C" fn xp_web_job_init(q: *mut Queue) {
         (*q).next_claim = 1;
     }
 }
+/// # Safety
+/// Match the live request to its services and allocator. Lend the queue
+/// exclusively to this route. The argument remains readable until the next
+/// lookup or return, separate from the queue and response storage.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn xp_web_job_route(
     ctx: *mut c_void,
@@ -378,22 +390,41 @@ pub unsafe extern "C" fn xp_web_job_route(
     let Some(files) = (unsafe { s.files.as_ref() }) else {
         return;
     };
-    let r = JobRequest {
-        r: Request {
-            ctx,
-            services: files,
-        },
-        s,
+    let request = Request {
+        ctx,
+        services: files,
     };
-    if r.r.flags() & 32 == 0 {
-        r.r.send(403, b"plugin system disabled");
+    if request.flags() & 32 == 0 {
+        request.send(403, b"plugin system disabled");
         return;
     }
+    let r = JobRequest { ctx, s };
+    let key = match route {
+        0 | 2 => c"plain",
+        1 => c"plugin",
+        3 => c"id",
+        _ => return,
+    };
+    // SAFETY: the active request owns the argument until another lookup.
+    let raw = unsafe { (files.argument)(ctx, key.as_ptr()) };
+    let arg = if raw.data.is_null() {
+        None
+    } else {
+        // SAFETY: this is the only lookup. Each handler consumes the bytes
+        // before returning and the queue has separate storage.
+        Some(unsafe { raw.bytes() })
+    };
     match route {
-        0 => r.submit(allocate),
-        1 => r.claim(unsafe { queue.as_mut() }),
-        2 => r.complete(unsafe { queue.as_mut() }),
-        3 => r.status(unsafe { queue.as_ref() }),
-        _ => {}
+        0 => r.submit(arg, || {
+            // SAFETY: the allocator belongs to this live request. Only a
+            // validated submission asks for the queue, at most once.
+            let allocated = unsafe { allocate(ctx) };
+            // SAFETY: the owner lends the initialized queue exclusively to
+            // this route. No other queue reference exists on this branch.
+            unsafe { allocated.as_mut() }
+        }),
+        1 => r.claim(unsafe { queue.as_mut() }, arg.unwrap_or_default()),
+        2 => r.complete(unsafe { queue.as_mut() }, arg),
+        _ => r.status(unsafe { queue.as_ref() }, arg.unwrap_or_default()),
     }
 }

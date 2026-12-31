@@ -30,6 +30,7 @@
 use super::*;
 use crate::shared::{update_adler32, HUFFMAN_LENGTH_ORDER};
 
+use ::core::cell::Cell;
 use ::core::cmp;
 use ::core::convert::TryInto;
 
@@ -878,8 +879,8 @@ struct LocalVars {
 #[inline]
 pub(super) fn transfer(
     out_slice: &mut [u8],
-    mut source_pos: usize,
-    mut out_pos: usize,
+    source_pos: usize,
+    out_pos: usize,
     match_len: usize,
     out_buf_size_mask: usize,
 ) {
@@ -890,21 +891,32 @@ pub(super) fn transfer(
         out_buf_size_mask == out_slice.len() - 1
             || (out_buf_size_mask == usize::MAX && source_pos < out_pos)
     );
-    let end = out_pos + match_len;
-    if source_pos + match_len <= out_slice.len() {
-        while end - out_pos >= 3 {
-            // Distances one and two depend on the preceding writes.
-            out_slice[out_pos] = out_slice[source_pos];
-            out_slice[out_pos + 1] = out_slice[source_pos + 1];
-            out_slice[out_pos + 2] = out_slice[source_pos + 2];
-            out_pos += 3;
-            source_pos += 3;
+    // Cell allows overlapping views of this exclusive buffer. Read each byte
+    // after the preceding write, including at distances one and two.
+    let bytes = Cell::from_mut(out_slice).as_slice_of_cells();
+    let mut src = &bytes[source_pos..];
+    let mut dst = &bytes[out_pos..][..match_len];
+    if src.len() >= match_len {
+        src = &src[..match_len];
+        while dst.len() >= 3 {
+            dst[0].set(src[0].get());
+            dst[1].set(src[1].get());
+            dst[2].set(src[2].get());
+            src = &src[3..];
+            dst = &dst[3..];
         }
+    } else {
+        // The decoder accepts only power-of-two rings. The source wraps
+        // once at most because the destination fits in the current window.
+        let (first, rest) = dst.split_at(src.len());
+        for (to, from) in first.iter().zip(src) {
+            to.set(from.get());
+        }
+        src = &bytes[..rest.len()];
+        dst = rest;
     }
-    while out_pos < end {
-        out_slice[out_pos] = out_slice[source_pos];
-        out_pos += 1;
-        source_pos = (source_pos + 1) & out_buf_size_mask;
+    for (to, from) in dst.iter().zip(src) {
+        to.set(from.get());
     }
 }
 
@@ -921,6 +933,25 @@ fn overlapping_matches_read_the_bytes_just_written() {
     let mut ring = *b"......ab";
     transfer(&mut ring, 6, 0, 8, 7);
     assert_eq!(&ring, b"abababab");
+}
+
+#[test]
+fn ring_matches_follow_byte_order_across_every_split() {
+    let history = *b"abcdefgh";
+    let mask = history.len() - 1;
+    for source in 0..history.len() {
+        for dest in 0..=history.len() {
+            for len in 0..=history.len() - dest {
+                let mut expected = history;
+                for i in 0..len {
+                    expected[dest + i] = expected[(source + i) & mask];
+                }
+                let mut actual = history;
+                transfer(&mut actual, source, dest, len, mask);
+                assert_eq!(actual, expected, "source={source}, dest={dest}, len={len}");
+            }
+        }
+    }
 }
 
 #[inline(always)]

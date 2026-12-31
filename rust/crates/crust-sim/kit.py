@@ -48,6 +48,8 @@ lib/Epub/Epub/hyphenation/Hyphenator.cpp
 lib/hal/HalClock.cpp
 lib/hal/AssetMemory.cpp
 src/activities/reader/DefinitionBand.cpp
+src/activities/reader/SelectionIo.cpp
+rust/crates/crust-sim/native/updates.cpp
 src/components/StatusPreviewBands.cpp
 lib/MiniBidi/RustBidi.cpp
 src/activities/reader/RustReaderDrawing.cpp
@@ -60,6 +62,7 @@ src/activities/reader/RustEpubResources.cpp
 rust/crates/crust-sim/native/facts.cpp
 src/activities/boot_sleep/StartupResources.cpp
 src/components/UITheme.cpp
+src/components/UIThemeTokens.cpp
 rust/crates/crust-sim/native/drawing.cpp
 rust/crates/crust-sim/native/panel.cpp
 src/activities/RustActivityAdapter.cpp
@@ -79,7 +82,7 @@ xp_assets_platform_realloc
 xp_credential_lock xp_credential_loaded xp_credential_encoded xp_strings_init xp_strings_drop xp_strings_clear
 xp_strings_grow xp_strings_move xp_strings_erase xp_strings_at xp_strings_assign
 xp_qr_bitmap_failure xp_qr_scratch_failure
-xp_panel_toggle xp_panel_brightness xp_panel_warmth xp_panel_has_warmth xp_panel_has_touch
+xp_panel_toggle xp_panel_brightness xp_panel_warmth xp_panel_has_warmth
 xp_panel_set_warmth xp_panel_promote xp_panel_log
 xp_native_sleep_capture xp_native_sleep_unpublish
 XP_HEADER_ICONS freeink_x3_abandon_band xp_native_definition_band_begin
@@ -99,7 +102,7 @@ xp_prepare_join_network
 xp_store_mkdir xp_store_log xp_store_acquire xp_store_release xp_store_exists xp_store_read xp_store_write xp_store_init xp_store_destroy
 """.split()
 TO_KIT = """
-xp_home_parser xp_xtc_footer
+xp_home_parser xp_xtc_footer xp_panel_has_touch
 xp_native_shape_can_map xp_native_shape_map xp_native_shape_unmap
 xp_native_page_jpeg xp_native_page_jpeg_log
 xp_assets_platform_alloc xp_assets_platform_free

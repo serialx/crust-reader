@@ -211,8 +211,8 @@ RenderLock::~RenderLock() {
   call("theme.unlock");
   nativeLocked = false;
 }
-void renderPower(bool take) {
-  check(!nativeLocked && painting != take, "render scope");
+static void changeRenderPower(bool take, bool locked) {
+  check(nativeLocked == locked && painting != take, "render scope");
   painting = take;
   static bool valid;
   auto ctx = powerManager.context();
@@ -229,6 +229,17 @@ void renderPower(bool take) {
     else if (std::getenv("CRUST_SIM_REPLAY"))
       observeDisplay();
   }
+}
+void renderPower(bool take) { changeRenderPower(take, false); }
+// The picker waits for the progress picture before validating the file.
+// Complete that synchronous request on this thread under the native lock.
+void ActivityManager::requestUpdateAndWait() {
+  RenderLock lock;
+  XpAppRenderToken token{&lock};
+  changeRenderPower(true, true);
+  call("xp_app_render");
+  xp_app_render(&token);
+  changeRenderPower(false, true);
 }
 uint16_t HalPowerManager::getBatteryPercentage() const {
   XpHalBatteryServices services{nullptr,
@@ -356,6 +367,7 @@ void startDrawing(XpAppResources& resources, XpAppRuntime& runtime, XpEpubLeaves
   BIND(epub, leaves, text_storage);
   BIND(epub, leaves, child_list_theme);
   BIND(epub, leaves, render_orientation);
+  BIND(epub, leaves, child_wait_paint);
   BIND(epub, leaves, file_seek);
   BIND(epub, leaves, file_read);
   BIND(epub, leaves, file_write);

@@ -52,7 +52,7 @@ SERVED = {
     "epub.popup_open", "epub.popup_active", "epub.popup_input", "epub.popup_show", "epub.popup_close", "epub.status_facts", "epub.text_storage",
     "epub.heap_snapshot", "epub.fonts_ensure_loaded", "epub.framebuffer_lend", "epub.framebuffer_restore",
     "epub.protection_index", "epub.file_size", "epub.file_open_read", "epub.file_open_write", "epub.path_mkdir",
-    "epub.child_list_theme", "epub.render_orientation",
+    "epub.child_wait_paint", "epub.child_list_theme", "epub.render_orientation",
     "runtime.now_ms", "runtime.render_lock", "runtime.render_try_lock", "runtime.render_unlock",
     "runtime.model_lock", "runtime.model_unlock",
     "runtime.input_poll", "runtime.input_mapped_query", "runtime.input_power_suppressed", "runtime.loop_settings",

@@ -50,9 +50,19 @@ def progress(console, trace):
                             [line for line in trace if line.startswith("progress ")])
 
 
+def firmware(console, trace):
+    prefix = "[FLASH] validate: "
+    expected = [line.partition(prefix)[2] for line in console if prefix in line]
+    ledger.first_difference("recorded firmware refusal", ["too small: 12"], expected)
+    actual = [line.removeprefix("validate: ") for line in trace if line.startswith("validate: ")]
+    ledger.first_difference("firmware refusal", expected, actual)
+
+
 def check(name, run, log):
-    if name.endswith("-indic-large-font"):
+    if name.endswith(("-indic-large-font", "-indic-deep", "-indic-nested", "-indic-font", "-indic-list")):
         compare = shaping
+    elif name.endswith("-firmware-error"):
+        compare = firmware
     elif name.endswith("-xtc-damaged"):
         compare = progress
     else:

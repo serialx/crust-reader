@@ -16,6 +16,7 @@ STOCK = [f"x3-o0-d{dark}-{group}" for dark in (0, 1) for group in ("empty-files"
 CASES = STOCK + [f"x3-o0-d{dark}-{group}" for dark in (0, 1) for group in (
     "files-folder", "files-delete", "files", "files-t0", "files-t2", "files-t3",
 )]
+CASES.extend(f"x3-o0-d{dark}-firmware-error" for dark in (0, 1))
 BROKEN = [f"x3-o0-d{dark}-broken-book{suffix}" for dark in (0, 1)
           for suffix in ("", "-t0", "-t2", "-t3", "-t4")]
 PAGES = [f"x3-o0-d{dark}-{group}" for dark in (0, 1) for group in ("reader-stylesheets", "reader-indexing")]
@@ -31,6 +32,7 @@ READER = [f"x3-o{orientation}-d{dark}-{group}" + ("" if theme == default else f"
 READER.extend(f"x3-o0-d{dark}-{group}" for dark in (0, 1) for group in (
     "files-open", "files-open-sd-ui-font", "files-open-t0", "files-open-t2", "files-open-t3", "reader-link-exit",
     "sd-font-reader", "chapters-sd-ui-font", "reader-index-failed",
+    "indic-deep", "indic-font", "indic-nested",
     "indic-builtin", "indic-large-font", "table-book", "xtc-damaged",
 ))
 RENAME = [f"x3-o0-d{dark}-files-t{theme}" for dark in (0, 1) for theme in range(4)]
@@ -174,7 +176,8 @@ def reader_shades(tools, events, run, parts):
         name = screen["id"]
         if name == "qr":
             qr_modules(run / "shots/qr.png", panel)
-        if name in ("open-file-page", "open-file-sd-font-page", "reader-page") or name.startswith(
+        if name in ("open-file-page", "open-file-sd-font-page", "reader-page", "indic-deep-page",
+                    "indic-nested-page", "indic-font-page", "indic-font-next") or name.startswith(
                 ("reader-status-", "draw-sd-status-", "sd-font-")):
             pages.append(run / "shots" / (name + ".png"))
     if not gray:

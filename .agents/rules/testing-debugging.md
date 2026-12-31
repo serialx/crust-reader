@@ -811,7 +811,7 @@ is in this class when all four hold:
 Give the readings, parent first. Use [batch_proof.py](../../test/ui_screens/batch_proof.py)
 for stock cases. A combination no parent shows stays a difference.
 
-**Fixture time.** Four cases store a time or a counter that the run itself
+**Fixture time.** Five cases store a time or a counter that the run itself
 writes. So a stored file can differ between two runs of one build. Each
 case passes only with its own proof, and only for the field that the table
 names. Take the proof from at least two parent readings that differ in that
@@ -823,6 +823,7 @@ field and two candidate readings.
 | `exercise/x3-outbox-rotate` | The boot nonce and the event times in the plugin queue file | The raw files differ between the parent readings too. `queue_bytes` in [plugin_service.py](../../test/ui_screens/plugin_service.py) accepts each raw file and returns the same bytes for every reading. Everything else is equal. |
 | `sync/x3-o0-d0-sleep` | The length of the sleep session, 15 or 16 seconds | [sync_lane.py](../../test/ui_screens/sync_lane.py) accepts these two values and compares every other field. Another length is a difference: repeat the case and ask. |
 | `sd-list/x3-cold` | The two minute digits at bytes [112,114) of `/My Clippings.txt`. Also the file time in the name of the book's cache folder under `/.crosspoint/`, and with it `recent.json` | [batch_proof.py](../../test/ui_screens/batch_proof.py) checks the clock text against the binary clipping timestamp or the next second in each of the four parts. The parent minutes must differ. The folder time must be the time of the book's directory entry on the same card, and no second cache folder may exist. The tool replaces that time by one value in the folder name and in `recent.json`. The stock rules for the binary clipping time and the screenshot names apply ([stored_card.py](../../test/ui_screens/stored_card.py)). Every other export byte, card file, picture, panel record, refresh and heap value is equal. |
+| `sd-list/x3-sleep-menu` | The two minute digits at bytes [112,114) of `/My Clippings.txt`. Also the file time in the name of the book's cache folder under `/.crosspoint/`, and with it `recent.json` | Apply the clock and cache checks above to `x3-o3-menu` and verify that the minutes and folder times vary among the parent readings. With the two minute digits blanked, all exports must have the same SHA-256 and every other byte, picture, panel record, refresh and heap value must match. |
 
 The list is closed. Another case with such a field is a question first
 and then a new row here.
@@ -864,6 +865,11 @@ these checks in the emulator. Use X3 where supported.
 
 1. A firmware screenshot (the BMP on the card) equals the panel picture.
 2. A transparent sleep picture over the screen shows the screen underneath.
+   If the product clears the screen before drawing the sleep picture,
+   report this check as not applicable and give the source lines that
+   clear the screen. The picture viewer [clears the panel with a half
+   refresh](../../rust/crates/xp-ffi/src/app/viewer/device.rs#L422-L431)
+   on exit, as CrossPoint 2.1.0 does.
 3. For a list or a popup, start cold with a menu font from the SD card.
    Check both upright and in landscape. The firmware screenshot works
    right after the first entry, and a popup above the screen draws.
@@ -978,8 +984,8 @@ Accept only a known timestamp field inside each run’s own save interval, inclu
 rounding both endpoints down to whole seconds. Keep the raw difference and require every
 other byte, name and screenshot to match.
 See `test/ui_screens/compare.py:12`.
-Three cases with a stored time have a class of their own at the batch
-tier, see [fixture time](#accepted-classes-at-the-batch-tier).
+For the batch tier, see the cases listed under
+[fixture time](#accepted-classes-at-the-batch-tier).
 
 If paired emulator timings exceed the task limit, run three interleaved pairs
 under controlled load. Accept a candidate median in the parent range or

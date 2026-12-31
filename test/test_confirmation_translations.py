@@ -40,11 +40,15 @@ class ConfirmationTranslationsTest(unittest.TestCase):
 
     def test_callers_use_complete_question_keys(self):
         files = (ROOT / "rust/crates/xp-ffi/src/app/files/mod.rs").read_text()
-        self.assertIn("heading: translate(STR_DELETE_ITEM_CONFIRM)", files)
+        self.assertIn("dialog::confirm(app, STR_DELETE_ITEM_CONFIRM, subject)", files)
         library = (ROOT / "rust/crates/xp-ffi/src/app/library_list/session.rs").read_text()
         self.assertRegex(library, r"heading:\s*label\(if delete \{\s*STR_DELETE_ITEM_CONFIRM\s*\} else \{\s*STR_REMOVE_FROM_RECENTS")
         viewer = (ROOT / "rust/crates/xp-ffi/src/app/viewer/mod.rs").read_text()
-        self.assertIn("translate_terminated(STR_SET_SLEEP_COVER_CONFIRM)", viewer)
+        self.assertIn("dialog::confirm(app, STR_SET_SLEEP_COVER_CONFIRM, split(path).1)", viewer)
+        dialog = (ROOT / "rust/crates/xp-ffi/src/app/dialog.rs").read_text()
+        self.assertIn("heading: translated_title(app, title),", dialog)
+        title = dialog.split("fn translated_title(", 1)[1].split("\n}", 1)[0]
+        self.assertIn("app.resources.translate_terminated(id)", title)
 
 
 if __name__ == "__main__":

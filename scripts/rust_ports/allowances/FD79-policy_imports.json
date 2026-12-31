@@ -1,0 +1,6 @@
+{
+  "unit": "FD79",
+  "counter": "policy_imports",
+  "amount": 5,
+  "reason": "Register the five browser leaves for pinned popup lifetime, gesture sampling and static masks without Rust callbacks."
+}

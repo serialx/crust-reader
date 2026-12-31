@@ -528,8 +528,8 @@ impl Drop for Fonts {
     }
 }
 pub(super) unsafe fn render(screen: &Screen) -> bool {
-    let popup = screen.widget.get().cast();
-    if (current().epub.popup_active)(popup) != 0 {
+    if screen.widget.active() {
+        let popup = screen.widget.raw();
         #[cfg(all(feature = "display-uc8253", crust_shipping))]
         {
             let frame = &*screen.frame.get();

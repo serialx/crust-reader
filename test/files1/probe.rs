@@ -191,14 +191,18 @@ mod dispatch {
     // Isolate the Metrics adapter from the device glyph service. The fixture
     // measures one unit per byte and accepts only the expected two words.
     type View<'a> = &'a [u8];
+    struct Display {
+        scratch: std::cell::UnsafeCell<[u8; 512]>,
+    }
     struct Fonts {
         icons: bool,
+        display: Display,
     }
     impl Fonts {
         // @device icons
         // @device split
-        fn value<'a>(&self, v: View<'a>, h: u32) -> Result<&'a [u8], ()> {
-            (h == 1).then_some(v).ok_or(())
+        fn resolve<'a>(&self, v: View<'a>, h: u32, _: Option<()>, _: &mut [u8; 512]) -> Option<&'a [u8]> {
+            (h == 1).then_some(v)
         }
     }
     struct Cuts;
@@ -306,7 +310,10 @@ mod dispatch {
         assert_eq!(LOG.take(), ["lock", "unlock", "request"]);
 
         for icons in [false, true] {
-            let mut fonts = Fonts { icons };
+            let mut fonts = Fonts {
+                icons,
+                display: Display { scratch: std::cell::UnsafeCell::new([0; 512]) },
+            };
             assert_eq!(fonts.icons(), icons);
             assert_eq!(fonts.split(b"first last", 1, 42, 1, 5), Some((5, 4)));
             assert_eq!(fonts.split(b"first last", 1, 42, 1, 10), None);

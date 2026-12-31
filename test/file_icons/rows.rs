@@ -10,16 +10,11 @@ use std::{
 extern "C" {
     fn oldFiles(name: *const u8, width: *mut i16) -> u8;
     fn oldLibrary(name: *const u8, width: *mut i16) -> u8;
-    static XP_FILES_PHYSICAL: Physical;
+    fn xp_browser_mask(id: u8, size: u16) -> *const u8;
     fn bytesAvailable(bits: *const u8) -> i32;
     fn libraryBits(id: u8) -> *const u8;
 }
 
-#[repr(C)]
-struct Physical {
-    masks: [*const u8; 5],
-    masks32: [*const u8; 5],
-}
 struct Fonts;
 #[derive(Clone, Copy)]
 struct View<'a>(&'a [u8]);
@@ -96,6 +91,9 @@ fn record(
     println!("{screen} {path} {id} {width} {label:?} {value:?} {mask:02x?}");
 }
 fn main() {
+    for (id, size) in [(0, 24), (6, 32), (255, 24), (1, 0), (5, 31), (1, 33)] {
+        assert!(numbered_icon(id, size).is_null());
+    }
     let legacy = std::env::args().nth(1).as_deref() == Some("legacy");
     for name in [
         "/",

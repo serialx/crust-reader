@@ -57,7 +57,7 @@ pub(super) fn cache_identity(
         clippings_native::Native,
     };
     use xp_core::book::cache_key;
-    let hash = unsafe { (leaves.native_path_hash)(path.wire()) };
+    let hash = leaves.path_hash(path.bytes());
     let mut legacy = Text::default();
     let mut buf = [0; cache_key::MAX_LEN];
     legacy

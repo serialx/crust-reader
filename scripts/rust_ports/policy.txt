@@ -104,7 +104,11 @@ import xp_mode_scene_error # Synchronous scene diagnostic.
 import XP_DEFINITION_STORAGE # Lend slot text, shrink in place and retain checked line vectors. No callback into Rust.
 import XP_HTML_STORAGE # Write temporary XHTML, lend the language and retain checked page buffers. No callback into Rust.
 import XP_VIEWER_PHYSICAL # Buffered drawing, measured gray levels and long-press input. No Rust targets.
-import XP_FILES_PHYSICAL # Directory error, rmdir, gesture and popup widget state, mask assets. No Rust targets.
+import xp_browser_popup_init # Placement in a pinned browser slot. No callback.
+import xp_browser_popup_destroy # Destroy that popup and its native closure. No callback.
+import xp_browser_popup_show # Copy labels and retain a selection cell until dismissal. No Rust callback.
+import xp_browser_gesture # Current swipe and touch capability by value. No callback.
+import xp_browser_mask # Static 24 or 32 pixel mask by checked icon number. No callback.
 import XP_LIBRARY_PHYSICAL # Inline file lifetime, settings, popup state, metrics, label formatting and diagnostics. No Rust targets.
 import XP_LIBRARY_STORAGE # Library inline HAL open, stat and diagnostics. No Rust targets.
 import XP_SERVER_LEN # One length word shared with native Home readers. No callback.

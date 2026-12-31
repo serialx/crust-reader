@@ -3,7 +3,7 @@
 use super::*;
 use crate::app::{
     self as application, dialog,
-    files::device::{self, XP_FILES_PHYSICAL},
+    files::device,
     keyboard,
     resources::Text,
     row_presenter::{self, Lock, Model},
@@ -11,8 +11,7 @@ use crate::app::{
 };
 use core::{
     cell::{Cell, UnsafeCell},
-    mem::{self, MaybeUninit},
-    ptr::NonNull,
+    mem::{self, ManuallyDrop, MaybeUninit},
 };
 use xp_core::i18n::ids::*;
 use xp_ui::{
@@ -23,6 +22,10 @@ use xp_ui::{
     },
     model::{self, Input},
 };
+#[path = "../browser_rows.rs"]
+pub(in crate::app) mod browser_rows;
+pub(in crate::app) mod browser_widget;
+use browser_widget::Widget;
 mod paint;
 mod rows;
 use paint::Frame;
@@ -67,9 +70,9 @@ fn current() -> &'static App {
     app().unwrap_or_else(|| crate::abort())
 }
 fn label(id: u16) -> abi::Text {
-    unsafe { current().resources.translate_terminated(id).text() }
+    dialog::translated_title(current(), id)
 }
-fn log(message: &[u8]) {
+pub(in crate::app) fn log(message: &[u8]) {
     log_at(0, message)
 }
 fn log_at(level: u8, message: &[u8]) {
@@ -86,12 +89,7 @@ fn log_at(level: u8, message: &[u8]) {
 }
 
 type Publication = Model<State, hits::Layout, u32>;
-struct Locked<'a>(&'a UnsafeCell<Publication>);
-impl Lock<State, hits::Layout, u32> for Locked<'_> {
-    fn with<T>(&mut self, f: impl FnOnce(&mut Publication) -> T) -> T {
-        current().signals.with(|_| unsafe { f(&mut *self.0.get()) })
-    }
-}
+type Locked<'a> = browser_rows::Locked<'a, State>;
 #[derive(Clone, Copy, PartialEq)]
 enum Retry {
     Idle,
@@ -111,7 +109,7 @@ struct Screen {
     frame: UnsafeCell<Frame>,
     snapshot: UnsafeCell<State>,
     file: UnsafeCell<MaybeUninit<[usize; 4]>>,
-    widget: UnsafeCell<MaybeUninit<[usize; 180]>>,
+    widget: ManuallyDrop<Widget>,
     chosen: Cell<i32>,
     pending: Cell<Option<Pending>>,
     // Loop-only snapshot. Painting can hold an exclusive borrow of Shelf.
@@ -128,7 +126,7 @@ pub(in crate::app) fn create() -> Option<Owner> {
             (&raw mut (*out).snapshot).write(Default::default());
             Frame::init((&raw mut (*out).frame).cast());
             (physical().init)((&raw mut (*out).file).cast());
-            (XP_FILES_PHYSICAL.init)((&raw mut (*out).widget).cast());
+            Widget::init((&raw mut (*out).widget).cast());
             (&raw mut (*out).chosen).write(Cell::new(-1));
             (&raw mut (*out).pending).write(Cell::new(None));
             (&raw mut (*out).input_facts).write(Cell::new(Default::default()));
@@ -138,15 +136,15 @@ pub(in crate::app) fn create() -> Option<Owner> {
 }
 impl Drop for Screen {
     fn drop(&mut self) {
-        unsafe {
-            (XP_FILES_PHYSICAL.destroy)(self.widget.get().cast());
-            (physical().destroy)(self.file.get().cast())
-        }
+        // SAFETY: This sole owner drops the popup once, before the index file.
+        unsafe { ManuallyDrop::drop(&mut self.widget) };
+        // SAFETY: create initialized the stationary file and exit closed it.
+        unsafe { (physical().destroy)(self.file.get().cast()) }
     }
 }
 impl Screen {
     fn lock(&self) -> Locked<'_> {
-        Locked(&self.model)
+        browser_rows::Locked(&self.model)
     }
     fn commit(&self, s: &Shelf, state: State) {
         self.input_facts.set((s.facts(&state), s.pins));
@@ -288,7 +286,7 @@ impl Screen {
         self.chosen.set(-1);
         unsafe {
             (physical().show)(
-                self.widget.get().cast(),
+                self.widget.raw(),
                 label(STR_LIBRARY).data,
                 book.title.wire().data,
                 items.as_ptr(),
@@ -421,7 +419,12 @@ impl application::Session for Screen {
     fn facts(&self) -> abi::LegacyFacts {
         abi::LegacyFacts {
             kind: abi::LIBRARY,
-            ..unsafe { mem::zeroed() }
+            reader: 0,
+            remote_input: 0,
+            prevent_sleep: 0,
+            exclusive_storage: 0,
+            skip_delay: 0,
+            input_over_page: 0,
         }
     }
     fn enter(&self, a: &App) {
@@ -459,25 +462,25 @@ impl application::Session for Screen {
             }
             return;
         }
-        let popup = unsafe {
-            a.epub
-                .popup_input(NonNull::new_unchecked(self.widget.get().cast()))
+        // SAFETY: Session input runs on the loop task once per frame.
+        let frame = match unsafe { self.widget.input(a) } {
+            Ok(frame) => frame,
+            Err(popup) => {
+                let selected = self.chosen.replace(-1);
+                if selected >= 0 {
+                    self.choose(selected)
+                } else if !self.widget.active() {
+                    self.pending.take();
+                }
+                if popup.changed != 0 {
+                    a.request(false)
+                }
+                return;
+            }
         };
-        if popup.consumed != 0 {
-            let selected = self.chosen.replace(-1);
-            if selected >= 0 {
-                self.choose(selected)
-            } else if unsafe { (a.epub.popup_active)(self.widget.get().cast()) } == 0 {
-                self.pending.take();
-            }
-            if popup.changed != 0 {
-                a.request(false)
-            }
-            return;
-        }
         let mut lock = self.lock();
         let (ready, failed) = lock.with(|m| (m.hits().is_some(), m.gate.failed()));
-        let gesture = unsafe { device::gesture(a, !failed, ready) };
+        let gesture = frame.gesture(!failed, ready);
         let (mut f, pins) = self.input_facts.get();
         f.touch = gesture.touch.into();
         let update = lock.with(|m| {

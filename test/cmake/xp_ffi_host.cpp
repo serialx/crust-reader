@@ -336,7 +336,15 @@ __attribute__((weak)) XpPluginSubscriber* xp_settings_subscriptions(void*, size_
 }
 __attribute__((weak)) void xp_settings_release_plugins(void*) { std::abort(); }
 // Non-App host archives link the firmware factory without opening a directory.
-extern "C" __attribute__((weak)) const XpFilesPhysical XP_FILES_PHYSICAL = {};
+__attribute__((weak)) void xp_browser_popup_init(OptionPopup*) { std::abort(); }
+__attribute__((weak)) void xp_browser_popup_destroy(OptionPopup*) { std::abort(); }
+__attribute__((weak)) void xp_browser_popup_show(OptionPopup*, const char*, const char* const*, int, int*) {
+  std::abort();
+}
+__attribute__((weak)) XpFilesGesture xp_browser_gesture() { std::abort(); }
+#if !FREEINK_BAND_ONLY || FREEINK_DEVICE_X3
+__attribute__((weak)) const uint8_t* xp_browser_mask(uint8_t, uint16_t) { std::abort(); }
+#endif
 extern "C" __attribute__((weak)) const XpViewerPhysical XP_VIEWER_PHYSICAL = {};
 extern "C" __attribute__((weak)) const XpLibraryStorage XP_LIBRARY_STORAGE = {};
 #include <xp_settings_table.h>

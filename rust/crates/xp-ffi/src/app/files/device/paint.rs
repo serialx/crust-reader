@@ -108,9 +108,14 @@ impl<'a> Fonts<'a> {
         };
         Some((f, l))
     }
-    fn text(&self, v: View<'_>, h: u32, feedback: Option<&Feedback>) -> Option<*const u8> {
-        let buf = unsafe { &mut *self.display.scratch.get() };
-        let s = match h {
+    fn resolve<'b>(
+        &'b self,
+        v: View<'b>,
+        h: u32,
+        feedback: Option<&Feedback>,
+        buf: &'b mut [u8; 512],
+    ) -> Option<&'b [u8]> {
+        Some(match h {
             HEADER_FOLDER => v.path.rsplit(|&b| b == b'/').next()?,
             PATH => v.path_text(feedback?, (&mut buf[..256]).try_into().ok()?)?,
             0x80000120..=0x80000123 => {
@@ -126,13 +131,29 @@ impl<'a> Fonts<'a> {
                         let n = v.label(i, self.icons, buf)?;
                         &buf[..n]
                     }
-                    2 => v.extension(i, self.extensions)?,
+                    2 => {
+                        let ext = v.extension(i, self.extensions)?;
+                        // The view caps the visible extension at 15 bytes. The device
+                        // measures through the terminator of the original name.
+                        if ext.len() == 15 {
+                            let name = v.get(i)?;
+                            &name[name.iter().rposition(|&b| b == b'.')?..]
+                        } else {
+                            ext
+                        }
+                    }
                     0 => v.get(i)?,
                     _ => return None,
                 }
             }
             _ => self.label(h)?,
-        };
+        })
+    }
+    fn text(&self, v: View<'_>, h: u32, feedback: Option<&Feedback>) -> Option<*const u8> {
+        // SAFETY: The render token excludes another painter. Each native
+        // callback consumes the prior label before asking for the next one.
+        let buf = unsafe { &mut *self.display.scratch.get() };
+        let s = self.resolve(v, h, feedback, buf)?;
         Some(if s == b"/" {
             c"/".as_ptr().cast()
         } else if s.is_empty() {
@@ -140,10 +161,6 @@ impl<'a> Fonts<'a> {
         } else {
             s.as_ptr()
         })
-    }
-    fn value<'b>(&'b self, v: View<'b>, h: u32) -> Result<&'b [u8], Error> {
-        let p = self.text(v, h, None).ok_or(Error::Invalid)?;
-        Ok(unsafe { CStr::from_ptr(p.cast()).to_bytes() })
     }
 }
 impl Metrics for Fonts<'_> {
@@ -166,24 +183,28 @@ impl Metrics for Fonts<'_> {
         24
     }
     fn width(&mut self, v: View<'_>, h: u32, f: i32, b: u8) -> Result<i32, Error> {
-        Ok(unsafe {
-            app()
-                .resources
-                .text_width(abi::Text::from_bytes(self.value(v, h)?), f, b)
-        })
+        // SAFETY: Only this render task measures rows. The loan ends before the next callback.
+        let buf = unsafe { &mut *self.display.scratch.get() };
+        let text = self.resolve(v, h, None, buf).ok_or(Error::Invalid)?;
+        let services = app().resources;
+        // SAFETY: The width leaf reads only the borrowed text and returns synchronously.
+        Ok(unsafe { services.text_width(abi::Text::from_bytes(text), f, b) })
     }
     fn height(&mut self, v: View<'_>, h: u32, f: i32, b: u8, n: u8, w: i16) -> Result<i32, Error> {
-        Ok(unsafe {
-            app()
-                .resources
-                .wrapped_height(abi::Text::from_bytes(self.value(v, h)?), f, w, b, n)
-        } as i32)
+        // SAFETY: Only this render task measures rows. The loan ends before the next callback.
+        let buf = unsafe { &mut *self.display.scratch.get() };
+        let text = self.resolve(v, h, None, buf).ok_or(Error::Invalid)?;
+        let services = app().resources;
+        // SAFETY: The wrapper reads the text before this measurement returns.
+        Ok(unsafe { services.wrapped_height(abi::Text::from_bytes(text), f, w, b, n) } as i32)
     }
     fn line(&mut self, f: i32) -> Result<i32, Error> {
         Ok(unsafe { app().resources.line_height(f) })
     }
     fn split(&mut self, v: View<'_>, h: u32, f: i32, b: u8, w: i16) -> Option<(u16, u16)> {
-        let text = self.value(v, h).ok()?;
+        // SAFETY: The render task finishes fitting this row before reusing the buffer.
+        let buf = unsafe { &mut *self.display.scratch.get() };
+        let text = self.resolve(v, h, None, buf)?;
         let fit = Fit {
             services: Measure::Resources(app().resources),
             font: f,
@@ -359,27 +380,6 @@ impl Target<'_> {
         }
     }
 }
-/// The 24-pixel icon of a file name.
-#[cfg(all(feature = "display-uc8253", crust_shipping))]
-pub(in crate::app) unsafe fn icon_bits(name: *const u8, size: u16) -> *const u8 {
-    numbered_icon(
-        application::file_icon(CStr::from_ptr(name.cast()).to_bytes()),
-        size,
-    )
-}
-/// Folder, text, image, book and file, or null for another number.
-#[cfg(all(feature = "display-uc8253", crust_shipping))]
-pub(in crate::app) unsafe fn numbered_icon(id: u8, size: u16) -> *const u8 {
-    let masks = if size == 32 {
-        &XP_FILES_PHYSICAL.masks32
-    } else {
-        &XP_FILES_PHYSICAL.masks
-    };
-    masks
-        .get(usize::from(id.wrapping_sub(1)))
-        .copied()
-        .unwrap_or(ptr::null())
-}
 impl Surface<u32> for Target<'_> {
     fn source(&self) -> Option<u32> {
         let d = self.fonts.display;
@@ -491,7 +491,7 @@ impl Display {
     // and check the immutable row loan outside that lock, under the token.
     #[cfg(all(feature = "display-uc8253", crust_shipping))]
     #[inline(never)]
-    unsafe fn popup_source(&self, raw: *mut Visit, lock: &mut Locked) -> Option<()> {
+    unsafe fn popup_source(&self, raw: *mut Visit, mut lock: Locked) -> Option<()> {
         let frame = (*raw).completed.as_ref()?;
         if self.serial.get() != frame.key.source || !lock.with(|m| m.current(frame.key)) {
             return None;
@@ -506,16 +506,15 @@ impl Display {
         let (fonts, _) = Fonts::sample(self)?;
         (loan.label_signature(&fonts)? == frame.labels).then_some(())
     }
-    pub(super) unsafe fn render(&self, raw: *mut Visit, popup: Widget) -> bool {
+    pub(super) unsafe fn render(&self, raw: *mut Visit, lock: Locked<'_>, popup: &Widget) -> bool {
         self.visit.set(raw);
-        let mut lock = Locked(&raw mut (*raw).model);
         if popup.active() {
             #[cfg(all(feature = "display-uc8253", crust_shipping))]
-            if self.current() && self.popup_source(raw, &mut lock).is_some() {
-                return option_popup::file_options(self.slot.get().cast(), popup.0);
+            if self.current() && self.popup_source(raw, lock).is_some() {
+                return option_popup::file_options(self.slot.get().cast(), popup.raw());
             }
             #[cfg(not(feature = "band-only"))]
-            return option_popup::file_plain(popup.0);
+            return option_popup::file_plain(popup.raw());
             #[cfg(feature = "band-only")]
             return false;
         }
@@ -655,7 +654,8 @@ unsafe extern "C" fn draw(
                 header::reader(c.rect, label, true)
             } else if c.kind == xp_ui::scene::Kind::Bitmap as u8 {
                 let id = application::file_icon(bytes);
-                if let Some(&bits) = XP_FILES_PHYSICAL.masks.get(id.wrapping_sub(1) as usize) {
+                let bits = numbered_icon(id, 24);
+                if !bits.is_null() {
                     icons::file(bits, c.rect, clip, c.paint)
                 }
             } else {

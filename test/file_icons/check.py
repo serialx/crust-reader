@@ -23,8 +23,7 @@ def assets(work, choice):
     helpers = (ROOT / "lib/FsHelpers/FsHelpers.cpp").read_text()
     enum = definition((SRC / "components/themes/BaseTheme.h").read_text(), "enum UIIcon {")
     lookup = definition((SRC / "components/UiAppHelpers.h").read_text(), "inline freeink::ui::BitmapRef listIconFor(")
-    masks = re.findall(r"\{icon_folder_\d+_bits,[^}]+}", FILES.read_text())
-    assert len(masks) == 2
+    mask = definition(FILES.read_text(), 'extern "C" const uint8_t* xp_browser_mask(')
     buffered = re.search(r"listIconFor\(static_cast<UIIcon>\(\*text\), \d+\)", LIBRARY.read_text())[0]
     (work / "assets.inc").write_text("\n".join([
         enum + ";", "namespace FsHelpers {",
@@ -33,8 +32,7 @@ def assets(work, choice):
         "auto buffered(const uint8_t* text) { return " + buffered + "; }",
     ]))
     (work / "Icon.h").write_text("namespace freeink { struct Icon { int w,h,baseline; const uint8_t* bits; }; }")
-    (work / "physical.inc").write_text('extern "C" const Physical XP_FILES_PHYSICAL = {' +
-                                       ",".join(masks) + "};")
+    (work / "physical.inc").write_text("#define FREEINK_DEVICE_X3 1\n" + mask)
     (work / "choice.inc").write_text(choice)
     subprocess.run([os.getenv("CXX", "c++"), "-std=c++20", "-I", work, "-I", SRC / "components/icons",
                     "-c", HERE / "masks.cpp", "-o", work / "masks.o"], check=True)
@@ -42,6 +40,8 @@ def assets(work, choice):
 
 def row_code():
     view = (APP / "files/presentation.rs").read_text()
+    displayed = (APP / "epub/children/displayed.rs").read_text()
+    widget = (APP / "library_list/session/browser_widget.rs").read_text()
     paint = (APP / "files/device/paint.rs").read_text()
     library = (APP / "library_list/session/rows.rs").read_text()
     text = (CORE / "text.rs").read_text()
@@ -65,7 +65,10 @@ def row_code():
         definition(view, "fn dot("), "impl<'a> View<'a> {", definition(view, "pub fn label(self,"),
         definition(view, "pub fn extension(self,"), "}",
         "impl Fonts {", definition(paint, "fn icon_width("), definition(paint, "fn icon(&self,"), "}",
-        definition(paint, "unsafe fn icon_bits("), definition(paint, "unsafe fn numbered_icon("),
+        definition(widget, "fn numbered_icon("),
+        "unsafe fn icon_bits(label: *const u8, size: u16) -> *const u8 {",
+        "let id = " + definition(displayed, "let id = if self.kind == FILES {").split("{", 1)[1].split("}")[0]
+        .replace("crate::app::", "application::") + "; numbered_icon(id, size) }",
         definition(paint, "fn bytes("),
         "unsafe fn buffered(label: Wire) -> *const u8 {",
         "let bytes = CStr::from_ptr(label.data.cast()).to_bytes();",
@@ -114,7 +117,7 @@ def verify(work):
         ("EPUB", '!extension(name, b".epub")', '!extension(name, b".bogus")', 4),
         ("folded", "row.width = 0;", "row.width = if folded { 32 } else { 0 };", 2),
         ("label", "out[0] = b'[';", "out[0] = b']';", 2),
-        ("mask", "usize::from(id.wrapping_sub(1))", "usize::from(if id == 0 { 255 } else { id % 5 })", 2),
+        ("mask", "xp_browser_mask(id, size)", "xp_browser_mask(if (1..=5).contains(&id) { id % 5 + 1 } else { id }, size)", 3),
     ]:
         assert before in code
         faults = hashes(trace(work, code.replace(before, after)))

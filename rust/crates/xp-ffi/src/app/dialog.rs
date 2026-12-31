@@ -114,7 +114,7 @@ unsafe impl Host for NativeHost {
         layout
     }
     fn with_translation<R>(&self, id: u16, consume: impl FnOnce(&CStr) -> R) -> R {
-        let text = self.app.resources.translation(id).text();
+        let text = unsafe { self.app.resources.translate(id) };
         consume(if text.len == 0 {
             c""
         } else {
@@ -280,7 +280,7 @@ unsafe impl Host for NativeHost {
     }
     fn footer(&self, _: &Command, clip: Rect, labels: [Label; 4]) {
         let labels = labels.map(|label| match label {
-            Label::Translation(id) => unsafe { self.app.resources.translate(id) },
+            Label::Translation(id) => self.app.resources.translation(id).text(),
             Label::Literal(text) => native_text(text),
         });
         #[cfg(not(any(

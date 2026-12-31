@@ -135,8 +135,8 @@ impl Completed {
         snapshot.list.top = self.top;
         snapshot.list.active = self.active;
         snapshot.list.follow = 0;
-        let base = unsafe {
-            frame.build_scene(
+        let base = frame
+            .build_scene(
                 snapshot,
                 list::Screen::Menu,
                 services,
@@ -144,8 +144,7 @@ impl Completed {
                 self.items.actions().len() as u16,
                 19,
             )
-        }
-        .ok()?;
+            .ok()?;
         Some((frame, base.command_count))
     }
 }

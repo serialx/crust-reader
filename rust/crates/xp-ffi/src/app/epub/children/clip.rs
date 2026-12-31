@@ -340,7 +340,7 @@ impl Clip {
             app::request_update();
         }
     }
-    unsafe fn touch(&self, _event: &mut selection::Input, _ignore: bool, _dragging: bool) {
+    fn touch(&self, _event: &mut selection::Input, _ignore: bool, _dragging: bool) {
         #[cfg(all(crust_shipping, not(feature = "app-test")))]
         selection_render::touch(_event, _ignore, _dragging);
     }

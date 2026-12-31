@@ -745,16 +745,16 @@ const _: () = {
     assert!(
         core::mem::size_of::<XpEpubLeaves>()
             == (leaf_index(168) + if cfg!(feature = "app-test") { 0 } else { 1 })
-                * core::mem::size_of::<unsafe extern "C" fn()>()
+                * core::mem::size_of::<extern "C" fn()>()
     );
     assert!(
         core::mem::offset_of!(XpEpubLeaves, log)
-            == leaf_index(101) * core::mem::size_of::<unsafe extern "C" fn()>()
+            == leaf_index(101) * core::mem::size_of::<extern "C" fn()>()
     );
     #[cfg(feature = "app-test")]
     assert!(
         core::mem::offset_of!(XpEpubLeaves, font_text_advance)
-            == leaf_index(102) * core::mem::size_of::<unsafe extern "C" fn()>()
+            == leaf_index(102) * core::mem::size_of::<extern "C" fn()>()
     );
 };
 
@@ -764,7 +764,7 @@ include!("../../../../../test/reader_leaves.rs");
 const _: () = {
     assert!(
         core::mem::offset_of!(XpEpubLeaves, log_enabled)
-            == leaf_index(103) * core::mem::size_of::<unsafe extern "C" fn()>()
+            == leaf_index(103) * core::mem::size_of::<extern "C" fn()>()
     );
 };
 const _: fn(&XpEpubLeaves) = |leaves| {
@@ -804,7 +804,7 @@ const _: () = {
     #[cfg(feature = "app-test")]
     assert!(
         core::mem::offset_of!(XpEpubLeaves, radio_status)
-            == leaf_index(57) * core::mem::size_of::<unsafe extern "C" fn()>()
+            == leaf_index(57) * core::mem::size_of::<extern "C" fn()>()
     );
 };
 #[cfg(feature = "app-test")]
@@ -831,7 +831,7 @@ const _: () = {
 const _: () = {
     assert!(
         core::mem::offset_of!(XpEpubLeaves, input_snapshot)
-            == leaf_index(104) * core::mem::size_of::<unsafe extern "C" fn()>()
+            == leaf_index(104) * core::mem::size_of::<extern "C" fn()>()
     );
 };
 const _: fn(&XpEpubLeaves) = |leaves| {
@@ -886,7 +886,7 @@ const _: () = {
 };
 
 const _: () = {
-    let pointer = core::mem::size_of::<unsafe extern "C" fn()>();
+    let pointer = core::mem::size_of::<extern "C" fn()>();
     assert!(core::mem::offset_of!(XpEpubLeaves, render_margins) == 0);
     assert!(core::mem::offset_of!(XpEpubLeaves, render_geometry) == pointer);
     assert!(core::mem::offset_of!(XpEpubLeaves, render_restore_bw) == leaf_index(2) * pointer);
@@ -1021,9 +1021,7 @@ const _: () = {
         core::mem::offset_of!(XpEpubLeaves, storage_write_file_atomic) == leaf_index(167) * pointer
     );
 
-    assert!(
-        core::mem::align_of::<XpEpubLeaves>() == core::mem::align_of::<unsafe extern "C" fn()>()
-    );
+    assert!(core::mem::align_of::<XpEpubLeaves>() == core::mem::align_of::<extern "C" fn()>());
 };
 
 const _: () = assert!(

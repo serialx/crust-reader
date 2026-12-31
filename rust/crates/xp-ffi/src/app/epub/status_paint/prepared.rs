@@ -108,7 +108,7 @@ unsafe fn clear(target: &GlyphTarget) {
 }
 
 #[inline(never)]
-unsafe fn measure_title(run: &Run, font: i32, text: &[u8]) -> Option<i32> {
+fn measure_title(run: &Run, font: i32, text: &[u8]) -> Option<i32> {
     // The native measure consumes NUL-terminated text.
     let mut whole: SmallZ = SmallZ::new();
     whole.try_reserve(text.len()).ok()?;

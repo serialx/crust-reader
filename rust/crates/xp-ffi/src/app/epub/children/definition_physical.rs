@@ -88,7 +88,7 @@ const _: () = {
 #[cfg(test)]
 impl DefinitionPhysical {
     pub(crate) const fn unused() -> Self {
-        unsafe extern "C" fn lookup(
+        extern "C" fn lookup(
             _: *mut PayloadStorage,
             _: *mut LookupStorage,
             _: TextSink,
@@ -97,7 +97,7 @@ impl DefinitionPhysical {
         ) -> u8 {
             panic!("definition lookup")
         }
-        unsafe extern "C" fn plain(
+        extern "C" fn plain(
             _: *mut PayloadStorage,
             _: Text,
             _: u32,
@@ -106,20 +106,16 @@ impl DefinitionPhysical {
         ) -> u8 {
             panic!("definition plain")
         }
-        unsafe extern "C" fn native(
-            _: *mut PayloadStorage,
-            _: *mut NativeTransfer,
-            _: *mut u8,
-        ) -> u8 {
+        extern "C" fn native(_: *mut PayloadStorage, _: *mut NativeTransfer, _: *mut u8) -> u8 {
             panic!("definition native")
         }
-        unsafe extern "C" fn storage(_: *mut PayloadStorage) {
+        extern "C" fn storage(_: *mut PayloadStorage) {
             panic!("definition storage")
         }
-        unsafe extern "C" fn heap(_: *mut crate::app::epub::abi::XpEpubHeap) {
+        extern "C" fn heap(_: *mut crate::app::epub::abi::XpEpubHeap) {
             panic!("definition heap")
         }
-        unsafe extern "C" fn prepare(
+        extern "C" fn prepare(
             _: *mut PayloadStorage,
             _: u8,
             _: u8,
@@ -129,23 +125,19 @@ impl DefinitionPhysical {
         ) -> u8 {
             panic!("definition prepare")
         }
-        unsafe extern "C" fn release(_: *mut PayloadStorage, _: u8, _: u8) {
+        extern "C" fn release(_: *mut PayloadStorage, _: u8, _: u8) {
             panic!("definition release")
         }
-        unsafe extern "C" fn view(_: *mut PayloadStorage) -> SelectionView {
+        extern "C" fn view(_: *mut PayloadStorage) -> SelectionView {
             panic!("definition selection view")
         }
-        unsafe extern "C" fn layout(
-            _: *mut xp_ui::dictionary::definition::Layout,
-            _: i32,
-            _: i32,
-        ) -> u8 {
+        extern "C" fn layout(_: *mut xp_ui::dictionary::definition::Layout, _: i32, _: i32) -> u8 {
             panic!("definition layout")
         }
-        unsafe extern "C" fn headword(_: *const PayloadStorage) -> Text {
+        extern "C" fn headword(_: *const PayloadStorage) -> Text {
             panic!("definition header")
         }
-        unsafe extern "C" fn page_bytes(_: *const PayloadStorage, _: i32) -> Text {
+        extern "C" fn page_bytes(_: *const PayloadStorage, _: i32) -> Text {
             panic!("definition body")
         }
         Self {

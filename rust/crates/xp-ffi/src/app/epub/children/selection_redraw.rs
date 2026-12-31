@@ -15,7 +15,7 @@ pub(in crate::app::epub::children::lookup_bands) struct Selection {
 }
 
 impl Selection {
-    unsafe fn capture(state: &State, layout: &Layout, words: &[Word]) -> Option<Self> {
+    fn capture(state: &State, layout: &Layout, words: &[Word]) -> Option<Self> {
         if layout.touch != 0 || !state.valid(words) {
             return None;
         }

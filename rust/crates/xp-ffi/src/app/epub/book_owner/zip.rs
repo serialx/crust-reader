@@ -335,7 +335,7 @@ impl<'a> Archive<'a> {
     }
 
     pub(super) fn memory(&mut self, name: &[u8], trailing_nul: bool) -> Option<Buffer> {
-        unsafe extern "C" fn unused_sink(_: *mut c_void, _: *const u8, _: usize) -> u8 {
+        extern "C" fn unused_sink(_: *mut c_void, _: *const u8, _: usize) -> u8 {
             unreachable!()
         }
         let opened = self.file.is_none();

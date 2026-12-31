@@ -130,7 +130,7 @@ pub(super) unsafe fn target() -> Target {
     page.assume_init()
 }
 /// A toolbar needs a whole mono panel target, not a strip or a font scan.
-pub(super) unsafe fn panel(t: &GlyphTarget) -> bool {
+pub(super) fn panel(t: &GlyphTarget) -> bool {
     let g = BandGeometry::current();
     t.width == g.width as i32
         && t.height == g.height as i32
@@ -365,7 +365,7 @@ struct Detached {
     target: GlyphTarget,
 }
 impl Detached {
-    unsafe fn plan_bytes(&self) -> usize {
+    fn plan_bytes(&self) -> usize {
         self.overlay.as_ref().map_or(0, |p| xp_ui_plan_bytes(p))
     }
 

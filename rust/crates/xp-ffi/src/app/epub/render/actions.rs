@@ -245,7 +245,7 @@ impl Plans {
         true
     }
     // The heap header, element count and owners also count against the budget.
-    unsafe fn bytes(&self) -> usize {
+    fn bytes(&self) -> usize {
         let slots = self.slots();
         if slots.is_empty() {
             return 0;

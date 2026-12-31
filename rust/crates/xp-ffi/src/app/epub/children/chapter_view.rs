@@ -397,8 +397,9 @@ impl super::menu_underlay::ChapterNavigation {
             present: true,
             font: frame.list.theme.body_font,
         };
-        let scene = unsafe {
-            frame.list.build_scene(
+        let scene = frame
+            .list
+            .build_scene(
                 snapshot,
                 list::Screen::Chapters,
                 parent.resources,
@@ -406,8 +407,7 @@ impl super::menu_underlay::ChapterNavigation {
                 total.try_into().ok()?,
                 ROWS as u16,
             )
-        }
-        .ok()?;
+            .ok()?;
         Some(super::menu_underlay::deliver_navigation(
             &frame.list,
             scene.command_count,

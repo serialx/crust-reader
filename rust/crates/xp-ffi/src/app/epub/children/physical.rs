@@ -77,9 +77,9 @@ impl Metrics for Fonts<'_> {
 
 const _: () = {
     let font_fields = if cfg!(feature = "app-test") { 1 } else { 0 };
-    let pointer = core::mem::size_of::<unsafe extern "C" fn()>();
+    let pointer = core::mem::size_of::<extern "C" fn()>();
     assert!(core::mem::size_of::<Physical>() == (2 + 5 * font_fields) * pointer);
-    assert!(core::mem::align_of::<Physical>() == core::mem::align_of::<unsafe extern "C" fn()>());
+    assert!(core::mem::align_of::<Physical>() == core::mem::align_of::<extern "C" fn()>());
     assert!(core::mem::offset_of!(Physical, list_theme) == 0);
     #[cfg(feature = "app-test")]
     {

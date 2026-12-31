@@ -1,5 +1,6 @@
 //! Decode only the fields used by the catalog, from the same bounded slice
 //! views as the plugin policy. Missing and explicit null differ for requires.
+#![forbid(unsafe_code)]
 use super::*;
 
 /// A string member, or `default` for another kind. Err(true) when it
@@ -205,7 +206,7 @@ impl Document {
         let doc = Value::parse(raw, MAX_DEPTH).ok()?;
         let path = |v: Value| {
             let p = c.text(v, b"")?;
-            if unsafe { xp_plugin_relative(Span::new(&p)) } {
+            if relative(&p) {
                 c.join(&[dir, b"/", &p])
             } else {
                 Some(p)

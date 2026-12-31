@@ -232,7 +232,10 @@ pub unsafe extern "C" fn xp_plugin_encode(
 /// Input span is readable for its length.
 #[no_mangle]
 pub unsafe extern "C" fn xp_plugin_relative(s: Span) -> bool {
-    !s.bytes().is_empty() && s.bytes()[0] != b'/'
+    relative(s.bytes())
+}
+fn relative(path: &[u8]) -> bool {
+    !path.is_empty() && path[0] != b'/'
 }
 /// # Safety
 /// Input span is readable for its length.

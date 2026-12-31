@@ -111,10 +111,8 @@ impl Resources for Services {
         metric(unsafe { self.line.ok_or(Error::Invalid)?(self.context, f) })
     }
 }
-/// # Safety
-/// Pointers follow the catalog ABI's aligned, disjoint borrowed-descriptor contract.
-pub unsafe fn init(s: *mut State, k: u8, i: i32, p: u8) -> u16 {
-    if let Some(s) = unsafe { s.as_mut() } {
+pub fn init(s: Option<&mut State>, k: u8, i: i32, p: u8) -> u16 {
+    if let Some(s) = s {
         *s = State::new(k, i, p);
     }
     super::presentation::initial_capacity(k)
@@ -261,10 +259,8 @@ pub unsafe fn view(
     }
     0
 }
-/// # Safety
-/// Pointers follow the private catalog ABI borrowing contract.
-pub unsafe fn select(s: *mut State, event: u8, value: i32) -> Effect {
-    let Some(s) = (unsafe { s.as_mut() }) else {
+pub fn select(s: Option<&mut State>, event: u8, value: i32) -> Effect {
+    let Some(s) = s else {
         return Effect::default();
     };
     let (action, value) = s.selection(event, value);
@@ -274,17 +270,13 @@ pub unsafe fn select(s: *mut State, event: u8, value: i32) -> Effect {
         ..Effect::default()
     }
 }
-/// # Safety
-/// Pointers follow the private catalog ABI borrowing contract.
-pub unsafe fn mode(s: *mut State, m: u8) {
-    if let Some(s) = unsafe { s.as_mut() } {
+pub fn mode(s: Option<&mut State>, m: u8) {
+    if let Some(s) = s {
         s.set_mode(m);
     }
 }
-/// # Safety
-/// Pointers follow the private catalog ABI borrowing contract.
-pub unsafe fn awake(s: *const State) -> u8 {
-    unsafe { s.as_ref() }.map_or(0, |s| u8::from(s.awake()))
+pub fn awake(s: Option<&State>) -> u8 {
+    s.map_or(0, |s| u8::from(s.awake()))
 }
 /// # Safety
 /// A non-null model must be exclusively borrowed under ModelLock.

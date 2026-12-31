@@ -93,12 +93,12 @@ pub unsafe extern "C" fn xp_sync_book_test_open(
     cache: app_abi::Text,
     out: *mut SyncBookView,
 ) -> Option<NonNull<c_void>> {
-    unsafe extern "C" fn now() -> u32 {
+    extern "C" fn now() -> u32 {
         panic!("sync must never index a book")
     }
     let owner = unsafe { open(path, cache, out, resources, leaves, now) }?;
     // After the cache-only open, TXT streaming samples the clock for diagnostics.
-    unsafe extern "C" fn stream_time() -> u32 {
+    extern "C" fn stream_time() -> u32 {
         0
     }
     unsafe { (*owner.cast::<ReaderBook>().as_ptr()).now = stream_time };

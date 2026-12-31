@@ -719,10 +719,10 @@ mod tests {
             exists: bool,
             load: bool,
         }
-        unsafe extern "C" fn read(_: *mut c_void, _: u8) -> u32 {
+        extern "C" fn read(_: *mut c_void, _: u8) -> u32 {
             0
         }
-        unsafe extern "C" fn write(_: *mut c_void, _: u8, _: u32) {
+        extern "C" fn write(_: *mut c_void, _: u8, _: u32) {
             panic!("write")
         }
         unsafe extern "C" fn query(p: *mut c_void, q: u8) -> u32 {

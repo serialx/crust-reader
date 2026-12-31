@@ -214,7 +214,7 @@ unsafe fn again(
 unsafe fn commands(record: &Record) -> &[Command] {
     core::slice::from_raw_parts(record.commands, record.used)
 }
-unsafe fn operands<'a>(app: &'static App, record: &'a Record, owned: bool) -> Operands<'a> {
+fn operands<'a>(app: &'static App, record: &'a Record, owned: bool) -> Operands<'a> {
     Operands {
         app,
         labels: &record.labels,

@@ -176,7 +176,7 @@ impl Drive {
     }
     fn paint(&self, state: &State) -> Result<(), &'static [u8]> {
         const BUILD_ERROR: &[u8] = b"Cannot build scene in UsbDrive";
-        unsafe extern "C" fn valid(_: *mut c_void, handle: u32, generation: u32) -> u8 {
+        extern "C" fn valid(_: *mut c_void, handle: u32, generation: u32) -> u8 {
             (generation == 1
                 && matches!(
                     handle,

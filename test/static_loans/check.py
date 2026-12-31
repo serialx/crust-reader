@@ -525,7 +525,7 @@ app/updates/content loan label translation 5a0b3500df56121d
 app/updates/fonts loan fetch translation b3c0a252cf532703
 app/updates/mod loan name table b9e7a22145b0e28e
 app/updates/mod loan translate translation dabfb26a4356fc29
-app/usb loan paint table 3b27ffb854882880
+app/usb loan paint shorter-lived b6ff8c99daaadaac
 app/viewer/cover loan temporary table a1f52a9bbf314218
 app/viewer/cover loan destination table 1e841aa2a45e1a70
 app/viewer/device/bands Sync Blank table 3298410c7d80a3a2

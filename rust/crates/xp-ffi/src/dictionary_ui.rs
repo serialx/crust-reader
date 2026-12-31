@@ -11,12 +11,12 @@ use xp_ui::{
     ffi::{Buffer, Metrics, SceneView},
 };
 macro_rules! forward {
-    ($name:ident($($arg:ident:$ty:ty),* $(,)?) -> $ret:ty, $target:ident) => {
+    ($name:ident($($arg:ident:$ty:ty $(=> $loan:ident)?),* $(,)?) -> $ret:ty, $target:ident) => {
         /// # Safety
         /// Callers follow the synchronous, disjoint borrowing contract in xp_ui_dictionary.h.
         #[no_mangle]
         #[inline(never)]
-        pub unsafe extern "C" fn $name($($arg:$ty),*) -> $ret { unsafe {screen::$target($($arg),*)} }
+        pub unsafe extern "C" fn $name($($arg:$ty),*) -> $ret { unsafe {screen::$target($($arg $(.$loan())?),*)} }
     };
 }
 forward!(
@@ -47,12 +47,12 @@ forward!(
 );
 #[cfg(feature = "app-test")]
 forward!(
-    xp_ui_definition_body(layout: *const definition::Layout) -> Rect,
+    xp_ui_definition_body(layout: *const definition::Layout => as_ref) -> Rect,
     definition_body
 );
 #[cfg(feature = "app-test")]
 forward!(
-    xp_ui_lookup_init(state: *mut popup::Lookup) -> (),
+    xp_ui_lookup_init(state: *mut popup::Lookup => as_mut) -> (),
     lookup_init
 );
 #[cfg(feature = "app-test")]
@@ -68,7 +68,7 @@ forward!(
 #[cfg(feature = "app-test")]
 forward!(
     xp_ui_lookup_result(
-        state: *mut popup::Lookup,
+        state: *mut popup::Lookup => as_mut,
         opened: u8,
         index: u8,
         result: u8,
@@ -79,7 +79,7 @@ forward!(
 );
 #[cfg(feature = "app-test")]
 forward!(
-    xp_ui_lookup_expired(state: *const popup::Lookup, now: u32) -> u8,
+    xp_ui_lookup_expired(state: *const popup::Lookup => as_ref, now: u32) -> u8,
     lookup_expired
 );
 forward!(

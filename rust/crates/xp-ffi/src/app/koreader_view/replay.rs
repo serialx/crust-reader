@@ -200,7 +200,7 @@ impl Bands {
 #[cfg(not(all(feature = "display-uc8253", crust_shipping)))]
 impl Bands {
     // These builds record no list, so nothing can be lent.
-    pub(in crate::app) unsafe fn borrow(
+    pub(in crate::app) fn borrow(
         &mut self,
         _: *const c_void,
         _: Use,

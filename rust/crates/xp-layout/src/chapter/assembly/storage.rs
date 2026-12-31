@@ -428,7 +428,7 @@ mod tests {
     use super::*;
     use crate::page::{self, builder::Builder};
 
-    unsafe extern "C" fn reclaim() {}
+    extern "C" fn reclaim() {}
 
     fn image(s: &mut Storage, name: &[u8]) -> Payload {
         let index = s

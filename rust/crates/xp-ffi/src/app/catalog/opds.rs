@@ -288,7 +288,7 @@ pub(in crate::app) struct Opds {
 }
 
 fn copy_field(index: usize, field: u32) -> Option<Text> {
-    let bytes = unsafe { servers::xp_servers_field(index, field) };
+    let bytes = servers::xp_servers_field(index, field);
     Text::copy(unsafe { crate::settings::opds::slice(bytes) }).ok()
 }
 

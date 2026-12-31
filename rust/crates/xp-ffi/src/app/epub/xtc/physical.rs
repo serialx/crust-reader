@@ -95,7 +95,7 @@ fn recorder(label: &wire::Text) -> Recorder {
         preview: ptr::null_mut(),
     }
 }
-unsafe extern "C" fn valid(_: Raw, handle: u32, generation: u32) -> bool {
+extern "C" fn valid(_: Raw, handle: u32, generation: u32) -> bool {
     handle == view::ERROR && generation == 1
 }
 unsafe extern "C" fn record(

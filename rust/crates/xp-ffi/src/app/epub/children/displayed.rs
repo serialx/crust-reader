@@ -473,7 +473,7 @@ unsafe fn plain(plan: *mut Plan, c: &Command, clip: Rect, text: &[u8]) -> bool {
     crate::ui_plan::xp_ui_plan_ready(&*plan)
 }
 
-unsafe extern "C" fn valid(_: Raw, _: u32, generation: u32) -> bool {
+extern "C" fn valid(_: Raw, _: u32, generation: u32) -> bool {
     generation == 1
 }
 unsafe extern "C" fn resource(

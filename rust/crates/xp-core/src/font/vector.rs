@@ -47,7 +47,7 @@ pub struct Services {
     pub resize: unsafe extern "C" fn(*mut c_void, u8, usize),
     pub insert: unsafe extern "C" fn(*mut c_void, u8, usize, *const u8),
     pub release: unsafe extern "C" fn(*mut c_void, u8),
-    pub heap: unsafe extern "C" fn(u8) -> usize,
+    pub heap: extern "C" fn(u8) -> usize,
     pub evict: unsafe extern "C" fn(*mut c_void),
     pub glyph_id: unsafe extern "C" fn(*mut c_void, u32) -> u32,
     pub raster: unsafe extern "C" fn(*mut c_void, u32, *mut Raster),
@@ -65,7 +65,7 @@ pub struct Services {
 // Buffer IDs: bitmap, glyph records, sorted codepoints, slots, kern keys, kern values.
 const SIZES: [usize; 6] = [1, mem::size_of::<Glyph>(), 4, 2, 8, 1];
 // PsramVector growth must fit one block and leave 12 KiB internal headroom.
-unsafe fn can_grow(io: &Services, bytes: usize) -> bool {
+fn can_grow(io: &Services, bytes: usize) -> bool {
     (io.heap)(0) >= bytes || ((io.heap)(1) >= bytes && (io.heap)(2) >= bytes + 12 * 1024)
 }
 unsafe fn reserve(io: &Services, id: u8, need: usize, step: usize, ceiling: usize) -> bool {

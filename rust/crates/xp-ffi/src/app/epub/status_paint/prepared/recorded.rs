@@ -241,7 +241,7 @@ impl Recorded {
         self.span_count += 1;
     }
 
-    unsafe fn bind(&mut self, f: &Facts, layout_percent: u16) {
+    fn bind(&mut self, f: &Facts, layout_percent: u16) {
         self.digit_count = 0;
         self.span_count = 0;
         let mut layout = self.layout;

@@ -381,7 +381,7 @@ struct Binding {
     window: *const Window,
 }
 #[cfg(not(all(feature = "display-uc8253", crust_shipping)))]
-unsafe extern "C" fn valid(_: *mut c_void, _: u32, g: u32) -> u8 {
+extern "C" fn valid(_: *mut c_void, _: u32, g: u32) -> u8 {
     (g == 1) as u8
 }
 #[cfg(all(feature = "display-uc8253", crust_shipping))]

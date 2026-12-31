@@ -321,7 +321,7 @@ mod tests {
             }
         }
     }
-    unsafe extern "C" fn read(_: *mut c_void, _: *mut u8, size: usize) -> i32 {
+    extern "C" fn read(_: *mut c_void, _: *mut u8, size: usize) -> i32 {
         size as i32
     }
     unsafe extern "C" fn allocate(ctx: *mut c_void, size: usize) -> *mut u8 {
@@ -341,7 +341,7 @@ mod tests {
     unsafe extern "C" fn init(ctx: *mut c_void, _: bool, _: FillFn, _: *mut c_void) -> bool {
         (*ctx.cast::<Probe>()).init_ok
     }
-    unsafe extern "C" fn exact(_: *mut c_void, _: *mut u8, _: usize) -> bool {
+    extern "C" fn exact(_: *mut c_void, _: *mut u8, _: usize) -> bool {
         true
     }
     unsafe extern "C" fn inflate(
@@ -353,7 +353,7 @@ mod tests {
         produced.write(0);
         1
     }
-    unsafe extern "C" fn write(_: *mut c_void, _: *const u8, size: usize) -> usize {
+    extern "C" fn write(_: *mut c_void, _: *const u8, size: usize) -> usize {
         size
     }
     unsafe extern "C" fn diagnostic(ctx: *mut c_void, event: u32, _: u32, _: u32, _: u32, _: u32) {
@@ -364,7 +364,7 @@ mod tests {
 
     #[test]
     fn stored_member_read_error_releases_buffer_before_writing() {
-        unsafe extern "C" fn failed(_: *mut c_void, _: *mut u8, _: usize) -> i32 {
+        extern "C" fn failed(_: *mut c_void, _: *mut u8, _: usize) -> i32 {
             -1
         }
         let mut p = Probe::new(usize::MAX);

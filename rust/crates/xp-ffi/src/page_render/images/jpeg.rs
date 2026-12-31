@@ -211,6 +211,7 @@ unsafe extern "C" fn xp_page_image_jpeg_row(
 #[inline(never)]
 pub(super) fn render(decode: &mut Decode<'_, '_>, config: ImageConfig) -> bool {
     // Rows stay disjoint from the native operation record during decoder callbacks.
+    let readback = decode.readback;
     let mut rows = Rows {
         decode: ptr::from_mut(decode),
         drawing: None,
@@ -219,7 +220,7 @@ pub(super) fn render(decode: &mut Decode<'_, '_>, config: ImageConfig) -> bool {
         native: Native {
             decoder: ptr::null_mut(),
             path: unsafe { (*rows.decode).physical.image.path },
-            readback: unsafe { (*rows.decode).readback.map_or(ptr::null(), ptr::from_ref) },
+            readback: readback.map_or(ptr::null(), ptr::from_ref),
             rows: ptr::null_mut(),
             width: 0,
             height: 0,

@@ -6,6 +6,7 @@ use super::{
 };
 use crate::{font::raw::Advance, sdfont::pool};
 use core::{
+    cell::Cell,
     ffi::{c_void, CStr},
     marker::PhantomData,
     mem::{self, ManuallyDrop, MaybeUninit},
@@ -26,8 +27,8 @@ struct Face<'a> {
     parsed: MaybeUninit<ParsedFont<'a>>,
     path: [u8; 128],
     overflow: [pool::Overflow; 8],
-    overflow_count: u32,
-    overflow_next: u32,
+    overflow_count: Cell<u32>,
+    overflow_next: Cell<u32>,
     advances: [*mut Advance; 4],
     advance_sizes: [u32; 4],
     advance_capacities: [u32; 4],
@@ -337,22 +338,23 @@ impl<'a> FaceOwner<'a> {
             return;
         }
         let face = unsafe { self.face.as_mut() };
-        if face.overflow_count as usize == face.overflow.len() {
+        if face.overflow_count.get() as usize == face.overflow.len() {
             return;
         }
-        face.overflow[face.overflow_count as usize] = pool::Overflow {
+        face.overflow[face.overflow_count.get() as usize] = pool::Overflow {
             glyph,
             bitmap: ptr::null_mut(),
             codepoint: 32,
             style: style as u8,
         };
-        face.overflow_count += 1;
-        face.overflow_next = face.overflow_count % face.overflow.len() as u32;
+        face.overflow_count.set(face.overflow_count.get() + 1);
+        face.overflow_next
+            .set(face.overflow_count.get() % face.overflow.len() as u32);
     }
     #[optimize(speed)]
     pub fn resident_overflow(&self, style: usize, cp: u32) -> Option<&crate::font::raw::Glyph> {
         let face = unsafe { self.face.as_ref() };
-        face.overflow[..face.overflow_count as usize]
+        face.overflow[..face.overflow_count.get() as usize]
             .iter()
             .find(|entry| {
                 usize::from(entry.style) == style
@@ -389,7 +391,7 @@ impl<'a> FaceOwner<'a> {
         glyph: *const crate::font::raw::Glyph,
     ) -> Option<*const u8> {
         let face = self.face.as_ref();
-        if let Some(entry) = face.overflow[..face.overflow_count as usize]
+        if let Some(entry) = face.overflow[..face.overflow_count.get() as usize]
             .iter()
             .find(|e| ptr::eq(&e.glyph, glyph))
         {
@@ -490,7 +492,7 @@ impl<'a> FaceOwner<'a> {
         let face = self.face.as_ref();
         source.overflow_first = ptr::addr_of!(face.overflow[0].glyph);
         source.overflow_stride = mem::size_of::<pool::Overflow>() as u32;
-        source.overflow_count = face.overflow_count;
+        source.overflow_count = face.overflow_count.get();
         for style in 0..4 {
             let Some(s) = self.parsed().style(style) else {
                 continue;
@@ -510,7 +512,7 @@ impl<'a> FaceOwner<'a> {
         glyph: *const crate::font::raw::Glyph,
     ) -> *const u8 {
         let face = self.face.as_ref();
-        for entry in &face.overflow[..face.overflow_count as usize] {
+        for entry in &face.overflow[..face.overflow_count.get() as usize] {
             if ptr::eq(ptr::addr_of!(entry.glyph), glyph) {
                 return entry.bitmap;
             }
@@ -544,19 +546,19 @@ impl<'a> FaceOwner<'a> {
     pub unsafe fn with_cache<R>(
         &mut self,
         services: &pool::Services,
-        operation: impl FnOnce(&mut pool::Cache) -> R,
+        operation: impl for<'cache> FnOnce(&mut pool::Cache<'cache>) -> R,
     ) -> R {
         let face = self.face.as_ptr();
         let parsed = ptr::addr_of_mut!((*face).parsed).cast::<ParsedFont<'_>>();
         let mut cache = pool::Cache {
             styles: (*parsed).styles,
-            slots: ptr::addr_of!((*parsed).slots).cast(),
+            slots: &(*parsed).slots,
             advances: ptr::addr_of_mut!((*face).advances).cast(),
             advance_sizes: ptr::addr_of_mut!((*face).advance_sizes).cast(),
             advance_capacities: ptr::addr_of_mut!((*face).advance_capacities).cast(),
             overflow: ptr::addr_of_mut!((*face).overflow).cast(),
-            overflow_count: ptr::addr_of_mut!((*face).overflow_count),
-            overflow_next: ptr::addr_of_mut!((*face).overflow_next),
+            overflow_count: &(*face).overflow_count,
+            overflow_next: &(*face).overflow_next,
             stats: ptr::addr_of_mut!((*face).stats),
             file_size: (*face).file_size,
             loaded: (*face).loaded,
@@ -566,7 +568,7 @@ impl<'a> FaceOwner<'a> {
         // Pool references are scoped to the operation. Publish addresses from
         // the allocation pointer, not a temporary Resident reference's retag.
         for style in 0..4 {
-            let slot = *cache.slots.add(style);
+            let slot = cache.slots[style];
             if slot == 0 {
                 continue;
             }
@@ -601,7 +603,7 @@ fn unused_services() -> pool::Services {
         diagnostic: None,
     }
 }
-unsafe extern "C" fn unused_free(_: *mut u8, _: bool) {}
+extern "C" fn unused_free(_: *mut u8, _: bool) {}
 impl Drop for FaceOwner<'_> {
     fn drop(&mut self) {
         unsafe {
@@ -637,22 +639,22 @@ impl Drop for FaceOwner<'_> {
         }
     }
 }
-unsafe extern "C" fn open(_: *mut c_void) -> bool {
+extern "C" fn open(_: *mut c_void) -> bool {
     false
 }
-unsafe extern "C" fn close(_: *mut c_void, _: bool) {}
-unsafe extern "C" fn read(_: *mut c_void, _: u32, _: *mut u8, _: usize, _: bool) -> bool {
+extern "C" fn close(_: *mut c_void, _: bool) {}
+extern "C" fn read(_: *mut c_void, _: u32, _: *mut u8, _: usize, _: bool) -> bool {
     false
 }
-unsafe extern "C" fn alloc(_: usize, _: bool) -> *mut u8 {
+extern "C" fn alloc(_: usize, _: bool) -> *mut u8 {
     ptr::null_mut()
 }
-unsafe extern "C" fn heap(_: bool) -> u32 {
+extern "C" fn heap(_: bool) -> u32 {
     0
 }
-unsafe extern "C" fn clock() -> u32 {
+extern "C" fn clock() -> u32 {
     0
 }
-unsafe extern "C" fn corrupt(_: *mut c_void, _: *const crate::font::raw::Glyph, _: u32) {}
+extern "C" fn corrupt(_: *mut c_void, _: *const crate::font::raw::Glyph, _: u32) {}
 
 const _: () = assert!(mem::size_of::<FaceOwner<'_>>() == mem::size_of::<usize>());

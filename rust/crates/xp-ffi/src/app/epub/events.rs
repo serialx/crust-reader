@@ -26,7 +26,7 @@ pub(in crate::app) unsafe fn emit(table: &Ports, event: Event, vars: &[Var]) {
     }
 }
 
-unsafe fn terminated(text: XpAppText) -> *const c_char {
+fn terminated(text: XpAppText) -> *const c_char {
     if text.len == 0 {
         c"".as_ptr()
     } else {

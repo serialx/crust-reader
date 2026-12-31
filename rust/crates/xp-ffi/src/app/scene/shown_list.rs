@@ -191,7 +191,7 @@ impl Leaves for ByHandle<'_> {
     }
 }
 // An unknown handle has no leaf, which refuses the picture as well.
-unsafe extern "C" fn known(_: Raw, handle: u32, generation: u32) -> bool {
+extern "C" fn known(_: Raw, handle: u32, generation: u32) -> bool {
     handle != 0 && generation == 1
 }
 unsafe extern "C" fn leaf<L: Leaves>(

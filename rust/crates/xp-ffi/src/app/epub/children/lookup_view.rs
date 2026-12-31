@@ -42,7 +42,7 @@ impl Drawing<'_> {
         }
         result
     }
-    unsafe extern "C" fn valid(_: *mut c_void, handle: u32, generation: u32) -> u8 {
+    extern "C" fn valid(_: *mut c_void, handle: u32, generation: u32) -> u8 {
         u8::from(generation == 1 && matches!(handle, view::PAGE | view::MESSAGE))
     }
     unsafe extern "C" fn draw(

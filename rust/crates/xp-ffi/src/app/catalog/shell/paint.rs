@@ -231,7 +231,7 @@ pub(in crate::app) unsafe fn qr(
 
 /// Encode a text. The modules are packed without padding between the rows.
 #[cfg(all(feature = "display-uc8253", crust_shipping))]
-pub(in crate::app) unsafe fn qr_modules(
+pub(in crate::app) fn qr_modules(
     services: &'static crate::app::abi::Resources,
     text: &[u8],
 ) -> Option<(crate::app::resources::Buffer, u8)> {

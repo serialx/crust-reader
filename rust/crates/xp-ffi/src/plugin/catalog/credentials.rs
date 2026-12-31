@@ -36,7 +36,7 @@ unsafe extern "C" fn scratch(p: Context, n: usize) -> *mut u8 {
 unsafe extern "C" fn release(p: Context) {
     *p.cast::<Bytes>() = Bytes::new()
 }
-unsafe extern "C" fn denied(_: *const c_void) {}
+extern "C" fn denied(_: *const c_void) {}
 unsafe extern "C" fn append(p: Context, s: *const u8, n: usize) {
     if n != 0 {
         (*p.cast::<Bytes>()).extend_from_slice(core::slice::from_raw_parts(s, n))
@@ -148,7 +148,7 @@ unsafe extern "C" fn send<C: Client>(
     });
     true
 }
-unsafe extern "C" fn close(_: Context, _: *const Response) {}
+extern "C" fn close(_: Context, _: *const Response) {}
 unsafe extern "C" fn finish<C>(p: Context, _: Context) {
     let g = &mut *p.cast::<Grant<'_, '_, C>>();
     g.request = None;
@@ -162,7 +162,7 @@ unsafe extern "C" fn get(p: *mut i32) -> i32 {
     p.write(0);
     0
 }
-unsafe extern "C" fn set(_: i32) -> i32 {
+extern "C" fn set(_: i32) -> i32 {
     0
 }
 
@@ -198,11 +198,11 @@ impl Document {
         io: &mut C,
         previous: Option<i32>,
     ) -> Result<(), i32> {
-        let io = io as *mut C;
+        let raw_io = io as *mut C;
         let path = |s: &[u8]| {
             Ok::<_, i32>(File {
                 name: vars.join(&[s]).ok_or(-1)?,
-                io,
+                io: raw_io,
             })
         };
         let config = path(&self.config_file)?;
@@ -214,7 +214,7 @@ impl Document {
         let mut g = Grant {
             vars,
             doc: self,
-            io,
+            io: raw_io,
             request: None,
             reply: Bytes::new(),
             minted: addr_of_mut!(minted),
@@ -266,7 +266,7 @@ impl Document {
         } else if result.is_err() {
             // A new token whose document could not be allocated: the grant
             // succeeded, but nothing was saved (STR_MEMORY_ERROR).
-            unsafe { (*io).memory() };
+            io.memory();
             Err(previous.unwrap_or(-1))
         } else if g.refused {
             Err(REFUSED)

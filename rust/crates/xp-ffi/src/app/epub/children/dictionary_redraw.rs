@@ -36,7 +36,7 @@ impl LookupNotice {
         if self.message.len == 0 {
             return Ok(());
         }
-        unsafe extern "C" fn valid(_: *mut c_void, handle: u32, generation: u32) -> u8 {
+        extern "C" fn valid(_: *mut c_void, handle: u32, generation: u32) -> u8 {
             (handle == xp_ui::dictionary::view::MESSAGE && generation == 1).into()
         }
         unsafe extern "C" fn draw(

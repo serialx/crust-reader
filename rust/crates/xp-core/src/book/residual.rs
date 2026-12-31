@@ -174,7 +174,7 @@ pub unsafe fn find_spine(
 
 #[test]
 fn exact_spine_path_precedes_the_first_basename_match() {
-    unsafe extern "C" fn row(_: *mut c_void, index: usize) -> Span {
+    extern "C" fn row(_: *mut c_void, index: usize) -> Span {
         Span::new([b"a/ch.xhtml", b"b/ch.xhtml"][index])
     }
     let find = |target: &[u8], filename| unsafe {

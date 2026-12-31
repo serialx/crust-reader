@@ -220,8 +220,7 @@ impl ListFrame {
         capacity: u16,
         allow_bands: bool,
     ) -> Result<Presentation<'_>, Error> {
-        let prepared =
-            unsafe { self.build_scene(snapshot, kind, services, rows, count, capacity) }?;
+        let prepared = self.build_scene(snapshot, kind, services, rows, count, capacity)?;
         let view = SceneView {
             commands: self.commands.as_slice().as_ptr(),
             text: core::ptr::null(),
@@ -306,7 +305,7 @@ impl ListFrame {
 
     #[inline(never)]
     #[allow(clippy::too_many_arguments)]
-    pub(super) unsafe fn build_scene(
+    pub(super) fn build_scene(
         &mut self,
         snapshot: reader_chrome::ListModel,
         kind: list::Screen,

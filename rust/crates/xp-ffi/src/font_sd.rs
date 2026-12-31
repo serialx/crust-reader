@@ -107,7 +107,7 @@ unsafe extern "C" fn allocate(bytes: usize, resident: bool) -> *mut u8 {
 unsafe extern "C" fn free_internal(bytes: *mut u8, _: usize) {
     xp_native_sd_free(bytes, false)
 }
-unsafe extern "C" fn heap(largest: bool) -> u32 {
+extern "C" fn heap(largest: bool) -> u32 {
     // ESP.get{Free,MaxAlloc}Heap use MALLOC_CAP_INTERNAL (also on PSRAM boards).
     if largest {
         heap_caps_get_largest_free_block(1 << 11) as u32

@@ -483,10 +483,10 @@ unsafe extern "C" fn measure_split(
         }
     }
 }
-unsafe extern "C" fn boundary(left: u32, right: u32) -> u8 {
+extern "C" fn boundary(left: u32, right: u32) -> u8 {
     crate::text::boundary(left, right) as u8
 }
-unsafe extern "C" fn inserted(_: *mut c_void, _: usize) {}
+extern "C" fn inserted(_: *mut c_void, _: usize) {}
 unsafe extern "C" fn split(raw: *mut c_void, i: usize, available: i32, fallback: u8) -> u8 {
     let c = &mut *raw.cast::<Breaking>();
     let p = &mut *c.paragraph;

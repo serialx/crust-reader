@@ -37,14 +37,7 @@ pub unsafe fn render<R: Copy + Eq>(
                 surface.forget(source)
             }
             let state = snapshot.state;
-            let initial = unsafe {
-                ffi::init(
-                    ptr::null_mut(),
-                    state.kind,
-                    state.server_index,
-                    state.picker,
-                )
-            };
+            let initial = ffi::init(None, state.kind, state.server_index, state.picker);
             commands.reserve(initial)?;
             let mut next = ListState::default();
             let mut scene = MaybeUninit::uninit();

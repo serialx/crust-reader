@@ -68,7 +68,7 @@ unsafe extern "C" fn growth_read(
     ptr::copy_nonoverlapping(data.as_ptr(), into, count);
     true
 }
-unsafe extern "C" fn plenty(_: bool) -> u32 {
+extern "C" fn plenty(_: bool) -> u32 {
     200 * 1024
 }
 fn growth_fixture() -> Vec<u8> {

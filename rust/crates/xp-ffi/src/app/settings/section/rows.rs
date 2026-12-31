@@ -141,7 +141,7 @@ impl Bank {
     }
 
     /// The value of the dictionary row and its number of choices.
-    unsafe fn dictionary_value(&self, matches: impl Fn(&CStr) -> bool) -> (u8, usize) {
+    fn dictionary_value(&self, matches: impl Fn(&CStr) -> bool) -> (u8, usize) {
         let Some(folders) = &self.folders else {
             return (0, 1);
         };
@@ -151,7 +151,7 @@ impl Bank {
         (selected as u8, folders.count() + 1)
     }
 
-    pub unsafe fn live(&self, i: u16) -> Option<Row> {
+    pub fn live(&self, i: u16) -> Option<Row> {
         Some(match *self.entries.get(i as usize)? {
             Entry::Action(ACTION_PLUGINS) => Row::Plugins(live().get(at::pluginsEnabled) != 0),
             Entry::Action(a) => Row::Action(a),
@@ -203,7 +203,7 @@ impl Bank {
     pub fn calibration(&self, i: u16) -> bool {
         self.entries.get(i as usize) == Some(&Entry::Calibrate)
     }
-    pub unsafe fn option(&self, i: u16, index: usize, host: &NativeHost) -> *const c_char {
+    pub fn option(&self, i: u16, index: usize, host: &NativeHost) -> *const c_char {
         let label = match self.setting(i) {
             Some(row) if matches!(row.kind, Kind::Dictionary) => {
                 match (&self.folders, index.checked_sub(1)) {
@@ -223,13 +223,7 @@ impl Bank {
         }
     }
 
-    pub unsafe fn sample(
-        &self,
-        paint: &mut Paint,
-        host: &NativeHost,
-        section: Section,
-        group: Group,
-    ) {
+    pub fn sample(&self, paint: &mut Paint, host: &NativeHost, section: Section, group: Group) {
         let tr = |id| host.translate(id).as_ptr();
         let title = if group == Group::Root {
             TITLES[section as usize]

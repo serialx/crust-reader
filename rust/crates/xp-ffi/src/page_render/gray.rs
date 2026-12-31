@@ -904,7 +904,7 @@ unsafe extern "C" fn kern(ctx: *mut c_void, _: i32, _: u32, _: u32, _: u8) -> i8
     miss(ctx);
     0
 }
-unsafe extern "C" fn no_bidi_workspace() -> *mut xp_core::bidi::Workspace {
+extern "C" fn no_bidi_workspace() -> *mut xp_core::bidi::Workspace {
     ptr::null_mut()
 }
 unsafe extern "C" fn prewarm(ctx: *mut c_void, _: i32, _: *const u8, _: usize, _: u8) {

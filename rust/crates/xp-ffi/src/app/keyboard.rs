@@ -180,7 +180,7 @@ fn metrics(resources: &'static abi::Resources) -> Metrics {
 fn keyboard_metrics_use_full_spans_and_first_strong_direction() {
     use std::boxed::Box;
     let mut resources = super::test_resources::resources();
-    unsafe extern "C" fn width(text: abi::Text, font: i32, style: u8) -> i32 {
+    extern "C" fn width(text: abi::Text, font: i32, style: u8) -> i32 {
         assert_eq!((font, style), (7, 0));
         text.len as i32 * 8
     }

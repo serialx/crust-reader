@@ -52,7 +52,7 @@ impl Editor {
     }
     // Keep the field and choice scratch off the deeper list recording stack.
     #[inline(never)]
-    unsafe fn sample_rows(
+    fn sample_rows(
         &self,
         bank: &rows::Bank,
         paint: &mut rows::Paint,

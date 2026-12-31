@@ -992,7 +992,7 @@ mod tests {
     use core::sync::atomic::{AtomicU8, Ordering};
     use xp_ui::home::view::Texts as _;
     static MEASUREMENTS: AtomicU8 = AtomicU8::new(0);
-    unsafe extern "C" fn width(text: abi::Text, _: i32, _: u8) -> i32 {
+    extern "C" fn width(text: abi::Text, _: i32, _: u8) -> i32 {
         MEASUREMENTS.fetch_add(1, Ordering::Relaxed);
         text.len as i32 * 40
     }
@@ -1064,9 +1064,9 @@ mod tests {
     static GRID_PAINT: AtomicBool = AtomicBool::new(false);
     static ENTERING: core::sync::atomic::AtomicPtr<Home> =
         core::sync::atomic::AtomicPtr::new(core::ptr::null_mut());
-    unsafe extern "C" fn noop() {}
-    unsafe extern "C" fn diagnostic(_: u8, _: u32, _: u32) {}
-    unsafe extern "C" fn display_geometry() -> abi::DisplayGeometry {
+    extern "C" fn noop() {}
+    extern "C" fn diagnostic(_: u8, _: u32, _: u32) {}
+    extern "C" fn display_geometry() -> abi::DisplayGeometry {
         abi::DisplayGeometry {
             width: 480,
             height: 800,
@@ -1075,7 +1075,7 @@ mod tests {
             uc8253: 0,
         }
     }
-    unsafe extern "C" fn settings() -> abi::HomeSettings {
+    extern "C" fn settings() -> abi::HomeSettings {
         abi::HomeSettings {
             grid: 0,
             plugins: 0,
@@ -1137,20 +1137,20 @@ mod tests {
         }
         1
     }
-    unsafe extern "C" fn measure(text: abi::Text, _: i32, _: u8) -> i32 {
+    extern "C" fn measure(text: abi::Text, _: i32, _: u8) -> i32 {
         if BUILD_OK.load(Ordering::Relaxed) {
             text.len as i32 * 6
         } else {
             i32::MAX
         }
     }
-    unsafe extern "C" fn line(_: i32) -> i32 {
+    extern "C" fn line(_: i32) -> i32 {
         20
     }
-    unsafe extern "C" fn translate(_: u16) -> abi::Text {
+    extern "C" fn translate(_: u16) -> abi::Text {
         abi::Text::from_terminated(b"label\0")
     }
-    unsafe extern "C" fn region(_: Rect) -> usize {
+    extern "C" fn region(_: Rect) -> usize {
         0
     }
     unsafe extern "C" fn paint(scene: *const SceneView, _: *const Paint) -> u8 {
@@ -1164,7 +1164,7 @@ mod tests {
         }
         u8::from(PAINT_OK.load(Ordering::Relaxed))
     }
-    unsafe extern "C" fn refresh(_: u8) {}
+    extern "C" fn refresh(_: u8) {}
     struct Fixture {
         home: Home,
         _services: StableOwner<abi::Resources>,
@@ -1396,15 +1396,15 @@ mod backup_lifetime_tests {
     static RECENT_CLEARED: AtomicBool = AtomicBool::new(false);
     static ATTEMPTS: AtomicU8 = AtomicU8::new(0);
     static CLOSE_COUNT: AtomicU8 = AtomicU8::new(0);
-    unsafe extern "C" fn noop() {}
-    unsafe extern "C" fn allocate(_: u8, _: usize) -> *mut u8 {
+    extern "C" fn noop() {}
+    extern "C" fn allocate(_: u8, _: usize) -> *mut u8 {
         core::ptr::NonNull::<u8>::dangling().as_ptr()
     }
-    unsafe extern "C" fn release(_: u8, _: *mut u8) {
+    extern "C" fn release(_: u8, _: *mut u8) {
         assert!(!GENERATED.load(Relaxed));
         RELEASED.store(true, Relaxed);
     }
-    unsafe extern "C" fn exists(_: abi::Text) -> u8 {
+    extern "C" fn exists(_: abi::Text) -> u8 {
         u8::from(MODE.load(Relaxed) == 0)
     }
     unsafe extern "C" fn thumbnail(
@@ -1415,14 +1415,14 @@ mod backup_lifetime_tests {
     ) -> u8 {
         unsafe { sink(context, abi::Text::from_bytes(b"cover.bmp")) }
     }
-    unsafe extern "C" fn open(_: u8, _: abi::Text) -> *mut c_void {
+    extern "C" fn open(_: u8, _: abi::Text) -> *mut c_void {
         if MODE.load(Relaxed) == 1 {
             core::ptr::null_mut()
         } else {
             core::ptr::NonNull::<u8>::dangling().as_ptr().cast()
         }
     }
-    unsafe extern "C" fn no_parser(
+    extern "C" fn no_parser(
         _: *mut c_void,
         _: *mut *mut c_void,
         _: *mut *const c_void,
@@ -1443,20 +1443,20 @@ mod backup_lifetime_tests {
             _ => Saved,
         }
     }
-    unsafe extern "C" fn close(_: *mut c_void) {
+    extern "C" fn close(_: *mut c_void) {
         assert_eq!(CLOSE_COUNT.fetch_add(1, Relaxed), 0);
     }
-    unsafe extern "C" fn translate(_: u16) -> abi::Text {
+    extern "C" fn translate(_: u16) -> abi::Text {
         abi::Text::from_terminated(b"Loading\0")
     }
-    unsafe extern "C" fn popup(_: abi::Text) -> Rect {
+    extern "C" fn popup(_: abi::Text) -> Rect {
         assert!(!RELEASED.load(Relaxed));
         Rect::default()
     }
-    unsafe extern "C" fn progress(_: Rect, _: i32) {
+    extern "C" fn progress(_: Rect, _: i32) {
         assert!(!RELEASED.load(Relaxed));
     }
-    unsafe extern "C" fn migrated_cover(_: *mut c_void, _: *mut u8) -> abi::Text {
+    extern "C" fn migrated_cover(_: *mut c_void, _: *mut u8) -> abi::Text {
         abi::Text::from_bytes(b"new")
     }
     unsafe extern "C" fn recent(book: *const abi::Book) {
@@ -1489,16 +1489,16 @@ mod backup_lifetime_tests {
             EVENTS.with_borrow_mut(|events| events.push("generate"));
             home_books::ThumbnailResult::Saved
         }
-        unsafe extern "C" fn closed(_: *mut c_void) {
+        extern "C" fn closed(_: *mut c_void) {
             EVENTS.with_borrow_mut(|events| events.push("close"));
         }
-        unsafe extern "C" fn unlocked() {
+        extern "C" fn unlocked() {
             EVENTS.with_borrow_mut(|events| events.push("unlock"));
         }
         fn redraw() {
             EVENTS.with_borrow_mut(|events| events.push("redraw"));
         }
-        unsafe extern "C" fn saved(_: *const abi::Book) {}
+        extern "C" fn saved(_: *const abi::Book) {}
 
         let _serial = dialog_tests::APP_LOCK.lock().unwrap();
         MODE.store(4, Relaxed);

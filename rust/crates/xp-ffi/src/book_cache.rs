@@ -517,7 +517,7 @@ pub(crate) unsafe fn home_sizes(
     read: unsafe extern "C" fn(*mut c_void, u32, *mut u8, usize) -> usize,
     spine: u16,
 ) -> Option<[u32; 4]> {
-    unsafe extern "C" fn unused(_: *mut c_void, _: u32, _: usize) -> *mut u8 {
+    extern "C" fn unused(_: *mut c_void, _: u32, _: usize) -> *mut u8 {
         core::ptr::null_mut()
     }
     progress_sizes(

@@ -11,16 +11,16 @@ use xp_ui::{
     runtime::SceneGate,
 };
 macro_rules! export {
- ($name:ident($($arg:ident:$ty:ty),*) -> $result:ty = $call:ident) => {
+ ($name:ident($($arg:ident:$ty:ty $(=> $loan:ident)?),*) -> $result:ty = $call:ident) => {
   /// # Safety
   /// Descriptor pointers follow the private catalog-family ABI borrowing contract.
   #[no_mangle]
   #[inline(never)]
-  pub unsafe extern "C" fn $name($($arg:$ty),*) -> $result { unsafe { ffi::$call($($arg),*) } }
+  pub unsafe extern "C" fn $name($($arg:$ty),*) -> $result { unsafe { ffi::$call($($arg $(.$loan())?),*) } }
  };
 }
 #[cfg(not(crust_shipping))]
-export!(xp_ui_catalog_init(s:*mut State,k:u8,i:i32,p:u8)->u16=init);
+export!(xp_ui_catalog_init(s:*mut State => as_mut,k:u8,i:i32,p:u8)->u16=init);
 #[cfg(not(crust_shipping))]
 export!(xp_ui_catalog_interest(s:*const State,t:u32,f:*mut Interest)->u8=interest);
 #[cfg(not(crust_shipping))]
@@ -35,11 +35,11 @@ pub unsafe extern "C" fn xp_ui_catalog_view(step: u8, work: Work) -> u32 {
     unsafe { presentation::present(step, work) }
 }
 #[cfg(not(crust_shipping))]
-export!(xp_ui_catalog_select(s:*mut State,event:u8,value:i32)->Effect=select);
+export!(xp_ui_catalog_select(s:*mut State => as_mut,event:u8,value:i32)->Effect=select);
 #[cfg(not(crust_shipping))]
-export!(xp_ui_catalog_mode(s:*mut State,m:u8)->()=mode);
+export!(xp_ui_catalog_mode(s:*mut State => as_mut,m:u8)->()=mode);
 #[cfg(not(crust_shipping))]
-export!(xp_ui_catalog_awake(s:*const State)->u8=awake);
+export!(xp_ui_catalog_awake(s:*const State => as_ref)->u8=awake);
 export!(xp_ui_catalog_network(s:*mut State,event:u8,value:u32,extra:u32,now:u32)->u8=network);
 
 #[no_mangle]

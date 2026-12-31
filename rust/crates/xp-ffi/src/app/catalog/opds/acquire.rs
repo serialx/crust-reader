@@ -725,9 +725,9 @@ impl Opds {
     /// lcpdevice::ensureEnrolled.
     fn enroll(&mut self, id: &mut Vec<u8>, not_enrollable: &mut bool, _: bool) -> bool {
         let release = !native::bytes(unsafe { IO.release_key }).is_empty();
-        let http: *mut Http = &mut self.client().http;
+        let http = &mut self.client().http;
         let mut enrolment = Enrolment {
-            http: unsafe { &mut *http },
+            http,
             id,
             encoded: [&[]; 4],
             request: Vec::new(),
@@ -747,9 +747,9 @@ impl Opds {
     /// lcpdevice::forget.
     fn forget(&mut self) {
         let mut id = Vec::new();
-        let http: *mut Http = &mut self.client().http;
+        let http = &mut self.client().http;
         let mut enrolment = Enrolment {
-            http: unsafe { &mut *http },
+            http,
             id: &mut id,
             encoded: [&[]; 4],
             request: Vec::new(),
@@ -763,9 +763,9 @@ impl Opds {
     /// lcpdevice::unwrapContentKey.
     fn unwrap(&mut self, key: &browse::WrappedKey, out: &mut [u8; 32]) -> bool {
         let mut id = Vec::new();
-        let http: *mut Http = &mut self.client().http;
+        let http = &mut self.client().http;
         let mut enrolment = Enrolment {
-            http: unsafe { &mut *http },
+            http,
             id: &mut id,
             encoded: [&key.epk, &key.iv, &key.ct, &key.tag],
             request: Vec::new(),

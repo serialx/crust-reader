@@ -252,7 +252,7 @@ fn face_releases_cache_buffers_before_shared_tables_and_style_storage() {
         face.with_cache(&services, |cache| {
             let overflow = allocate(32);
             (*cache.overflow).bitmap = overflow;
-            *cache.overflow_count = 1;
+            cache.overflow_count.set(1);
             allocated.push(overflow as usize);
             let advance = allocate(32);
             *cache.advances = advance.cast();
@@ -294,7 +294,7 @@ unsafe extern "C" fn no_read(
 unsafe extern "C" fn buffer(n: usize, _: bool) -> *mut u8 {
     allocate(n)
 }
-unsafe extern "C" fn free_heap(_: bool) -> u32 {
+extern "C" fn free_heap(_: bool) -> u32 {
     0
 }
 unsafe extern "C" fn now() -> u32 {

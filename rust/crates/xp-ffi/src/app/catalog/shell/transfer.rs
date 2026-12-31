@@ -235,7 +235,7 @@ pub(in crate::app) unsafe extern "C" fn ota_fetch(
         false,
     ) == 0
 }
-unsafe extern "C" fn no_headers(_: *mut c_void, _: usize, _: *mut NativeText, _: *mut NativeText) {}
+extern "C" fn no_headers(_: *mut c_void, _: usize, _: *mut NativeText, _: *mut NativeText) {}
 
 #[inline(never)]
 unsafe fn update_get(

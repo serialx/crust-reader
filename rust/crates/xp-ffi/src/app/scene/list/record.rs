@@ -33,7 +33,7 @@ extern "C" {
 }
 impl Recording for Box<Plan> {
     fn bytes(&self) -> usize {
-        unsafe { plan::xp_ui_plan_bytes(self) }
+        plan::xp_ui_plan_bytes(self)
     }
     fn signature(&self, seed: u32) -> u32 {
         unsafe { xp_ui_plan_signature(ptr::from_ref(&**self).cast(), seed) }

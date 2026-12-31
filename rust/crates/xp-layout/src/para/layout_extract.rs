@@ -1,6 +1,6 @@
 //! Bounded, fallible completed-line metadata, independent of TextBlock serialization.
 use super::{Allocator, Tokens, WordStore};
-use core::{ptr, slice};
+use core::ptr;
 
 #[repr(C)]
 pub struct Line {
@@ -103,13 +103,11 @@ pub unsafe fn sources(
 }
 
 /// Removes UTF-8 soft-hyphen byte pairs in-place, preserving other bytes exactly.
-/// # Safety
-/// data borrows len writable initialized bytes exclusively; null only if len=0.
-pub unsafe fn strip_soft_hyphens(data: *mut u8, len: usize) -> usize {
+pub fn strip_soft_hyphens(bytes: &mut [u8]) -> usize {
+    let len = bytes.len();
     if len == 0 {
         return 0;
     }
-    let bytes = slice::from_raw_parts_mut(data, len);
     let mut read = 0;
     let mut write = 0;
     while read < len {
@@ -128,6 +126,7 @@ pub unsafe fn strip_soft_hyphens(data: *mut u8, len: usize) -> usize {
 mod tests {
     extern crate std;
     use super::*;
+    use core::slice;
     #[test]
     fn line_storage_checks_limits_oom_and_releases_exact_request() {
         std::thread_local! {
@@ -206,8 +205,8 @@ mod tests {
     #[test]
     fn stripping_removes_only_soft_hyphen_pairs() {
         let mut bytes = *b"a\xc2\xadb\xc2\xad\xc2x";
-        let len = unsafe { strip_soft_hyphens(bytes.as_mut_ptr(), bytes.len()) };
+        let len = strip_soft_hyphens(&mut bytes);
         assert_eq!(&bytes[..len], b"ab\xc2x");
-        assert_eq!(unsafe { strip_soft_hyphens(ptr::null_mut(), 0) }, 0);
+        assert_eq!(strip_soft_hyphens(&mut []), 0);
     }
 }

@@ -121,7 +121,7 @@ unsafe fn feedback(capture: &Capture, pixels: &ScreenshotPixels) -> bool {
 }
 
 #[cfg(feature = "band-only")]
-unsafe fn buffered(_: &Capture, _: &ScreenshotPixels) -> bool {
+fn buffered(_: &Capture, _: &ScreenshotPixels) -> bool {
     false
 }
 #[cfg(not(feature = "band-only"))]

@@ -59,7 +59,7 @@ def borrowers():
         'registry.inc': (FFI / 'dictionary/registry.rs').read_text(),
         'settings.inc': board[board.index('namespace {\nstruct Folders'):],
         'selection.inc': part(selection, 'namespace {\nstruct Directory', 'extern "C" bool xp_selection_held'),
-        'read.inc': part(rows, '    unsafe fn dictionary_value(', '    pub unsafe fn live('),
+        'read.inc': part(rows, '    fn dictionary_value(', '    pub fn live('),
         'clip.inc': part((reader / 'clip.rs').read_text(), '            // SelectionIo::Directory', '\n        }'),
     }
 

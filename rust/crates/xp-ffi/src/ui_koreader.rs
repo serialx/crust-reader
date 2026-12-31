@@ -5,26 +5,26 @@ use xp_ui::{
 };
 #[cfg(not(crust_shipping))]
 macro_rules! export {
-    ($name:ident($($arg:ident:$ty:ty),*) -> $result:ty = $call:ident) => {
+    ($name:ident($($arg:ident:$ty:ty $(=> $loan:ident)?),*) -> $result:ty = $call:ident) => {
         /// # Safety
         /// Descriptors follow the private KOReader-family ABI borrowing contract.
         #[no_mangle]
         #[inline(never)]
         pub unsafe extern "C" fn $name($($arg:$ty),*) -> $result {
-            unsafe { abi::$call($($arg),*) }
+            unsafe { abi::$call($($arg $(.$loan())?),*) }
         }
     };
 }
 #[cfg(not(crust_shipping))]
-export!(xp_ui_koreader_init(s:*mut State,k:u8,a:u8,p:u8)->()=init);
+export!(xp_ui_koreader_init(s:*mut State => as_mut,k:u8,a:u8,p:u8)->()=init);
 #[cfg(not(crust_shipping))]
-export!(xp_ui_koreader_publish(s:*mut State,p:u8,i:u8)->()=publish);
+export!(xp_ui_koreader_publish(s:*mut State => as_mut,p:u8,i:u8)->()=publish);
 #[cfg(not(crust_shipping))]
-export!(xp_ui_koreader_mark_return(s:*mut State,t:u32)->()=mark_return);
+export!(xp_ui_koreader_mark_return(s:*mut State => as_mut,t:u32)->()=mark_return);
 #[cfg(not(crust_shipping))]
-export!(xp_ui_koreader_busy(s:*const State)->u8=busy);
+export!(xp_ui_koreader_busy(s:*const State => as_ref)->u8=busy);
 #[cfg(not(crust_shipping))]
-export!(xp_ui_koreader_interest(s:*const State,t:u32)->Interest=interest);
+export!(xp_ui_koreader_interest(s:*const State => as_ref,t:u32)->Interest=interest);
 #[cfg(not(crust_shipping))]
 export!(xp_ui_koreader_update(s:*mut State,i:*const Input)->Effect=update);
 #[cfg(not(crust_shipping))]

@@ -179,15 +179,14 @@ unsafe fn protocol<'a>(pool: &'a Pool<'a>, url: Bytes) -> Text<'a> {
         pool.concat(span(b"http://"), url)
     }
 }
-fn host(url: Bytes) -> Bytes {
-    unsafe {
-        let bytes = url.slice();
+fn host(bytes: &[u8]) -> &[u8] {
+    {
         let start = find(bytes, b"://").map_or(0, |i| i + 3);
         let end = bytes[start..]
             .iter()
             .position(|c| *c == b'/')
             .map_or(bytes.len(), |i| start + i);
-        span(&bytes[..end])
+        &bytes[..end]
     }
 }
 #[inline(never)]
@@ -240,7 +239,7 @@ pub unsafe extern "C" fn xp_url_build_retire_c2(
         return;
     }
     if path.bytes.slice()[0] == b'/' {
-        let mut target = pool.copy(host(normalized.bytes()));
+        let mut target = pool.copy(span(host(normalized.slice())));
         target.append(path.bytes);
         encode(target.bytes(), out, &*leaves);
         return;

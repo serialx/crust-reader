@@ -33,14 +33,11 @@ impl super::super::super::progress_mapping::Chapter for NoChapterRead {
         panic!("zero-page save needs no chapter read")
     }
 }
-struct SaveSource<'a>(&'a ReaderBook);
-impl super::super::super::progress_mapping::Source for SaveSource<'_> {
-    type Chapter<'a>
-        = NoChapterRead
-    where
-        Self: 'a;
+struct SaveSource(*mut c_void);
+impl super::super::super::progress_mapping::Source for SaveSource {
+    type Chapter<'a> = NoChapterRead;
     fn spine_count(&self) -> i32 {
-        super::super::super::session_book::reader_spine_count(self.0)
+        unsafe { queries::spine_count(self.0) }
     }
     fn chapter(&self, _: i32) -> Option<NoChapterRead> {
         Some(NoChapterRead)
@@ -50,8 +47,7 @@ impl super::super::super::progress_mapping::Source for SaveSource<'_> {
     }
     #[allow(clippy::useless_conversion)]
     fn progress(&self, spine: i32, fraction: f32) -> Option<f32> {
-        let raw = ptr::from_ref(self.0).cast_mut().cast();
-        unsafe { queries::progress(raw, spine, fraction) }.into()
+        unsafe { queries::progress(self.0, spine, fraction) }.into()
     }
     fn entity(_: &[u8]) -> i32 {
         panic!("unexpected entity")
@@ -114,7 +110,7 @@ pub unsafe extern "C" fn xp_epub_test_harden_progress(
             pages: 2,
             ..Default::default()
         };
-        return super::super::super::progress_mapping::save(&mut SaveSource(&book), &position)
+        return super::super::super::progress_mapping::save(&mut SaveSource(raw), &position)
             .map_or(-1, |saved| (saved.percentage * 10000.0 + 0.5) as i32);
     }
     if kind == 0 {

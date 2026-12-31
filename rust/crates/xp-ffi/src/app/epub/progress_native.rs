@@ -18,7 +18,7 @@ enum Owner<'a, 'lock> {
 }
 struct Native<'a, 'lock> {
     owner: Owner<'a, 'lock>,
-    book: &'a ReaderBook,
+    book: NonNull<c_void>,
     section: Option<CachedSection>,
     section_spine: i32,
 }
@@ -44,10 +44,6 @@ unsafe extern "C" fn consume_chunk(context: *mut c_void, bytes: *const u8, lengt
 }
 
 impl Native<'_, '_> {
-    fn book_handle(&self) -> NonNull<c_void> {
-        NonNull::from(self.book).cast()
-    }
-
     fn resources(&self) -> (&'static app_abi::Resources, &'static abi::XpEpubLeaves) {
         match self.owner {
             Owner::Reader(session, access) => {
@@ -61,7 +57,7 @@ impl Native<'_, '_> {
         let mut href: Option<Text> = None;
         unsafe {
             queries::spine(
-                self.book_handle().as_ptr(),
+                self.book.as_ptr(),
                 spine,
                 receive_href,
                 (&mut href as *mut Option<Text>).cast(),
@@ -73,7 +69,7 @@ impl Native<'_, '_> {
         let mut consume = consume;
         unsafe {
             queries::stream(
-                self.book_handle().as_ptr(),
+                self.book.as_ptr(),
                 href.wire(),
                 1024,
                 0,
@@ -94,7 +90,7 @@ impl<'parent, 'lock> Source for Native<'parent, 'lock> {
     where
         Self: 'a;
     fn spine_count(&self) -> i32 {
-        super::session_book::reader_spine_count(self.book)
+        unsafe { queries::spine_count(self.book.as_ptr()) }
     }
     fn chapter(&self, spine: i32) -> Option<Self::Chapter<'_>> {
         Some(Loan {
@@ -106,13 +102,11 @@ impl<'parent, 'lock> Source for Native<'parent, 'lock> {
     fn query(&mut self, kind: u32, spine: i32, arg: usize, text: &[u8]) -> i64 {
         match kind {
             x if x == Query::BookSize as u32 => {
-                return super::session_book::reader_size(self.book).into()
+                return unsafe { queries::size(self.book.as_ptr()).into() }
             }
             x if x == Query::SpineCount as u32 => return self.spine_count().into(),
             x if x == Query::SpineForSize as u32 => {
-                return unsafe {
-                    queries::spine_for_size(self.book_handle().as_ptr(), arg as u32).into()
-                }
+                return unsafe { queries::spine_for_size(self.book.as_ptr(), arg as u32).into() }
             }
             x if x == Query::CumulativeSize as u32 => {
                 return unsafe {
@@ -122,8 +116,7 @@ impl<'parent, 'lock> Source for Native<'parent, 'lock> {
                     } else {
                         -1
                     };
-                    queries::cumulative_size(self.book_handle().as_ptr(), spine)
-                        .map_or(missing, i64::from)
+                    queries::cumulative_size(self.book.as_ptr(), spine).map_or(missing, i64::from)
                 };
             }
             x if x == Query::ItemSize as u32 => {
@@ -131,9 +124,8 @@ impl<'parent, 'lock> Source for Native<'parent, 'lock> {
                     return -1;
                 };
                 let mut size = 0;
-                return if unsafe {
-                    queries::item_size(self.book_handle().as_ptr(), href.wire(), &mut size)
-                } != 0
+                return if unsafe { queries::item_size(self.book.as_ptr(), href.wire(), &mut size) }
+                    != 0
                 {
                     size.into()
                 } else {
@@ -145,8 +137,7 @@ impl<'parent, 'lock> Source for Native<'parent, 'lock> {
         if self.section.is_none() || self.section_spine != spine {
             self.section = None;
             let (resources, leaves) = self.resources();
-            self.section =
-                unsafe { CachedSection::open(self.book_handle(), spine, resources, leaves) };
+            self.section = unsafe { CachedSection::open(self.book, spine, resources, leaves) };
             self.section_spine = spine;
         }
         let Some(section) = &self.section else {
@@ -176,7 +167,7 @@ impl<'parent, 'lock> Source for Native<'parent, 'lock> {
         if let Owner::Sleep(book) = self.owner {
             return Some(book.sleep_progress(spine, fraction));
         }
-        let progress = unsafe { queries::progress(self.book_handle().as_ptr(), spine, fraction) };
+        let progress = unsafe { queries::progress(self.book.as_ptr(), spine, fraction) };
         if let (None, Owner::Reader(parent, _)) = (progress, &self.owner) {
             parent.loop_log_parts(1, &[b"Unreadable size window while saving mapped progress"]);
         }
@@ -250,17 +241,14 @@ impl EpubSession {
         progress_mapping::save(
             &mut Native {
                 owner: Owner::Reader(self, access),
-                // SAFETY: The caller retains the real ReaderBook under render
-                // exclusion through this synchronous mapping operation.
-                book: unsafe { book.cast::<ReaderBook>().as_ref() },
+                book,
                 section: None,
                 section_spine: -1,
             },
             &input(position),
         )
     }
-    /// The caller retains the real ReaderBook and XPath through mapping under
-    /// render exclusion. All loans end before the resource guard is released.
+    /// All section, chapter and XPath loans end before the resource guard is released.
     #[inline(never)]
     pub(super) unsafe fn mapped_progress(
         &self,
@@ -274,9 +262,7 @@ impl EpubSession {
         progress_mapping::map(
             &mut Native {
                 owner: Owner::Reader(self, access),
-                // SAFETY: The caller retains the real ReaderBook under render
-                // exclusion through this synchronous mapping operation.
-                book: unsafe { book.cast::<ReaderBook>().as_ref() },
+                book,
                 section: None,
                 section_spine: -1,
             },

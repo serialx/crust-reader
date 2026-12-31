@@ -153,7 +153,7 @@ impl ReaderBook {
     fn sync_source(&self) -> Native<'_, '_> {
         Native {
             owner: Owner::Sync(self),
-            book: self,
+            book: NonNull::from(self).cast(),
             section: None,
             section_spine: -1,
         }

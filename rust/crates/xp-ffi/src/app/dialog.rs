@@ -1,4 +1,7 @@
-use super::{abi, app, App, Owner, StableOwner, Transition};
+use super::{
+    abi, app, resources::Label as TextLabel, scene::painter::Canvas, App, Owner, StableOwner,
+    Transition,
+};
 use core::{
     alloc::Layout as Allocation,
     cell::Cell,
@@ -69,7 +72,7 @@ impl Drop for NativeHost {
 }
 
 fn native_text(value: &CStr) -> abi::Text {
-    abi::Text::from_terminated(value.to_bytes_with_nul())
+    TextLabel::from_cstr(value).wire()
 }
 unsafe extern "C" fn valid<R: Resources>(p: *mut c_void, h: u32, g: u32) -> u8 {
     unsafe { &mut *p.cast::<R>() }.valid(h, g).into()
@@ -114,7 +117,7 @@ unsafe impl Host for NativeHost {
         layout
     }
     fn with_translation<R>(&self, id: u16, consume: impl FnOnce(&CStr) -> R) -> R {
-        let text = unsafe { self.app.resources.translate(id) };
+        let text = self.app.resources.translation(id).text();
         consume(if text.len == 0 {
             c""
         } else {
@@ -134,11 +137,7 @@ unsafe impl Host for NativeHost {
         consume(&mut Fonts(self.app.resources))
     }
     fn text_height(&self, text: &CStr, font: i32, width: i16, style: u8, lines: u8) -> i16 {
-        unsafe {
-            self.app
-                .resources
-                .wrapped_height(native_text(text), font, width, style, lines)
-        }
+        Canvas(self.app.resources).height(TextLabel::from_cstr(text), font, width, style, lines)
     }
     #[cfg(not(all(
         feature = "display-uc8253",
@@ -272,15 +271,11 @@ unsafe impl Host for NativeHost {
         painted
     }
     fn text(&self, command: &Command, clip: Rect, text: &CStr) {
-        unsafe {
-            self.app
-                .resources
-                .draw_text(command, clip, native_text(text))
-        };
+        Canvas(self.app.resources).text(command, clip, TextLabel::from_cstr(text));
     }
     fn footer(&self, _: &Command, clip: Rect, labels: [Label; 4]) {
         let labels = labels.map(|label| match label {
-            Label::Translation(id) => unsafe { self.app.resources.translate(id) },
+            Label::Translation(id) => self.app.resources.translation(id).text(),
             Label::Literal(text) => native_text(text),
         });
         #[cfg(not(any(
@@ -302,7 +297,7 @@ unsafe impl Host for NativeHost {
         };
     }
     fn refresh(&self, refresh: Refresh) {
-        unsafe { (self.app.resources.refresh)(refresh as u8) };
+        Canvas(self.app.resources).refresh(refresh);
     }
     fn request_update(&self, immediate: bool) {
         self.app.request(immediate);
@@ -650,7 +645,7 @@ pub extern "C" fn xp_app_test_message_commands(
 // The replayed confirmation can outlive the dialog. Only its labels and selection survive.
 #[cfg(any(test, all(feature = "display-uc8253", crust_shipping)))]
 pub(super) mod replay {
-    use super::{abi, app, native_text, Fonts};
+    use super::{abi, app, Canvas, Fonts, TextLabel};
     use core::ffi::{c_char, CStr};
     #[cfg(test)]
     use xp_ui::{
@@ -688,8 +683,8 @@ pub(super) mod replay {
             style: u8,
             lines: u8,
         ) -> Result<i16, Error> {
-            let value = native_text(self.text(h)?);
-            let height = unsafe { self.fonts.wrapped_height(value, font, width, style, lines) };
+            let label = TextLabel::from_cstr(self.text(h)?);
+            let height = Canvas(self.fonts).height(label, font, width, style, lines);
             (0..=4096)
                 .contains(&height)
                 .then_some(height)

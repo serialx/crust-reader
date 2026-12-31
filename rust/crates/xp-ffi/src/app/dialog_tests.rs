@@ -859,20 +859,10 @@ fn confirmation_replay_borrows_labels_without_a_live_dialog() {
 
 #[test]
 fn label_loans_preserve_the_published_length_and_backing() {
-    let bytes = b"one\0two";
-    let owned = resources::Text::copy(bytes).unwrap();
-    let label = owned.label();
-    assert_eq!(label.bytes(), bytes);
-    assert_eq!(label.wire().data, owned.bytes().as_ptr());
-    assert_eq!(label.wire().len, bytes.len());
-
     for value in [c"", c"Confirm"] {
         let label = resources::Label::from_cstr(value);
         assert_eq!(label.bytes(), value.to_bytes());
         assert_eq!(label.wire().data, value.as_ptr().cast());
         assert_eq!(label.wire().len + 1, value.to_bytes_with_nul().len());
     }
-    let empty = resources::Text::default();
-    assert!(empty.label().bytes().is_empty());
-    assert!(!empty.label().wire().data.is_null());
 }

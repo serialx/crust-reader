@@ -135,16 +135,12 @@ impl Text {
         Ok(())
     }
 
-    pub(crate) fn label(&self) -> Label<'_> {
-        if self.bytes.is_empty() {
-            Label::new(b"\0")
-        } else {
-            Label::new(&self.bytes)
-        }
-    }
-
     pub fn wire(&self) -> abi::Text {
-        self.label().wire()
+        if self.bytes.is_empty() {
+            abi::Text::from_terminated(b"\0")
+        } else {
+            abi::Text::from_terminated(&self.bytes)
+        }
     }
 
     pub fn is_empty(&self) -> bool {

@@ -12,7 +12,7 @@ import wire
 import shot_clock
 
 BOOT = Path(__file__).parent / "x3-o0-d0-boot/case.txt"
-CONTACTS = ("back", "confirm", "left", "right", "up", "down")
+CONTACTS = ("back", "confirm", "left", "right", "up", "down", "power")
 
 
 def samples(run, busy, inputs, tools=None):

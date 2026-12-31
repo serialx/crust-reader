@@ -16,6 +16,9 @@ src/OpdsBrowserStores.cpp
 lib/Serialization/PersistableStore.cpp
 src/components/SimpleScreenPresentation.cpp
 src/activities/boot_sleep/SleepRows.cpp
+src/activities/boot_sleep/SleepDisplay.cpp
+src/activities/boot_sleep/SleepFiles.cpp
+src/sync/SyncOnSleep.cpp
 src/SdCardFontSystem.cpp
 rust/crates/crust-sim/native/folders.cpp
 src/util/DictionaryRegistry.cpp
@@ -26,6 +29,7 @@ lib/I18n/I18n.cpp
 freeink-sdk/libs/display/FreeInkDisplay/src/FreeInkDisplay.cpp
 freeink-sdk/libs/ui/FreeInkUI/src/FreeInkUI.cpp
 lib/GfxRenderer/GfxRenderer.cpp
+lib/GfxRenderer/Bitmap.cpp
 lib/hal/HalDisplay.cpp
 src/components/ListLeaves.cpp
 src/activities/home/FilesPhysical.cpp
@@ -84,7 +88,6 @@ xp_strings_grow xp_strings_move xp_strings_erase xp_strings_at xp_strings_assign
 xp_qr_bitmap_failure xp_qr_scratch_failure
 xp_panel_toggle xp_panel_brightness xp_panel_warmth xp_panel_has_warmth
 xp_panel_set_warmth xp_panel_promote xp_panel_log
-xp_native_sleep_capture xp_native_sleep_unpublish
 XP_HEADER_ICONS freeink_x3_abandon_band xp_native_definition_band_begin
 xp_native_restore_navigation xp_settings_calibrate xp_settings_clear xp_settings_disconnect
 xp_settings_prepare_restart xp_settings_restart xp_settings_wifi_active sampleReaderChildTheme xp_boot_failed xp_boot_forget
@@ -102,6 +105,7 @@ xp_prepare_join_network
 xp_store_mkdir xp_store_log xp_store_acquire xp_store_release xp_store_exists xp_store_read xp_store_write xp_store_init xp_store_destroy
 """.split()
 TO_KIT = """
+xp_native_sleep_capture xp_native_sleep_unpublish
 xp_home_parser xp_xtc_footer xp_panel_has_touch
 xp_native_shape_can_map xp_native_shape_map xp_native_shape_unmap
 xp_native_page_jpeg xp_native_page_jpeg_log

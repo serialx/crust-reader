@@ -236,6 +236,7 @@ void pollButtons() {
   debounce();
   pressed = stable & ~last;
   released = last & ~stable;
+  if (pressed & powerMask) sample.powerStart = now;
   if (pressed && !last) started = now;
   if (released && !stable) finished = now;
   if (pressed || released) std::printf("button %u %u %u\n", now, pressed, released);
@@ -283,19 +284,7 @@ bool setupSamples() {
   return recovery;
 }
 
-void adoptClock() {
-  clockState.available = board[XP_SETTINGS_CLOCK];
-  XpHalClockServices clock{nullptr,
-                           [](void*, XpHalCalendar* c) {
-                             call("rtc.read");
-                             *c = {uint16_t(rtc[1]), uint8_t(rtc[2]), uint8_t(rtc[3]),
-                                   uint8_t(rtc[4]),  uint8_t(rtc[5]), uint8_t(rtc[6])};
-                             return true;
-                           },
-                           []() {
-                             call("rtc.millis");
-                             return now = rtc[0];
-                           }};
+static XpHalTimeServices clockServices() {
   XpHalTimeServices time{[]() {
                            call("time.now");
                            return epoch + (now - adopted) / 1000;
@@ -317,13 +306,39 @@ void adoptClock() {
                            epoch = v;
                            adopted = now;
                          }};
+
+  return time;
+}
+
+namespace trustedtime {
+void note() {
+  now = sample.loopTick;
+  auto services = clockServices();
+  xp_hal_time_note(&services);
+}
+}  // namespace trustedtime
+
+void adoptClock() {
+  clockState.available = board[XP_SETTINGS_CLOCK];
+  XpHalClockServices clock{nullptr,
+                           [](void*, XpHalCalendar* c) {
+                             call("rtc.read");
+                             *c = {uint16_t(rtc[1]), uint8_t(rtc[2]), uint8_t(rtc[3]),
+                                   uint8_t(rtc[4]),  uint8_t(rtc[5]), uint8_t(rtc[6])};
+                             return true;
+                           },
+                           []() {
+                             call("rtc.millis");
+                             return now = rtc[0];
+                           }};
+  auto services = clockServices();
   int64_t utc{};
   call("xp_hal_clock_read");
   check(xp_hal_clock_read(&clockState, &clock, &utc), "read RTC");
   call("xp_hal_time_adopt");
-  xp_hal_time_adopt(&time, utc);
+  xp_hal_time_adopt(&services, utc);
   call("xp_hal_time_init");
-  xp_hal_time_init(&time);
+  xp_hal_time_init(&services);
   check(floorNvs == utc && epoch == utc, "RTC adoption");
 }
 

@@ -118,3 +118,14 @@ bool HalStorage::mkdir(const char* path, bool parents) {
   return exists(path);
 }
 bool HalStorage::writeFile(const char* path, const String& data) { return xp_store_write(path, &data); }
+
+int HalFile::read() {
+  uint8_t value;
+  return read(&value, 1) == 1 ? value : -1;
+}
+bool HalFile::seekCur(int64_t delta) {
+  const auto pos = position();
+  const auto next = pos + static_cast<uint64_t>(delta);
+  if ((delta < 0 && next > pos) || (delta > 0 && next < pos)) return false;
+  return seek64(next);
+}

@@ -16,7 +16,7 @@ STOCK = [f"x3-o0-d{dark}-{group}" for dark in (0, 1) for group in ("empty-files"
 CASES = STOCK + [f"x3-o0-d{dark}-{group}" for dark in (0, 1) for group in (
     "files-folder", "files-delete", "files", "files-t0", "files-t2", "files-t3",
 )]
-CASES.extend(f"x3-o0-d{dark}-firmware-error" for dark in (0, 1))
+CASES.extend(f"x3-o0-d{dark}-{group}" for dark in (0, 1) for group in ("firmware-error", "indic-list"))
 BROKEN = [f"x3-o0-d{dark}-broken-book{suffix}" for dark in (0, 1)
           for suffix in ("", "-t0", "-t2", "-t3", "-t4")]
 PAGES = [f"x3-o0-d{dark}-{group}" for dark in (0, 1) for group in ("reader-stylesheets", "reader-indexing")]
@@ -146,6 +146,25 @@ def page_shades(tools, events, shot, panel, upload=None):
         ledger.first_difference(f"gray mask {command}", expected.tobytes(), mask)
 
 
+def sleep_shades(events, run, parts):
+    """A direct X3 image encodes absolute shades, including the borrowed list background."""
+    from PIL import Image
+
+    panel = parts["panel"]
+    if panel["requests"][-1:] != ["grayscale"]:
+        raise ValueError("missing sleep grayscale request")
+    number = panel["refreshes"]
+    with Image.open(run / "shots/indic-list-sleep.png") as image:
+        if image.mode != "L" or set(image.tobytes()) - {16, 81, 157, 239}:
+            raise ValueError("unexpected X3 sleep shade")
+        pixels = image.transpose(Image.Transpose.ROTATE_90)
+    # The ordinary marked-shot comparison also checks the high bit.
+    for suffix, shades in ((".lsb", {81, 239}), ("", {157, 239})):
+        expected = pixels.point(lambda value: 255 if value in shades else 0, "1")
+        plane = events.with_suffix(f".replay.{number}{suffix}").read_bytes()
+        ledger.first_difference("sleep plane" + suffix, expected.tobytes(), plane)
+
+
 def qr_modules(shot, panel):
     """The QR refresh writes the full monochrome picture to both X3 planes."""
     from PIL import Image
@@ -228,7 +247,9 @@ def check(args, name, parts):
             # shot against its source replay, and every sector (including attributes).
             settings_run.check(args, name, parts, root)
             reader_inputs.check(name, args.batch / name / name / "run", root / "log")
-            if name in PAGES:
+            if name.endswith("-indic-list"):
+                sleep_shades(root / "events", args.batch / name / name / "run", parts)
+            elif name in PAGES:
                 shot, = (args.batch / name / name / "run/shots").glob("*.png")
                 page_shades(args.tools, root / "events", shot, panel)
             elif name in READER:

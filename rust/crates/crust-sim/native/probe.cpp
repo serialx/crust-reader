@@ -73,6 +73,7 @@ void boot(const char* samples, const char* image, const char* events, bool refus
   std::puts("continuous X3 boot");
   readCase(samples);
   // Same radio selection as BlePageTurner/src/SdkRadio.cpp on the X3.
+  radio.now = [] { return sample.loopTick; };
   radio.compiledIn = [] {
     call("radio.compiledIn");
     return true;
@@ -133,6 +134,7 @@ void boot(const char* samples, const char* image, const char* events, bool refus
       const auto elapsed = sample.elapsedMs;
       sample.elapsedMs = 0;
       crust_sim_turn(elapsed, 0, renderPower, tick);
+      if (sleeping) break;
       if (sample.loopTick == before && sample.captured && (heldButtons() & powerMask)) {
         sample.loopTick = nextContactTick();
         sample.elapsedMs = sample.loopTick - before;

@@ -5,6 +5,7 @@ use super::Element;
 use super::{append, assign, attr, field, href, local, Event, Kind, Result};
 use crate::xml::Parser as Xml;
 use alloc::vec::Vec;
+use core::mem::MaybeUninit;
 
 pub const TITLE: u32 = 0;
 pub const AUTHOR: u32 = 1;
@@ -90,27 +91,9 @@ struct Metadata {
     separator: bool,
 }
 impl Metadata {
-    /// # Safety
-    /// `out` must be aligned, writable, uninitialized storage with no aliases.
     #[inline(never)]
-    unsafe fn initialize(out: *mut Self) {
-        let values = core::ptr::addr_of_mut!((*out).values).cast::<Vec<u8>>();
-        for i in 0..11 {
-            values.add(i).write(Vec::new());
-        }
-        core::ptr::addr_of_mut!((*out).index).write(None);
-        core::ptr::addr_of_mut!((*out).cover_id).write(Vec::new());
-        core::ptr::addr_of_mut!((*out).identifier).write(Vec::new());
-        core::ptr::addr_of_mut!((*out).isbn_scheme).write(false);
-        core::ptr::addr_of_mut!((*out).asin_scheme).write(false);
-        core::ptr::addr_of_mut!((*out).meta_text).write(Vec::new());
-        core::ptr::addr_of_mut!((*out).property).write(MetaProperty::Unknown);
-        core::ptr::addr_of_mut!((*out).meta_id).write(Vec::new());
-        core::ptr::addr_of_mut!((*out).calibre).write(Vec::new());
-        core::ptr::addr_of_mut!((*out).calibre_index).write(None);
-        core::ptr::addr_of_mut!((*out).collections).write(Vec::new());
-        core::ptr::addr_of_mut!((*out).space).write(false);
-        core::ptr::addr_of_mut!((*out).separator).write(false);
+    fn initialize(out: &mut MaybeUninit<Self>) -> &mut Self {
+        out.write(Self::new())
     }
 
     const fn new() -> Self {
@@ -273,7 +256,10 @@ impl Parser {
     #[inline(never)]
     pub(crate) unsafe fn initialize(out: *mut Self, metadata_only: bool, has_cache: bool) {
         Xml::initialize(core::ptr::addr_of_mut!((*out).xml));
-        Metadata::initialize(core::ptr::addr_of_mut!((*out).semantics.metadata));
+        // The metadata slot is disjoint from the initialized XML parser.
+        let metadata =
+            core::ptr::addr_of_mut!((*out).semantics.metadata).cast::<MaybeUninit<Metadata>>();
+        Metadata::initialize(&mut *metadata);
         core::ptr::addr_of_mut!((*out).semantics.state).write(State::Start);
         core::ptr::addr_of_mut!((*out).semantics.base).write(Vec::new());
         core::ptr::addr_of_mut!((*out).semantics.item).write(Vec::new());
@@ -744,12 +730,9 @@ mod float_tests {
 #[test]
 fn metadata_in_place_matches_constructor() {
     let expected = Metadata::new();
-    let mut storage = core::mem::MaybeUninit::<Metadata>::uninit();
-    unsafe {
-        Metadata::initialize(storage.as_mut_ptr());
-        let actual = storage.assume_init();
-        assert_eq!(actual, expected);
-    }
+    let mut storage = MaybeUninit::uninit();
+    let actual = Metadata::initialize(&mut storage);
+    assert_eq!(*actual, expected);
 }
 
 #[cfg(test)]

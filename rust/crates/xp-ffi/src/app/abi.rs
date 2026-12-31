@@ -1,7 +1,7 @@
 //! Borrowed application boundary; ownership lives in xp-ui.
 
 #[repr(C)]
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Default)]
 pub struct Text {
     pub data: *const u8,
     pub len: usize,
@@ -86,7 +86,7 @@ pub struct KeyboardLaunch {
 }
 
 #[repr(C)]
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Default)]
 pub struct DialogInterval {
     pub title: u16,
     pub format: u16,
@@ -100,6 +100,7 @@ pub struct DialogInterval {
     pub reader: u8,
 }
 #[repr(C)]
+#[derive(Default)]
 pub struct DialogLaunch {
     pub kind: u8,
     pub style: u8,
@@ -389,7 +390,7 @@ pub struct Facts {
 }
 
 #[repr(C)]
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Default)]
 pub struct LegacyFacts {
     pub kind: u8,
     pub reader: u8,

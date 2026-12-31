@@ -555,7 +555,7 @@ pub(super) fn create_launch(launch: &abi::Launch) -> Option<Owner> {
             body: m.text,
             style: m.style,
             refresh: Refresh::Fast as u8,
-            ..unsafe { core::mem::zeroed() }
+            ..Launch::default()
         })
     } else {
         create(unsafe { launch.value.dialog.as_ref() }?)
@@ -595,8 +595,8 @@ pub(super) fn confirm(app: &App, title: u16, subject: &[u8]) -> Push {
     let descriptor = Launch {
         heading: translated_title(app, title),
         body: abi::Text::from_bytes(subject),
-        // SAFETY: zero selects confirmation with default labels and no interval.
-        ..unsafe { core::mem::zeroed() }
+        // The default kind selects confirmation with default labels and no interval.
+        ..Launch::default()
     };
     // SAFETY: the descriptor, translation and subject remain live for the call.
     unsafe { xp_app_dialog_push(&descriptor) }

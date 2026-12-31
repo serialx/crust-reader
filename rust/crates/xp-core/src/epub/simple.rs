@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 extern crate alloc;
 use super::diagnostic::{Diagnostics, Event as Diagnostic};
 use super::Element;
@@ -5,6 +6,7 @@ use super::{
     append, assign, attr, field, href, local, Event, Kind, ParserKind, RecordKind, Result,
 };
 use alloc::vec::Vec;
+use core::mem::MaybeUninit;
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 #[cfg_attr(test, derive(Debug))]
@@ -39,11 +41,9 @@ pub(super) struct Simple {
     clear: bool,
 }
 impl Simple {
-    /// # Safety
-    /// `out` must be aligned, writable, uninitialized storage with no aliases.
     #[inline(never)]
-    pub(super) unsafe fn initialize(out: *mut Self, kind: ParserKind) {
-        out.write(Self::new(kind));
+    pub(super) fn initialize(out: &mut MaybeUninit<Self>, kind: ParserKind) -> &mut Self {
+        out.write(Self::new(kind))
     }
 
     pub const fn new(kind: ParserKind) -> Self {
@@ -240,11 +240,8 @@ fn simple_in_place_matches_constructor() {
         ParserKind::Encryption,
     ] {
         let expected = Simple::new(kind);
-        let mut storage = core::mem::MaybeUninit::<Simple>::uninit();
-        unsafe {
-            Simple::initialize(storage.as_mut_ptr(), kind);
-            let actual = storage.assume_init();
-            assert_eq!(actual, expected);
-        }
+        let mut storage = MaybeUninit::uninit();
+        let actual = Simple::initialize(&mut storage, kind);
+        assert_eq!(*actual, expected);
     }
 }

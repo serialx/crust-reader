@@ -88,7 +88,9 @@ impl Parser {
     #[inline(never)]
     pub(crate) unsafe fn initialize(out: *mut Self, kind: ParserKind) {
         Xml::initialize(core::ptr::addr_of_mut!((*out).xml));
-        Simple::initialize(core::ptr::addr_of_mut!((*out).state), kind);
+        // The exclusive destination includes this still uninitialized field.
+        let state = core::ptr::addr_of_mut!((*out).state).cast::<core::mem::MaybeUninit<Simple>>();
+        Simple::initialize(&mut *state, kind);
         core::ptr::addr_of_mut!((*out).failed).write(false);
     }
 

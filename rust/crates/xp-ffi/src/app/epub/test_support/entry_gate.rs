@@ -43,10 +43,7 @@ pub unsafe extern "C" fn xp_epub_test_entry_gate_create_legacy_book(
     state.scene_gate.failed = true;
     let guarded = owner.guarded.get_mut();
     guarded.native = Some(NonNull::new(native).expect("fixture native"));
-    guarded
-        .slots
-        .failure_popup
-        .set(Some(NonNull::new(popup).expect("fixture popup")));
+    guarded.failure_popup = Some(NonNull::new(popup).expect("fixture popup"));
     Box::into_raw(owner).cast()
 }
 
@@ -54,11 +51,11 @@ pub unsafe extern "C" fn xp_epub_test_entry_gate_create_legacy_book(
 pub unsafe extern "C" fn xp_epub_test_entry_gate_destroy(owner: *mut c_void) {
     let mut owner = Box::from_raw(owner.cast::<EpubSession>());
     let guarded = owner.guarded.get_mut();
-    assert!(guarded.slots.active_frame.get().is_none());
-    assert!(guarded.slots.book.get().is_none() && guarded.section.is_none());
+    assert!(guarded.active_frame.is_none());
+    assert!(guarded.book.is_none() && guarded.section.is_none());
     // The host owns both physical handles.
     guarded.native = None;
-    guarded.slots.failure_popup.set(None);
+    guarded.failure_popup = None;
     drop(owner);
 }
 
@@ -83,7 +80,7 @@ pub unsafe extern "C" fn xp_epub_test_entry_gate_observe(
         duration: state.base.session.duration,
         refresh_counter: state.base.refresh_counter,
         ready: u8::from(state.ready),
-        frame_present: u8::from(owner.guarded.fixture().slots.active_frame.get().is_some()),
+        frame_present: u8::from(owner.guarded.fixture().active_frame.is_some()),
         rendered: u8::from(state.base.rendered),
         scene_failed: u8::from(state.scene_gate.failed),
         refresh_requests: state.base.refresh_requests,

@@ -99,7 +99,7 @@ pub unsafe extern "C" fn xp_epub_test_lifetime_destroy(owner: *mut c_void) {
         let access = owner.borrowed_resources();
         owner.teardown_book(&access);
     }
-    assert!(owner.guarded.get_mut().slots.book.get().is_none());
+    assert!(owner.guarded.get_mut().book.is_none());
     assert!(owner.guarded.get_mut().section.is_none());
     // The resource root borrows the fixture, while book and Section were transferred.
     owner.guarded.get_mut().native = None;

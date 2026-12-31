@@ -22,13 +22,7 @@ pub unsafe extern "C" fn xp_epub_test_popup_concurrency_create_legacy_book(
         legacy_book,
     );
     if let Some(mut owner) = NonNull::new(raw.cast::<EpubSession>()) {
-        owner
-            .as_mut()
-            .guarded
-            .get_mut()
-            .slots
-            .overlay_popup
-            .set(NonNull::new(popup));
+        owner.as_mut().guarded.get_mut().overlay_popup = NonNull::new(popup);
     }
     raw
 }
@@ -48,8 +42,6 @@ pub unsafe extern "C" fn xp_epub_test_popup_concurrency_destroy(owner: *mut c_vo
     (&mut *owner.cast::<EpubSession>())
         .guarded
         .get_mut()
-        .slots
-        .overlay_popup
-        .set(None);
+        .overlay_popup = None;
     entry_gate::xp_epub_test_entry_gate_destroy(owner);
 }

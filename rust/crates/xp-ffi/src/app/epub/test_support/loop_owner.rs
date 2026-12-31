@@ -196,7 +196,7 @@ pub unsafe extern "C" fn xp_epub_test_loop_create_legacy_book(
     guarded.native = NonNull::new(seed.native);
     guarded.section =
         super::legacy_section::SectionSlot::legacy(seed.section, &legacy_book.section);
-    guarded.slots.failure_popup.set(NonNull::new(seed.popup));
+    guarded.failure_popup = NonNull::new(seed.popup);
     owner.loop_hooks = Some(seed.hooks);
     let context = seed.hooks.context;
     owner.base_hooks = Some(BaseHooks {
@@ -345,6 +345,6 @@ pub unsafe extern "C" fn xp_epub_test_loop_destroy(raw: *mut c_void) {
     owner.discard_legacy_fixture();
     let guarded = owner.guarded.get_mut();
     guarded.native = None;
-    guarded.slots.failure_popup.set(None);
+    guarded.failure_popup = None;
     drop(owner);
 }

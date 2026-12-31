@@ -41,7 +41,7 @@ pub unsafe extern "C" fn xp_epub_test_helpers_create_legacy_render(
     state.refresh_pending = seed.pending != 0;
     let guarded = owner.guarded.get_mut();
     guarded.native = Some(NonNull::new(seed.native).expect("fixture resource root"));
-    guarded.slots.overlay_popup.set(NonNull::new(seed.popup));
+    guarded.overlay_popup = NonNull::new(seed.popup);
     Box::into_raw(owner).cast()
 }
 
@@ -50,7 +50,7 @@ pub unsafe extern "C" fn xp_epub_test_helpers_destroy(owner: *mut c_void) {
     let mut owner = Box::from_raw(owner.cast::<EpubSession>());
     // These handles borrow native fixture objects, not transferred allocations.
     owner.guarded.get_mut().native = None;
-    owner.guarded.get_mut().slots.overlay_popup.set(None);
+    owner.guarded.get_mut().overlay_popup = None;
     drop(owner);
 }
 

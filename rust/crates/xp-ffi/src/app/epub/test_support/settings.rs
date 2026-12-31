@@ -77,10 +77,7 @@ pub unsafe extern "C" fn xp_epub_test_settings_create_legacy_section(
     let guarded = owner.guarded.get_mut();
     guarded.native = Some(NonNull::new(seed.native).expect("fixture root"));
     guarded.section = super::legacy_section::SectionSlot::legacy(seed.section, legacy_section);
-    guarded
-        .slots
-        .overlay_popup
-        .set(Some(NonNull::new(seed.popup).expect("fixture popup")));
+    guarded.overlay_popup = Some(NonNull::new(seed.popup).expect("fixture popup"));
     owner.settings_overrides = Some(seed.hooks);
     {
         let access = owner.borrowed_resources();
@@ -98,7 +95,7 @@ pub unsafe extern "C" fn xp_epub_test_settings_destroy(owner: *mut c_void) {
     }
     // Native root and popup remain fixture-owned after all retained callbacks finish.
     owner.guarded.get_mut().native = None;
-    owner.guarded.get_mut().slots.overlay_popup.set(None);
+    owner.guarded.get_mut().overlay_popup = None;
     drop(owner);
 }
 

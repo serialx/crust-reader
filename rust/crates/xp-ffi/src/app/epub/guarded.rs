@@ -7,40 +7,28 @@ use super::{
     ResourceAccess, Text,
 };
 use alloc::vec::Vec;
-use core::{
-    cell::{Cell, UnsafeCell},
-    ffi::c_void,
-    ptr::NonNull,
-};
-
-// These slots are only copied or replaced, never borrowed. Cell keeps their
-// mutations separate from the pinned page and the other outstanding field loans.
-// The loop and renderer still synchronize through ResourceAccess and end_ready.
-#[derive(Default)]
-pub(super) struct Slots {
-    pub(super) book: Cell<Option<NonNull<c_void>>>,
-    pub(super) overlay_popup: Cell<Option<NonNull<c_void>>>,
-    pub(super) failure_popup: Cell<Option<NonNull<c_void>>>,
-    pub(super) end_options: Cell<Option<super::end_menu::Menu>>,
-    pub(super) active_frame: Cell<Option<NonNull<RenderFrame>>>,
-    pub(super) more_actions: Cell<[u8; 19]>,
-    pub(super) more_count: Cell<u8>,
-    selection_metadata: Cell<SelectionMetadata>,
-}
+use core::{cell::UnsafeCell, ffi::c_void, ptr::NonNull};
 
 pub(super) struct Guarded {
     pub(super) render_resources: super::render_resources::PageResources,
     #[cfg(feature = "app-test")]
     pub(super) native: Option<NonNull<c_void>>,
     pub(super) page_metadata: super::page_owner::Metadata,
+    pub(super) book: Option<NonNull<c_void>>,
     pub(super) section: Option<SectionSlot>,
     pub(super) toolbar: Option<ToolbarSlot>,
+    pub(super) overlay_popup: Option<NonNull<c_void>>,
+    pub(super) failure_popup: Option<NonNull<c_void>>,
+    pub(super) end_options: Option<super::end_menu::Menu>,
     // Loop is the sole writer; mutations and render reads hold ResourceAccess.
     pub(super) bookmarks: Vec<super::bookmark_storage::Row>,
+    pub(super) active_frame: Option<NonNull<RenderFrame>>,
     pub(super) anchor: Text,
+    pub(super) more_actions: [u8; 19],
+    pub(super) more_count: u8,
     // Loop-only retained popup payload; render never reads these choices.
     pub(super) font_sizes: Vec<u8>,
-    pub(super) slots: Slots,
+    pub(super) selection_metadata: SelectionMetadata,
     #[cfg(crust_shipping)]
     pub(super) vocabulary: Option<alloc::boxed::Box<super::vocabulary::Series>>,
 }
@@ -51,31 +39,32 @@ pub(super) struct GuardedCell(UnsafeCell<Guarded>);
 impl GuardedCell {
     pub(super) unsafe fn initialize(out: *mut Self) {
         let data = out.cast::<Guarded>();
-        core::ptr::addr_of_mut!((*data).slots).write(Slots::default());
         super::render_resources::PageResources::initialize(core::ptr::addr_of_mut!(
             (*data).render_resources
         ));
         #[cfg(feature = "app-test")]
         core::ptr::addr_of_mut!((*data).native).write(None);
         core::ptr::addr_of_mut!((*data).page_metadata).write(Default::default());
+        core::ptr::addr_of_mut!((*data).book).write(Default::default());
         core::ptr::addr_of_mut!((*data).section).write(Default::default());
         core::ptr::addr_of_mut!((*data).toolbar).write(Default::default());
+        core::ptr::addr_of_mut!((*data).overlay_popup).write(Default::default());
+        core::ptr::addr_of_mut!((*data).failure_popup).write(Default::default());
+        core::ptr::addr_of_mut!((*data).end_options).write(Default::default());
         core::ptr::addr_of_mut!((*data).bookmarks).write(Default::default());
+        core::ptr::addr_of_mut!((*data).active_frame).write(Default::default());
         core::ptr::addr_of_mut!((*data).anchor).write(Default::default());
+        core::ptr::addr_of_mut!((*data).more_actions).write(Default::default());
+        core::ptr::addr_of_mut!((*data).more_count).write(Default::default());
         core::ptr::addr_of_mut!((*data).font_sizes).write(Default::default());
         #[cfg(crust_shipping)]
         core::ptr::addr_of_mut!((*data).vocabulary).write(None);
+        core::ptr::addr_of_mut!((*data).selection_metadata).write(Default::default());
     }
 
     #[cfg(feature = "app-test")]
     pub(super) fn get_mut(&mut self) -> &mut Guarded {
         self.0.get_mut()
-    }
-
-    fn slots(&self) -> &Slots {
-        // SAFETY: initialize writes Slots before publication. Shared sessions only
-        // change these fields through Cell. No reference to the rest of Guarded.
-        unsafe { &(*self.0.get()).slots }
     }
 
     // Fixtures call only between operations or while holding ResourceAccess.
@@ -116,11 +105,6 @@ impl EpubSession {
         self.guarded.0.get()
     }
 
-    fn slots<'a>(&'a self, access: &'a ResourceAccess<'_>) -> &'a Slots {
-        self.check_resources(access);
-        self.guarded.slots()
-    }
-
     #[cfg(feature = "app-test")]
     pub(super) fn set_native(&self, access: &ResourceAccess<'_>, value: Option<NonNull<c_void>>) {
         unsafe { (*self.guarded_ptr(access)).native = value };
@@ -132,14 +116,14 @@ impl EpubSession {
     }
 
     pub(super) fn book(&self, access: &ResourceAccess<'_>) -> Option<NonNull<c_void>> {
-        let book = self.slots(access).book.get();
+        let book = unsafe { (*self.guarded_ptr(access)).book };
         #[cfg(feature = "app-test")]
         let book = self.fixture_book_pointer(book);
         book
     }
 
     pub(super) fn set_book(&self, access: &ResourceAccess<'_>, value: Option<NonNull<c_void>>) {
-        self.slots(access).book.set(value);
+        unsafe { (*self.guarded_ptr(access)).book = value };
     }
 
     pub(super) fn take_book(&self, access: &ResourceAccess<'_>) -> Option<NonNull<c_void>> {
@@ -147,7 +131,7 @@ impl EpubSession {
         unsafe {
             (*self.guarded_ptr(access)).vocabulary = None
         };
-        let book = self.slots(access).book.take();
+        let book = unsafe { (*self.guarded_ptr(access)).book.take() };
         #[cfg(feature = "app-test")]
         let book = self.fixture_book_pointer(book);
         book
@@ -186,7 +170,7 @@ impl EpubSession {
     }
 
     pub(super) fn overlay_popup(&self, access: &ResourceAccess<'_>) -> Option<NonNull<c_void>> {
-        self.slots(access).overlay_popup.get()
+        unsafe { (*self.guarded_ptr(access)).overlay_popup }
     }
 
     pub(super) fn set_overlay_popup(
@@ -194,18 +178,18 @@ impl EpubSession {
         access: &ResourceAccess<'_>,
         value: Option<NonNull<c_void>>,
     ) {
-        self.slots(access).overlay_popup.set(value);
+        unsafe { (*self.guarded_ptr(access)).overlay_popup = value };
     }
 
     pub(super) fn take_overlay_popup(
         &self,
         access: &ResourceAccess<'_>,
     ) -> Option<NonNull<c_void>> {
-        self.slots(access).overlay_popup.take()
+        unsafe { (*self.guarded_ptr(access)).overlay_popup.take() }
     }
 
     pub(super) fn failure_popup(&self, access: &ResourceAccess<'_>) -> Option<NonNull<c_void>> {
-        self.slots(access).failure_popup.get()
+        unsafe { (*self.guarded_ptr(access)).failure_popup }
     }
 
     pub(super) fn set_failure_popup(
@@ -213,18 +197,18 @@ impl EpubSession {
         access: &ResourceAccess<'_>,
         value: Option<NonNull<c_void>>,
     ) {
-        self.slots(access).failure_popup.set(value);
+        unsafe { (*self.guarded_ptr(access)).failure_popup = value };
     }
 
     pub(super) fn take_failure_popup(
         &self,
         access: &ResourceAccess<'_>,
     ) -> Option<NonNull<c_void>> {
-        self.slots(access).failure_popup.take()
+        unsafe { (*self.guarded_ptr(access)).failure_popup.take() }
     }
 
     pub(super) fn end_options(&self, access: &ResourceAccess<'_>) -> Option<super::end_menu::Menu> {
-        self.slots(access).end_options.get()
+        unsafe { (*self.guarded_ptr(access)).end_options }
     }
 
     pub(super) fn set_end_options(
@@ -232,14 +216,14 @@ impl EpubSession {
         access: &ResourceAccess<'_>,
         value: Option<super::end_menu::Menu>,
     ) {
-        self.slots(access).end_options.set(value);
+        unsafe { (*self.guarded_ptr(access)).end_options = value };
     }
 
     pub(super) fn take_end_options(
         &self,
         access: &ResourceAccess<'_>,
     ) -> Option<super::end_menu::Menu> {
-        self.slots(access).end_options.take()
+        unsafe { (*self.guarded_ptr(access)).end_options.take() }
     }
 
     pub(super) fn with_bookmarks<R>(
@@ -269,7 +253,7 @@ impl EpubSession {
     }
 
     pub(super) fn active_frame(&self, access: &ResourceAccess<'_>) -> Option<NonNull<RenderFrame>> {
-        self.slots(access).active_frame.get()
+        unsafe { (*self.guarded_ptr(access)).active_frame }
     }
 
     pub(super) fn set_active_frame(
@@ -277,7 +261,7 @@ impl EpubSession {
         access: &ResourceAccess<'_>,
         frame: Option<NonNull<RenderFrame>>,
     ) {
-        self.slots(access).active_frame.set(frame);
+        unsafe { (*self.guarded_ptr(access)).active_frame = frame };
     }
 
     // The wire borrow lasts until the next anchor mutation under this resource lock.
@@ -303,13 +287,15 @@ impl EpubSession {
         actions: [u8; 19],
         count: u8,
     ) {
-        let slots = self.slots(access);
-        slots.more_actions.set(actions);
-        slots.more_count.set(count);
+        let data = self.guarded_ptr(access);
+        unsafe {
+            (*data).more_actions = actions;
+            (*data).more_count = count;
+        }
     }
 
     pub(super) fn more_count(&self, access: &ResourceAccess<'_>) -> u8 {
-        self.slots(access).more_count.get()
+        unsafe { (*self.guarded_ptr(access)).more_count }
     }
 
     pub(super) fn more_action(&self, access: &ResourceAccess<'_>, row: i32) -> Option<u8> {
@@ -322,16 +308,14 @@ impl EpubSession {
     }
 
     pub(super) fn clear_selection_metadata(&self, access: &ResourceAccess<'_>) {
-        self.slots(access)
-            .selection_metadata
-            .set(SelectionMetadata::default());
+        unsafe { (*self.guarded_ptr(access)).selection_metadata = SelectionMetadata::default() };
     }
 
     // Loop is the only writer of these slots. Render borrows their values under
     // ResourceAccess; these field-only reads never borrow the whole storage.
 
     pub(super) fn loop_book(&self) -> Option<NonNull<c_void>> {
-        let book = self.guarded.slots().book.get();
+        let book = unsafe { core::ptr::addr_of!((*self.guarded.0.get()).book).read() };
         #[cfg(feature = "app-test")]
         let book = self.fixture_book_pointer(book);
         book
@@ -365,20 +349,20 @@ impl EpubSession {
     }
 
     pub(super) fn loop_overlay_popup(&self) -> Option<NonNull<c_void>> {
-        self.guarded.slots().overlay_popup.get()
+        unsafe { core::ptr::addr_of!((*self.guarded.0.get()).overlay_popup).read() }
     }
 
     pub(super) fn loop_failure_popup(&self) -> Option<NonNull<c_void>> {
-        self.guarded.slots().failure_popup.get()
+        unsafe { core::ptr::addr_of!((*self.guarded.0.get()).failure_popup).read() }
     }
 
     // Render installs this slot before publishing end_ready; only loop removes it.
     pub(super) fn published_end_options(&self) -> Option<super::end_menu::Menu> {
-        self.guarded.slots().end_options.get()
+        unsafe { core::ptr::addr_of!((*self.guarded.0.get()).end_options).read() }
     }
 
     pub(super) fn loop_more_count(&self) -> u8 {
-        self.guarded.slots().more_count.get()
+        unsafe { core::ptr::addr_of!((*self.guarded.0.get()).more_count).read() }
     }
 
     pub(super) fn loop_more_action(&self, row: i32) -> Option<u8> {
@@ -389,8 +373,7 @@ impl EpubSession {
         if row < 0 || row >= i32::from(self.loop_more_count()) {
             return None;
         }
-        let actions: &Cell<[u8]> = &self.guarded.slots().more_actions;
-        Some(actions.as_slice_of_cells()[row as usize].get())
+        unsafe { Some((*self.guarded.0.get()).more_actions[row as usize]) }
     }
 
     // Font choices and selection payload are loop-owned; render never reads them.
@@ -409,11 +392,11 @@ impl EpubSession {
     }
 
     pub(super) fn set_selection_metadata(&self, metadata: SelectionMetadata) {
-        self.guarded.slots().selection_metadata.set(metadata);
+        unsafe { (*self.guarded.0.get()).selection_metadata = metadata };
     }
 
     pub(super) fn take_selection_metadata(&self) -> SelectionMetadata {
-        self.guarded.slots().selection_metadata.take()
+        unsafe { core::mem::take(&mut (*self.guarded.0.get()).selection_metadata) }
     }
 }
 

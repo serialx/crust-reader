@@ -95,10 +95,7 @@ pub unsafe extern "C" fn xp_epub_test_base_create_legacy_book(
     state.base.end_ready = seed.end_ready != 0;
     let guarded = owner.guarded.get_mut();
     guarded.native = NonNull::new(seed.native);
-    guarded
-        .slots
-        .end_options
-        .set(NonNull::new(seed.end).map(super::super::end_menu::Menu));
+    guarded.end_options = NonNull::new(seed.end).map(super::super::end_menu::Menu);
     owner.base_hooks = Some(BaseHooks {
         context: seed.hooks.context,
         enter: seed.hooks.enter,
@@ -154,9 +151,7 @@ pub unsafe extern "C" fn xp_epub_test_base_observe(owner: *mut c_void, out: *mut
     let end = owner
         .guarded
         .fixture()
-        .slots
         .end_options
-        .get()
         .map_or(core::ptr::null_mut(), |end| end.as_ptr());
     *out = owner.model(|state| Observation {
         counter: state.base.refresh_counter,

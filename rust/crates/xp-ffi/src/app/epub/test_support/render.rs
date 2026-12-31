@@ -84,7 +84,7 @@ pub unsafe extern "C" fn xp_epub_test_render_observe(
 #[no_mangle]
 pub unsafe extern "C" fn xp_epub_test_render_destroy(raw: *mut c_void) {
     let mut owner = Box::from_raw(raw.cast::<EpubSession>());
-    assert!(owner.guarded.get_mut().slots.active_frame.get().is_none());
+    assert!(owner.guarded.get_mut().active_frame.is_none());
     // Persistent native strip storage belongs to the enclosing fixture and drops
     // after the historical end line, matching the original Activity lifetime.
     owner.guarded.get_mut().native = None;

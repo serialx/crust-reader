@@ -73,7 +73,7 @@ pub unsafe extern "C" fn xp_epub_test_publication_create_legacy_book(
 #[no_mangle]
 pub unsafe extern "C" fn xp_epub_test_publication_destroy(owner: *mut c_void) {
     let mut owner = Box::from_raw(owner.cast::<EpubSession>());
-    assert!(owner.guarded.get_mut().slots.active_frame.get().is_none());
+    assert!(owner.guarded.get_mut().active_frame.is_none());
     // The book is borrowed from the host physical fixture.
     owner.discard_legacy_fixture();
     drop(owner);

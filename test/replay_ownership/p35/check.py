@@ -126,6 +126,10 @@ pub mod network {{
 
 def build(work, target, fault=None):
     text = {name: path.read_text() for name, path in MODULES.items()}
+    # The probe supplies publication and preview directly, without the board cfg.
+    gate = '#[cfg(all(feature = "display-uc8253", crust_shipping))]\n'
+    for anchor in ("impl crate::app::scene::list::publication::Labels<'_>", "impl Frozen<'_>"):
+        text["bank"] = replace_once(text["bank"], gate + anchor, anchor)
     if fault:
         text[fault[0]] = replace_once(text[fault[0]], *fault[1:])
     # Test the real aligned host tail and the device's two-command admission.

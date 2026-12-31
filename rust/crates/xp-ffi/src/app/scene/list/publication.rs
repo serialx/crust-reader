@@ -2,10 +2,7 @@
 //! Publish only after refresh. A replay or a suspended dialog can borrow
 //! the receipt until its owner withdraws the full allocation.
 use crate::app::presentation_source::xp_native_recorded_source;
-use crate::app::settings::{
-    painted::{recorded::Labels, Arena},
-    PaintedList,
-};
+use crate::app::settings::{painted::Arena, PaintedList};
 use crate::{
     app::{
         app,
@@ -29,6 +26,39 @@ use xp_ui::{
     scene::{Command, Rect, Refresh, Scene},
     settings::view::{HEADER, PREVIEW},
 };
+
+use crate::app::epub::children::list::HeaderSample;
+use core::cell::Cell;
+/// The operands of one recording.
+pub(in crate::app) struct Labels<'a> {
+    list: &'a PaintedList,
+    /// The preview reads new samples after this recording.
+    pub(in crate::app) live: bool,
+    sample: Cell<Option<HeaderSample>>,
+}
+
+impl<'a> Labels<'a> {
+    /// The locked producer sealed the prefix and descriptor, or loan
+    /// proved their published source. Neither can change during this loan.
+    unsafe fn new(list: &'a PaintedList, live: bool, sample: Option<HeaderSample>) -> Self {
+        Self {
+            list,
+            live,
+            sample: Cell::new(sample),
+        }
+    }
+
+    pub(in crate::app) fn list(&self) -> &PaintedList {
+        self.list
+    }
+}
+/// The native probe exercises this same check before any pointer cast or write.
+#[cfg(all(crust_shipping, target_pointer_width = "64"))]
+#[no_mangle]
+pub extern "C" fn crust_sim_settings_slot() {
+    const _: () = assert!(!crate::fits::<Recorded, [Command; SLOTS]>());
+    crate::require_slot::<Recorded, [Command; SLOTS]>("Settings.recorded");
+}
 
 type Raw = *mut c_void;
 

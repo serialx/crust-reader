@@ -1,7 +1,7 @@
 5f474a5d64f0839d81daba55083913a1a8b5be1fc902eb41179f75f74e16d741  rust/crates/xp-ffi/src/app/epub/children/publication.rs
 2ba809cda630b9b2f110929696f6fe3bfce1c951dff848fba583de359dda1ebb  rust/crates/xp-ffi/src/app/epub/children/publication_physical.rs
 fbd45d5b703734908cacf41de968c08be2590f1e5f7976d2e2f37a7ce8c24802  rust/crates/xp-ffi/src/app/presentation_source.rs
-bb10f391ee50e1b3d804bdb5a48da95c8586e49c4aeea48668375ef234246528  rust/crates/xp-ffi/src/app/epub/children/dictionary_redraw.rs
+808e7ca07404a9eeaeb391da13d32b9342eca02000b86f284ee719335c73d055  rust/crates/xp-ffi/src/app/epub/children/dictionary_redraw.rs
 d0e0b6cad324965aad8e50d864f10469191167cae46ecfa0302debd3ee370bdc  rust/crates/xp-ffi/src/app/epub/children/selection_redraw.rs
 494b488d28e0617cf6acdf33311274b1d872b08d15f8091ef6843a432775c066  rust/crates/xp-ffi/src/app/epub/children/definition_bands.rs
 92b54dbb0a2d237e7ad98fe255e3ddb0511de3eaf521ddbd83c44798abcb9f62  rust/crates/xp-ffi/src/app/epub/children/lookup_bands.rs

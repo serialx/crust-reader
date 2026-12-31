@@ -60,7 +60,12 @@ pub unsafe extern "C" fn xp_epub_test_overlay_input_create_legacy_book(
     state.current.spine = seed.spine;
     state.next_page = seed.next_page;
     assert!(seed.more_count <= 19);
-    owner.guarded.get_mut().more_count = seed.more_count;
+    owner
+        .guarded
+        .get_mut()
+        .slots
+        .more_count
+        .set(seed.more_count);
     owner.overlay_input_hooks = Some(seed.hooks);
     owner
         .navigation_hooks

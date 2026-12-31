@@ -74,8 +74,8 @@ pub unsafe extern "C" fn xp_epub_test_overlay_view_create_legacy_book(
     guarded.section =
         super::legacy_section::SectionSlot::legacy(seed.section, &legacy_book.section);
     guarded.toolbar = NonNull::new(seed.toolbar).map(super::super::children::ToolbarSlot::Legacy);
-    guarded.more_actions = seed.more_actions;
-    guarded.more_count = seed.more_count;
+    guarded.slots.more_actions.set(seed.more_actions);
+    guarded.slots.more_count.set(seed.more_count);
     if seed.real_values == 0 {
         owner.overlay_view_hooks = Some(OverlayViewHooks {
             context: seed.context,

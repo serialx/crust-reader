@@ -173,7 +173,7 @@ pub unsafe extern "C" fn xp_epub_test_book_create_legacy_book(
     let guard = owner.guarded.get_mut();
     guard.native = NonNull::new(seed.native);
     guard.section = super::legacy_section::SectionSlot::legacy(seed.section, &legacy_book.section);
-    guard.overlay_popup = NonNull::new(seed.popup);
+    guard.slots.overlay_popup.set(NonNull::new(seed.popup));
     guard.anchor = anchor;
     owner.book_render_hooks = Some(seed.hooks);
     unsafe extern "C" fn unexpected_finish(_: *mut c_void) {
@@ -273,11 +273,11 @@ pub unsafe extern "C" fn xp_epub_test_book_destroy(raw: *mut c_void) {
         let access = owner.borrowed_resources();
         owner.drop_section(&access);
     }
-    assert!(owner.guarded.get_mut().active_frame.is_none());
+    assert!(owner.guarded.get_mut().slots.active_frame.get().is_none());
     // Native root, book and popup are fixture-owned; Section is owned by Rust.
     owner.guarded.get_mut().native = None;
     owner.discard_legacy_fixture();
-    owner.guarded.get_mut().overlay_popup = None;
+    owner.guarded.get_mut().slots.overlay_popup.set(None);
     drop(owner);
 }
 

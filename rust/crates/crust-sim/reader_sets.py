@@ -16,7 +16,7 @@ import tempfile
 # A missing index in the ordered list represents zeros up to the logical EOF.
 BLOCK = 256 * 1024
 ZERO = bytes(BLOCK)
-CARD = re.compile(r"cards/[^/]+/(?:input|card)\.img")
+CARD = re.compile(r"(?:(?:stock|rename)/)?cards/[^/]+/(?:input|card)\.img")
 SHA = re.compile(r"[0-9a-f]{64}")
 JOBS = 4
 CHECKOUT = Path(__file__).resolve().parents[3]
@@ -198,6 +198,7 @@ SETS = {
     "full73": (240, "FULL73", "Reader", X74),
     "r2p74": (96, "R2P74", "Reader", X74),
     "x74": (34, "X74", "Reader", X74),
+    "files79": (24, "FP79", "Files", "1fb8f21cbfa5b2c2625ddc8ebd7ea953e023e715"),
     "r3h75": (8, "R3H75", "Reader", "eb606f3f835385d810154f49b578438eaf5a85c1"),
 }
 
@@ -255,6 +256,8 @@ def run(root, tools, build, runs):
     def partition(i):
         command = [sys.executable, "-B", "-u", runner, "--tools", tools, "--build", build, "--heap", "259128",
                    "--recordings", root, "--runs", str(runs), *names[i::JOBS]]
+        if root.name == "files79":
+            command.extend(["--lane", "files79"])
         result = subprocess.run(command, text=True, capture_output=True, env=environment)
         if result.returncode:
             reason = result.stderr.strip() or f"runner exited {result.returncode} in partition {i}"

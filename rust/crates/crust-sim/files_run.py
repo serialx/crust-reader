@@ -1,6 +1,7 @@
 """Check X3 Files and Reader cases against independent chip recordings."""
 import argparse
 import hashlib
+from itertools import groupby
 import subprocess
 from pathlib import Path
 import struct
@@ -16,7 +17,8 @@ STOCK = [f"x3-o0-d{dark}-{group}" for dark in (0, 1) for group in ("empty-files"
 CASES = STOCK + [f"x3-o0-d{dark}-{group}" for dark in (0, 1) for group in (
     "files-folder", "files-delete", "files", "files-t0", "files-t2", "files-t3",
 )]
-CASES.extend(f"x3-o0-d{dark}-{group}" for dark in (0, 1) for group in ("firmware-error", "indic-list"))
+LISTS = [f"x3-o0-d{dark}-{group}" for dark in (0, 1) for group in ("firmware-error", "indic-list")]
+CASES.extend(LISTS)
 BROKEN = [f"x3-o0-d{dark}-broken-book{suffix}" for dark in (0, 1)
           for suffix in ("", "-t0", "-t2", "-t3", "-t4")]
 PAGES = [f"x3-o0-d{dark}-{group}" for dark in (0, 1) for group in ("reader-stylesheets", "reader-indexing")]
@@ -29,10 +31,13 @@ READER_THEMES = {
 READER = [f"x3-o{orientation}-d{dark}-{group}" + ("" if theme == default else f"-t{theme}")
           for group, default in READER_THEMES.items() for orientation in range(4)
           for dark in (0, 1) for theme in range(4)]
-READER.extend(f"x3-o0-d{dark}-{group}" for dark in (0, 1) for group in (
+OPEN = [f"x3-o0-d{dark}-{group}" for dark in (0, 1) for group in (
     "files-open", "files-open-sd-ui-font", "files-open-t0", "files-open-t2", "files-open-t3", "reader-link-exit",
-    "sd-font-reader", "chapters-sd-ui-font", "reader-index-failed",
     "indic-deep", "indic-font", "indic-nested",
+)]
+READER.extend(OPEN)
+READER.extend(f"x3-o0-d{dark}-{group}" for dark in (0, 1) for group in (
+    "sd-font-reader", "chapters-sd-ui-font", "reader-index-failed",
     "indic-builtin", "indic-large-font", "table-book", "xtc-damaged",
 ))
 RENAME = [f"x3-o0-d{dark}-files-t{theme}" for dark in (0, 1) for theme in range(4)]
@@ -263,15 +268,33 @@ def check(args, name, parts):
               ",".join(panel["requests"]), len(parts["card"]), free, expected, sep="\t", flush=True)
 
 
+def replay(args, recordings, names, definitions):
+    args.batch = recordings / "slice-p"
+    args.cards = recordings / "cards"
+    args.samples = recordings
+    args.replay = True
+    for name, parts in ledger.records(args.batch, args.build, names, definitions):
+        check(args, name, parts)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for key in ("tools", "build", "recordings"):
         parser.add_argument("--" + key, type=Path, required=True)
     parser.add_argument("--heap", type=int, required=True, help="measured chip DRAM budget in bytes")
     parser.add_argument("--runs", type=int, choices=(1, 2), default=2)
-    parser.add_argument("--lane", choices=("stock", "launch", "rename"), default="stock")
+    parser.add_argument("--lane", choices=("stock", "launch", "rename", "files79"), default="stock")
     parser.add_argument("cases", nargs="*")
     args = parser.parse_args()
+    if args.lane == "files79":
+        # Grid rename puts the heap before the mark. Keep its receipts and
+        # contract separate, in the order supplied by the sealed roster.
+        if not args.cases or not set(args.cases) <= set(LISTS + OPEN + GRID_RENAME):
+            parser.error("expected Files cases")
+        for grid, batch in groupby(args.cases, key=GRID_RENAME.__contains__):
+            lane = "rename" if grid else "stock"
+            replay(args, args.recordings / lane, list(batch), rename_contracts if grid else recording.definitions)
+        return
     defaults, allowed, definitions = {
         "stock": (STOCK, CASES + BROKEN + PAGES + READER, recording.definitions),
         "rename": (RENAME, RENAME + GRID_RENAME, rename_contracts),
@@ -280,12 +303,7 @@ def main():
     names = args.cases or defaults
     if not set(names) <= set(allowed):
         parser.error(f"unexpected X3 case for {args.lane}")
-    args.batch = args.recordings / "slice-p"
-    args.cards = args.recordings / "cards"
-    args.samples = args.recordings
-    args.replay = True
-    for name, parts in ledger.records(args.batch, args.build, names, definitions):
-        check(args, name, parts)
+    replay(args, args.recordings, names, definitions)
 
 
 if __name__ == "__main__":

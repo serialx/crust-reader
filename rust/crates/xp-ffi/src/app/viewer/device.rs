@@ -395,9 +395,9 @@ impl application::Session for Screen {
             Action::Confirm => {
                 let result = confirm(app, v.path.bytes(), || {
                     #[cfg(all(feature = "display-uc8253", crust_shipping))]
-                    {
-                        self.record().selection.set(u8::MAX);
-                        self.record().loading.set(false);
+                    unsafe {
+                        (*self.record.get()).selection = u8::MAX;
+                        (*self.record.get()).loading = false;
                     }
                 });
                 drop(token);
@@ -451,10 +451,8 @@ impl application::Session for Screen {
 }
 impl Screen {
     fn save_retry(&self) {
-        // A failed gate consumes input before Action::Save, so render cannot
-        // retry a draw and change selection while the loop reacquires the lock.
         #[cfg(all(feature = "display-uc8253", crust_shipping))]
-        self.save(self.record().selection.get())
+        self.save(unsafe { (*self.record.get()).selection })
     }
 }
 

@@ -84,18 +84,17 @@ pub(super) mod paint {
     }
 
     #[cfg(not(feature = "app-test"))]
-    unsafe fn footer(kind: i32) -> [TerminatedText; 4] {
-        let resources = crate::app::app().unwrap().resources;
+    fn footer(resources: &crate::app::abi::Resources, kind: i32) -> [TerminatedText; 4] {
         let mut labels = [TerminatedText::from_cstr(c""); 4];
-        labels[0] = resources.translate_terminated(STR_BACK);
+        labels[0] = resources.translation(STR_BACK);
         match kind {
             1 | 4 => {
-                labels[1] = resources.translate_terminated(STR_SELECT);
-                labels[2] = resources.translate_terminated(STR_DIR_UP);
-                labels[3] = resources.translate_terminated(STR_DIR_DOWN);
+                labels[1] = resources.translation(STR_SELECT);
+                labels[2] = resources.translation(STR_DIR_UP);
+                labels[3] = resources.translation(STR_DIR_DOWN);
             }
-            2 => labels[1] = resources.translate_terminated(STR_UPLOAD),
-            3 => labels[1] = resources.translate_terminated(STR_DONE),
+            2 => labels[1] = resources.translation(STR_UPLOAD),
+            3 => labels[1] = resources.translation(STR_DONE),
             _ => {}
         }
         labels
@@ -129,10 +128,10 @@ pub(super) mod paint {
             #[cfg(not(any(feature = "app-test", feature = "band-only")))]
             1 => crate::app::header::reader(c.rect, label(c.font as u32), false),
             #[cfg(not(feature = "app-test"))]
-            2 => crate::app::app()
-                .unwrap()
-                .resources
-                .draw_footer(&footer(c.font)),
+            2 => {
+                let resources = crate::app::app().unwrap().resources;
+                resources.draw_footer(&footer(resources, c.font));
+            }
             9 | 10 => {
                 let mut g = core::ptr::read(target);
                 g.clip = xp_core::glyph::Clip {
@@ -237,7 +236,7 @@ pub(super) mod paint {
                         words: [c.font as u32, 0],
                     }),
                     2 => Leaf::Footer {
-                        labels: labels(c.font),
+                        labels: labels(app().unwrap().resources, c.font),
                         mapped: false,
                     },
                     9 | 10 => {
@@ -264,8 +263,8 @@ pub(super) mod paint {
                 })
             }
         }
-        unsafe fn labels(kind: i32) -> [Text; 4] {
-            footer(kind).map(|label| label.text())
+        fn labels(resources: &crate::app::abi::Resources, kind: i32) -> [Text; 4] {
+            footer(resources, kind).map(|label| label.text())
         }
 
         unsafe extern "C" fn centered(
@@ -294,9 +293,9 @@ pub(super) mod paint {
             let Some(app) = app() else { return false };
             let plan = plan.cast::<Plan>();
             leaves::scoped(plan, Some(&clip), || {
-                hints::paint_ordered(app.resources, &labels(kind), None, false)
+                hints::paint_ordered(app.resources, &labels(app.resources, kind), None, false)
             });
-            let message = app.resources.translate(STR_ERROR_GENERAL_FAILURE);
+            let message = app.resources.translation(STR_ERROR_GENERAL_FAILURE).text();
             popup::label(app, message.data, i16::MIN, &mut *plan);
             xp_ui_plan_ready(&*plan)
         }

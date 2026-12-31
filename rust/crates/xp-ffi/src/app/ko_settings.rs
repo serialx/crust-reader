@@ -353,7 +353,7 @@ impl Editor {
             }
         };
         if keyboard::launch(&abi::KeyboardLaunch {
-            title: unsafe { self.app.resources.translate(title) },
+            title: self.app.resources.translation(title).text(),
             initial: abi::Text::from_bytes(initial),
             maximum,
             input_type,

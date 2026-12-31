@@ -333,9 +333,6 @@ impl Drop for File<'_> {
         unsafe { (self.0.close)(self.0.context, true) }
     }
 }
-unsafe fn zero<T>() -> T {
-    unsafe { mem::zeroed() }
-}
 unsafe fn table<'a, T>(p: *const T, n: usize) -> &'a [T] {
     if p.is_null() || n == 0 {
         &[]
@@ -449,8 +446,8 @@ impl Resident {
         self.underuse_runs = 0;
         unsafe {
             self.free_kern(release);
-            self.mini = zero();
         }
+        self.mini = FontData::default();
         self.font = &self.stub;
     }
     /// # Safety
@@ -875,7 +872,7 @@ impl Cache<'_> {
         let mut last = i32::MIN;
         for i in 0..need {
             let m = unsafe { *mappings.data.add(i) };
-            let mut glyph: Glyph = unsafe { zero() };
+            let mut glyph = Glyph::default();
             if !file.read_sequential(
                 s.offsets[1].wrapping_add(m.index.wrapping_mul(16)),
                 &mut glyph,
@@ -1067,7 +1064,7 @@ impl Cache<'_> {
             io.log(Diagnostic::OverflowOpen, 0, 0, 0, 0);
             return ptr::null();
         };
-        let mut glyph: Glyph = unsafe { zero() };
+        let mut glyph = Glyph::default();
         if !file.read(
             s.offsets[1].wrapping_add(index.wrapping_mul(16)),
             &mut glyph,
@@ -1077,7 +1074,7 @@ impl Cache<'_> {
             return ptr::null();
         }
         if !unsafe { self.valid(s, &glyph, cp) } {
-            glyph = unsafe { zero() };
+            glyph = Glyph::default();
         }
         let mut bitmap = ptr::null_mut();
         if glyph.data_length > 0 {
@@ -1774,7 +1771,7 @@ impl Cache<'_> {
         s.kern_right_entries = 0;
         s.kern_left_count = 0;
         s.kern_right_count = 0;
-        s.mini = unsafe { zero() };
+        s.mini = FontData::default();
         s.font = &s.stub;
         if !unsafe {
             ensure(
@@ -1851,7 +1848,7 @@ impl Cache<'_> {
             }
             let g = unsafe { &mut *s.mini_glyphs.add(mi) };
             if !unsafe { self.valid(s, g, m.cp) } {
-                *g = unsafe { zero() };
+                *g = Glyph::default();
             }
             last = m.index as i32;
         }
@@ -2005,7 +2002,7 @@ impl Cache<'_> {
         s.metadata_only = metadata;
         s.kern_built = kern_ok;
         s.hysteresis_pending = !metadata;
-        s.mini = unsafe { zero() };
+        s.mini = FontData::default();
         // Metadata offsets point into the file, not into a retained allocation.
         s.mini.bitmap = if metadata { ptr::null() } else { s.mini_bitmap };
         s.mini.glyph = s.mini_glyphs;

@@ -13,6 +13,14 @@ pub struct Glyph {
     pub data_offset: u32,
 }
 
+// Keep whole-word clears in the SD glyph loop, including the padding.
+impl Default for Glyph {
+    fn default() -> Self {
+        // SAFETY: All fields are integers, for which zero is valid.
+        unsafe { core::mem::zeroed() }
+    }
+}
+
 pub type BuiltinGlyph = u32;
 
 /// Mirrors EpdBuiltinPlanes. The group-map slot is free for compact faces,
@@ -111,6 +119,15 @@ pub struct BmpInterval {
     pub first: u16,
     pub last: u16,
     pub offset: u16,
+}
+
+// A single zero fill avoids field-by-field stores when clearing the mini font.
+impl Default for FontData {
+    fn default() -> Self {
+        // SAFETY: The empty descriptor has zero integer fields, false flags,
+        // null raw pointers and None for each optional function pointer.
+        unsafe { core::mem::zeroed() }
+    }
 }
 
 impl FontData {

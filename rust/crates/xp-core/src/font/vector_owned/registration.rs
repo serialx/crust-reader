@@ -33,13 +33,15 @@ impl<'a, P: Rasterizer, M: Memory, E: Pressure> Registered<'a, P, M, E> {
             let data = ptr::addr_of_mut!((*out).data)
                 .cast::<UnsafeCell<FontData>>()
                 .add(style);
-            let mut value: FontData = core::mem::zeroed();
-            value.is2_bit = true;
-            value.glyph_miss_ctx = context.cast();
-            value.glyph_miss_handler = Some(Self::glyph);
-            value.vector_bitmap_handler = Some(Self::bitmap);
-            value.coverage_handler = Some(Self::coverage);
-            value.kern_handler = Some(Self::kern);
+            let value = FontData {
+                is2_bit: true,
+                glyph_miss_ctx: context.cast(),
+                glyph_miss_handler: Some(Self::glyph),
+                vector_bitmap_handler: Some(Self::bitmap),
+                coverage_handler: Some(Self::coverage),
+                kern_handler: Some(Self::kern),
+                ..FontData::default()
+            };
             data.write(UnsafeCell::new(value));
             ptr::addr_of_mut!((*out).slots)
                 .cast::<*const FontData>()

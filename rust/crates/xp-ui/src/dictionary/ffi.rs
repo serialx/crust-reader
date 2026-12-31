@@ -202,10 +202,8 @@ pub unsafe fn definition_update(
         _ => Effect::default(),
     }
 }
-/// # Safety
-/// Non-null layout is aligned and readable.
-pub unsafe fn definition_body(layout: *const definition::Layout) -> Rect {
-    unsafe { layout.as_ref() }.map_or(Rect::default(), definition::body)
+pub fn definition_body(layout: Option<&definition::Layout>) -> Rect {
+    layout.map_or(Rect::default(), definition::body)
 }
 /// # Safety
 /// Readable descriptors and writable output buffers are disjoint and live.
@@ -230,31 +228,25 @@ pub unsafe fn definition_view(
         })
     }
 }
-/// # Safety
-/// Non-null state is aligned and writable.
-pub unsafe fn lookup_init(state: *mut popup::Lookup) {
-    if let Some(s) = unsafe { state.as_mut() } {
+pub fn lookup_init(state: Option<&mut popup::Lookup>) {
+    if let Some(s) = state {
         *s = popup::Lookup::new();
     }
 }
-/// # Safety
-/// Non-null state is aligned and writable.
-pub unsafe fn lookup_result(
-    state: *mut popup::Lookup,
+pub fn lookup_result(
+    state: Option<&mut popup::Lookup>,
     opened: u8,
     index: u8,
     result: u8,
     found: u8,
     now: u32,
 ) {
-    if let Some(s) = unsafe { state.as_mut() } {
+    if let Some(s) = state {
         s.result(opened != 0, index, result, found != 0, now);
     }
 }
-/// # Safety
-/// Non-null state is aligned and readable.
-pub unsafe fn lookup_expired(state: *const popup::Lookup, now: u32) -> u8 {
-    u8::from(unsafe { state.as_ref() }.is_some_and(|s| s.expired(now)))
+pub fn lookup_expired(state: Option<&popup::Lookup>, now: u32) -> u8 {
+    u8::from(state.is_some_and(|s| s.expired(now)))
 }
 /// # Safety
 /// Message is NUL terminated; callbacks borrow all descriptors synchronously and cannot mutate them.

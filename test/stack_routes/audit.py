@@ -1620,7 +1620,9 @@ split_frames.rebind(spec["routes"], by_name, call_edge, proof)
 if not options.gh_release:
     exception_stubs()
 if options.screen_mode == "compare":
+    decoded = linked._tool(options.tool_prefix, "readelf", "--debug-dump=decodedline", "--wide", candidate)
     proof["comparison"] = dict(
+        display_detaches=replay.direct_detaches(blocks, leaves, decoded),
         keyboard=compare_routes.direct_keyboard(by_name, blocks),
         retired=compare_routes.retire(spec["routes"], by_name, blocks),
         web=compare_routes.web_bands(blocks))

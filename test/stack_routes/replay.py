@@ -595,12 +595,18 @@ def native_bindings(functions, blocks):
 
 SHOWN_DROP = "<xp_ffi::app::scene::shown::Frame as core::ops::drop::Drop>::drop"
 DISPLAY_SOURCE = "(anonymous namespace)::physicalDisplaySource(XpDisplaySource*)"
+LIST_DETACH = list_frame.UPDATE + "detach"
+EPUB_DETACH = ("<xp_ffi::app::epub::abi::XpEpubLeaves as "
+               "xp_ffi::app::epub::render_resources::PhysicalResources>::detach_source")
 DETACH_CALLERS = {
     SHOWN_DROP: ("scene/shown.rs", 171, DISPLAY_SOURCE),
-    list_frame.UPDATE + "detach": ("scene/list/layered.rs", 376, DISPLAY_SOURCE),
-    ("<xp_ffi::app::epub::abi::XpEpubLeaves as "
-     "xp_ffi::app::epub::render_resources::PhysicalResources>::detach_source"):
-        ("epub/render_physical.rs", 25, DISPLAY_SOURCE),
+    LIST_DETACH: ("scene/list/layered.rs", 376, DISPLAY_SOURCE),
+    EPUB_DETACH: ("epub/render_physical.rs", 25, DISPLAY_SOURCE),
+}
+# The list inlines Physical::source, so its load and jump have different lines.
+DIRECT_DETACHES = {
+    LIST_DETACH: (("scene/list/layered.rs", 376), ("epub/render_physical.rs", 48)),
+    EPUB_DETACH: (("epub/render_physical.rs", 26), ("epub/render_physical.rs", 26)),
 }
 
 
@@ -624,6 +630,33 @@ def detach_lines(decoded, pcs):
                     found[wanted].add((file, number))
         previous = None if fields[1] == "-" else (pc, path, int(fields[1]))
     return found
+
+
+def direct_detaches(blocks, leaves, decoded):
+    """Prove each inline display_source tail on default and comparison images."""
+    leaf = [(r["index"], r.get("function")) for r in leaves if r["field"] == "display_source"]
+    tails = {}
+    for caller in DIRECT_DETACHES:
+        require(leaf == [(63, DISPLAY_SOURCE)], f"Changed display_source for {caller}: {leaf}")
+        body = blocks.get(caller, "")
+        # One dispatch only. A second jump must not inherit this target.
+        jumps = re.findall(r"^\w+:\s+\w+\s+(?:j|jr|jal|jalr)\s+", body, re.M)
+        tail = re.search(r"^(\w+):\s+\w+\s+lw\s+(\w+),252\(a0\)\n"
+                         r"\w+:\s+\w+\s+li\s+a0,0\n(\w+):\s+\w+\s+jr\s+\2$", body, re.M)
+        require(tail and tail[2] not in ("a0", "zero", "ra") and len(jumps) == 1,
+                f"Review display_source dispatch in {caller}")
+        tails[caller] = (tail[1], tail[3])
+
+    lines = detach_lines(decoded, {int(pc, 16) for pair in tails.values() for pc in pair})
+    entries = []
+    for caller, pcs in tails.items():
+        for pc, (file, line) in zip(pcs, DIRECT_DETACHES[caller], strict=True):
+            actual = lines[int(pc, 16)]
+            require(actual == {("crates/xp-ffi/src/app/" + file, line)},
+                    f"Changed display_source location in {caller} at {pc}: {actual}")
+        file, line = DIRECT_DETACHES[caller][0]
+        entries.append(dict(caller=caller, pcs=[pcs[1]], source=f"{file}:{line}", target=DISPLAY_SOURCE))
+    return entries
 
 
 def detach_tail(freed, direct, blocks, leaves, decoded):
@@ -1323,14 +1356,17 @@ def qualify(out, prefix, native=False, in_memory=False, locations=None):
         require(reserve in direct[caller], f"Missing strip allocation in {caller}")
     callback(redraw_rows, lend, "epub/render_physical.rs:")
     callback(border, render_operation, "epub/render_physical.rs:")
+    leaves = json.loads((work / "linked-epub-leaves.json").read_bytes())["leaves"]
+    decoded = _tool(prefix, "readelf", "--debug-dump=decodedline", "--wide", work / "firmware.elf")
     if release:
-        leaves = json.loads((work / "linked-epub-leaves.json").read_bytes())["leaves"]
-        decoded = _tool(prefix, "readelf", "--debug-dump=decodedline", "--wide", work / "firmware.elf")
         helper, pc, entries = detach_tail(freed, direct, blocks, leaves, decoded)
         for caller, jump, source, target in entries:
             handlers[helper].add(bind(helper, target, f"{caller} at {jump} {source}", verified=[pc]))
     else:
         callback(freed, lend, "epub/render_physical.rs:")
+        for entry in direct_detaches(blocks, leaves, decoded):
+            caller = entry["caller"]
+            handlers[caller].add(bind(caller, entry["target"], entry["source"], verified=entry["pcs"]))
     require(release_strip in direct[freed], f"Missing strip release in {freed}")
     # Its value 1 never asks the shown source again (RustEpubResources.cpp: XP_EPUB_RENDER_CLEANUP).
     require("cleanup.value = 1;" in (ROOT / "rust/crates/xp-ffi/src/app/scene/shown.rs").read_text(),

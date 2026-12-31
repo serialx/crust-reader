@@ -516,7 +516,7 @@ app/scene/kept tag from function-address 979604134cabd618
 app/scene/list/leaves adapter terminated caller-bound 021e50fffaa48aaf
 app/session_name loan name table 69cbd8acdca4d512
 app/scene/list/publication tag loan function-address bfc877ffb37e004f
-app/settings loan translate translation fecd8a51d3a5a053
+app/scene/list_host loan translate translation 76d1ab9b72287678
 app/sleep_device/rows tag identity function-address df6b1202a03860f2
 app/sleep_device/rows tag displayed function-address 8960ae0f46a39481
 app/startup loan version C-static f14107fd32184320

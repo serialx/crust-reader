@@ -29,6 +29,9 @@ def cases():
         yield [str(min(i, n - i)) + ".bmp" for i in range(n)]
     yield ["책" * 163 + f"{i}.txt" for i in range(34)]
     yield [f"{i:027}.txt" for i in range(33)]  # 32 x (31 bytes + NUL), then one
+    # Two 480-byte records per chunk, leaving a 64-byte unused tail.
+    for chunks in (16, 17, 32, 33, 125):
+        yield [f"{i:0475}.txt" for i in reversed(range(2 * chunks))]
     for i in range(96):
         words = ["a1", "A01", "A1", "a001", "2", "10", "0", "000", "한글", "É", "é"]
         suffixes = [".JPG", ".jpeg", ".png"] if i % 2 else ["/", ".txt", ".epub", ".xtc"]
@@ -121,7 +124,7 @@ def scan_sources(work):
     shutil.copy(FILES / "storage/order.rs", out / "storage")
     storage += part(body, "mod order;", "    fn exists(")
     storage += "    fn rmdir(&self, path: &CStr) -> bool;\n}\n"
-    storage += part(body, "struct Chunk", "pub fn join(").replace(
+    storage += part(body, "const CHUNK_BYTES:", "pub fn join(").replace(
         "home_books::book_kind(name).is_some() || image_path(name)", 'name.ends_with(b".txt")')
     storage += body[body.index("pub(in crate::app) fn ordered_names"):]
     storage += """
@@ -133,6 +136,38 @@ pub fn check(card:&impl Storage, lines:&[Text]) {
     let input:Vec<_> = lines.iter().map(|s| s.as_ptr().cast()).collect();
     let order = ordered_names(card, lines).unwrap();
     let actual:Vec<_> = order.iter().map(|name| input[name.0]).collect();
+    checkOrder(input.as_ptr(), actual.as_ptr(), actual.len());
+
+    // Also exercise Files offsets, including the first and last name of
+    // every occupied chunk. The slow walk is independent of the table.
+    let mut chunks: Option<Box<Chunk>> = None;
+    let mut tail = &mut chunks;
+    let mut bytes = 0;
+    let mut rows = Vec::new();
+    for text in lines {
+        let record = text.as_bytes_with_nul();
+        if tail.as_ref().is_some_and(|c| c.used + record.len() > c.data.len()) {
+            tail = &mut tail.as_mut().unwrap().next;
+        }
+        let chunk = tail.get_or_insert_with(|| {
+            bytes += 1024;
+            Box::new(Chunk { data: [0; 1024], used: 0, next: None })
+        });
+        rows.push(Name(bytes - 1024 + chunk.used));
+        chunk.data[chunk.used..][..record.len()].copy_from_slice(record);
+        chunk.used += record.len();
+    }
+    let head = chunks.as_deref();
+    let table = ChunkIndex::new(head, bytes);
+    let names = Names::Files(&table);
+    let walk = |name: &Name| name.in_chain(head).unwrap();
+    for (name, text) in rows.iter().zip(lines) {
+        assert_eq!(walk(name), text.as_c_str());
+        assert_eq!(names.get(*name), Some(walk(name)), "offset {}", name.0);
+    }
+    let input: Vec<_> = rows.iter().map(|n| walk(n).as_ptr().cast()).collect();
+    order::sort(card, &names, &mut rows).unwrap();
+    let actual: Vec<_> = rows.iter().map(|n| walk(n).as_ptr().cast()).collect();
     checkOrder(input.as_ptr(), actual.as_ptr(), actual.len());
 }
 """

@@ -511,3 +511,39 @@ fn open_path_keeps_current_screen_and_deferred_input_on_failure() {
     assert!(app.navigation.drain(app));
     assert!(matches!(app.navigation.current(), Some(Target::Legacy(_))));
 }
+
+#[test]
+fn settings_log_buffer_preserves_the_terminator() {
+    use super::settings::LogBuffer;
+    use core::fmt::Write;
+
+    let mut arena = LogBuffer::new();
+    assert_eq!(arena.message().to_bytes_with_nul(), b"\0");
+    let bytes = 1024_usize;
+    write!(arena, "Cannot allocate {bytes} command bytes").unwrap();
+    assert_eq!(
+        arena.message().to_bytes_with_nul(),
+        b"Cannot allocate 1024 command bytes\0"
+    );
+
+    let mut swipe = LogBuffer::new();
+    let delta = -12;
+    write!(swipe, "SettingsList swipe delta={delta} count=6").unwrap();
+    assert_eq!(
+        swipe.message().to_bytes_with_nul(),
+        b"SettingsList swipe delta=-12 count=6\0"
+    );
+
+    // Byte 79 must remain available for the NUL, even across writes.
+    let text = "0123456789".repeat(8);
+    assert!(LogBuffer::new().write_str(&text).is_err());
+    let full = format!("{}\0", &text[..79]);
+    for split in 0..=79 {
+        let mut buffer = LogBuffer::new();
+        buffer.write_str(&text[..split]).unwrap();
+        buffer.write_str(&text[split..79]).unwrap();
+        assert_eq!(buffer.message().to_bytes_with_nul(), full.as_bytes());
+        assert!(buffer.write_str("x").is_err());
+        assert_eq!(buffer.message().to_bytes_with_nul(), full.as_bytes());
+    }
+}

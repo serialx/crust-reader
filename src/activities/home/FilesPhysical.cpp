@@ -51,9 +51,11 @@ extern "C" const uint8_t* xp_browser_mask(uint8_t id, uint16_t size) {
                                              icon_book_24_bits, icon_file_24_bits};
   if (id < 1 || id > 5) return nullptr;
 #if FREEINK_DEVICE_X3
-  static constexpr const uint8_t* large[] = {icon_folder_32_bits, icon_file_text_32_bits, icon_image_32_bits,
-                                             icon_book_32_bits, icon_file_32_bits};
-  if (size == 32) return large[id - 1];
+  if (size == 32) {
+    static constexpr const uint8_t* large[] = {icon_folder_32_bits, icon_file_text_32_bits, icon_image_32_bits,
+                                               icon_book_32_bits, icon_file_32_bits};
+    return large[id - 1];
+  }
 #endif
   return size == 24 ? small[id - 1] : nullptr;
 }

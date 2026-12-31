@@ -280,7 +280,7 @@ unsafe impl Host for NativeHost {
     }
     fn footer(&self, _: &Command, clip: Rect, labels: [Label; 4]) {
         let labels = labels.map(|label| match label {
-            Label::Translation(id) => self.app.resources.translation(id).text(),
+            Label::Translation(id) => unsafe { self.app.resources.translate(id) },
             Label::Literal(text) => native_text(text),
         });
         #[cfg(not(any(

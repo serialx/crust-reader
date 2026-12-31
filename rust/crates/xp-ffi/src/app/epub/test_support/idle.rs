@@ -64,7 +64,7 @@ pub unsafe extern "C" fn xp_epub_test_idle_create_legacy_book(
     state.history.depth = s.footnote_depth;
     let guarded = owner.guarded.get_mut();
     guarded.native = NonNull::new(seed.native);
-    guarded.failure_popup = NonNull::new(seed.popup);
+    guarded.slots.failure_popup.set(NonNull::new(seed.popup));
     super::super::session_book::publish_legacy_fixture(owner, seed.book, legacy_book)
 }
 
@@ -79,6 +79,6 @@ pub unsafe extern "C" fn xp_epub_test_idle_destroy(raw: *mut c_void) {
     owner.discard_legacy_fixture();
     let guarded = owner.guarded.get_mut();
     guarded.native = None;
-    guarded.failure_popup = None;
+    guarded.slots.failure_popup.set(None);
     drop(owner);
 }

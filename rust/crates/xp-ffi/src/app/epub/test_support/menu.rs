@@ -161,11 +161,11 @@ pub unsafe extern "C" fn xp_epub_test_menu_create_legacy_book(
     guarded.section =
         super::legacy_section::SectionSlot::legacy(seed.section, &legacy_book.section);
     guarded.toolbar = NonNull::new(seed.toolbar).map(super::super::children::ToolbarSlot::Legacy);
-    guarded.overlay_popup = NonNull::new(seed.popup);
+    guarded.slots.overlay_popup.set(NonNull::new(seed.popup));
     guarded.bookmarks = super::bookmarks::seed_count(seed.bookmark_count);
     assert!(seed.more_count <= 19);
-    guarded.more_actions = seed.more_actions;
-    guarded.more_count = seed.more_count;
+    guarded.slots.more_actions.set(seed.more_actions);
+    guarded.slots.more_count.set(seed.more_count);
     owner.menu_hooks = Some(seed.hooks);
     let context = seed.hooks.context;
     owner.projection_hooks = Some(ProjectionHooks {
@@ -226,8 +226,8 @@ pub unsafe extern "C" fn xp_epub_test_menu_observe(raw: *mut c_void, out: *mut O
         let guarded = owner.guarded.fixture();
         (
             u8::from(guarded.toolbar.is_some()),
-            guarded.more_actions,
-            guarded.more_count,
+            guarded.slots.more_actions.get(),
+            guarded.slots.more_count.get(),
         )
     };
     *out = owner.model(|state| Observation {

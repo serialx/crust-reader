@@ -45,7 +45,12 @@ pub unsafe extern "C" fn xp_epub_test_recovery_create_legacy_render(
     owner.state.get_mut().ready = true;
     owner.state.get_mut().failure = failure(seed.failure);
     owner.guarded.get_mut().native = Some(NonNull::new(seed.native).expect("fixture root"));
-    owner.guarded.get_mut().failure_popup = Some(NonNull::new(seed.popup).expect("fixture popup"));
+    owner
+        .guarded
+        .get_mut()
+        .slots
+        .failure_popup
+        .set(Some(NonNull::new(seed.popup).expect("fixture popup")));
     owner.navigation_hooks = Some(NavigationHooks {
         context: seed.context,
         finish: seed.finish,
@@ -62,7 +67,7 @@ pub unsafe extern "C" fn xp_epub_test_recovery_destroy(owner: *mut c_void) {
     assert!(owner.guarded.get_mut().section.is_none());
     // Native root, popup and child lifetimes belong to this host fixture.
     owner.guarded.get_mut().native = None;
-    owner.guarded.get_mut().failure_popup = None;
+    owner.guarded.get_mut().slots.failure_popup.set(None);
     drop(owner);
 }
 

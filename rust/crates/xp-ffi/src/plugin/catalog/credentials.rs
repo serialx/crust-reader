@@ -90,6 +90,22 @@ impl Document {
         self.store(io, &name, value)
     }
 
+    // Keep the request and response off the token load and save stacks.
+    #[inline(never)]
+    fn mint(&self, vars: &ContextVars, io: &mut impl Client) -> Result<Bytes, i32> {
+        let request = self.expand(vars, &self.auth, None, None).ok_or(REFUSED)?;
+        let (status, body) = io.request(&request, 8192, None);
+        let mut minted = Bytes::new();
+        if (200..300).contains(&status) && body.len() <= 8192 {
+            if let Ok(doc) = Value::parse(&body, MAX_DEPTH) {
+                append(&mut minted, resolve(doc, &self.grant_path));
+            }
+        }
+        drop(request);
+        drop(body);
+        Ok(minted)
+    }
+
     pub fn authorize<C: Client + FilesIo>(
         &self,
         vars: &mut ContextVars,
@@ -125,16 +141,7 @@ impl Document {
         if io.out_of_memory() || vars.memory.get() {
             return Err(failure);
         }
-        let request = self.expand(vars, &self.auth, None, None).ok_or(REFUSED)?;
-        let (status, body) = io.request(&request, 8192, None);
-        let mut minted = Bytes::new();
-        if (200..300).contains(&status) && body.len() <= 8192 {
-            if let Ok(doc) = Value::parse(&body, MAX_DEPTH) {
-                append(&mut minted, resolve(doc, &self.grant_path));
-            }
-        }
-        drop(request);
-        drop(body);
+        let minted = self.mint(vars, io)?;
         if minted.is_empty() || !self.store(io, &file, &minted) {
             return Err(failure);
         }

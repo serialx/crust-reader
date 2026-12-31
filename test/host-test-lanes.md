@@ -1,6 +1,13 @@
 Configure with `cmake -S test -B build/test -G Ninja -DCMAKE_BUILD_TYPE=Release`.
 Run `test/run_host_tests.sh` for the default host suite or `test/run_host_tests.sh full` for every lane.
-The entry point accepts a lane name and an optional build directory. Use `mutation` for changes to an owner or its sensitivity harness, `historical` for reference implementations and recorders, and `exhaustive` for corpus and algorithm changes. Run the Rust workspace tests separately from `rust/` with `cargo test --locked --workspace` on the final firmware unit commit and at the join, as in CI.
+The entry point accepts a lane name and an optional build directory.
+Run the whole `mutation` lane once before a release or RC. At the batch tier
+run only the [registrations](../.agents/rules/testing-debugging.md#code-quality)
+whose owner or sensitivity harness changed since the previous confirmed
+step, plus any with unknown owners. From the repository root run
+`python3 test/select_mutations.py BASE HEAD` with that step as `BASE` and
+the host tree configured at `HEAD` in `build/test`.
+Use `historical` for reference implementations and recorders, and `exhaustive` for corpus and algorithm changes. Run the Rust workspace tests separately from `rust/` with `cargo test --locked --workspace` on the final firmware unit commit and at the join, as in CI.
 
 The configure Python must provide Pillow for `ui_screens`. Select it with
 `-DPython3_EXECUTABLE=/path/to/python-with-Pillow` and reconfigure if it
@@ -26,7 +33,7 @@ GIT_ALLOW_PROTOCOL=file git -C freeink-sdk -c submodule.libs/assets/Icons/lucide
 
 With [ccache](https://ccache.dev) on PATH, [compiler_cache.cmake](cmake/compiler_cache.cmake) compiles the C and C++ sources through it at the next configure of an empty build directory. All checkouts share the cache of ccache itself (`ccache -p` shows the directory). Set `CRUST_CCACHE=0` while configuring for a build without it, or `CRUST_CCACHE=/path/to/ccache` for a binary that is not on PATH. The [standalone compiler driver](host_cxx.py) applies the same rule at test time for the oracles that call it. It caches each source separately and always links and runs the executable. Cargo manages its own Rust artifacts.
 
-A unit uses ccache's default direct mode to build and run its [selected tests](../.agents/rules/testing-debugging.md#host-tests-of-a-unit). It builds only what they need. This mode can reuse an old object when a new header shadows an older header of the same name. A join runs the whole lane, and the batch tier repeats it only on a different commit. A worker without a coordinator runs the whole lane once on the last commit. Run the whole lane with `CCACHE_NODIRECT=1` in the environment of both the build and CTest so ccache runs the preprocessor for every compile. CI installs no ccache and compiles everything.
+A unit uses ccache's default direct mode to build and run its [selected tests](../.agents/rules/testing-debugging.md#host-tests-of-a-unit). It builds only what they need. This mode can reuse an old object when a new header shadows an older header of the same name. A join runs the whole lane after merging every unit, including host tools and documents. After a later merge rerun the join checks on the new last commit. Only emulator and heap checks may be skipped, with the [proof for firmware-identical builds](../.agents/rules/testing-debugging.md#firmware-identical-builds). The batch tier repeats the lane only on a different commit. A worker without a coordinator runs the whole lane once on the last commit. Run the whole lane with `CCACHE_NODIRECT=1` in the environment of both the build and CTest so ccache runs the preprocessor for every compile. CI installs no ccache and compiles everything.
 
 Some tests abort on purpose. The entry point starts CTest through [no_crash_report.py](no_crash_report.py), so these processes do not start the system crash reporter (macOS and Linux). Exit codes and signals do not change. To get a crash report, run the test binary directly or use `ctest` without the entry point.
 

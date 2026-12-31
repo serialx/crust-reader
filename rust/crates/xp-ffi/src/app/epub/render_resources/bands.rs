@@ -7,7 +7,7 @@ use crate::{
     page_render::gray,
 };
 use core::{
-    cell::{Cell, RefCell, UnsafeCell},
+    cell::{Cell, RefCell},
     ffi::c_void,
     mem::MaybeUninit,
     ptr, slice,
@@ -184,10 +184,15 @@ impl Status {
                 .buffer
                 .write_bytes(background, self.target.glyphs.buffer_len as usize);
             paint(&mut self.target);
+            // SAFETY: the logical paint buffer follows the native mask. The
+            // optional black mask has its own allocation. Paint has returned.
             self.pack(dst, black);
         }
     }
 
+    /// # Safety
+    /// The painted bytes must be initialized. The destination must be a
+    /// disjoint, writable mask covering the native region for this pass.
     #[optimize(speed)]
     unsafe fn pack(&self, dst: *mut u8, black: bool) {
         let panel_geometry = crate::app::epub::band_geometry::BandGeometry::current();
@@ -197,8 +202,10 @@ impl Status {
         let top = t.origin_y as usize;
         let orientation = self.orientation;
         let (left, row_bytes, first, end) = self.region();
-        let native = slice::from_raw_parts_mut(dst, row_bytes * (end - first));
-        native.fill(if black { 0 } else { 255 });
+        let len = row_bytes * (end - first);
+        // The allocation can be fresh. Initialize it before borrowing bytes.
+        dst.write_bytes(if black { 0 } else { 255 }, len);
+        let native = slice::from_raw_parts_mut(dst, len);
         for (index, &byte) in logical.iter().enumerate() {
             let bits = if black { byte } else { !byte };
             if bits == 0 {
@@ -287,7 +294,7 @@ struct BandTurn<'a, 'b, P, C> {
     dither: bool,
     mixed: bool,
     absolute: bool,
-    source: UnsafeCell<MaybeUninit<DisplayPlaneSource>>,
+    source: Cell<MaybeUninit<DisplayPlaneSource>>,
     status: RefCell<Option<Status>>,
     fonts: RefCell<Option<crate::font_runtime::PresentationFonts>>,
     upload: Cell<Upload>,
@@ -408,7 +415,7 @@ fn present<P: physical::Physical, C: Context>(
                 highlights,
                 mixed: !matches!(body, Body::Text) && call.replay.context.elements() > 1,
                 dither: matches!(body, Body::Pixels(_)) && !call.replay.context.has_images(),
-                source: UnsafeCell::new(MaybeUninit::uninit()),
+                source: Cell::new(MaybeUninit::uninit()),
                 status: RefCell::new(None),
                 fonts: RefCell::new(None),
                 upload: Cell::new(Upload::First),
@@ -737,22 +744,19 @@ impl<P: physical::Physical, C: Context> BandTurn<'_, '_, P, C> {
         } {
             return Err(Refusal::FirstBand);
         }
-        let source = self.source.get().cast::<DisplayPlaneSource>();
-        unsafe {
-            source.write(DisplayPlaneSource {
-                source: DisplaySource {
-                    struct_size: core::mem::size_of::<DisplayPlaneSource>() as u32,
-                    ctx: ptr::from_ref(self).cast_mut().cast(),
-                    scratch,
-                    capacity: (panel_geometry.stride * ROWS) as u32,
-                    rows: ROWS as u16,
-                    width: panel_geometry.width as u16,
-                    paint: Some(paint::<P, C>),
-                },
-                paint_plane: Some(paint_plane::<P, C>),
-            });
-        }
-        if !call.replay.physical.source(source.cast()) {
+        self.source.set(MaybeUninit::new(DisplayPlaneSource {
+            source: DisplaySource {
+                struct_size: core::mem::size_of::<DisplayPlaneSource>() as u32,
+                ctx: ptr::from_ref(self).cast_mut().cast(),
+                scratch,
+                capacity: (panel_geometry.stride * ROWS) as u32,
+                rows: ROWS as u16,
+                width: panel_geometry.width as u16,
+                paint: Some(paint::<P, C>),
+            },
+            paint_plane: Some(paint_plane::<P, C>),
+        }));
+        if !call.replay.physical.source(self.source.as_ptr().cast()) {
             return Err(Refusal::Install);
         }
         let pin = lease.into_presentation();

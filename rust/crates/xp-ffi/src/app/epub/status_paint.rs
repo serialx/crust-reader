@@ -70,7 +70,10 @@ pub(crate) unsafe fn paint_target(
     }
     if f.text_lane() && v.bookmarked != 0 {
         let x = layout.bookmark();
-        shapes(&target.glyphs, |s| bookmark(s, f, x, layout.text_y));
+        shapes(&target.glyphs, |s| {
+            // The status snapshot lends the last 14 rows of BookmarkStatusIcon.
+            bookmark(s, &*f.bookmark.cast::<[u8; 28]>(), x, layout.text_y);
+        });
     }
     title(&run, f, &layout, v.title, v.y_offset)
 }
@@ -130,9 +133,7 @@ unsafe fn progress(run: &impl StatusOutput, f: &Facts, v: &XpEpubStatus, layout:
     }
 }
 #[inline(always)]
-unsafe fn bookmark(s: &mut Surface<'_>, f: &Facts, x: i32, text_y: i32) {
-    let bits = slice::from_raw_parts(f.bookmark, 28);
-
+fn bookmark(s: &mut Surface<'_>, bits: &[u8; 28], x: i32, text_y: i32) {
     for y in 0..14 {
         for col in 0..16 {
             s.pixel(

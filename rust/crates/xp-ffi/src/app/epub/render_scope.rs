@@ -2,19 +2,19 @@ use super::{
     state::{Overlay, RenderFrame, SessionAccounting},
     EpubSession, ResourceAccess,
 };
-use core::{cell::UnsafeCell, ptr::NonNull};
+use core::ptr::NonNull;
 use xp_ui::reader::base::{REFRESH_COUNTER_ONLY, REFRESH_MANUAL, REFRESH_REQUEST_MASK};
 
 struct Publication<'a> {
     owner: &'a EpubSession,
     access: &'a ResourceAccess<'a>,
-    frame: NonNull<RenderFrame>,
+    frame: &'a mut RenderFrame,
 }
 
 impl Drop for Publication<'_> {
     fn drop(&mut self) {
         self.owner.model(|state| {
-            let frame = unsafe { &self.frame.as_ref().base };
+            let frame = &self.frame.base;
             debug_assert!(state.base.refresh_requests & !REFRESH_REQUEST_MASK == 0);
             debug_assert!(frame.refresh_requests & !REFRESH_REQUEST_MASK == 0);
             let pending = state.base.session.pending_forward;
@@ -72,7 +72,7 @@ impl EpubSession {
         }
         let access = self.borrowed_resources();
         assert!(self.active_frame(&access).is_none(), "nested render frame");
-        let frame_storage = UnsafeCell::new(RenderFrame {
+        let mut frame = RenderFrame {
             base: self.model(|state| {
                 debug_assert!(state.base.refresh_requests & !REFRESH_REQUEST_MASK == 0);
                 let frame = state.base;
@@ -80,14 +80,15 @@ impl EpubSession {
                 state.base.refresh_requests = 0;
                 frame
             }),
-        });
-        let frame = NonNull::new(frame_storage.get()).expect("render frame storage");
-        self.set_active_frame(&access, Some(frame));
-        let _publication = Publication {
+        };
+        let publication = Publication {
             owner: self,
             access: &access,
-            frame,
+            frame: &mut frame,
         };
+        // Paint uses this reborrow until it returns. Publication then commits the
+        // frame and clears the slot before the frame leaves scope.
+        self.set_active_frame(&access, Some(NonNull::from(&mut *publication.frame)));
         paint(&access);
         true
     }

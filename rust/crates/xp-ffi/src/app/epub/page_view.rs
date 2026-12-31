@@ -68,7 +68,8 @@ impl<'a> View<'a> {
     // Reborrow the complete terminated span from the owning arena.
     fn text(self, bytes: &[u8]) -> app_abi::Text {
         let arena = self.arena();
-        let start = unsafe { bytes.as_ptr().offset_from(arena.as_ptr()) } as usize;
+        // Only use the address difference as an index into the checked arena slice.
+        let start = bytes.as_ptr().addr().wrapping_sub(arena.as_ptr().addr());
         let length = bytes
             .iter()
             .position(|byte| *byte == 0)

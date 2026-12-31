@@ -1,8 +1,7 @@
 //! Action messages and progress above a reader page.
 //!
-//! The renderer stores the root replay of a reader. That root lends the page
-//! with its committed labels on top and accepts one more label or a progress
-//! step. The render lock covers every call here except the detached tables.
+//! Reader replay lends a page with its committed labels and accepts another label or
+//! progress step. The render lock covers every call here except the detached tables.
 use super::pages::Strip;
 use crate::{
     app::{
@@ -20,7 +19,7 @@ use crate::{
         scene::list::{
             xp_native_replay_publish, xp_native_splash_adopt, Operations, Replay, Rows, Use,
         },
-        stable_owner::allocate,
+        stable_owner::{allocate, initialized},
         text_paint::XP_APP_TEXT_FACTS,
     },
     display_source::DisplaySource,
@@ -118,8 +117,9 @@ impl DetachedRows {
         let rows = core::mem::ManuallyDrop::new(self);
         (rows.owner, rows.operations)
     }
-    unsafe fn operations(&self) -> Option<&'static Operations> {
-        self.operations.as_ref()
+    fn operations(&self) -> Option<&Operations> {
+        // SAFETY: only adopt or unsafe replay sets a table, which stays live through reset.
+        unsafe { self.operations.as_ref() }
     }
     pub(in crate::app::epub) unsafe fn band(&self, first: i32, count: i32) -> *const u8 {
         self.operations()
@@ -130,7 +130,7 @@ impl DetachedRows {
             .and_then(|o| o.scratch)
             .map_or(ptr::null_mut(), |f| f(self.owner))
     }
-    pub(in crate::app::epub) unsafe fn can_release_pixels(&self) -> bool {
+    pub(in crate::app::epub) fn can_release_pixels(&self) -> bool {
         self.operations()
             .is_some_and(|o| o.release_pixels.is_some())
     }
@@ -215,31 +215,31 @@ impl Plans {
             Self::Two(s) => &mut s.plans,
         }
     }
-    unsafe fn reserve(&mut self, count: usize) -> bool {
+    fn reserve(&mut self, count: usize) -> bool {
         if self.slots().len() >= count {
             return true;
         }
-        let first = |old: &mut Self| old.slots_mut().first_mut().and_then(Option::take);
+        // Build the array only after allocation succeeds. Either refusal leaves
+        // the old array and its recorded label in place.
         *self = if count == 1 {
-            let Some(new) = allocate(|p: *mut Slots<1>| {
-                p.write(Slots {
-                    _count: 1,
-                    plans: [None],
-                });
+            let Some(new) = initialized(|| Slots {
+                _count: 1,
+                plans: [None],
             }) else {
                 return false;
             };
             Self::One(new)
         } else {
-            let Some(mut new) = allocate(|p: *mut Slots<2>| {
-                p.write(Slots {
-                    _count: 2,
-                    plans: [None, None],
-                });
+            let Some(mut new) = initialized(|| Slots {
+                _count: 2,
+                plans: [None, None],
             }) else {
                 return false;
             };
-            new.plans[0] = first(self);
+            // Move the old plan only after both new slots are initialized.
+            if let Some(first) = self.slots_mut().first_mut() {
+                new.plans[0] = first.take();
+            }
             Self::Two(new)
         };
         true

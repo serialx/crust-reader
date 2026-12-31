@@ -497,14 +497,14 @@ impl PageGeometry {
 
 #[cfg(feature = "reader-strips")]
 struct StripFrame {
-    plan: UnsafeCell<MaybeUninit<crate::page_render::Plan>>,
+    plan: Cell<MaybeUninit<crate::page_render::Plan>>,
     source: UnsafeCell<MaybeUninit<crate::display_source::DisplaySource>>,
     committed_rows: Cell<u16>,
 }
 #[cfg(feature = "reader-strips")]
 impl StripFrame {
     unsafe fn initialize(out: *mut Self) {
-        ptr::addr_of_mut!((*out).plan).write(UnsafeCell::new(MaybeUninit::uninit()));
+        ptr::addr_of_mut!((*out).plan).write(Cell::new(MaybeUninit::uninit()));
         ptr::addr_of_mut!((*out).source).write(UnsafeCell::new(MaybeUninit::uninit()));
         ptr::addr_of_mut!((*out).committed_rows).write(Cell::new(0));
     }
@@ -809,7 +809,7 @@ impl PageResources {
         let phase = self.strips.plan_phase.get();
         (phase != PlanPhase::Idle).then(|| {
             (
-                self.frame.strips.plan.get().cast(),
+                self.frame.strips.plan.as_ptr().cast(),
                 self.strips.bounds.pointer(),
                 phase == PlanPhase::Recording,
             )
@@ -970,20 +970,16 @@ impl FrameLease<'_> {
         let owner = self.owner;
         assert!(!owner.strips.commands.pointer().is_null());
         assert!(!owner.strips.bounds.pointer().is_null());
-        let plan = owner
+        owner
             .frame
             .strips
             .plan
-            .get()
-            .cast::<crate::page_render::Plan>();
-        unsafe {
-            plan.write(crate::page_render::Plan {
+            .set(MaybeUninit::new(crate::page_render::Plan {
                 storage: owner.strips.commands.pointer().cast(),
                 capacity_bytes: Strips::COMMAND_BYTES,
                 count: 0,
                 valid: 0,
-            });
-        }
+            }));
         owner.strips.plan_phase.set(PlanPhase::Recording);
     }
     #[cfg(feature = "reader-strips")]
@@ -994,7 +990,7 @@ impl FrameLease<'_> {
             .frame
             .strips
             .plan
-            .get()
+            .as_ptr()
             .cast::<crate::page_render::Plan>();
         let valid = unsafe { (*plan).valid } != 0;
         self.owner.strips.plan_phase.set(if valid {

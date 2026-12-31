@@ -47,7 +47,7 @@ use super::painter::Canvas;
 use crate::app::{
     abi, app,
     resources::Label,
-    settings::{sample_layout, xp_settings_shell_theme_reload, NativeMemory},
+    settings::{sample_layout, xp_settings_shell_theme_reload, LogBuffer, NativeMemory},
 };
 
 use core::{alloc::Layout as Allocation, ffi::CStr, fmt::Write};
@@ -177,7 +177,7 @@ unsafe impl Host for NativeHost {
         }
     }
     // Keep the footer label array off the shared header resource callback stack.
-    #[cfg_attr(feature = "simple-band-compare", inline(never))]
+    #[inline(never)]
     fn footer(&self) {
         let labels = [STR_BACK, STR_SELECT, STR_DIR_UP, STR_DIR_DOWN]
             .map(|id| abi::TerminatedText::from_cstr(self.translate(id)));
@@ -205,10 +205,7 @@ unsafe impl Host for NativeHost {
         {
             return;
         }
-        let mut buffer = LogBuffer {
-            bytes: [0; 80],
-            len: 0,
-        };
+        let mut buffer = LogBuffer::new();
         let (level, tag, message) = match event {
             Log::Enter => (0, c"ACT", c"Entering activity: SettingsList"),
             Log::Exit => (0, c"ACT", c"Exiting activity: SettingsList"),
@@ -228,27 +225,6 @@ unsafe impl Host for NativeHost {
         unsafe { self.app.epub.log_line(level, text(tag), text(message)) };
     }
 }
-struct LogBuffer {
-    bytes: [u8; 80],
-    len: usize,
-}
-impl Write for LogBuffer {
-    fn write_str(&mut self, value: &str) -> core::fmt::Result {
-        let end = self.len + value.len();
-        if end >= self.bytes.len() {
-            return Err(core::fmt::Error);
-        }
-        self.bytes[self.len..end].copy_from_slice(value.as_bytes());
-        self.len = end;
-        Ok(())
-    }
-}
-impl LogBuffer {
-    fn message(&self) -> &CStr {
-        CStr::from_bytes_with_nul(&self.bytes[..=self.len]).expect("terminated settings log")
-    }
-}
-
 #[cfg(not(feature = "app-test"))]
 mod submission {
     #[cfg(not(feature = "band-only"))]

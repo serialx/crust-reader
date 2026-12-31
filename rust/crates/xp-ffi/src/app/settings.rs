@@ -7,7 +7,7 @@ pub(super) mod painted;
 pub(super) mod section;
 
 use super::{abi, App, Owner, StableOwner, Transition};
-use core::alloc::Layout as Allocation;
+use core::{alloc::Layout as Allocation, ffi::CStr, fmt::Write};
 use xp_core::i18n::ids::*;
 use xp_ui::{
     model::Input,
@@ -100,14 +100,33 @@ pub(super) fn sample_layout(out: &mut xp_ui::settings::view::Layout) {
     out.compose_root(&facts);
 }
 
-fn withdraw(_commands: &Commands<NativeMemory>) {
-    #[cfg(all(
-        feature = "display-uc8253",
-        crust_shipping,
-        not(feature = "simple-band-compare")
-    ))]
-    super::scene::shown_list::withdraw(_commands);
+pub(super) struct LogBuffer {
+    bytes: [u8; 80],
+    len: usize,
 }
+impl Write for LogBuffer {
+    fn write_str(&mut self, value: &str) -> core::fmt::Result {
+        let end = self.len + value.len();
+        if end >= self.bytes.len() {
+            return Err(core::fmt::Error);
+        }
+        self.bytes[self.len..end].copy_from_slice(value.as_bytes());
+        self.len = end;
+        Ok(())
+    }
+}
+impl LogBuffer {
+    pub(super) fn new() -> Self {
+        Self {
+            bytes: [0; 80],
+            len: 0,
+        }
+    }
+    pub(super) fn message(&self) -> &CStr {
+        CStr::from_bytes_with_nul(&self.bytes[..=self.len]).expect("terminated settings log")
+    }
+}
+
 #[inline(never)]
 pub(super) fn create(app: &'static App, section: u8) -> Option<Owner> {
     if section > 6 {
@@ -165,7 +184,12 @@ pub(super) fn render(root: &Settings) -> bool {
     }
     // SAFETY: after admission the one render task owns both fields under RenderLock.
     let RootPaint { frame, commands } = unsafe { &mut *root.paint.get() };
-    withdraw(commands);
+    #[cfg(all(
+        feature = "display-uc8253",
+        crust_shipping,
+        not(feature = "simple-band-compare")
+    ))]
+    super::scene::shown_list::withdraw(&*commands);
     let Some(prepared) = root.prepare_admitted(frame, commands) else {
         return false;
     };
@@ -175,7 +199,12 @@ pub(super) fn render(root: &Settings) -> bool {
 pub(super) fn exit(root: &Settings) {
     // SAFETY: the loop has returned from entry and owns RenderLock for teardown.
     let commands = unsafe { &mut (*root.paint.get()).commands };
-    withdraw(commands);
+    #[cfg(all(
+        feature = "display-uc8253",
+        crust_shipping,
+        not(feature = "simple-band-compare")
+    ))]
+    super::scene::shown_list::withdraw(&*commands);
     root.exit(commands);
 }
 

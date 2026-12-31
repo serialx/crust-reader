@@ -112,11 +112,11 @@ impl RowText<'_> {
 
 impl EpubSession {
     fn value_label(&self, id: u16) -> app_abi::Text {
-        unsafe { self.resources.translate(id) }
+        self.resources.label(id).wire()
     }
 
     fn row_label(&self, id: u16) -> RowText<'_> {
-        RowText::Borrowed(unsafe { self.value_label(id).bytes() }.unwrap_or(&[]))
+        RowText::Borrowed(self.resources.label(id).bytes())
     }
 
     pub(super) fn text_row_name<'a>(
@@ -307,8 +307,7 @@ impl EpubSession {
             saved[..len].copy_from_slice(&source[..len]);
             slot.set(saved);
         }
-        let format = self.value_label(ids::STR_BT_CONNECTED_TO);
-        let format = unsafe { format.bytes() }.unwrap_or(&[]);
+        let format = self.resources.label(ids::STR_BT_CONNECTED_TO).bytes();
         let mut title = [0; 64];
         let mut length = 0;
         let mut at = 0;
@@ -481,14 +480,11 @@ impl EpubSession {
                 if automatic {
                     let Some(rate) = rate else { return true };
                     let rate = RowText::number(rate, &[]);
-                    let label = self.value_label(ids::STR_AUTO_TURN_ENABLED);
+                    let label = self.resources.label(ids::STR_AUTO_TURN_ENABLED);
                     // Translated prefixes are unbounded. This one fallible temporary
                     // replaces the former concatenated std::string and dies after paint.
                     let mut title = Text::default();
-                    if title
-                        .assign_parts(&[unsafe { label.bytes() }.unwrap_or(&[]), rate.bytes()])
-                        .is_err()
-                    {
+                    if title.assign_parts(&[label.bytes(), rate.bytes()]).is_err() {
                         return false;
                     }
                     if facts.status_height == 0 || facts.status_height == facts.progress_height {

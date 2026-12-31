@@ -442,11 +442,12 @@ impl EpubSession {
         if cancelled {
             return;
         }
-        let mut input = abi::XpEpubInputFacts::default();
-        // SAFETY: The input owner samples synchronously into this exclusive local.
-        unsafe { self.leaves.input_facts(&mut input) };
-        if input.touch == 0 {
-            self.select_dictionary_word(restore);
+        let mut input = core::mem::MaybeUninit::uninit();
+        unsafe {
+            self.leaves.input_facts(input.as_mut_ptr());
+            if input.assume_init().touch == 0 {
+                self.select_dictionary_word(restore);
+            }
         }
     }
 }

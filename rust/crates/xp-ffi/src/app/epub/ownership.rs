@@ -145,10 +145,9 @@ impl EpubSession {
     }
 
     pub(in crate::app) fn app_remote_turn(&self, forward: bool, chapter: bool) -> bool {
-        let mut input = abi::XpEpubInputFacts::default();
-        // SAFETY: The input owner samples synchronously into this exclusive local.
-        unsafe { self.leaves.input_facts(&mut input) };
-        if input.remote_click != 0 {
+        let mut input = core::mem::MaybeUninit::<abi::XpEpubInputFacts>::uninit();
+        unsafe { self.leaves.input_facts(input.as_mut_ptr()) };
+        if unsafe { input.assume_init() }.remote_click != 0 {
             return false;
         }
         if chapter {

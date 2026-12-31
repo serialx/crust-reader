@@ -454,7 +454,7 @@ TRANSFER_SOURCES = {
     "xp-ui/src/catalog/driver.rs": "54a9744d9b36df4219b49f69d55d81679d21dd1772f25bd46d73d4b2ef91e298",
     "xp-ui/src/catalog/state.rs": "f20f38ee09af779e949874e30a5e66aa7905dbbefbeba6922ec403aa3082f1c4",
     "xp-ui/src/catalog/network.rs": "abf3603970448cb3eb91c4098dc43e9094db84fc2e14405d47c9c6fd8bc6e4e3",
-    "xp-ffi/src/app/catalog/shell/transfer.rs": "927634bfde4e2458ee02e51332bb87c6edf39e5b5ba4e8a8d51a761fbb79d2c5",
+    "xp-ffi/src/app/catalog/shell/transfer.rs": "e1e58b88092b72a4fe3f8945b31a817e6ebc756db9a09005798ddf02e2f8741c",
 }
 SHELL = "xp-ffi/src/app/catalog/shell.rs"
 FEEDBACK = "(anonymous namespace)::appRuntime()::{lambda(unsigned char)#3}::_FUN(unsigned char)"

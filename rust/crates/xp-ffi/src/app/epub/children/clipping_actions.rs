@@ -20,9 +20,9 @@ unsafe extern "C" fn label(
     sink_context: *mut c_void,
 ) -> u8 {
     let owner = unsafe { &*context.cast::<Clippings>() };
-    let target = unsafe { &*owner.popup.target.get() };
-    let parent = unsafe { &*target.parent.cast::<EpubSession>() };
-    let keys = match owner.popup.option.get() {
+    let popup = unsafe { &*owner.popup.get() };
+    let parent = unsafe { &*popup.parent.cast::<EpubSession>() };
+    let keys = match popup.option {
         ClippingOption::Open => [ids::STR_OPEN, ids::STR_GO_TO_PASSAGE],
         ClippingOption::Delete => [ids::STR_CANCEL, ids::STR_DELETE],
     };
@@ -32,9 +32,7 @@ unsafe extern "C" fn label(
 }
 unsafe extern "C" fn choose(context: *mut c_void, index: i32) {
     // Consume the choice after the native popup releases its synchronous callback.
-    // SAFETY: popup_show retains the stable child as context until close.
-    let owner = unsafe { &*context.cast::<Clippings>() };
-    owner.popup.choice.set(Some(index));
+    unsafe { (*(*context.cast::<Clippings>()).popup.get()).choice = Some(index) };
 }
 struct DetailRead<'a> {
     store: &'a NativeStore,
@@ -73,29 +71,29 @@ impl Clippings {
             return;
         };
         let _access = parent.lock_resources();
-        let target = unsafe { &mut *self.popup.target.get() };
-        if let Some(handle) = target.handle {
+        let popup = unsafe { &mut *self.popup.get() };
+        if let Some(handle) = popup.handle {
             if unsafe { (parent.leaves.popup_active)(handle.as_ptr()) } != 0 {
                 return;
             }
         } else {
-            target.handle = NonNull::new(unsafe { (parent.leaves.popup_open)() });
+            popup.handle = NonNull::new(unsafe { (parent.leaves.popup_open)() });
         }
-        let Some(handle) = target.handle else {
+        let Some(handle) = popup.handle else {
             parent.request_update();
             return;
         };
-        target.parent = (parent as *const EpubSession).cast();
-        self.popup.option.set(option);
-        self.popup.choice.set(None);
+        popup.parent = (parent as *const EpubSession).cast();
+        popup.option = option;
+        popup.choice = None;
         let (title, count) = match option {
             ClippingOption::Open => (ids::STR_CLIPPINGS, if anchored { 2 } else { 1 }),
             ClippingOption::Delete => {
-                self.popup.confirming_delete.set(true);
+                popup.confirming_delete = true;
                 (ids::STR_DELETE_CLIPPING_CONFIRM, 2)
             }
         };
-        // End the mutable target borrow before synchronous label callbacks.
+        // End the mutable popup borrow before synchronous label callbacks.
         unsafe {
             (parent.leaves.popup_show)(
                 handle.as_ptr(),
@@ -195,9 +193,9 @@ impl Clippings {
     }
 
     unsafe fn choose_clipping(&self, parent: &EpubSession, choice: i32) {
-        match self.popup.option.get() {
+        match unsafe { (*self.popup.get()).option } {
             ClippingOption::Delete => {
-                self.popup.confirming_delete.set(false);
+                unsafe { (*self.popup.get()).confirming_delete = false };
                 if choice == 1 {
                     unsafe { self.delete_clipping(parent) };
                 }
@@ -237,9 +235,9 @@ impl Clippings {
             unsafe { *self.result.get() = Some(ReaderChildResult::Clippings(None)) };
             return true;
         }
-        if let Some(handle) = unsafe { (*self.popup.target.get()).handle } {
+        if let Some(handle) = unsafe { (*self.popup.get()).handle } {
             let response = unsafe { parent.leaves.popup_input(handle) };
-            let choice = self.popup.choice.take();
+            let choice = unsafe { (*self.popup.get()).choice.take() };
             if let Some(choice) = choice {
                 unsafe { self.choose_clipping(parent, choice) };
             }
@@ -250,7 +248,8 @@ impl Clippings {
                 return unsafe { (*self.result.get()).is_some() };
             }
         }
-        if self.popup.confirming_delete.take() {
+        if unsafe { (*self.popup.get()).confirming_delete } {
+            unsafe { (*self.popup.get()).confirming_delete = false };
             parent.request_update();
             return false;
         }

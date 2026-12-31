@@ -20,7 +20,7 @@ use crate::{
     },
     ui_plan::{Plan, Recorder},
 };
-use alloc::boxed::Box;
+use alloc::{boxed::Box, vec::Vec};
 use core::{
     alloc::Layout,
     cell::Cell,
@@ -333,15 +333,13 @@ struct Owned {
 /// The commands of a list with their leaves. The header repeats its status.
 pub(in crate::app) struct Commands {
     commands: Box<[Command]>,
-    leaves: Box<[MaybeUninit<Owned>]>,
-    filled: usize,
+    leaves: Vec<Owned>,
     sample: Cell<Option<HeaderSample>>,
 }
 impl Drop for Commands {
     fn drop(&mut self) {
-        for leaf in &mut self.leaves[..self.filled] {
-            unsafe { leaf.assume_init_drop() }
-        }
+        // Release the copied texts before the command and leaf buffers.
+        self.leaves.clear();
     }
 }
 
@@ -352,38 +350,32 @@ fn resource(c: &Command) -> bool {
     )
 }
 
-unsafe fn array<T>(count: usize) -> Option<Box<[MaybeUninit<T>]>> {
-    let layout = Layout::array::<MaybeUninit<T>>(count).ok()?;
-    let data = if layout.size() == 0 {
-        NonNull::dangling()
-    } else {
-        NonNull::new(alloc::alloc::alloc(layout).cast())?
-    };
-    Some(Box::from_raw(ptr::slice_from_raw_parts_mut(
-        data.as_ptr(),
-        count,
-    )))
+fn reserved<T>(count: usize) -> Option<Vec<T>> {
+    let mut buffer = Vec::new();
+    buffer.try_reserve_exact(count).ok()?;
+    Some(buffer)
+}
+
+fn array<T>(count: usize) -> Option<Box<[MaybeUninit<T>]>> {
+    let mut buffer = reserved(count)?;
+    buffer.resize_with(count, MaybeUninit::uninit);
+    Some(buffer.into_boxed_slice())
 }
 
 impl Commands {
     /// Copy the commands. The caller then gives one leaf for each command of `next`.
     /// Text of a scene arena is refused.
     #[inline(never)]
-    pub(in crate::app) unsafe fn copy(
-        commands: &[Command],
-        sample: Option<HeaderSample>,
-    ) -> Option<Self> {
+    pub(in crate::app) fn copy(commands: &[Command], sample: Option<HeaderSample>) -> Option<Self> {
         if commands.iter().any(|c| c.kind == Kind::Text as u8) {
             return None;
         }
-        let mut copy = array::<Command>(commands.len())?;
-        ptr::copy_nonoverlapping(commands.as_ptr(), copy.as_mut_ptr().cast(), commands.len());
-        let copy = Box::from_raw(Box::into_raw(copy) as *mut [Command]);
+        let mut copy = reserved(commands.len())?;
+        copy.extend_from_slice(commands);
         let count = commands.iter().filter(|c| resource(c)).count();
         Some(Self {
-            commands: copy,
-            leaves: array(count)?,
-            filled: 0,
+            commands: copy.into_boxed_slice(),
+            leaves: reserved(count)?,
             sample: Cell::new(sample),
         })
     }
@@ -393,22 +385,23 @@ impl Commands {
         self.commands
             .iter()
             .filter(|c| resource(c))
-            .nth(self.filled)
+            .nth(self.leaves.len())
     }
 
     /// Own the leaf of `next`. Texts in flash are not copied.
     #[inline(never)]
     pub(in crate::app) unsafe fn push(&mut self, mut leaf: Leaf) -> Option<()> {
-        let index = self.filled;
+        let index = self.leaves.len();
         let command = self
             .commands
             .iter_mut()
             .filter(|c| resource(c))
             .nth(index)?;
         let text = own(&mut leaf)?;
-        self.leaves[index].write(Owned { leaf, _text: text });
-        self.filled += 1;
-        command.resource = self.filled as u32;
+        // Finding the nth resource proves there is room in the original reservation.
+        // Only the handle changes, never the command kind.
+        self.leaves.push(Owned { leaf, _text: text });
+        command.resource = self.leaves.len() as u32;
         Some(())
     }
 
@@ -561,7 +554,7 @@ unsafe fn own(leaf: &mut Leaf) -> Option<Option<Box<[u8]>>> {
 #[no_mangle]
 unsafe extern "C" fn xp_list_copy_valid(raw: Raw, handle: u32, generation: u32) -> bool {
     let copy = &*raw.cast::<Commands>();
-    generation == 1 && (1..=copy.filled).contains(&(handle as usize))
+    generation == 1 && (1..=copy.leaves.len()).contains(&(handle as usize))
 }
 #[no_mangle]
 unsafe extern "C" fn xp_list_copy_leaf(
@@ -573,18 +566,11 @@ unsafe extern "C" fn xp_list_copy_leaf(
     _: usize,
 ) -> bool {
     let copy = &*raw.cast::<Commands>();
-    let Some(owned) = copy.leaves[..copy.filled].get((command.resource as usize).wrapping_sub(1))
-    else {
+    let Some(owned) = copy.leaves.get((command.resource as usize).wrapping_sub(1)) else {
         return false;
     };
     let mut sample = copy.sample.get();
-    let drawn = leaves::draw(
-        plan,
-        command,
-        clip,
-        &owned.assume_init_ref().leaf,
-        &mut sample,
-    );
+    let drawn = leaves::draw(plan, command, clip, &owned.leaf, &mut sample);
     copy.sample.set(sample);
     drawn
 }

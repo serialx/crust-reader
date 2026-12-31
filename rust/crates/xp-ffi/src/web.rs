@@ -318,12 +318,12 @@ impl Request<'_> {
         // SAFETY: the live response records the count without reading any data.
         unsafe { (self.services.length)(self.ctx, n) }
     }
+    fn watchdog(&self) {
+        unsafe { (self.services.watchdog)(self.ctx) }
+    }
     fn yield_task(&self) {
         // SAFETY: the request remains live while the service yields the task.
         unsafe { (self.services.yield_task)(self.ctx) }
-    }
-    fn watchdog(&self) {
-        unsafe { (self.services.watchdog)(self.ctx) }
     }
     #[inline(never)]
     fn chunk(&self, bytes: &[u8]) {

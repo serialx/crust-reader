@@ -184,26 +184,28 @@ impl Status {
                 .buffer
                 .write_bytes(background, self.target.glyphs.buffer_len as usize);
             paint(&mut self.target);
-            // The logical bytes start after the native mask. The optional black
-            // mask is a separate allocation. Borrow both only after paint returns.
-            let (_, stride, first, end) = self.region();
-            let len = stride * (end - first);
-            dst.write_bytes(background, len);
-            let native = slice::from_raw_parts_mut(dst, len);
-            let t = &self.target.glyphs;
-            let logical = slice::from_raw_parts(t.buffer, t.buffer_len as usize);
-            self.pack(native, logical, black);
+            // SAFETY: the logical paint buffer follows the native mask. The
+            // optional black mask has its own allocation. Paint has returned.
+            self.pack(dst, black);
         }
     }
 
+    /// # Safety
+    /// The painted bytes must be initialized. The destination must be a
+    /// disjoint, writable mask covering the native region for this pass.
     #[optimize(speed)]
-    fn pack(&self, native: &mut [u8], logical: &[u8], black: bool) {
+    unsafe fn pack(&self, dst: *mut u8, black: bool) {
         let panel_geometry = crate::app::epub::band_geometry::BandGeometry::current();
         let t = &self.target.glyphs;
+        let logical = slice::from_raw_parts(t.buffer, t.buffer_len as usize);
         let logical_stride = t.stride as usize;
         let top = t.origin_y as usize;
         let orientation = self.orientation;
-        let (left, row_bytes, first, _) = self.region();
+        let (left, row_bytes, first, end) = self.region();
+        let len = row_bytes * (end - first);
+        // The allocation can be fresh. Initialize it before borrowing bytes.
+        dst.write_bytes(if black { 0 } else { 255 }, len);
+        let native = slice::from_raw_parts_mut(dst, len);
         for (index, &byte) in logical.iter().enumerate() {
             let bits = if black { byte } else { !byte };
             if bits == 0 {

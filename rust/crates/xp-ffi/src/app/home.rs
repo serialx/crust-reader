@@ -1227,7 +1227,7 @@ mod tests {
                         clean,
                     );
                 }
-                let actual = unsafe { storage.assume_init() };
+                let mut actual = unsafe { storage.assume_init() };
                 assert!(core::ptr::eq(actual.services, expected.services));
                 assert!(core::ptr::eq(actual.runtime, expected.runtime));
                 assert_eq!(
@@ -1236,8 +1236,8 @@ mod tests {
                 );
                 assert_eq!(actual.initial_menu, expected.initial_menu);
                 assert_eq!(actual.clean_initial, expected.clean_initial);
-                assert!(unsafe { &*actual.identities.get() }.is_empty());
-                let frame = unsafe { &*actual.render.get() };
+                assert!(actual.identities.get_mut().is_empty());
+                let frame = actual.render.get_mut();
                 assert!(frame.commands.is_empty());
                 let paint = &frame.paint;
                 assert!(paint.covers.is_empty());
@@ -1617,7 +1617,7 @@ mod backup_lifetime_tests {
             UPDATED.store(false, Relaxed);
             RECENT_CLEARED.store(false, Relaxed);
             CLOSE_COUNT.store(0, Relaxed);
-            let home = Home::new(services, runtime, update, 0, false);
+            let mut home = Home::new(services, runtime, update, 0, false);
             let identities = [Identity {
                 path: Text::copy(if mode == 2 {
                     b"/book.xtc"
@@ -1628,18 +1628,16 @@ mod backup_lifetime_tests {
                 title: Text::default(),
                 author: Text::default(),
             }];
-            unsafe {
-                *home.render.get() = Frame {
-                    commands: Vec::new(),
-                    paint: PaintState {
-                        covers: vec![Text::copy(b"cover").unwrap()],
-                        buffer: Buffer::allocate(services, abi::MEMORY_DEFAULT, 14694),
-                        buffer_stored: true,
-                        cover_rendered: true,
-                        ..PaintState::default()
-                    },
-                };
-            }
+            *home.render.get_mut() = Frame {
+                commands: Vec::new(),
+                paint: PaintState {
+                    covers: vec![Text::copy(b"cover").unwrap()],
+                    buffer: Buffer::allocate(services, abi::MEMORY_DEFAULT, 14694),
+                    buffer_stored: true,
+                    cover_rendered: true,
+                    ..PaintState::default()
+                },
+            };
             let thumbnail = || Text::copy(b"cover.bmp").unwrap();
             let rect = Rect {
                 w: 8,
@@ -1651,7 +1649,7 @@ mod backup_lifetime_tests {
                 height: 8,
                 status: 2,
             };
-            let masks = &mut unsafe { &mut *home.render.get() }.paint.masks;
+            let masks = &mut home.render.get_mut().paint.masks;
             masks.prepare(rect, 0, 0);
             masks.identify(0, thumbnail(), info);
             masks.reserve(
@@ -1666,7 +1664,7 @@ mod backup_lifetime_tests {
             home.load_covers(&identities);
             assert_eq!(CLOSE_COUNT.load(Relaxed), u8::from(mode >= 2));
             assert_eq!(ATTEMPTS.load(Relaxed), [0, 0, 0, 1, 1, 2, 2][mode as usize]);
-            let frame = unsafe { &*home.render.get() };
+            let frame = home.render.get_mut();
             let generated = mode >= 3;
             assert_eq!(frame.paint.masks.get(0, rect, rect).is_none(), generated);
             assert_eq!(frame.paint.masks.info(0, &thumbnail()).is_none(), generated);

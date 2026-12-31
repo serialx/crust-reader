@@ -107,6 +107,12 @@ rust/crates/crust-sim/native/include/freertos/	stack_routes	repair 4495c5416
 rust/crates/crust-sim/native/include/miniz.h	stack_routes	repair 4495c5416
 rust/crates/crust-sim/native/include/sdkconfig.h	stack_routes	repair 4495c5416
 rust/crates/crust-sim/src/main.rs	stack_routes	repair 4495c5416
+rust/crates/crust-sim/files_run.py	reader_inputs	FP79 Files inputs and X3 bindings
+rust/crates/crust-sim/native/file_checks.h	reader_inputs	FP79 Files inputs and X3 bindings
+test/files1/reader_inputs.cpp	reader_inputs	FP79 Files inputs and X3 bindings
+rust/crates/crust-sim/native/	shipping_x3_boot	FP79 Files inputs and X3 bindings
+rust/crates/crust-sim/kit.py	shipping_x3_boot	FP79 Files inputs and X3 bindings
+rust/crates/crust-sim/run.py	shipping_x3_boot	FP79 Files inputs and X3 bindings
 rust/crates/xp-core/	folder:test/i18n_oracle	9440ef4c6, c00500522
 rust/crates/xp-core/	folder:test/ui_catalog	repair a4e53ca97
 rust/crates/xp-core/src/assets/	folder:test/dlg_legacy	83eae3a58, dd4f861fb

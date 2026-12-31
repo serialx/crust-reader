@@ -6,6 +6,7 @@
 
 #include "SettingsBoard.cpp"
 #include "boot.h"
+#include "file_checks.h"
 
 HalStorage HalStorage::instance;
 HalStorage::HalStorage() = default;
@@ -37,10 +38,17 @@ bool HalFile::seek64(uint64_t pos) {
 }
 bool HalFile::seek(size_t pos) { return seekSet(pos); }
 int HalFile::read(void* buf, size_t count) {
-  return xp_native_sd_file_read(&impl->slot, static_cast<uint8_t*>(buf), count);
+  const auto start = position();
+  const auto result = xp_native_sd_file_read(&impl->slot, static_cast<uint8_t*>(buf), count);
+  checkRead(fileSize64(), start, count, result);
+  return result;
 }
 void HalFile::flush() { cardFlush(&impl->slot); }
-bool HalFile::seekSet(size_t offset) { return cardSeek(&impl->slot, offset); }
+bool HalFile::seekSet(size_t offset) {
+  if (!cardSeek(&impl->slot, offset)) return false;
+  checkSeek(offset, position());
+  return true;
+}
 size_t HalFile::size() {
   call("HalFile::size");
   return static_cast<uint32_t>(fileSize64());

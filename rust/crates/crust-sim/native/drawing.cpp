@@ -10,6 +10,7 @@
 #include "activities/RustAppResources.h"
 #include "activities/reader/RustEpubResources.h"
 #include "boot.h"
+#include "file_checks.h"
 
 // Reader entry can be the first use of the function-local shaping mutex.
 // Construct it before main.cpp's font registry so it survives registry teardown.
@@ -278,7 +279,7 @@ extern "C" XpUiRect xp_reader_rect(bool header) {
   call(__func__);
   const auto rect = kit_xp_reader_rect(header);
   const auto safe = UITheme::getInstance().getScreenSafeArea(renderer, true, false);
-  check(rect.x == safe.x && rect.y == safe.y && rect.w == safe.width && rect.h == safe.height, "XTC safe rectangle");
+  checkRectangle(rect, safe);
   return rect;
 }
 

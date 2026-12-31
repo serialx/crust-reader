@@ -2,7 +2,7 @@
 //! Borrowed mirrors of EpdFontData.h; layout checked on host and C3.
 
 #[repr(C)]
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Default)]
 pub struct Glyph {
     pub width: u8,
     pub height: u8,
@@ -59,7 +59,7 @@ pub struct Ligature {
 }
 
 #[repr(C)]
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Default)]
 pub struct FontData {
     pub bitmap: *const u8,
     pub glyph: *const Glyph,

@@ -500,9 +500,11 @@ mod tests {
                 last,
                 offset,
             });
-        let mut data: FontData = unsafe { mem::MaybeUninit::zeroed().assume_init() };
-        data.intervals = intervals.as_ptr();
-        data.interval_count = 2;
+        let data = FontData {
+            intervals: intervals.as_ptr(),
+            interval_count: 2,
+            ..FontData::default()
+        };
         let font = unsafe { Font::new(&data) };
         has_fallback_script(|cp| font.has_codepoint(cp) == Some(true))
     }

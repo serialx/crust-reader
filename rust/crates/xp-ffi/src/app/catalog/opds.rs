@@ -121,7 +121,8 @@ impl Page {
 }
 
 fn file_name(text: &Text) -> &CStr {
-    text.card_name()
+    // SAFETY: Text::wire lends a terminated string even for empty text.
+    unsafe { CStr::from_ptr(text.wire().data.cast()) }
 }
 
 fn c(text: &Text) -> *const c_char {
@@ -315,7 +316,8 @@ pub(in crate::app) fn create(index: u32) -> Option<Owner> {
 
 /// The browser for one copied server, before its visit starts.
 fn new_screen(account: Account) -> Option<(Opds, Page)> {
-    let mut account = crate::app::stable_owner::initialized(|| account)?;
+    let mut account =
+        unsafe { crate::app::stable_owner::allocate(|p: *mut Account| p.write(account)) }?;
     let name = Text::copy(account.name.bytes()).ok()?;
     account.set_key()?;
     let screen = Opds {

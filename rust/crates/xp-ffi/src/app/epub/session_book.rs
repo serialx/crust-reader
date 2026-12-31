@@ -411,6 +411,18 @@ pub(super) unsafe fn path_text<'a>(raw: *mut c_void) -> &'a Text {
     }
 }
 
+// A real book can be queried directly while its owner lends it. The raw
+// session queries below also accept legacy handles, which have a different ABI.
+pub(super) fn reader_spine_count(book: &ReaderBook) -> i32 {
+    // SAFETY: This is a live ReaderBook. The query only reads its cached count.
+    unsafe { queries::spine_count(NonNull::from(book).cast().as_ptr()) }
+}
+
+pub(super) fn reader_size(book: &ReaderBook) -> u32 {
+    // SAFETY: The query reads the cached count and total through a shared borrow.
+    unsafe { queries::size(NonNull::from(book).cast().as_ptr()) }
+}
+
 macro_rules! query {
     ($name:ident, $legacy:ident, ($($arg:ident: $type:ty),*) -> $result:ty) => {
         query!($name, $legacy, ($($arg: $type),*) -> $result, core::convert::identity);

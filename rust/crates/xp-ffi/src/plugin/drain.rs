@@ -133,6 +133,7 @@ fn drain_all(display: bool, mut lines: usize, max: usize, limit: u32) {
     });
 }
 
+#[cfg(not(crust_shipping))]
 unsafe fn variant(files: &Files, value: Value<'_>, out: Context) {
     if let Some(number) = value.integer() {
         (files.number)(out, number);
@@ -141,9 +142,12 @@ unsafe fn variant(files: &Files, value: Value<'_>, out: Context) {
     }
 }
 
+#[cfg(not(crust_shipping))]
 type Fields = unsafe extern "C" fn(Context, bool, usize) -> Context;
+#[cfg(not(crust_shipping))]
 type Field = unsafe extern "C" fn(Context, bool) -> Context;
 
+#[cfg(not(crust_shipping))]
 unsafe fn read_fields(
     input: &Inputs,
     ctx: Context,
@@ -186,6 +190,7 @@ pub struct Transport {
     close: unsafe extern "C" fn(Context, *const Response),
     token_path: Span,
 }
+#[cfg(not(crust_shipping))]
 unsafe fn send(ops: &Transport, mint: bool, files: &Files, minted: Context) -> i32 {
     let mut token = MaybeUninit::uninit();
     let mut status = exchange_request(
@@ -205,6 +210,7 @@ unsafe fn send(ops: &Transport, mint: bool, files: &Files, minted: Context) -> i
     status
 }
 
+#[cfg(not(crust_shipping))]
 #[repr(C)]
 pub struct CatalogAuth {
     ctx: Context,
@@ -218,6 +224,7 @@ pub struct CatalogAuth {
     adopt: unsafe extern "C" fn(Context),
 }
 
+#[cfg(not(crust_shipping))]
 impl CatalogAuth {
     unsafe fn config(&self, input: &Inputs) {
         (self.clear)(self.ctx, false);
@@ -268,6 +275,7 @@ pub unsafe extern "C" fn xp_plugin_catalog_credentials(
 ///
 /// # Safety
 /// As xp_plugin_catalog_credentials.
+#[cfg(not(crust_shipping))]
 pub(crate) unsafe fn catalog_credentials(
     input: &Inputs,
     auth: &CatalogAuth,
@@ -310,6 +318,10 @@ pub(crate) unsafe fn catalog_credentials(
 #[cfg(all(test, feature = "app-test"))]
 #[path = "catalog_fixture.rs"]
 pub(crate) mod catalog_fixture;
+
+#[cfg(not(feature = "app-test"))]
+#[path = "catalog/device.rs"]
+pub mod device;
 
 #[cfg(any(all(test, feature = "app-test"), not(feature = "app-test")))]
 #[path = "catalog/mod.rs"]

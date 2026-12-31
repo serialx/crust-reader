@@ -654,6 +654,7 @@ pub struct Files {
 }
 impl Files {
     // SAFETY: The caller owns the native output. The callback copies each chunk immediately.
+    #[cfg(not(crust_shipping))]
     unsafe fn append_text(&self, out: *mut c_void, value: Value<'_>) {
         let _ = value.cstring(|bytes| (self.append)(out, bytes.as_ptr(), bytes.len()));
     }
@@ -680,6 +681,7 @@ impl Files {
     }
 }
 
+#[cfg(not(crust_shipping))]
 #[repr(C)]
 pub struct Inputs {
     files: *const Files,
@@ -690,11 +692,13 @@ pub struct Inputs {
     token: *mut c_void,
 }
 
+#[cfg(not(crust_shipping))]
 type ReadToken = unsafe extern "C" fn(*const c_void, *mut c_void) -> Span;
 
 /// # Safety
 /// Inputs borrow disjoint native strings. The output starts empty and append
 /// copies the resolved value before release invalidates the document.
+#[cfg(not(crust_shipping))]
 unsafe fn load_token(input: &Inputs, read: ReadToken) -> bool {
     let f = &*input.files;
     if !f.allowed(input.buffer, input.token_file, true) {

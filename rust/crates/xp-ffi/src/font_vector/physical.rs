@@ -1,5 +1,11 @@
 //! Pinned SDK FreeType storage; leaves borrow sources and never call Rust.
-use core::{cell::UnsafeCell, ffi::c_void, marker::PhantomPinned, mem::MaybeUninit, pin::Pin};
+use core::{
+    cell::{Cell, UnsafeCell},
+    ffi::c_void,
+    marker::PhantomPinned,
+    mem::MaybeUninit,
+    pin::Pin,
+};
 use xp_core::font::vector_owned::*;
 #[repr(C)]
 pub struct SourceView {
@@ -68,7 +74,7 @@ extern "C" {
 // stream-context pointer, and all access goes through the physical leaves.
 pub(super) struct Native {
     slot: UnsafeCell<FtSlot>,
-    live: bool,
+    live: Cell<bool>,
     _pin: PhantomPinned,
 }
 impl Default for Native {
@@ -78,13 +84,13 @@ impl Default for Native {
                 words: [MaybeUninit::uninit(); 40],
             }),
             _pin: PhantomPinned,
-            live: false,
+            live: Cell::new(false),
         }
     }
 }
 impl Drop for Native {
     fn drop(&mut self) {
-        if self.live {
+        if self.live.get() {
             unsafe { xp_native_ft_close(self.slot.get()) }
         }
     }
@@ -92,9 +98,9 @@ impl Drop for Native {
 unsafe impl Rasterizer for Native {
     unsafe fn open(self: Pin<&mut Self>, source: Source<'_>, config: Config) -> bool {
         let this = self.get_unchecked_mut();
-        if this.live {
+        if this.live.get() {
             xp_native_ft_close(this.slot.get());
-            this.live = false;
+            this.live.set(false);
         }
         let source = match source {
             Source::Missing => return false,
@@ -113,7 +119,7 @@ unsafe impl Rasterizer for Native {
                 size,
             },
         };
-        this.live = xp_native_ft_open(
+        this.live.set(xp_native_ft_open(
             this.slot.get(),
             &source,
             &FtConfig {
@@ -125,29 +131,29 @@ unsafe impl Rasterizer for Native {
                 gpos_budget: GPOS_BUDGET,
                 gsub_budget: config.gsub_budget,
             },
-        );
-        this.live
+        ));
+        this.live.get()
     }
     fn close(self: Pin<&mut Self>) {
-        let this = unsafe { self.get_unchecked_mut() };
-        if this.live {
+        let this = self.into_ref();
+        if this.live.get() {
             unsafe { xp_native_ft_close(this.slot.get()) };
-            this.live = false;
+            this.live.set(false);
         }
     }
     fn failed(&self) -> bool {
-        self.live && unsafe { xp_native_ft_failed(self.slot.get()) }
+        self.live.get() && unsafe { xp_native_ft_failed(self.slot.get()) }
     }
     fn glyph_id(self: Pin<&mut Self>, cp: u32) -> u32 {
-        let this = unsafe { self.get_unchecked_mut() };
-        if this.live {
+        let this = self.into_ref();
+        if this.live.get() {
             unsafe { xp_native_ft_glyph_id(this.slot.get(), cp) }
         } else {
             0
         }
     }
     fn raster(self: Pin<&mut Self>, gid: u32, size: u32) -> Raster<'_> {
-        let this = unsafe { self.get_unchecked_mut() };
+        let this = self.into_ref();
         let mut r = FtRaster::default();
         unsafe { xp_native_ft_raster(this.slot.get(), gid, size, &mut r) };
         Raster {
@@ -173,9 +179,9 @@ unsafe impl Rasterizer for Native {
         unsafe { xp_native_ft_kern(self.get_unchecked_mut().slot.get(), l, r, s) }
     }
     fn line_metrics(self: Pin<&mut Self>, s: u32, p: u16) -> (i32, i32) {
-        let this = unsafe { self.get_unchecked_mut() };
+        let this = self.into_ref();
         let (mut a, mut h) = (0, 0);
-        if this.live {
+        if this.live.get() {
             unsafe { xp_native_ft_line_metrics(this.slot.get(), s, p, &mut a, &mut h) }
         };
         ((a + 32) >> 6, (h + 32) >> 6)

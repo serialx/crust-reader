@@ -35,7 +35,7 @@ def reader():
         span(epub, 'XpAppText text(const std::string&', 'std::string owned('),
         table,
         span(select, 'extern "C" bool xp_selection_buttons('),
-        span(files, 'struct FileArea {', 'const XpFilesPhysical XP_FILES_PHYSICAL'),
+        span(files, 'struct FileArea {', 'extern "C" void xp_browser_popup_init('),
         span((ACT / 'boot_sleep/StartupResources.cpp').read_text(), 'struct ReaderView {',
              'extern "C" const char* xp_boot_panic'),
         definition((ROOT / 'src/components/UIThemeTokens.cpp').read_text(),
@@ -58,10 +58,9 @@ def reader():
     parts.append(function('contactLeaf', native_leaf(epub, 'popup_input')))
     parts.append((ROOT / 'test/native_freeze/reader/Edges.inc').read_text())
     parts.append(function('popup_input', 'inputLeaf'))
-    for name, signature in [('createFilePopup', 'OptionPopup* widget) { new'),
-                            ('destroyFilePopup', 'OptionPopup* widget) { std::destroy_at'),
-                            ('showFilePopup', 'OptionPopup* widget, const char* subject')]:
-        parts.append(function(name, definition(files, '[](' + signature)))
+    for name, op in [('createFilePopup', 'init'), ('destroyFilePopup', 'destroy'), ('showFilePopup', 'show')]:
+        symbol = 'xp_browser_popup_' + op
+        parts.append(definition(files, 'extern "C" void ' + symbol + '(').replace(symbol, name))
     library = (ACT / 'library/LibraryPhysical.cpp').read_text()
     settings = ACT / 'settings'
     storage = (settings / 'TextSettingsStorage.cpp').read_text()

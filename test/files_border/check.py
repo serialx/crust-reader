@@ -13,7 +13,7 @@ CONFIG = dict(
                "rust/crates/crust-app/src/files", "rust/crates/crust-files/src/"),
     },
     callers={"Files", "Viewer", "Library", "Home", "recorded lists", "reader", "Home tests"},
-    kernel_count=14,
+    kernel_count=16,
     ceilings={
         SESSION: (68, 0, 1, 21, 24, 173, 40),
         "broad": (68, 0, 1, 21, 24, 173, 40),

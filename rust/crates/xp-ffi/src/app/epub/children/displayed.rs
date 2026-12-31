@@ -204,11 +204,12 @@ impl Labels {
         if label.is_null() {
             return None;
         }
-        let bits = if self.kind == FILES {
-            files::icon_bits(label, size)
+        let id = if self.kind == FILES {
+            crate::app::file_icon(CStr::from_ptr(label.cast()).to_bytes())
         } else {
-            files::numbered_icon(*label, size)
+            *label
         };
+        let bits = library::browser_widget::numbered_icon(id, size);
         Some(icon((bits, size)))
     }
 

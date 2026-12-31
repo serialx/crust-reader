@@ -9,24 +9,11 @@ struct XpFilesGesture {
   bool touch, held, contact;
 };
 
-struct XpFilesPhysical {
-  void (*init)(OptionPopup*);
-  void (*destroy)(OptionPopup*);
-  void (*show)(OptionPopup*, const char*, const char* const*, int, int*);
-  XpFilesGesture (*gesture)();
+extern "C" void xp_browser_popup_init(OptionPopup* widget);
+extern "C" void xp_browser_popup_destroy(OptionPopup* widget);
+extern "C" void xp_browser_popup_show(OptionPopup* widget, const char* subject, const char* const* options, int count,
+                                      int* selected);
+extern "C" XpFilesGesture xp_browser_gesture();
 #if !FREEINK_BAND_ONLY || FREEINK_DEVICE_X3
-  const uint8_t* masks[5];
+extern "C" const uint8_t* xp_browser_mask(uint8_t id, uint16_t size);
 #endif
-#if FREEINK_DEVICE_X3
-  const uint8_t* masks32[5];
-#endif
-};
-
-static_assert(offsetof(XpFilesPhysical, gesture) == 3 * sizeof(uintptr_t));
-#if !FREEINK_BAND_ONLY || FREEINK_DEVICE_X3
-static_assert(offsetof(XpFilesPhysical, masks) == 4 * sizeof(uintptr_t));
-#endif
-#if FREEINK_DEVICE_X3
-static_assert(offsetof(XpFilesPhysical, masks32) == 9 * sizeof(uintptr_t));
-#endif
-extern "C" const XpFilesPhysical XP_FILES_PHYSICAL;

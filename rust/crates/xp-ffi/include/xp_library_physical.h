@@ -1,6 +1,10 @@
 #pragma once
-#include "xp_files_physical.h"
+#include "xp_app.h"
+#include "xp_ui_home.h"
 #include "xp_library_list.h"
+
+class OptionPopup;
+
 struct XpLibraryHeader {
   XpUiReaderControl headerControls[3];
   uint8_t headerCount;

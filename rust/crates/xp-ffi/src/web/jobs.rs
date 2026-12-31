@@ -153,6 +153,8 @@ impl JobRequest<'_> {
         root
     }
 
+    // Keep the submission buffers off the claim, completion and status stacks.
+    #[inline(never)]
     fn submit<'a>(&self, body: Option<&[u8]>, allocate: impl FnOnce() -> Option<&'a mut Queue>) {
         let Some(root) = self.document(body) else {
             return;

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Compare completed audits of the same kind. See README.md for the reporting line."""
 import argparse
-from collections import Counter
+from collections import Counter, defaultdict
 import csv
 import json
 from pathlib import Path
@@ -72,7 +72,8 @@ def default(folder, common):
     digest = load(folder / "summary.json")["elf"]
     # Drop the charged chains before reading the next audit. Keep the same
     # replay occurrence numbers on both sides even when a call was inlined.
-    rows = {k: v[:2] for k, v in owned_routes.read(folder, digest, common).rows.items()}
+    bounds = owned_routes.read(folder, digest, common)
+    rows = {k: v[:2] for k, v in bounds.rows.items()}
     selected = load(folder / owned_routes.WORK / "selected-production-chains.json")["routes"]
     peaks = {}
     for task in ("loop", "render"):
@@ -80,7 +81,7 @@ def default(folder, common):
         for mode in ("stack", "resident"):
             prefix = f"{mode}/maximum/{task}/"
             peaks[mode + "/" + task] = max(value for k, (value, _) in rows.items() if k.startswith(prefix))
-    return rows, peaks
+    return (rows, peaks), bounds.site_details
 
 
 def family(key):
@@ -103,7 +104,32 @@ def read_exceptions(path):
     return reasons
 
 
-def compare(before, after, spare, removed, accepted):
+def report_sites(side, keys, rows, details, spare, explanations):
+    """Group diagnostics by raw row, keeping both modes and every target check."""
+    groups = defaultdict(lambda: defaultdict(list))
+    for key in keys:
+        parts = key.split("/", 5)
+        site = "/".join(parts[:5])
+        if site in details:
+            groups[details[site]][parts[0]].append(key)
+
+    reported = set()
+    for (index, task, pc, prefix), modes in sorted(groups.items()):
+        print(f"{side} only: {task} row {index}, PC {pc or '-'}, prefix ends: {' -> '.join(prefix) or '-'}")
+        for mode, targets in sorted(modes.items()):
+            reported.update(targets)
+            largest = max(rows[key][0] for key in targets)
+            if side == "before":
+                count = sum(not explanations[key] for key in targets)
+                note = f"{count} unexplained"
+            else:
+                tight = [key.split("/", 5)[5] for key in targets if rows[key][1] - rows[key][0] < spare]
+                note = f"below {spare} B: {', '.join(sorted(tight)) or '-'}"
+            print(f"  {mode}: {len(targets)} targets, largest bound {largest} B, {note}")
+    return reported
+
+
+def compare(before, after, spare, removed, accepted, sites=None):
     old, peaks = before
     new, current = after
     lost = old.keys() - new.keys()
@@ -116,13 +142,15 @@ def compare(before, after, spare, removed, accepted):
         for group, count in sorted(Counter(map(family, keys)).items()):
             print(f"{label} family {group}: {count}")
 
-    failed = False
-    for key in sorted(lost):
-        # Exact path components only. Do not let a substring excuse another function.
-        matches = removed.intersection(key.split("/"))
-        print("removed", key, ", ".join(sorted(matches)) or "unexplained", sep="\t")
-        if not matches:
-            failed = True
+    # Match exact components for every lost key, even in a grouped report.
+    explanations = {key: removed.intersection(key.split("/")) for key in lost}
+    lost_sites = added_sites = set()
+    if sites is not None:
+        lost_sites = report_sites("before", lost, old, sites[0], spare, explanations)
+        added_sites = report_sites("after", added, new, sites[1], spare, None)
+    failed = not all(explanations.values())
+    for key in sorted(lost - lost_sites):
+        print("removed", key, ", ".join(sorted(explanations[key])) or "unexplained", sep="\t")
 
     changed = sorted(key for key in both if old[key] != new[key])
     deltas = Counter(new[k][0] - old[k][0] for k in changed if old[k][0] != new[k][0])
@@ -134,7 +162,7 @@ def compare(before, after, spare, removed, accepted):
         print("ceiling", key, old[key][1], new[key][1], sep="\t")
     tight = [sum(limit - bound < spare for bound, limit in rows.values()) for rows in (old, new)]
     print(f"below {spare} B: {tight[0]} -> {tight[1]}")
-    for key in sorted(added):
+    for key in sorted(added - added_sites):
         value, limit = new[key]
         if limit - value < spare:
             print("new below", key, value, limit, limit - value, sep="\t")
@@ -176,12 +204,15 @@ def main():
         if mode != kind(args.after) or mode not in ("default", "release", "compare"):
             raise ValueError("Expected two audits of the same kind")
         folders = args.before, args.after
+        sites = None
         if mode == "default":
             common = owned_routes.stable_prefixes(folders)
-            before, after = (default(folder, common) for folder in folders)
+            before, left = default(args.before, common)
+            after, right = default(args.after, common)
+            sites = left, right
         else:
             before, after = map(release if mode == "release" else comparison, folders)
-        return compare(before, after, args.spare, removed, accepted)
+        return compare(before, after, args.spare, removed, accepted, sites)
     except (KeyError, TypeError, OSError, ValueError) as error:
         parser.error(str(error))
 

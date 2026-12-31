@@ -48,12 +48,26 @@ release gates give the gate output directories containing
 python3 test/stack_routes/compare_audits.py BEFORE AFTER --spare 256
 ```
 
-The command compares default bounds by stable replay prefix, physical
-release bounds by task and key, and comparison bounds by ordinary route,
-screen, theme guard and sleep continuation. Individual frame sizes are
-not route bounds. It reports the task maxima, the number of bounds that moved
-by each delta and the keys below the reporting line on either side that
-changed. Spare is ceiling minus bound in bytes.
+For default audits, a replay site key is
+`mode/site/task/group/occurrence/target`. The opaque group digest covers
+the prefix names that occur equally often in both audits, in call order,
+the dispatch kind and mode from the linked site (absent for synthetic
+rows), and the sorted target names. A prefix with no surviving names
+stays distinct from an empty full prefix. The occurrence counts from one
+within each group and task, in audit order. The full chain still sets
+the bound. A shifted address or row number does not change the key.
+
+For a row on only one side the report groups its targets by mode under
+the zero-based row number, task, PC and last three full prefix names.
+It gives the largest bound and counts unexplained removals. A change to
+the target set makes the old and new rows separate groups. Every lost
+target still needs an explanation.
+
+Release audits compare physical bounds by task and key. Comparison audits
+use ordinary routes, screens, theme guards and sleep continuations.
+The report gives the task maxima, the number of bounds that moved by
+each delta and the changed keys below the reporting line on either side.
+Each bound covers the whole route. Spare is ceiling minus bound in bytes.
 
 The 256 B line controls reporting. The audit alone judges stack limits
 and ceilings. A changed bound that was already below the

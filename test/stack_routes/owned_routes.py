@@ -45,10 +45,25 @@ def stable_prefixes(outputs):
     return {key for key in left if left[key] == right[key]}
 
 
+def replay_sites(routes, mode, common, dispatches):
+    """Number only repeated dispatches within a task, never unrelated targets."""
+    counts = Counter()
+    for index, row in enumerate(routes):
+        task = row["task"]
+        prefix = row["prefix"]
+        # Distinguish an absent prefix from one with no surviving names.
+        stable = [name for name in prefix if name in common] if prefix else None
+        identity = (stable, dispatches.get(row["pc"]), sorted(row["targets"]))
+        group = sha256(json.dumps(identity).encode()).hexdigest()[:24]
+        counts[task, group] += 1
+        yield index, row, f"{mode}/site/{task}/{group}/{counts[task, group]}"
+
+
 class Bounds:
     def __init__(self):
         self.rows = {}
         self.sites = {}
+        self.site_details = {}
 
     def add(self, key, total, limit, chain):
         """Do not let one equal winner conceal another owner's frame."""
@@ -58,21 +73,16 @@ class Bounds:
         elif total == old[0] and chain not in old[2]:
             old[2].append(chain)
 
-    def replays(self, data, mode, limits, restored, extend, common):
-        counts = Counter()
+    def replays(self, data, mode, limits, restored, extend, common, dispatches=None):
         joins = {}
         for key, match in data["matched"].items():
             for index in match.get("ties", [match["replay"]]):
                 joins.setdefault(index, []).append(key)
-        for index, row in enumerate(data["routes"]):
+        for index, row, site in replay_sites(data["routes"], mode, common, dispatches or {}):
             task = row["task"]
             prefix = row["prefix"]
-            # The same dispatch can occur at several sites. PCs and row
-            # indexes move between images. Number sites within that prefix.
-            group = sha256("\0".join(name for name in prefix if name in common).encode()).hexdigest()[:24]
-            counts[task, group] += 1
-            site = f"{group}/{counts[task, group]}"
-            self.sites[mode + "/site/" + task + "/" + site] = index
+            self.sites[site] = index
+            self.site_details[site] = index, task, row["pc"], tuple(prefix[-3:])
             for target, value in row["targets"].items():
                 tail = data["tails"][value["tail"]]
                 chain = extend(charged(prefix + tail["chain"], restored), "returning", tail["extra"])
@@ -82,7 +92,7 @@ class Bounds:
                 if route:
                     limit = (budgets.LOOP if task == "loop" else budgets.RENDER)[route]
                     self.add(f"{mode}/named/{task}/{route}", total, limit, chain)
-                self.add(f"{mode}/site/{task}/{site}/{target}", total, limit, chain)
+                self.add(f"{site}/{target}", total, limit, chain)
                 self.add(f"{mode}/maximum/{task}/{target}", total, limits[task], chain)
                 for key in joins.get(index, ()):
                     label = key.split("/", 1)[1]
@@ -145,9 +155,12 @@ def read(out, digest, common):
 
     stored = load("replay-stack")
     restored = set(map(tuple, stored["restored"]))
+    # Both modes use the same linked sites. Only the stack file lists them.
+    dispatches = {site["pc"]: (site["kind"], site["mode"])
+                  for group in stored["sites"].values() for site in group}
     for mode, limits in (("stack", budgets.ALL), ("resident", budgets.IN_MEMORY)):
         data = stored if mode == "stack" else load("replay-resident")
-        result.replays(data, mode, limits, restored, extend, common)
+        result.replays(data, mode, limits, restored, extend, common, dispatches)
         for key, match in data["matched"].items():
             total, limit, paths = result.rows["screen/" + key]
             require(total == match["before"], f"Unmatched screen {key}")

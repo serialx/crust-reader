@@ -50,19 +50,18 @@ struct Model {
     touch: bool,
 }
 struct Frame {
-    rendered: UnsafeCell<State>,
-    layout: UnsafeCell<Layout>,
-    painted: UnsafeCell<Painted>,
-    next: UnsafeCell<Painted>,
-    // Replay reads the publication in the command tail during a frame loan.
-    commands: UnsafeCell<[Command; 20]>,
+    rendered: State,
+    layout: Layout,
+    painted: Painted,
+    next: Painted,
+    commands: [Command; 20],
 }
 // Entry fills font and words under the parent guard. They stay immutable
 // until destruction. RenderLock serializes frame loans, replay and popup
 // input. A button poll can run during painting, so it uses only the model.
 pub(crate) struct Clip {
     model: ModelCell<Model>,
-    frame: Frame,
+    frame: UnsafeCell<Frame>,
     words: UnsafeCell<Vec<Word>>,
     font: UnsafeCell<i32>,
     popup: NonNull<c_void>,
@@ -199,10 +198,10 @@ impl Clip {
         let hidden = !definition && !self.dictionary();
         let font = self.leaves.settings(resources.font_owner, true).font;
         *self.font.get() = font;
-        let layout = &mut *self.frame.layout.get();
-        self.leaves.sample_selection(layout);
-        layout.lookup_hidden = hidden as u8;
-        layout.line_height = resources.line_height(font) as i16;
+        let frame = &mut *self.frame.get();
+        self.leaves.sample_selection(&mut frame.layout);
+        frame.layout.lookup_hidden = hidden as u8;
+        frame.layout.line_height = resources.line_height(font) as i16;
         let words = &mut *self.words.get();
         let extracted = words::extract(self, resources, font, words);
         if !extracted && definition {
@@ -216,7 +215,7 @@ impl Clip {
                     self.confirmed.get(),
                 );
             }
-            self.model.with(|m| m.touch = layout.touch != 0);
+            self.model.with(|m| m.touch = frame.layout.touch != 0);
             app::request_update();
             return true;
         }
@@ -243,7 +242,7 @@ impl Clip {
         let mut state = State::init(
             words,
             self.args.mode,
-            layout.screen.w.into(),
+            frame.layout.screen.w.into(),
             // A book lookup returns to the cursor so Confirm can start a new range.
             if self.args.mode == SELECTION_LOOKUP {
                 -1
@@ -258,7 +257,7 @@ impl Clip {
             event.tap = 1;
             event.input.touch_x = self.args.x as i16;
             event.input.touch_y = self.args.y as i16;
-            let effect = state.update(words, layout, event);
+            let effect = state.update(words, &frame.layout, event);
             state.ignore_touch = 1;
             if self.apply(resources, &state, words, effect) {
                 return false;
@@ -266,7 +265,7 @@ impl Clip {
         }
         self.model.with(|m| {
             m.state = state;
-            m.touch = layout.touch != 0;
+            m.touch = frame.layout.touch != 0;
         });
         app::request_update();
         true
@@ -427,7 +426,10 @@ impl Clip {
                     ..Default::default()
                 };
                 self.touch(&mut event, state.ignore_touch != 0, state.dragging != 0);
-                (state.update(words, &*self.frame.layout.get(), event), true)
+                (
+                    state.update(words, &(*self.frame.get()).layout, event),
+                    true,
+                )
             } else {
                 let buttons = state.dequeue();
                 if buttons == 0 {
@@ -461,52 +463,56 @@ impl Clip {
         ))]
         {
             super::lookup_bands::forget_options(self.parent_storage(), self.popup.as_ptr());
-            selection_render::xp_selection_forget(self.storage());
+            selection_render::xp_selection_forget(
+                ptr::addr_of!((*self.frame.get()).commands[17]).cast(),
+            );
         }
     }
     pub(in crate::app) unsafe fn render(&self) -> bool {
         #[cfg(all(crust_shipping, not(feature = "app-test")))]
-        selection_render::render(self);
+        selection_render::render(ptr::from_ref(self));
         true
     }
 }
 
 #[cfg(all(crust_shipping, not(feature = "app-test")))]
 impl Clip {
-    /// RenderLock excludes other work loans. Entry has finished and the suspended
-    /// parent keeps definition pages live until after the selector exits.
-    pub(super) unsafe fn loan(&self, replay: bool) -> selection_render::Frame<'_> {
-        let state = &mut *self.frame.rendered.get();
-        let layout = &mut *self.frame.layout.get();
-        let painted = &mut *self.frame.painted.get();
+    pub(super) unsafe fn loan(&self, replay: bool) -> selection_render::Frame {
+        let frame = &mut *self.frame.get();
         if !replay {
-            *state = self.model.with(|m| m.state);
-            let old = *layout;
-            self.leaves.sample_selection(layout);
-            layout.lookup_hidden = old.lookup_hidden;
-            layout.line_height = old.line_height;
+            frame.rendered = self.model.with(|m| m.state);
+            let old = frame.layout;
+            self.leaves.sample_selection(&mut frame.layout);
+            frame.layout.lookup_hidden = old.lookup_hidden;
+            frame.layout.line_height = old.line_height;
         }
-        let index = if replay { painted.page } else { state.page };
+        let index = if replay {
+            frame.painted.page
+        } else {
+            frame.rendered.page
+        };
         let page = self.pages.get(index as usize).unwrap().arena();
         let words = &*self.words.get();
         selection_render::Frame {
-            source: self,
-            state,
-            layout,
-            words,
-            bytes: page,
+            state: &frame.rendered,
+            layout: &mut frame.layout,
+            words: words.as_ptr(),
+            count: words.len() as u32,
+            bytes: page.as_ptr(),
+            len: page.len(),
             font: *self.font.get(),
             left: self.args.left,
             top: self.args.top,
-            painted,
-            next: &mut *self.frame.next.get(),
+            painted: &mut frame.painted,
+            next: &mut frame.next,
+            commands: frame.commands.as_mut_ptr(),
         }
     }
     pub(super) unsafe fn dialog(&self) -> *mut c_void {
         if !self.active() {
             return ptr::null_mut();
         }
-        (*self.frame.painted.get()).valid = 0;
+        (*self.frame.get()).painted.valid = 0;
         self.popup.as_ptr()
     }
     pub(super) unsafe fn gate(&self, success: bool) {
@@ -528,7 +534,7 @@ impl Clip {
             state.last_repeat = 0;
             state.dwell_since = 0;
             state.dwell_index = -1;
-            (*self.frame.painted.get()).valid = 0;
+            (*self.frame.get()).painted.valid = 0;
         });
     }
     #[cfg(all(feature = "display-uc8253", not(feature = "reader-strips")))]
@@ -540,12 +546,8 @@ impl Clip {
             }
         }
     }
-    pub(super) fn commands(&self) -> *mut Command {
-        self.frame.commands.get().cast()
-    }
     #[cfg(all(feature = "display-uc8253", not(feature = "reader-strips")))]
-    pub(super) fn storage(&self) -> *mut c_void {
-        // The last three of the twenty slots hold the published band source.
-        self.commands().wrapping_add(17).cast()
+    pub(super) unsafe fn storage(&self) -> *const c_void {
+        ptr::addr_of!((*self.frame.get()).commands[17]).cast()
     }
 }

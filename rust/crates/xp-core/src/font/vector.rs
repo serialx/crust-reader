@@ -69,6 +69,9 @@ fn can_grow(io: &Services, bytes: usize) -> bool {
     (io.heap)(0) >= bytes || ((io.heap)(1) >= bytes && (io.heap)(2) >= bytes + 12 * 1024)
 }
 unsafe fn reserve(io: &Services, id: u8, need: usize, step: usize, ceiling: usize) -> bool {
+    let Some(&size) = SIZES.get(usize::from(id)) else {
+        return false;
+    };
     if (io.buffer)(io.ctx, id).capacity >= need {
         return true;
     }
@@ -77,7 +80,7 @@ unsafe fn reserve(io: &Services, id: u8, need: usize, step: usize, ceiling: usiz
         .saturating_mul(step)
         .min(ceiling)
         .max(need);
-    let Some(bytes) = count.checked_mul(*SIZES.get_unchecked(usize::from(id))) else {
+    let Some(bytes) = count.checked_mul(size) else {
         return false;
     };
     if !can_grow(io, bytes) {
@@ -136,9 +139,7 @@ pub unsafe fn glyph(io: &Services, cp: u32) -> *const Glyph {
     }
     let mut gid = (io.glyph_id)(io.ctx, cp);
     if gid == 0 && (0xfb00..=0xfb04).contains(&cp) {
-        gid = *(*(io.state)(io.ctx))
-            .lig_gids
-            .get_unchecked((cp - 0xfb00) as usize);
+        gid = (*(io.state)(io.ctx)).lig_gids[(cp - 0xfb00) as usize];
     }
     if gid == 0 {
         return ptr::null();
@@ -492,10 +493,7 @@ pub unsafe fn prewarm(family: &Family, text: Option<&[u8]>, reset: bool) -> bool
 pub unsafe fn coverage(io: &Services, cp: u32) -> bool {
     (io.has_glyph)(io.ctx, cp)
         || ((0xfb00..=0xfb04).contains(&cp)
-            && *(*(io.state)(io.ctx))
-                .lig_gids
-                .get_unchecked((cp - 0xfb00) as usize)
-                != 0)
+            && (*(io.state)(io.ctx)).lig_gids[(cp - 0xfb00) as usize] != 0)
 }
 /// # Safety
 /// data is writable and its owner wires the C++ miss/coverage handlers afterward.

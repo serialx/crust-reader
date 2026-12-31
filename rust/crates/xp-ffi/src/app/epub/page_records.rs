@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 use super::app_abi::Text as XpAppText;
 #[repr(C)]
 #[derive(Clone, Copy)]

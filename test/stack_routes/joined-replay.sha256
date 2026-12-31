@@ -50,7 +50,7 @@ ecb3751c5688faf6094281d491aa5239a92dbf17f638f1163272cd222f56c2a6  rust/crates/xp
 793683d342920798fc59803afa821491139af08e215e0429890cc36b1de11b8d  rust/crates/xp-ffi/src/app/catalog/device/paint.rs
 7c6b56fa3483a7ad54583dcc973aefde5e0cf38ddf712d543f106e33efbb533a  rust/crates/xp-ffi/src/app/catalog/shell.rs
 8da949baff13d3535549cb9f135e3a5244da330161be803cf91dafcbf821c339  rust/crates/xp-ffi/src/app/catalog/shell/paint.rs
-cd3f4e4267619216e8e8474e0533543a8d475834e8492acc15f4a6d5e9229b30  rust/crates/xp-ffi/src/app/catalog/opds.rs
+75500a02daa6c6d0085c9d65bd1fc8e9059117f2176723a029fd59eed7e61df2  rust/crates/xp-ffi/src/app/catalog/opds.rs
 181ffd30a69037f52f79564a3486c2851ba8d120b01dbe831a033877d2b3aa8b  rust/crates/xp-ffi/src/app/catalog/hub.rs
 7fe7c0a92e32a26216251b90adbfd25ff27eaba7b289a3e80b3a513ae13c5f00  rust/crates/xp-ffi/src/app/catalog/plugins/binding/screen.rs
 41cb5c116eb17e9ff0c2eb102ca23d2fb78301e125ae7198529af71e43fc2747  src/activities/reader/ReaderSync.cpp

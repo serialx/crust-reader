@@ -1,7 +1,4 @@
-use super::{
-    abi, app, resources::Label as TextLabel, scene::painter::Canvas, App, Owner, StableOwner,
-    Transition,
-};
+use super::{abi, app, resources::Label as TextLabel, App, Owner, StableOwner, Transition};
 use core::{
     alloc::Layout as Allocation,
     cell::Cell,
@@ -137,7 +134,11 @@ unsafe impl Host for NativeHost {
         consume(&mut Fonts(self.app.resources))
     }
     fn text_height(&self, text: &CStr, font: i32, width: i16, style: u8, lines: u8) -> i16 {
-        Canvas(self.app.resources).height(TextLabel::from_cstr(text), font, width, style, lines)
+        unsafe {
+            self.app
+                .resources
+                .wrapped_height(native_text(text), font, width, style, lines)
+        }
     }
     #[cfg(not(all(
         feature = "display-uc8253",
@@ -271,7 +272,11 @@ unsafe impl Host for NativeHost {
         painted
     }
     fn text(&self, command: &Command, clip: Rect, text: &CStr) {
-        Canvas(self.app.resources).text(command, clip, TextLabel::from_cstr(text));
+        unsafe {
+            self.app
+                .resources
+                .draw_text(command, clip, native_text(text))
+        };
     }
     fn footer(&self, _: &Command, clip: Rect, labels: [Label; 4]) {
         let labels = labels.map(|label| match label {
@@ -297,7 +302,7 @@ unsafe impl Host for NativeHost {
         };
     }
     fn refresh(&self, refresh: Refresh) {
-        Canvas(self.app.resources).refresh(refresh);
+        unsafe { (self.app.resources.refresh)(refresh as u8) };
     }
     fn request_update(&self, immediate: bool) {
         self.app.request(immediate);
@@ -645,7 +650,7 @@ pub extern "C" fn xp_app_test_message_commands(
 // The replayed confirmation can outlive the dialog. Only its labels and selection survive.
 #[cfg(any(test, all(feature = "display-uc8253", crust_shipping)))]
 pub(super) mod replay {
-    use super::{abi, app, Canvas, Fonts, TextLabel};
+    use super::{abi, app, native_text, Fonts};
     use core::ffi::{c_char, CStr};
     #[cfg(test)]
     use xp_ui::{
@@ -683,8 +688,8 @@ pub(super) mod replay {
             style: u8,
             lines: u8,
         ) -> Result<i16, Error> {
-            let label = TextLabel::from_cstr(self.text(h)?);
-            let height = Canvas(self.fonts).height(label, font, width, style, lines);
+            let value = native_text(self.text(h)?);
+            let height = unsafe { self.fonts.wrapped_height(value, font, width, style, lines) };
             (0..=4096)
                 .contains(&height)
                 .then_some(height)

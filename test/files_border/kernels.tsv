@@ -11,5 +11,5 @@ rust/crates/xp-ffi/src/app/scene/list.rs	recording	19	0	0	62	6	4	0	No pending so
 rust/crates/xp-ui/src/home/list_ffi.rs	mixed legacy	29	6	45	0	0	0	0	Retire file_view after test migration. Library separately	Home tests	-
 rust/crates/xp-ffi/src/app/scene/list/record.rs	paint	12	0	3	39	0	1	2	Cancel unused font plans	recorded lists	(not(feature="app-test")):fn files | (not(feature="app-test")):fn space
 rust/crates/xp-ffi/src/app/scene/list/leaves.rs	paint	13	0	0	80	0	9	0	End each native paint scope	recorded lists	-
-rust/crates/xp-ffi/src/app/scene/list/layers.rs	paint	30	1	2	36	0	0	0	Respect band and borrowed label extents	recorded lists	-
+rust/crates/xp-ffi/src/app/scene/list/layers.rs	paint	29	0	2	32	0	0	0	Respect band and borrowed label extents	recorded lists	-
 rust/crates/xp-ffi/src/app/scene/list/layered.rs	paint	50	2	10	89	9	0	0	Live storage through reproduce	recorded lists	-

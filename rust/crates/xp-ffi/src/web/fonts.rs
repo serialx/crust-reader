@@ -141,14 +141,7 @@ impl FontRequest<'_> {
         }
     }
     fn json(&self, code: u16, body: &[u8]) {
-        unsafe {
-            (self.r().services.send)(
-                self.r().ctx,
-                code,
-                c"application/json".as_ptr(),
-                Span::new(body),
-            );
-        }
+        self.r().response(code, c"application/json", Some(body));
     }
     fn install(
         &self,
@@ -284,7 +277,7 @@ impl FontRequest<'_> {
         let max = self.registry(1);
         let vectors = self.registry(2) != 0;
         let request = self.r();
-        unsafe { (request.services.length)(request.ctx, usize::MAX) };
+        request.length(usize::MAX);
         self.json(200, b"");
         let mut scratch = [0u8; 1024];
         let mut out = super::Output::streaming(&mut scratch, request);
@@ -396,7 +389,7 @@ impl FontRequest<'_> {
                 out.add(b"}");
             }
             out.add(b"]}");
-            unsafe { (request.services.yield_task)(request.ctx) };
+            request.yield_task();
             request.watchdog();
         }
         out.add(b"]}");

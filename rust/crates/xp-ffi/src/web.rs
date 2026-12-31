@@ -265,7 +265,21 @@ impl Request<'_> {
     }
     #[inline(never)]
     fn send(&self, status: u16, body: &[u8]) {
-        unsafe { (self.services.send)(self.ctx, status, c"text/plain".as_ptr(), Span::new(body)) }
+        self.response(status, c"text/plain", Some(body))
+    }
+    // Preserve the difference between a null body and an empty byte slice
+    // for the native server. The callback never keeps either loan.
+    fn response(&self, status: u16, mime: &'static core::ffi::CStr, body: Option<&[u8]>) {
+        let data = body.map_or(
+            Span {
+                data: core::ptr::null(),
+                len: 0,
+            },
+            Span::new,
+        );
+        // SAFETY: request entries pair this live context and service table.
+        // The MIME string is terminated and the body lives through the call.
+        unsafe { (self.services.send)(self.ctx, status, mime.as_ptr(), data) }
     }
     #[inline(never)]
     fn header(&self, key: &'static [u8], value: &[u8]) {
@@ -295,6 +309,14 @@ impl Request<'_> {
                 b.map_or(core::ptr::null(), Text::ptr),
             )
         }
+    }
+    fn length(&self, n: usize) {
+        // SAFETY: the live response records the count without reading any data.
+        unsafe { (self.services.length)(self.ctx, n) }
+    }
+    fn yield_task(&self) {
+        // SAFETY: the request remains live while the service yields the task.
+        unsafe { (self.services.yield_task)(self.ctx) }
     }
     fn watchdog(&self) {
         unsafe { (self.services.watchdog)(self.ctx) }
@@ -394,18 +416,14 @@ impl Request<'_> {
         let mut disposition = Text::new(b"attachment; filename=\"")?;
         disposition.append(name)?;
         disposition.append(b"\"")?;
-        unsafe {
-            (self.services.length)(self.ctx, self.file(Io::Size, 0));
-        }
+        self.length(self.file(Io::Size, 0));
         self.header(b"Content-Disposition\0", disposition.bytes());
         let mime = if epub(path.bytes()) {
             c"application/epub+zip"
         } else {
             c"application/octet-stream"
         };
-        unsafe {
-            (self.services.send)(self.ctx, 200, mime.as_ptr(), Span::new(b""));
-        }
+        self.response(200, mime, Some(b""));
         self.stream();
         self.file(Io::Close, 0);
         Ok(())
@@ -652,10 +670,8 @@ impl Request<'_> {
     #[inline(never)]
     fn list(&self) -> Result<()> {
         let path = self.arg_or(b"path\0", b"/")?.normalized()?;
-        unsafe {
-            (self.services.length)(self.ctx, usize::MAX);
-            (self.services.send)(self.ctx, 200, c"application/json".as_ptr(), Span::new(b""));
-        }
+        self.length(usize::MAX);
+        self.response(200, c"application/json", Some(b""));
         let mut bytes = [0; 1024];
         let mut out = Output::streaming(&mut bytes, self);
         out.add(b"[");
@@ -699,9 +715,7 @@ impl Request<'_> {
                     out.add(b"}");
                 }
                 self.file(Io::Close, 2);
-                unsafe {
-                    (self.services.yield_task)(self.ctx);
-                }
+                self.yield_task();
                 self.watchdog();
             }
             self.file(Io::Close, 0);
@@ -783,7 +797,7 @@ impl<'a> Output<'a> {
                 if let Some(request) = self.stream {
                     self.flush();
                     request.watchdog();
-                    unsafe { (request.services.yield_task)(request.ctx) };
+                    request.yield_task();
                 }
             }
             if let Some(out) = self.data.get_mut(self.len) {

@@ -38,6 +38,7 @@ pub struct Plugins {
     pub(super) diagnostic: unsafe extern "C" fn(*mut c_void, u32, Span, Span),
     pub(super) file_tag: unsafe extern "C" fn(*mut c_void, *mut c_char) -> i32,
 }
+#[cfg(not(crust_shipping))]
 const EMPTY: Span = Span {
     data: core::ptr::null(),
     len: 0,
@@ -61,14 +62,7 @@ impl PluginRequest<'_> {
         }
     }
     fn json(&self, code: u16, body: &[u8]) {
-        unsafe {
-            (self.r().services.send)(
-                self.r().ctx,
-                code,
-                c"application/json".as_ptr(),
-                Span::new(body),
-            )
-        }
+        self.r().response(code, c"application/json", Some(body));
     }
     fn disabled(&self) -> bool {
         if self.r().flags() & 32 != 0 {
@@ -228,7 +222,7 @@ impl PluginRequest<'_> {
         self.r().header(b"ETag\0", &tag[..34]);
         self.r().header(b"Cache-Control\0", b"no-cache");
         if matched != 0 {
-            unsafe { (self.r().services.send)(self.r().ctx, 304, c"text/html".as_ptr(), EMPTY) };
+            self.r().response(304, c"text/html", None);
             return Ok(());
         }
         let mime = if file.bytes().ends_with(b".js") {
@@ -244,10 +238,8 @@ impl PluginRequest<'_> {
         } else {
             c"application/octet-stream"
         };
-        unsafe {
-            (self.r().services.length)(self.r().ctx, self.r().file(Io::Size, 0));
-            (self.r().services.send)(self.r().ctx, 200, mime.as_ptr(), EMPTY);
-        }
+        self.r().length(self.r().file(Io::Size, 0));
+        self.r().response(200, mime, None);
         self.r().stream();
         Ok(())
     }

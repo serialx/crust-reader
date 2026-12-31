@@ -2,7 +2,7 @@
 #[cfg(not(crust_shipping))]
 use super::rpc::Header;
 use super::rpc::{Rpc, RpcRequest};
-use super::{Io, Request, Services, Span};
+use super::{Io, Request, Span};
 #[cfg(not(crust_shipping))]
 use core::ffi::c_char;
 use core::ffi::{c_void, CStr};
@@ -50,9 +50,8 @@ pub(crate) enum Diagnostic {
     Done,
 }
 struct Transfer<'a> {
-    ctx: *mut c_void,
+    r: &'a Request<'a>,
     s: &'a Fetch,
-    files: &'a Services,
     offset: usize,
     limit: usize,
     written: usize,
@@ -65,12 +64,12 @@ struct Transfer<'a> {
 }
 impl Transfer<'_> {
     fn path(&self, slot: u32) -> Span {
-        unsafe { self.s.path(self.ctx, slot) }
+        unsafe { self.s.path(self.r.ctx, slot) }
     }
     fn io(&self, op: Io, path: u32) -> usize {
         unsafe {
-            (self.files.io)(
-                self.ctx,
+            (self.r.services.io)(
+                self.r.ctx,
                 op,
                 0,
                 self.path(path).data.cast(),
@@ -80,7 +79,7 @@ impl Transfer<'_> {
         }
     }
     fn connected(&self) -> bool {
-        unsafe { (self.files.flags)(self.ctx) & 16 != 0 }
+        self.r.flags() & 16 != 0
     }
     fn keep_alive(&mut self) {
         let now = self.now();
@@ -91,28 +90,24 @@ impl Transfer<'_> {
         if !self.connected() {
             return;
         }
-        unsafe {
-            if !self.response_started {
-                (self.files.length)(self.ctx, usize::MAX);
-                (self.files.send)(self.ctx, 200, c"application/json".as_ptr(), Span::new(b""));
-                self.response_started = true;
-            }
-            (self.files.chunk)(self.ctx, Span::new(b" \n"));
+        if !self.response_started {
+            self.r.length(usize::MAX);
+            self.r.response(200, c"application/json", Some(b""));
+            self.response_started = true;
         }
+        self.r.chunk(b" \n");
     }
-    fn send(&self, status: u16, body: Span) {
-        unsafe {
-            if !self.response_started {
-                (self.files.send)(self.ctx, status, c"application/json".as_ptr(), body);
-            } else if self.connected() {
-                (self.files.chunk)(self.ctx, body);
-                (self.files.chunk)(self.ctx, Span::new(b""));
-            }
+    fn send(&self, status: u16, body: &[u8]) {
+        if !self.response_started {
+            self.r.response(status, c"application/json", Some(body));
+        } else if self.connected() {
+            self.r.chunk(body);
+            self.r.chunk(b"");
         }
     }
     fn now(&self) -> u32 {
         // SAFETY: this visit retains the time service and context.
-        unsafe { self.s.time(self.ctx) }
+        unsafe { self.s.time(self.r.ctx) }
     }
     fn diagnostic(&self, event: Diagnostic, text: &CStr, connected: bool) {
         #[cfg(crust_shipping)]
@@ -130,7 +125,7 @@ impl Transfer<'_> {
         if let Some(diagnostic) = self.s.diagnostic {
             unsafe {
                 diagnostic(
-                    self.ctx,
+                    self.r.ctx,
                     event as u32,
                     self.written,
                     self.now().wrapping_sub(self.started),
@@ -143,7 +138,7 @@ impl Transfer<'_> {
 }
 unsafe extern "C" fn write(ctx: *mut c_void, bytes: Span) -> bool {
     let t = unsafe { &mut *ctx.cast::<Transfer<'_>>() };
-    unsafe { (t.files.watchdog)(t.ctx) };
+    unsafe { (t.r.services.watchdog)(t.r.ctx) };
     let len = if t.limit > 0 {
         bytes
             .len
@@ -152,8 +147,8 @@ unsafe extern "C" fn write(ctx: *mut c_void, bytes: Span) -> bool {
         bytes.len
     };
     let wrote = unsafe {
-        (t.files.io)(
-            t.ctx,
+        (t.r.services.io)(
+            t.r.ctx,
             Io::Write,
             0,
             core::ptr::null(),
@@ -183,7 +178,7 @@ unsafe extern "C" fn write(ctx: *mut c_void, bytes: Span) -> bool {
         if let Some(diagnostic) = t.s.diagnostic {
             unsafe {
                 diagnostic(
-                    t.ctx,
+                    t.r.ctx,
                     Diagnostic::Progress as u32,
                     t.written,
                     0,
@@ -214,7 +209,7 @@ unsafe extern "C" fn rewind(ctx: *mut c_void) -> bool {
 }
 unsafe extern "C" fn poll(ctx: *mut c_void) -> bool {
     let t = unsafe { &mut *ctx.cast::<Transfer<'_>>() };
-    unsafe { (t.files.watchdog)(t.ctx) };
+    unsafe { (t.r.services.watchdog)(t.r.ctx) };
     t.keep_alive();
     // Browser disconnect and upload cancellation have never cancelled this endpoint.
     false
@@ -332,9 +327,8 @@ pub(super) unsafe fn fetch(ctx: *mut c_void, rpc: &Rpc, s: &Fetch) {
         s.prepare(ctx, 2, Span::new(b".part"));
     }
     let mut t = Transfer {
-        ctx,
+        r: &r.r,
         s,
-        files,
         offset,
         limit,
         written: offset,
@@ -367,7 +361,7 @@ pub(super) unsafe fn fetch(ctx: *mut c_void, rpc: &Rpc, s: &Fetch) {
                 .text(b"error", b"offset mismatch")
                 .and_then(|_| out.integer(b"bytes", size as i64))
                 .and_then(|_| out.finish());
-            let body = Span::new(body.unwrap_or(b"{\"error\":\"out of memory\"}"));
+            let body = body.unwrap_or(b"{\"error\":\"out of memory\"}");
             t.send(409, body);
             return;
         }
@@ -400,7 +394,7 @@ pub(super) unsafe fn fetch(ctx: *mut c_void, rpc: &Rpc, s: &Fetch) {
             .and_then(|_| out.integer(b"bytes", t.written as i64))
             .and_then(|_| out.boolean(b"complete", false))
             .and_then(|_| out.finish());
-        let body = Span::new(body.unwrap_or(b"{\"error\":\"out of memory\"}"));
+        let body = body.unwrap_or(b"{\"error\":\"out of memory\"}");
         t.diagnostic(Diagnostic::Failed, c"", false);
         t.send(502, body);
     } else {
@@ -452,11 +446,9 @@ pub(super) unsafe fn fetch(ctx: *mut c_void, rpc: &Rpc, s: &Fetch) {
             }
             Ok::<_, ()>(())
         })();
-        let body = Span::new(
-            write
-                .and_then(|_| out.finish())
-                .unwrap_or(b"{\"error\":\"out of memory\"}"),
-        );
+        let body = write
+            .and_then(|_| out.finish())
+            .unwrap_or(b"{\"error\":\"out of memory\"}");
         t.diagnostic(
             Diagnostic::Done,
             if mid_segment {

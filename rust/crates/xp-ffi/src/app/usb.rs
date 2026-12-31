@@ -3,7 +3,7 @@
 use super::{
     abi, app, scene, ActivityResult, App, ModelCell, Owner, Services, Session, Transition,
 };
-use core::{cell::UnsafeCell, ffi::c_void, mem, ptr};
+use core::{cell::UnsafeCell, ffi::c_void, ptr};
 use xp_ui::{
     ffi::Paint,
     model::Input,
@@ -252,7 +252,10 @@ impl Session for Drive {
             kind: abi::USB_DRIVE,
             prevent_sleep: s.prevent_sleep().into(),
             exclusive_storage: (s.preparing == 0 || s.restart_requested == 0).into(),
-            ..unsafe { mem::zeroed() }
+            reader: 0,
+            remote_input: 0,
+            skip_delay: 0,
+            input_over_page: 0,
         }
     }
     fn enter(&self, app: &App) {

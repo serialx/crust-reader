@@ -55,7 +55,7 @@ cd3f4e4267619216e8e8474e0533543a8d475834e8492acc15f4a6d5e9229b30  rust/crates/xp
 7fe7c0a92e32a26216251b90adbfd25ff27eaba7b289a3e80b3a513ae13c5f00  rust/crates/xp-ffi/src/app/catalog/plugins/binding/screen.rs
 41cb5c116eb17e9ff0c2eb102ca23d2fb78301e125ae7198529af71e43fc2747  src/activities/reader/ReaderSync.cpp
 4a0f7e83c5e4f4a9aed39c33cdf532ba3bb171c25e01402f17fddfee14230a09  src/activities/reader/ReaderSync.h
-0024017831760f7e3e4faebae7805c36fbf8b7a55e3d338afc974037945edc85  rust/crates/xp-ui/src/koreader/abi.rs
+acc09259cb0d162bc441d5ec9dd8377c4087084a3ed8f7e3fa07321b90c4b6bf  rust/crates/xp-ui/src/koreader/abi.rs
 f59d941c07970895e8d0f408c68483ef40e1746a9cf4f27c514e9ede6160d884  rust/crates/xp-ui/src/koreader/run.rs
 ccd62784c5cde293766b4dece2a1ae6ec4aa741a73dc92e4160a093bff45c2ff  rust/crates/xp-ffi/src/app/catalog/mod.rs
 0a82f8eab7d7600a9a8f379a75ca8771c25f84e34e162556f61649557826b215  rust/crates/xp-ffi/src/app/catalog/plugins/binding/mod.rs

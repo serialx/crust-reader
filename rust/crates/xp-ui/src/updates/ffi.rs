@@ -25,10 +25,8 @@ pub unsafe fn service(state: *mut State, event: u8, a: u32, b: u32) -> u8 {
         _ => 0,
     }
 }
-/// # Safety
-/// State is aligned and live for this call.
-pub unsafe fn interest(state: *const State, now: u32) -> Interest {
-    unsafe { state.as_ref() }.map_or_else(Interest::default, |s| s.interest(now))
+pub fn interest(state: Option<&State>, now: u32) -> Interest {
+    state.map_or_else(Interest::default, |s| s.interest(now))
 }
 /// # Safety
 /// Descriptors are aligned, live, and disjoint. State is exclusively writable.
@@ -51,15 +49,11 @@ pub unsafe fn input(
         _ => Effect::default(),
     }
 }
-/// # Safety
-/// State is aligned and live for this call.
-pub unsafe fn sleep(state: *const State) -> u8 {
-    unsafe { state.as_ref() }.map_or(0, |s| u8::from(s.sleep()))
+pub fn sleep(state: Option<&State>) -> u8 {
+    state.map_or(0, |s| u8::from(s.sleep()))
 }
-/// # Safety
-/// State is aligned and live for this call.
-pub unsafe fn delay(state: *const State) -> u8 {
-    unsafe { state.as_ref() }.map_or(0, |s| u8::from(s.delay()))
+pub fn delay(state: Option<&State>) -> u8 {
+    state.map_or(0, |s| u8::from(s.delay()))
 }
 /// # Safety
 /// Descriptors and scratch arrays are aligned, live, and disjoint; scratch/output
@@ -132,14 +126,10 @@ pub unsafe fn publish(state: *mut State, snapshot: *const State, feedback: *cons
     }
 }
 
-/// # Safety
-/// State is aligned and live for this call.
-pub unsafe fn percent(state: *const State) -> u32 {
-    unsafe { state.as_ref() }.map_or(0, |s| s.percent())
+pub fn percent(state: Option<&State>) -> u32 {
+    state.map_or(0, |s| s.percent())
 }
 
-/// # Safety
-/// State is aligned and live for this call.
-pub unsafe fn keeps_frame(state: *const State) -> u8 {
-    unsafe { state.as_ref() }.is_some_and(|s| s.valid() && view::keeps_frame(s)) as u8
+pub fn keeps_frame(state: Option<&State>) -> u8 {
+    state.is_some_and(|s| s.valid() && view::keeps_frame(s)) as u8
 }

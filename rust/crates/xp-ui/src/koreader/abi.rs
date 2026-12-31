@@ -6,10 +6,8 @@ use crate::{
     scene::{Arena, Refresh, MAX_COMMAND_BYTES, MAX_HITS},
 };
 use core::{ffi::c_char, slice};
-/// # Safety
-/// Aligned live descriptors follow the private KOReader family contract.
-pub unsafe fn init(p: *mut State, kind: u8, smart: u8, plugin: u8) {
-    if let Some(s) = unsafe { p.as_mut() } {
+pub fn init(p: Option<&mut State>, kind: u8, smart: u8, plugin: u8) {
+    if let Some(s) = p {
         *s = State {
             kind,
             smart,
@@ -18,29 +16,21 @@ pub unsafe fn init(p: *mut State, kind: u8, smart: u8, plugin: u8) {
         };
     }
 }
-/// # Safety
-/// The model is exclusively writable for this call.
-pub unsafe fn publish(p: *mut State, phase: u8, selected: u8) {
-    if let Some(s) = unsafe { p.as_mut() } {
+pub fn publish(p: Option<&mut State>, phase: u8, selected: u8) {
+    if let Some(s) = p {
         s.publish(phase, selected);
     }
 }
-/// # Safety
-/// The model is exclusively writable for this call.
-pub unsafe fn mark_return(p: *mut State, now: u32) {
-    if let Some(s) = unsafe { p.as_mut() } {
+pub fn mark_return(p: Option<&mut State>, now: u32) {
+    if let Some(s) = p {
         s.mark_return(now);
     }
 }
-/// # Safety
-/// The model is a live descriptor for this call.
-pub unsafe fn busy(p: *const State) -> u8 {
-    unsafe { p.as_ref() }.map_or(0, |s| u8::from(s.busy()))
+pub fn busy(p: Option<&State>) -> u8 {
+    p.map_or(0, |s| u8::from(s.busy()))
 }
-/// # Safety
-/// The model is a live descriptor for this call.
-pub unsafe fn interest(p: *const State, now: u32) -> Interest {
-    unsafe { p.as_ref() }.map_or_else(Interest::default, |s| s.interest(now))
+pub fn interest(p: Option<&State>, now: u32) -> Interest {
+    p.map_or_else(Interest::default, |s| s.interest(now))
 }
 /// # Safety
 /// Descriptors are aligned and disjoint; the model is exclusively writable.

@@ -35,15 +35,15 @@ function(add_sdfat_library target)
   target_compile_definitions(${target}_sdfat PUBLIC ENABLE_ARDUINO_FEATURES=0 ENABLE_ARDUINO_SERIAL=0
     ENABLE_ARDUINO_STRING=0 SPI_DRIVER_SELECT=3 USE_BLOCK_DEVICE_INTERFACE=1
     USE_UTF8_LONG_NAMES=1 USE_SEPARATE_FAT_CACHE=1 DESTRUCTOR_CLOSES_FILE=1)
+  # SdFat defaults new directory entries to January 1 of its compilation
+  # year. Match scripts/git_branch.py, including the pre-FAT epoch.
+  set_property(TARGET ${target}_sdfat PROPERTY CXX_COMPILER_LAUNCHER
+    ${CMAKE_COMMAND} -E env SOURCE_DATE_EPOCH=0 ${CMAKE_CXX_COMPILER_LAUNCHER})
 endfunction()
 
 if(APPLE)
   add_sdfat_library(shipping)
   target_compile_definitions(shipping_sdfat PUBLIC USE_SPI_ARRAY_TRANSFER=1)
-  # SdFat defaults new directory entries to January 1 of its compilation
-  # year. Match scripts/git_branch.py, including the pre-FAT epoch.
-  set_property(TARGET shipping_sdfat PROPERTY CXX_COMPILER_LAUNCHER
-    ${CMAKE_COMMAND} -E env SOURCE_DATE_EPOCH=0 ${CMAKE_CXX_COMPILER_LAUNCHER})
 endif()
 
 function(add_sdfat_names target)

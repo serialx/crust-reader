@@ -261,10 +261,7 @@ impl Opds {
             shell.fail(STR_FETCH_FEED_FAILED, b"");
             return;
         }
-        // SAFETY: initialize the sole owner before publishing it to Pending.
-        let Some(mut license) = (unsafe {
-            crate::app::stable_owner::allocate(|p: *mut License| p.write(License::default()))
-        }) else {
+        let Some(mut license) = crate::app::stable_owner::initialized(License::default) else {
             shell.fail(STR_MEMORY_ERROR, b"");
             return;
         };

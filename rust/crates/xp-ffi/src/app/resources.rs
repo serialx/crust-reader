@@ -395,10 +395,6 @@ pub(crate) struct Label<'a> {
 }
 
 impl<'a> Label<'a> {
-    pub(crate) fn from_cstr(text: &'a core::ffi::CStr) -> Self {
-        Self::new(text.to_bytes_with_nul())
-    }
-
     pub(crate) fn new(bytes: &'a [u8]) -> Self {
         Self {
             wire: abi::Text::from_terminated(bytes),

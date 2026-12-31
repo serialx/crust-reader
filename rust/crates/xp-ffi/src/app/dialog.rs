@@ -1,4 +1,4 @@
-use super::{abi, app, resources::Label as TextLabel, App, Owner, StableOwner, Transition};
+use super::{abi, app, App, Owner, StableOwner, Transition};
 use core::{
     alloc::Layout as Allocation,
     cell::Cell,
@@ -69,7 +69,7 @@ impl Drop for NativeHost {
 }
 
 fn native_text(value: &CStr) -> abi::Text {
-    TextLabel::from_cstr(value).wire()
+    abi::Text::from_terminated(value.to_bytes_with_nul())
 }
 unsafe extern "C" fn valid<R: Resources>(p: *mut c_void, h: u32, g: u32) -> u8 {
     unsafe { &mut *p.cast::<R>() }.valid(h, g).into()

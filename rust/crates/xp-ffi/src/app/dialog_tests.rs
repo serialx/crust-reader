@@ -856,13 +856,3 @@ fn confirmation_replay_borrows_labels_without_a_live_dialog() {
     }
     cleanup();
 }
-
-#[test]
-fn label_loans_preserve_the_published_length_and_backing() {
-    for value in [c"", c"Confirm"] {
-        let label = resources::Label::from_cstr(value);
-        assert_eq!(label.bytes(), value.to_bytes());
-        assert_eq!(label.wire().data, value.as_ptr().cast());
-        assert_eq!(label.wire().len + 1, value.to_bytes_with_nul().len());
-    }
-}

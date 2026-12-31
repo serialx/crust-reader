@@ -314,7 +314,7 @@ impl Screen {
             (2, false) | (3, true) => {
                 if self.rebuild(s) {
                     self.reset(s);
-                    current().request(true)
+                    current().request(false)
                 }
             }
             _ => {}
@@ -407,7 +407,7 @@ impl Screen {
             REBUILD => {
                 if self.rebuild(s) {
                     self.reset(s);
-                    current().request(true)
+                    current().request(false)
                 }
                 return;
             }
@@ -598,7 +598,7 @@ impl application::Session for Screen {
                     self.reset(s);
                     drop(guard);
                     self.lock().with(|m| m.state.revealed = -1);
-                    a.request(true);
+                    a.request(false);
                 }
             }
             _ => {}

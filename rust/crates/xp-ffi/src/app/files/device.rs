@@ -290,7 +290,7 @@ impl application::Session for Screen {
             self.display.forget();
             unsafe { (*raw).apply(&card, reload) };
             drop(guard);
-            app.request(true);
+            app.request(false);
         }
     }
     fn failed_push(&self) {

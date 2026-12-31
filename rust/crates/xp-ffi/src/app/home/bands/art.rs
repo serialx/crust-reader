@@ -218,7 +218,7 @@ unsafe fn cover(
     home_thumbnail::record(plan, &mut bitmap, c.rect, screen, clip, display, |_, _| {})
 }
 
-unsafe fn ribbon(plan: &mut Plan, c: &Command, clip: Rect, orientation: u8) {
+fn ribbon(plan: &mut Plan, c: &Command, clip: Rect, orientation: u8) {
     let bounds = xp_core::glyph::Clip {
         left: clip.x.into(),
         top: clip.y.into(),

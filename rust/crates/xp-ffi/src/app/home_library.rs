@@ -1,18 +1,24 @@
 //! Home borrows one index file. Only rows that survive the recent-book and
 //! existence checks need their metadata blobs read.
-#![forbid(unsafe_code)]
-
 extern crate alloc;
 
-use super::{abi, home::index::IndexFile, resources::Text};
+use super::{abi, home_platform, resources::Text};
 use crate::library::builder::{self, Stats};
 use alloc::vec::Vec;
+use core::{ffi::c_void, ptr::NonNull};
 use xp_core::library::{
     format::{self, Header},
     reader::Read,
 };
 
-pub(super) fn validate_header(header: &Header, size: u64, rejection: &mut u8) -> bool {
+pub(super) fn read_header(
+    services: &abi::Resources,
+    file: *mut c_void,
+    header: &mut Header,
+    rejection: &mut u8,
+) -> bool {
+    // SAFETY: both callers hold the open index for the entire header read.
+    let size = unsafe { home_platform::header(services, file, header) };
     if size == 0 {
         return false;
     }
@@ -21,22 +27,33 @@ pub(super) fn validate_header(header: &Header, size: u64, rejection: &mut u8) ->
 }
 
 pub(super) struct Library {
-    file: IndexFile,
+    file: NonNull<c_void>,
+    services: &'static abi::Resources,
     output: Vec<u8>,
     pub failed: bool,
     pub oom: bool,
+    rejection: u8,
 }
 impl Library {
     pub fn open(services: &'static abi::Resources) -> Option<Self> {
         Some(Self {
-            file: IndexFile::open(services)?,
+            file: home_platform::open(services)?,
+            services,
             output: Vec::new(),
             failed: false,
             oom: false,
+            rejection: 0,
         })
     }
     pub fn header(&mut self) -> Option<Header> {
-        self.file.header()
+        let mut header = Header::default();
+        read_header(
+            self.services,
+            self.file.as_ptr(),
+            &mut header,
+            &mut self.rejection,
+        )
+        .then_some(header)
     }
     pub fn empty(&self) -> bool {
         self.output.is_empty()
@@ -45,9 +62,16 @@ impl Library {
         Text::copy(&self.output).ok()
     }
 }
+impl Drop for Library {
+    fn drop(&mut self) {
+        // SAFETY: the Home index has a single owner and no outstanding reads.
+        unsafe { home_platform::close(self.services, self.file, self.rejection) };
+    }
+}
 impl Read for Library {
     fn read(&mut self, at: u32, out: &mut [u8]) -> bool {
-        let ok = self.file.row(at, out);
+        // SAFETY: this Library owns the file through Drop.
+        let ok = unsafe { home_platform::row(self.services, self.file.as_ptr(), at, out) };
         self.failed |= !ok;
         ok
     }
@@ -62,7 +86,9 @@ impl Read for Library {
         let start = self.output.len();
         self.output.resize(start + len, 0);
         let dst = &mut self.output[start..];
-        if len != 0 && !self.file.row(at, dst) {
+        let file = self.file.as_ptr();
+        // SAFETY: this Library owns the file through Drop.
+        if len != 0 && !unsafe { home_platform::row(self.services, file, at, dst) } {
             self.failed = true;
             return None;
         }
@@ -83,6 +109,16 @@ impl Read for Library {
 #[inline(never)]
 pub(super) fn rebuild(_services: &abi::Resources, metadata: bool) -> bool {
     builder::rebuild(b"/\0", &mut Stats::default(), metadata)
+}
+
+#[cfg(feature = "app-test")]
+#[no_mangle]
+pub extern "C" fn xp_test_home_library_build(
+    _setup: abi::LibraryRebuild,
+    metadata: u8,
+    stats: &mut Stats,
+) -> u8 {
+    u8::from(builder::rebuild(b"/\0", stats, metadata != 0))
 }
 
 #[inline(never)]

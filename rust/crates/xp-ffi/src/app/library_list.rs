@@ -59,9 +59,7 @@ unsafe fn xp_library_list_open(
     if !unsafe { (XP_LIBRARY_STORAGE.open)(file) } {
         return false;
     }
-    // SAFETY: the caller lends this file exclusively and the storage open just succeeded.
-    let size = unsafe { super::home_platform::header(app.resources, file, &mut index.header) };
-    if !home_library::validate_header(&index.header, size, &mut rejection)
+    if !home_library::read_header(app.resources, file, &mut index.header, &mut rejection)
         || (entry && index.header.metadata != u8::from(metadata))
     {
         if report && rejection != 0 {

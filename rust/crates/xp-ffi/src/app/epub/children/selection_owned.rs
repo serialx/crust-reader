@@ -12,7 +12,7 @@ use crate::app::{
     sync::ModelCell,
 };
 use core::{
-    cell::UnsafeCell,
+    cell::{Cell, UnsafeCell},
     ptr::{self, NonNull},
 };
 use xp_ui::{
@@ -147,7 +147,7 @@ pub(crate) struct LookupData {
     pub(super) margins: [i32; 2],
     pub(super) font: i32,
     pub(super) native: UnsafeCell<LookupStorage>,
-    destroy: UnsafeCell<Option<unsafe extern "C" fn(*mut LookupStorage)>>,
+    destroy: Cell<Option<unsafe extern "C" fn(*mut LookupStorage)>>,
     pub(super) result: UnsafeCell<Option<ReaderChildResult>>,
 }
 pub(crate) struct Lookup(StableOwner<LookupData>);
@@ -193,17 +193,15 @@ impl Lookup {
                 ptr::addr_of_mut!((*out).margins).write(margins);
                 ptr::addr_of_mut!((*out).font).write(font);
                 ptr::addr_of_mut!((*out).native).write_bytes(0, 1);
-                ptr::addr_of_mut!((*out).destroy).write(UnsafeCell::new(None));
+                ptr::addr_of_mut!((*out).destroy).write(Cell::new(None));
                 ptr::addr_of_mut!((*out).result).write(UnsafeCell::new(None));
             })
             .map(StableOwner::from)
             .map(Self)?
         };
         // Publish native interior pointers only after Box has become StableOwner.
-        unsafe {
-            (physical.lookup_init)(owner.native.get(), query);
-            *owner.destroy.get() = Some(physical.lookup_drop);
-        }
+        unsafe { (physical.lookup_init)(owner.native.get(), query) };
+        owner.destroy.set(Some(physical.lookup_drop));
         Some(owner)
     }
 }
@@ -257,7 +255,7 @@ impl LookupData {
 impl Drop for Lookup {
     fn drop(&mut self) {
         // Native strings may point inside this allocation; destroy before Box retags it.
-        if let Some(destroy) = unsafe { (*self.destroy.get()).take() } {
+        if let Some(destroy) = self.destroy.take() {
             unsafe { destroy(self.native.get()) };
         }
     }

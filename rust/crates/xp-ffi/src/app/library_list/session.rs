@@ -421,7 +421,12 @@ impl application::Session for Screen {
     fn facts(&self) -> abi::LegacyFacts {
         abi::LegacyFacts {
             kind: abi::LIBRARY,
-            ..unsafe { mem::zeroed() }
+            reader: 0,
+            remote_input: 0,
+            prevent_sleep: 0,
+            exclusive_storage: 0,
+            skip_delay: 0,
+            input_over_page: 0,
         }
     }
     fn enter(&self, a: &App) {

@@ -27,6 +27,41 @@ def image(rust=DESTROY, extra=()):
     return functions, bytes(head) + data
 
 
+class DistrictTable(unittest.TestCase):
+    # The two matches in the district ELF. The second is inside the Ukrainian trie.
+    home = "xp_home_kept_rows"
+    address, rows, destroy = 0x3C4BA8CC, 0x421E8134, 0x421E8164
+    trie = 0x3C4F3D54
+    symbols = ["3c4f3d54 0000393c r xp_layout::hyphen::data::UK"]
+
+    def audit(self, *tables):
+        functions, elf = image()
+        functions[self.home]["address"] = f"{self.rows:x}"
+        functions[DESTROY[self.home]]["address"] = f"{self.destroy:x}"
+        data = bytearray(elf[84:])
+        data[:8] = b"".join(struct.pack("<II", self.rows, end) for end in tables)
+        data.extend(bytes(self.trie - self.address - len(data)))
+        data.extend((kept.ROOT / "rust/crates/xp-layout/data/hyph/uk.bin").read_bytes())
+        self.assertEqual(struct.unpack_from("<II", data, 0x3C4F6248 - self.address), (self.rows, 0x4FC4CD22))
+        head = bytearray(elf[:84])
+        struct.pack_into("<III", head, 60, self.address, 0, len(data))
+        return kept.owners(functions, bytes(head + data), PORTS, self.symbols)
+
+    def test_only_the_data_word_is_ignored(self):
+        _, evidence = self.audit(self.destroy)
+        self.assertEqual(evidence[self.home], dict(address="3c4ba8cc", words=[self.rows, self.destroy]))
+
+    def test_a_symbol_without_the_trie_bytes_is_not_proof(self):
+        self.symbols = ["3c4ba8d4 00000008 r xp_layout::hyphen::data::UK", *self.symbols]
+        with self.assertRaisesRegex(ConfigError, "Changed kept screen table of " + self.home):
+            self.audit(self.destroy, self.destroy)
+
+    def test_wrong_destroy_duplicate_and_missing_tables_are_refused(self):
+        for tables in [(0x4FC4CD22,), (self.destroy, self.destroy), (self.destroy, 0x4FC4CD22), ()]:
+            with self.subTest(tables=tables), self.assertRaisesRegex(ConfigError, "Changed kept screen table of " + self.home):
+                self.audit(*tables)
+
+
 class KeptRoutes(unittest.TestCase):
     def test_each_linked_table_gives_one_measured_group(self):
         groups, evidence = kept.owners(*image(), PORTS)

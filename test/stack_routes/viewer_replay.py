@@ -86,13 +86,26 @@ OUTPUTS = (
 TABLES = {JPEG + "operation", READ}
 
 
+def crate_path(path):
+    """Rust emits ./crates/... on check builds and an absolute .../rust/crates/... on release."""
+    match = re.search(r"(?:^(?:\./)?|(?:^|/)rust/)(crates/.+)$", path)
+    return match[1] if match else None
+
+
 @cache
-def source_line(location):
-    path, line = location.split(" ")[0].rsplit(":", 1)
-    return (RUST / path).read_text().splitlines()[int(line) - 1].strip()
+def source_line(location, source_root=None):
+    path, line = location.rsplit(":", 1)
+    if source_root is None:
+        file = RUST / path
+    else:
+        relative = crate_path(path)
+        require(relative and ".." not in Path(relative).parts, f"Unknown Rust source: {path}")
+        file = source_root / "rust" / relative
+        require(file.resolve().is_relative_to(source_root.resolve()) and file.is_file(), f"Missing Rust source: {file}")
+    return file.read_text().splitlines()[int(line.split()[0]) - 1].strip()
 
 
-def step_targets(functions, locations):
+def step_targets(functions, locations, source_root=None):
     """The callbacks that one indirect call of a decoder step can reach."""
     inner, location = functions[0], locations[0]
     method = METHOD.fullmatch(inner)
@@ -103,7 +116,7 @@ def step_targets(functions, locations):
         return (ROWS,)
     if location.endswith(":?"):
         return SERVICES  # Merged calls keep no line. Charge the whole record.
-    text = source_line(location)
+    text = source_line(location, source_root)
     if re.fullmatch(r"(?:let .+ = )?match [\w.]+ \{", text):
         return ()  # A jump table: the line has no call.
     method = TRAIT.search(text)
@@ -111,7 +124,7 @@ def step_targets(functions, locations):
     return (OBJECTS[method[1]],)
 
 
-def bindings(names, traces):
+def bindings(names, traces, source_root=None):
     """Yield (group or None, caller, target, source) for every stored call."""
     def one(start):
         found = [n for n in names if n == start] or [n for n in names if n.startswith(start)]
@@ -124,7 +137,7 @@ def bindings(names, traces):
     for caller in sorted({one(n) for n in STEPS} | {n for n in names if GENERIC.match(n) and traces.get(n)}):
         require(traces.get(caller), f"Missing decoder calls in {caller}")
         for _, functions, locations in traces[caller]:
-            for target in step_targets(functions, locations):
+            for target in step_targets(functions, locations, source_root):
                 yield UNDERLAY, caller, one(target), locations[0]
 
 

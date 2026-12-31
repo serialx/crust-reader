@@ -162,7 +162,7 @@ class Dictionary:
             pcs = {pc for pc, _, loc in traces[caller] if any(l.split(" ")[0].endswith(line) for l in loc)}
             require(pcs, f"Missing {line}: {caller}")
             bound[caller] |= pcs
-            for target in targets:
+            for target in sorted(targets):
                 bind(caller, target, line)
                 if fixed:
                     self.fixed[caller].add(target)

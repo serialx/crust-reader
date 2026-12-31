@@ -1,5 +1,7 @@
 """Guard the stored calls and the private source of the image viewer."""
 
+from pathlib import Path
+import tempfile
 import unittest
 
 from linked import ConfigError
@@ -38,6 +40,27 @@ def edges(direct, traces):
 
 
 class ViewerReplay(unittest.TestCase):
+    def test_recorded_path_and_source_root_are_independent(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            relative = "crates/xp-core/src/image/mod.rs"
+            original = root / "build/rust" / relative
+            copy = root / "rust" / relative
+            for path, method in ((original, "read"), (copy, "poll")):
+                path.parent.mkdir(parents=True)
+                path.write_text(f"self.input.{method}()")
+            location = f"{original}:1 (discriminator 1)"
+            self.assertEqual(viewer.step_targets(["decoder"], [location]), (viewer.READ,))
+            for loc in (location, f"./{relative}:1"):
+                self.assertEqual(viewer.step_targets(["decoder"], [loc], root), (viewer.OBJECTS["poll"],))
+
+    def test_missing_source_never_falls_back_to_the_build_tree(self):
+        with tempfile.TemporaryDirectory() as directory:
+            original = viewer.RUST / "crates/xp-core/src/image/mod.rs"
+            with self.assertRaisesRegex(ConfigError, "crates/xp-core/src/image/mod.rs"):
+                viewer.source_line(f"{original}:1", Path(directory))
+
+
     def test_load_reaches_every_decoder(self):
         direct, traces, pipeline = linked()
         found = edges(direct, traces)

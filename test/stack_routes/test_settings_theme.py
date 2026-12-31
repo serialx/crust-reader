@@ -1,4 +1,8 @@
 """The theme writer still needs all four address points at page boundaries."""
+import os
+from pathlib import Path
+import subprocess
+import sys
 import unittest
 
 from settings_theme import theme_vtables
@@ -23,3 +27,18 @@ class ThemeAddress(unittest.TestCase):
                               ("420883e8", "420883e8: 0001 nop\n420883ea")]:
             with self.subTest(change=after):
                 self.assertEqual(theme_vtables(self.body.replace(before, after), self.tables), set())
+
+
+class ThemeWitness(unittest.TestCase):
+    def test_tied_chains_agree_across_hash_seeds(self):
+        program = """
+from settings_theme import child_bounds
+def bound(child):
+    return {"returning": (16, [child]), "assert": (32, [child, "fatal"])}
+print(child_bounds("root", 8, {"alpha", "beta"}, bound))
+"""
+        runs = [subprocess.check_output([sys.executable, "-c", program], cwd=Path(__file__).parent,
+                                        env=dict(os.environ, PYTHONHASHSEED=seed)) for seed in ("0", "1")]
+        self.assertEqual(*runs)
+        self.assertIn(b"(24, ['root', 'alpha'])", runs[0])
+        self.assertIn(b"(40, ['root', 'alpha', 'fatal'])", runs[0])

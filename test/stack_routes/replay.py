@@ -837,7 +837,7 @@ def resident_rasters(release, traces, frames, one, anon):
     return {one("ResidentImageFrame::raster(")}
 
 
-def qualify(out, prefix, native=False, in_memory=False, locations=None):
+def qualify(out, prefix, native=False, in_memory=False, locations=None, source_root=None):
     """Measure every stored replay. An in-memory run leaves out font files and Indic shaping."""
     work = out / "stack/candidate/default"
     data = json.loads((out / "simple-screen-stack.json").read_bytes())
@@ -1042,7 +1042,7 @@ def qualify(out, prefix, native=False, in_memory=False, locations=None):
     if not native:
         bind(present, refresh[0], "list.rs:328" if joined else "list.rs:389")
         bind(transfer, refresh[0], "sleep_device.rs:245")
-        for refresher in list_refreshers - ends:
+        for refresher in sorted(list_refreshers - ends):
             bind(refresher, refresh[0], "")  # The call of show() has no line of its own.
         if page:
             bind(xtc_page.SHOW, refresh[0], "list.rs:328")
@@ -1100,7 +1100,7 @@ def qualify(out, prefix, native=False, in_memory=False, locations=None):
             bind(finish, driver, "FreeInkDisplay.cpp:660")
             operation = reader.leaves(work)["render_physical_operation"]
             drawing = {n for n, calls in traces.items() if any("epub/render_physical.rs:40" in l for _, _, loc in calls for l in loc)}
-            for n in drawing:
+            for n in sorted(drawing):
                 bind(n, operation, "epub/render_physical.rs:40")
             # Three more callers sit below another stored call, so no direct prefix
             # leads to them. Two never show a toolbar, and the check of the release
@@ -1246,7 +1246,8 @@ def qualify(out, prefix, native=False, in_memory=False, locations=None):
             image_files.SWITCH, lambda n: plain if n == image_files.SWITCH else direct[n], terminal, size, set())[None]
     picture = {}
     if page:
-        file, book = resident_decode.endings(frames, direct, traces, terminal, walk, size, rows, work, continuations)
+        file, book = resident_decode.endings(frames, direct, traces, terminal, walk, size, rows, work, continuations,
+                                             source_root)
         # The decoder reads the book itself only after the picture file was lost. The
         # in-memory measurement leaves that case out, like a font file.
         used = file if in_memory else max(file, book, key=lambda pair: size(pair[0]) + pair[1])
@@ -1321,7 +1322,7 @@ def qualify(out, prefix, native=False, in_memory=False, locations=None):
 
     if viewer.UNDERLAY in freeze:
         viewer_edges = defaultdict(set)
-        for group, caller, target, source in viewer.bindings(frames, traces):
+        for group, caller, target, source in viewer.bindings(frames, traces, source_root):
             (joined_edges[group] if group else handlers)[caller].add(bind(caller, target, source))
             viewer_edges[caller].add(target)
         viewer.check(direct, traces, viewer_edges)
@@ -1751,7 +1752,7 @@ def qualify(out, prefix, native=False, in_memory=False, locations=None):
         kept_ends.update(kept_routes.chunks(direct, descend, size))
         kept_ends.update(kept_routes.card(direct, physical["roots"], frames))
         kept_routes.check_options()
-        kept_lists, receipts["KeptList"] = kept_routes.owners(functions, (work / "firmware.elf").read_bytes(), kept_ports)
+        kept_lists, receipts["KeptList"] = kept_routes.owners(functions, (work / "firmware.elf").read_bytes(), kept_ports, nm)
         for name, group in kept_lists.items():
             deliver, strip, where = kept_routes.DELIVERY[name]
             bind(owned, name, "PresentationSource.h:")

@@ -23,6 +23,17 @@ def theme_vtables(block, tables):
     return names
 
 
+def child_bounds(n, frame, children, bound):
+    """Keep the largest byte count, then the lexicographically first chain of function names."""
+    best = {"returning": (frame, [n])}
+    for c in sorted(children):
+        for k, (size, path) in bound(c).items():
+            total, chain = frame + size, [n, *path]
+            if k not in best or (-total, chain) < (-best[k][0], best[k][1]):
+                best[k] = (total, chain)
+    return best
+
+
 def qualify(im, ph, render_chain, input_prefixes, logger_bytes, limits):
     phys = {r["name"]: r for r in ph["functions"]}
     assert im.digest == ph["elf_sha256"]
@@ -231,12 +242,7 @@ def qualify(im, ph, render_chain, input_prefixes, logger_bytes, limits):
                 continue
             im.edge(n, target)
             children.add(target)
-        best = {"returning": (im.frame[n], [n])}
-        for c in children:
-            for k, (size, path) in bound(c).items():
-                v = im.frame[n] + size
-                if k not in best or v > best[k][0]:
-                    best[k] = (v, [n, *path])
+        best = child_bounds(n, im.frame[n], children, bound)
         for cost, target in external:
             if im.frame[n] + cost > best["returning"][0]:
                 best["returning"] = (im.frame[n] + cost, [n])

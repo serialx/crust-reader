@@ -231,7 +231,7 @@ impl Opf {
                         self.indexed = true;
                         diagnostics.emit(
                             Diagnostic::ManifestIndex,
-                            self.items.len as u32,
+                            self.items.len() as u32,
                             0,
                             &[],
                             &[],
@@ -393,7 +393,7 @@ fn opf_in_place_matches_constructor() {
                     assert_eq!(complete, expected.complete);
                     assert_eq!(failed, expected.failed);
                     assert_eq!(indexed, expected.indexed);
-                    assert_eq!(items.len, expected.items.len);
+                    assert_eq!(items.len(), expected.items.len());
                     assert_eq!(css.len(), expected.css.len());
                     assert_eq!(css.capacity(), expected.css.capacity());
                 }

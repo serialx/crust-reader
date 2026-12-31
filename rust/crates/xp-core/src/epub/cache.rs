@@ -5,7 +5,7 @@ use super::Result;
 use alloc::alloc::{alloc, dealloc};
 use alloc::vec::Vec;
 use core::ffi::c_void;
-use core::{alloc::Layout, ptr::NonNull};
+use core::{alloc::Layout, mem::MaybeUninit, ptr::NonNull};
 
 pub const ITEMS: u32 = 0;
 pub const SPINE: u32 = 1;
@@ -172,8 +172,9 @@ mod node_element {
 // Match the old deque payloads: 42 Items = 504 B, 32 HrefIndexes = 512 B,
 // 256 i16 mappings = 512 B. Nodes avoid a book-sized contiguous allocation.
 pub(super) struct Nodes<T: node_element::Sealed> {
-    nodes: Vec<NonNull<T>>,
-    pub(super) len: usize,
+    nodes: Vec<NonNull<MaybeUninit<T>>>,
+    // Only push extends the initialized prefix, after writing the slot.
+    len: usize,
 }
 impl<T: node_element::Sealed> Default for Nodes<T> {
     fn default() -> Self {
@@ -189,21 +190,31 @@ impl<T: node_element::Sealed> Nodes<T> {
         assert!(size > 0 && size <= 512);
         512 / size
     };
+    pub(super) fn len(&self) -> usize {
+        self.len
+    }
     pub fn is_empty(&self) -> bool {
         self.len == 0
+    }
+    fn write_slot(&mut self, i: usize, value: T) -> Result<()> {
+        let node = self.nodes.get_mut(i / Self::CAP).ok_or(4u32)?;
+        let slot = node.as_ptr().wrapping_add(i % Self::CAP);
+        // SAFETY: each owned allocation contains CAP slots. The exclusive borrow
+        // of Nodes prevents any other access to this slot until the loan ends.
+        let slot = unsafe { &mut *slot };
+        slot.write(value);
+        Ok(())
     }
     pub fn push(&mut self, item: T) -> Result<()> {
         if self.len.is_multiple_of(Self::CAP) {
             self.nodes.try_reserve(1).map_err(|_| 1u32)?;
             let layout = Layout::array::<T>(Self::CAP).map_err(|_| 1u32)?;
-            // Nodes owns each checked allocation until drop; initialized entries are Copy.
-            let node = NonNull::new(unsafe { alloc(layout) }.cast::<T>()).ok_or(1u32)?;
+            // SAFETY: CAP is nonzero and MaybeUninit<T> has the layout of T.
+            let node =
+                NonNull::new(unsafe { alloc(layout) }.cast::<MaybeUninit<T>>()).ok_or(1u32)?;
             self.nodes.push(node);
         }
-        let node = self.nodes.last().ok_or(4u32)?;
-        unsafe {
-            node.as_ptr().add(self.len % Self::CAP).write(item);
-        }
+        self.write_slot(self.len, item)?;
         self.len += 1;
         Ok(())
     }
@@ -212,17 +223,15 @@ impl<T: node_element::Sealed> Nodes<T> {
             return Err(4);
         }
         let node = self.nodes.get(i / Self::CAP).ok_or(4u32)?;
-        Ok(unsafe { node.as_ptr().add(i % Self::CAP).read() })
+        let slot = node.as_ptr().wrapping_add(i % Self::CAP);
+        // SAFETY: i is in the initialized prefix. T is Copy and the owner is borrowed.
+        Ok(unsafe { slot.cast::<T>().read() })
     }
     pub fn set(&mut self, i: usize, value: T) -> Result<()> {
         if i >= self.len {
             return Err(4);
         }
-        let node = self.nodes.get(i / Self::CAP).ok_or(4u32)?;
-        unsafe {
-            node.as_ptr().add(i % Self::CAP).write(value);
-        }
-        Ok(())
+        self.write_slot(i, value)
     }
     pub fn lower_bound(&self, value: T, less: fn(T, T) -> bool) -> Result<usize> {
         let (mut first, mut count) = (0, self.len);
@@ -434,6 +443,21 @@ fn sort_storage<T: Copy, S: SortStorage<T>>(storage: &mut S, less: fn(T, T) -> b
 #[cfg(test)]
 mod tests {
     use super::{href_less, HrefIndex, Nodes};
+
+    #[test]
+    fn only_written_slots_are_addressable_across_nodes() {
+        let mut nodes = Nodes::<i16>::default();
+        for i in 0..=Nodes::<i16>::CAP {
+            assert_eq!(nodes.get(i), Err(4));
+            assert_eq!(nodes.set(i, -1), Err(4));
+            nodes.push(i as i16).unwrap();
+        }
+        let boundary = Nodes::<i16>::CAP;
+        nodes.set(boundary, -1).unwrap();
+        assert_eq!(nodes.get(boundary - 1), Ok((boundary - 1) as i16));
+        assert_eq!(nodes.get(boundary), Ok(-1));
+        assert_eq!(nodes.get(boundary + 1), Err(4));
+    }
 
     #[test]
     fn duplicate_key_order_matches_legacy_partition() {

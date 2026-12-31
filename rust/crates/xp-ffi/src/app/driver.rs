@@ -1,6 +1,6 @@
 #[cfg(not(crust_shipping))]
 use super::RenderGuard;
-use super::{abi, facts, scene::painter::Canvas, App, Diagnostic};
+use super::{abi, facts, App};
 use xp_ui::app::input::HomeAction;
 
 impl abi::Runtime {
@@ -131,8 +131,8 @@ fn toggle_light(app: &App, settings: &mut abi::Settings) {
     unsafe {
         app.runtime.frontlight_set(u8::from(on));
         app.runtime.save_settings(settings);
+        (app.runtime.diagnostic)(11, u32::from(on), 0);
     }
-    app.report(Diagnostic::ToggleLight(on));
 }
 
 fn slide_switch(
@@ -176,7 +176,7 @@ fn slide_switch(
     }
     unsafe { app.runtime.save_settings(settings) };
     app.request(false);
-    app.report(Diagnostic::SlideSwitch(on));
+    unsafe { (app.runtime.diagnostic)(12, u32::from(on), 0) };
 }
 
 fn poll_display(app: &App, state: &mut State, input: bool, blocked: bool, fading_fix: u8) {
@@ -307,7 +307,7 @@ fn prepare(app: &App, state: &mut State) -> Dispatch {
     }
     let sleep_timeout = crate::settings::xp_setting_sleep_ms(settings.sleep_minutes as u8);
     if sleep_timeout > 0 && elapsed(app, *last_activity) >= sleep_timeout {
-        app.report(Diagnostic::AutoSleep(sleep_timeout));
+        unsafe { (app.runtime.diagnostic)(6, sleep_timeout, 0) };
         return Dispatch::Sleep { timeout: true };
     }
     let awaiting_click = settings.can_double_power != 0
@@ -318,7 +318,7 @@ fn prepare(app: &App, state: &mut State) -> Dispatch {
         if frame.physical_down != 0 {
             return Dispatch::Done;
         }
-        app.report(Diagnostic::PowerHeld(frame.power_held_ms));
+        unsafe { (app.runtime.diagnostic)(7, frame.power_held_ms, 0) };
         return Dispatch::Sleep { timeout: false };
     }
     if power.consumed {
@@ -336,10 +336,10 @@ fn prepare(app: &App, state: &mut State) -> Dispatch {
         toggle_light(app, &mut settings);
     }
     if home_action == HomeAction::Refresh || settings.short_power == 3 && power.single {
-        app.report(Diagnostic::ManualRefresh);
+        unsafe { (app.runtime.diagnostic)(8, 0, 0) };
         if !app.forced_refresh() {
             let _guard = <App as xp_ui::app::Services<super::Owner>>::render_lock(app);
-            Canvas(app.resources).refresh(xp_ui::scene::Refresh::Half);
+            unsafe { (app.resources.refresh)(2) };
         }
     }
     if frame.usb_changed != 0 && unsafe { facts() }.reader_in_stack == 0 {
@@ -378,10 +378,7 @@ fn iteration(app: &App, state: &mut State) {
     if duration > state.maximum_loop {
         state.maximum_loop = duration;
         if duration > 50 {
-            app.report(Diagnostic::LoopMaximum {
-                total: duration,
-                activity: activity_duration,
-            });
+            unsafe { (app.runtime.diagnostic)(5, duration, activity_duration) };
         }
     }
     idle(app, last_activity, idle_power_saving);

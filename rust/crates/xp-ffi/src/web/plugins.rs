@@ -38,6 +38,7 @@ pub struct Plugins {
     pub(super) diagnostic: unsafe extern "C" fn(*mut c_void, u32, Span, Span),
     pub(super) file_tag: unsafe extern "C" fn(*mut c_void, *mut c_char) -> i32,
 }
+#[cfg(not(crust_shipping))]
 const EMPTY: Span = Span {
     data: core::ptr::null(),
     len: 0,
@@ -61,14 +62,7 @@ impl PluginRequest<'_> {
         }
     }
     fn json(&self, code: u16, body: &[u8]) {
-        unsafe {
-            (self.r().services.send)(
-                self.r().ctx,
-                code,
-                c"application/json".as_ptr(),
-                Span::new(body),
-            )
-        }
+        self.r().response(code, c"application/json", Some(body));
     }
     fn disabled(&self) -> bool {
         if self.r().flags() & 32 != 0 {
@@ -198,8 +192,8 @@ impl PluginRequest<'_> {
         Ok(())
     }
     fn file(&self) -> Result<()> {
-        let name = self.r().arg_or(b"name\0", b"")?;
-        let file = self.r().arg_or(b"file\0", b"")?;
+        let name = self.r().arg_or(c"name", b"")?;
+        let file = self.r().arg_or(c"file", b"")?;
         if !component(name.bytes()) || !component(file.bytes()) {
             self.r().send(400, b"bad plugin path");
             return Ok(());
@@ -225,10 +219,10 @@ impl PluginRequest<'_> {
             self.r().send(500, b"Failed to read file");
             return Ok(());
         }
-        self.r().header(b"ETag\0", &tag[..34]);
-        self.r().header(b"Cache-Control\0", b"no-cache");
+        self.r().header(c"ETag", &tag[..34]);
+        self.r().header(c"Cache-Control", b"no-cache");
         if matched != 0 {
-            unsafe { (self.r().services.send)(self.r().ctx, 304, c"text/html".as_ptr(), EMPTY) };
+            self.r().response(304, c"text/html", None);
             return Ok(());
         }
         let mime = if file.bytes().ends_with(b".js") {
@@ -244,10 +238,8 @@ impl PluginRequest<'_> {
         } else {
             c"application/octet-stream"
         };
-        unsafe {
-            (self.r().services.length)(self.r().ctx, self.r().file(Io::Size, 0));
-            (self.r().services.send)(self.r().ctx, 200, mime.as_ptr(), EMPTY);
-        }
+        self.r().length(self.r().file(Io::Size, 0));
+        self.r().response(200, mime, None);
         self.r().stream();
         Ok(())
     }
@@ -255,7 +247,7 @@ impl PluginRequest<'_> {
         if self.disabled() {
             return Ok(());
         }
-        let Some(body) = self.r().arg(b"plain\0")? else {
+        let Some(body) = self.r().arg(c"plain")? else {
             self.json(400, b"{\"error\":\"missing body\"}");
             return Ok(());
         };
@@ -303,13 +295,13 @@ impl PluginRequest<'_> {
                 s.started = true;
                 s.status = 0;
                 s.error = core::ptr::null();
-                let path = self.r().arg_or(b"path\0", b"")?;
+                let path = self.r().arg_or(c"path", b"")?;
                 self.t.store(Field::PluginPath, c_bytes(path.bytes()))?;
                 if self.r().flags() & 32 == 0 {
                     self.fail(s, 403, c"plugin system disabled");
                     return Ok(());
                 }
-                let plugin = self.r().arg_or(b"plugin\0", b"")?;
+                let plugin = self.r().arg_or(c"plugin", b"")?;
                 let path = self.t.get(Field::PluginPath);
                 if !component(plugin.bytes()) || !self.r().plugin_path(path) {
                     self.event(Plugin::Rejected, c_bytes(plugin.bytes()), c_bytes(path));

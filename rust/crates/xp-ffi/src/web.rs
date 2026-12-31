@@ -229,19 +229,22 @@ impl Request<'_> {
     fn memory_error(&self) -> &[u8] {
         unsafe { core::ffi::CStr::from_ptr((self.services.memory_error)(self.ctx)).to_bytes() }
     }
-    fn arg(&self, key: &'static [u8]) -> Result<Option<Text>> {
-        let value = unsafe { (self.services.argument)(self.ctx, key.as_ptr().cast()) };
+    fn arg(&self, key: &'static core::ffi::CStr) -> Result<Option<Text>> {
+        // SAFETY: the live request looks up a terminated key synchronously.
+        let value = unsafe { (self.services.argument)(self.ctx, key.as_ptr()) };
         if value.data.is_null() {
             Ok(None)
         } else {
+            // SAFETY: copy this argument before releasing it or looking up another.
             let text = Text::new(unsafe { value.bytes() });
+            // SAFETY: the copy holds no loan, even when allocation failed.
             unsafe {
                 (self.services.argument)(self.ctx, core::ptr::null());
             }
             text.map(Some)
         }
     }
-    fn arg_or(&self, key: &'static [u8], fallback: &[u8]) -> Result<Text> {
+    fn arg_or(&self, key: &'static core::ffi::CStr, fallback: &[u8]) -> Result<Text> {
         match self.arg(key)? {
             Some(text) => Ok(text),
             None => Text::new(fallback),
@@ -265,11 +268,26 @@ impl Request<'_> {
     }
     #[inline(never)]
     fn send(&self, status: u16, body: &[u8]) {
-        unsafe { (self.services.send)(self.ctx, status, c"text/plain".as_ptr(), Span::new(body)) }
+        self.response(status, c"text/plain", Some(body))
+    }
+    // Preserve the difference between a null body and an empty byte slice
+    // for the native server. The callback never keeps either loan.
+    fn response(&self, status: u16, mime: &'static core::ffi::CStr, body: Option<&[u8]>) {
+        let data = body.map_or(
+            Span {
+                data: core::ptr::null(),
+                len: 0,
+            },
+            Span::new,
+        );
+        // SAFETY: request entries pair this live context and service table.
+        // The MIME string is terminated and the body lives through the call.
+        unsafe { (self.services.send)(self.ctx, status, mime.as_ptr(), data) }
     }
     #[inline(never)]
-    fn header(&self, key: &'static [u8], value: &[u8]) {
-        unsafe { (self.services.header)(self.ctx, key.as_ptr().cast(), Span::new(value)) }
+    fn header(&self, key: &'static core::ffi::CStr, value: &[u8]) {
+        // SAFETY: the active response copies the terminated key and value now.
+        unsafe { (self.services.header)(self.ctx, key.as_ptr(), Span::new(value)) }
     }
     #[inline(never)]
     fn event(&self, event: Event, a: &[u8], b: &[u8]) {
@@ -296,8 +314,16 @@ impl Request<'_> {
             )
         }
     }
+    fn length(&self, n: usize) {
+        // SAFETY: the live response records the count without reading any data.
+        unsafe { (self.services.length)(self.ctx, n) }
+    }
     fn watchdog(&self) {
         unsafe { (self.services.watchdog)(self.ctx) }
+    }
+    fn yield_task(&self) {
+        // SAFETY: the request remains live while the service yields the task.
+        unsafe { (self.services.yield_task)(self.ctx) }
     }
     #[inline(never)]
     fn chunk(&self, bytes: &[u8]) {
@@ -347,7 +373,7 @@ impl Request<'_> {
         }
     }
     fn download(&self) -> Result<()> {
-        let Some(path) = self.arg(b"path\0")? else {
+        let Some(path) = self.arg(c"path")? else {
             self.send(400, b"Missing path");
             return Ok(());
         };
@@ -394,24 +420,20 @@ impl Request<'_> {
         let mut disposition = Text::new(b"attachment; filename=\"")?;
         disposition.append(name)?;
         disposition.append(b"\"")?;
-        unsafe {
-            (self.services.length)(self.ctx, self.file(Io::Size, 0));
-        }
-        self.header(b"Content-Disposition\0", disposition.bytes());
+        self.length(self.file(Io::Size, 0));
+        self.header(c"Content-Disposition", disposition.bytes());
         let mime = if epub(path.bytes()) {
             c"application/epub+zip"
         } else {
             c"application/octet-stream"
         };
-        unsafe {
-            (self.services.send)(self.ctx, 200, mime.as_ptr(), Span::new(b""));
-        }
+        self.response(200, mime, Some(b""));
         self.stream();
         self.file(Io::Close, 0);
         Ok(())
     }
     fn mkdir(&self) -> Result<()> {
-        let Some(name) = self.arg(b"name\0")? else {
+        let Some(name) = self.arg(c"name")? else {
             self.send(400, b"Missing folder name");
             return Ok(());
         };
@@ -429,7 +451,7 @@ impl Request<'_> {
             self.send(403, b"Cannot create protected item");
             return Ok(());
         }
-        let mut path = self.arg_or(b"path\0", b"/")?.normalized()?;
+        let mut path = self.arg_or(c"path", b"/")?.normalized()?;
         path.join(name.bytes())?;
         self.event(Event::FolderCreate, path.bytes(), b"");
         if self.fs(Io::Exists, 0, &path) != 0 {
@@ -448,8 +470,8 @@ impl Request<'_> {
         Ok(())
     }
     fn move_file(&self, rename: bool) -> Result<()> {
-        let path = self.arg(b"path\0")?;
-        let other = self.arg(if rename { b"name\0" } else { b"dest\0" })?;
+        let path = self.arg(c"path")?;
+        let other = self.arg(if rename { c"name" } else { c"dest" })?;
         let (Some(path), Some(other)) = (path, other) else {
             self.send(
                 400,
@@ -577,8 +599,8 @@ impl Request<'_> {
         Ok(())
     }
     fn delete(&self) -> Result<()> {
-        let single = self.arg(b"path\0")?;
-        let multiple = self.arg(b"paths\0")?;
+        let single = self.arg(c"path")?;
+        let multiple = self.arg(c"paths")?;
         let mut failures = Text::new(b"")?;
         match (single, multiple) {
             (None, None) => {
@@ -651,11 +673,9 @@ impl Request<'_> {
     // Keep the listing buffers off other routes' stack frames.
     #[inline(never)]
     fn list(&self) -> Result<()> {
-        let path = self.arg_or(b"path\0", b"/")?.normalized()?;
-        unsafe {
-            (self.services.length)(self.ctx, usize::MAX);
-            (self.services.send)(self.ctx, 200, c"application/json".as_ptr(), Span::new(b""));
-        }
+        let path = self.arg_or(c"path", b"/")?.normalized()?;
+        self.length(usize::MAX);
+        self.response(200, c"application/json", Some(b""));
         let mut bytes = [0; 1024];
         let mut out = Output::streaming(&mut bytes, self);
         out.add(b"[");
@@ -699,9 +719,7 @@ impl Request<'_> {
                     out.add(b"}");
                 }
                 self.file(Io::Close, 2);
-                unsafe {
-                    (self.services.yield_task)(self.ctx);
-                }
+                self.yield_task();
                 self.watchdog();
             }
             self.file(Io::Close, 0);
@@ -717,7 +735,7 @@ impl Request<'_> {
             self.send(204, b"");
             return Ok(());
         }
-        let uri = self.arg_or(b"\0", b"")?;
+        let uri = self.arg_or(c"", b"")?;
         let mut body = Text::new(b"404 Not Found\n\nURI: ")?;
         body.append(uri.bytes())?;
         body.append(b"\n")?;
@@ -783,7 +801,7 @@ impl<'a> Output<'a> {
                 if let Some(request) = self.stream {
                     self.flush();
                     request.watchdog();
-                    unsafe { (request.services.yield_task)(request.ctx) };
+                    request.yield_task();
                 }
             }
             if let Some(out) = self.data.get_mut(self.len) {
@@ -1060,7 +1078,7 @@ impl Transfer<'_> {
                     self.diagnostic(TransferEvent::UploadUnsafe, name, b"", 0, 0, 0);
                     return Ok(());
                 }
-                let path = self.r.arg(b"path\0")?.ok_or(())?;
+                let path = self.r.arg(c"path")?.ok_or(())?;
                 if !path
                     .bytes()
                     .split(|&b| b == b'/')

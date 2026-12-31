@@ -1,0 +1,6 @@
+{
+  "unit": "DIST78-F1",
+  "counter": "export_tests",
+  "amount": 1,
+  "reason": "Keep xp_plugin_relative for the legacy plugin policy test, its only caller now that the manifest checks relative paths directly."
+}

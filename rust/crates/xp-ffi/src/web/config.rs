@@ -116,7 +116,7 @@ impl Request<'_> {
     pub(super) fn page(&self, page: &Asset) {
         if unsafe { core::ffi::CStr::from_ptr(page.content_type) } == c"text/html" {
             self.header(
-                b"Set-Cookie\0",
+                c"Set-Cookie",
                 if self.flags() & 32 != 0 {
                     b"cpPlugins=1; Path=/; SameSite=Strict"
                 } else {
@@ -132,16 +132,15 @@ impl Request<'_> {
         };
         unsafe { (self.services.argument)(self.ctx, core::ptr::null()) };
         if !cached {
-            self.header(b"Content-Encoding\0", b"gzip");
+            self.header(c"Content-Encoding", b"gzip");
         }
-        self.header(b"ETag\0", unsafe { page.etag.bytes() });
-        self.header(b"Cache-Control\0", b"no-cache");
-        unsafe {
-            if cached {
-                (self.services.send)(self.ctx, 304, c"text/html".as_ptr(), EMPTY);
-            } else {
-                (page.send_asset)(self.ctx, page.asset, page.content_type);
-            }
+        self.header(c"ETag", unsafe { page.etag.bytes() });
+        self.header(c"Cache-Control", b"no-cache");
+        if cached {
+            self.response(304, c"text/html", None);
+        } else {
+            // SAFETY: the page descriptor lends its asset through this callback.
+            unsafe { (page.send_asset)(self.ctx, page.asset, page.content_type) };
         }
     }
 }
@@ -242,10 +241,8 @@ impl ConfigRequest<'_> {
         Some(count)
     }
     fn begin_array(&self) {
-        unsafe {
-            (self.r.services.length)(self.r.ctx, usize::MAX);
-            (self.r.services.send)(self.r.ctx, 200, c"application/json".as_ptr(), EMPTY);
-        }
+        self.r.length(usize::MAX);
+        self.r.response(200, c"application/json", None);
         self.r.chunk(b"[");
     }
     fn end_array(&self, event: Event, count: usize) {
@@ -258,9 +255,7 @@ impl ConfigRequest<'_> {
             self.r.chunk(b",");
         }
         self.r.chunk(out.bytes());
-        unsafe {
-            (self.r.services.yield_task)(self.r.ctx);
-        }
+        self.r.yield_task();
         self.r.watchdog();
     }
     #[inline(never)]
@@ -268,7 +263,7 @@ impl ConfigRequest<'_> {
         let Some(count) = self.settings_count(0) else {
             return;
         };
-        let Ok(keys) = self.r.arg(b"keys\0") else {
+        let Ok(keys) = self.r.arg(c"keys") else {
             self.r.send(503, b"Out of memory");
             return;
         };
@@ -341,7 +336,7 @@ impl ConfigRequest<'_> {
             }
             out.add(b"}");
             seen = true;
-            unsafe { (self.r.services.yield_task)(self.r.ctx) };
+            self.r.yield_task();
             self.r.watchdog();
         }
         out.flush();

@@ -146,7 +146,7 @@ impl Context<'_> {
             Io::Remove => xp_web_sd_remove(path) as usize,
             Io::Rmdir => xp_web_sd_rmdir(path) as usize,
             Io::ClientWrite => {
-                if self.content(Span { data, len }).is_ok() {
+                if self.content(Span { data, len }.bytes()).is_ok() {
                     len
                 } else {
                     0

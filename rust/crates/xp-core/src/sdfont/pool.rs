@@ -75,7 +75,7 @@ pub struct Services {
     pub read: unsafe extern "C" fn(*mut c_void, u32, *mut u8, usize, bool) -> bool,
     pub alloc: unsafe extern "C" fn(usize, bool) -> *mut u8,
     pub free: Free,
-    pub heap: unsafe extern "C" fn(bool) -> u32,
+    pub heap: extern "C" fn(bool) -> u32,
     pub clock: unsafe extern "C" fn() -> u32,
     pub corrupt: unsafe extern "C" fn(*mut c_void, *const Glyph, u32),
     pub diagnostic: Option<unsafe extern "C" fn(*mut c_void, u32, u32, u32, u32, u32)>,
@@ -700,7 +700,7 @@ impl Cache<'_> {
         let io = self.io();
         for style in 0..4 {
             // Releasing an earlier style can restore the retention floor.
-            if unsafe { self.has(style) && (io.heap)(false) < RETAIN_HEAP } {
+            if self.has(style) && (io.heap)(false) < RETAIN_HEAP {
                 unsafe { (*self.resident(style)).free_mini(io.free) };
             }
         }
@@ -1558,8 +1558,7 @@ impl Cache<'_> {
                     u32::from(s.header.advance_y) * u32::from(s.header.advance_y) * bpp / 8 + 4
                 };
                 budget = budget.min(
-                    (unsafe { (io.heap)(false) }.saturating_sub(16 * 1024) / (bitmap + 16).max(1))
-                        as usize,
+                    ((io.heap)(false).saturating_sub(16 * 1024) / (bitmap + 16).max(1)) as usize,
                 );
                 break;
             }
@@ -1583,7 +1582,7 @@ impl Cache<'_> {
             let mut result = unsafe { self.prewarm_style(style, cps, metadata, kern, accumulate) };
             if result == ARENA_TOO_LARGE {
                 let per = unsafe { (*self.resident(style)).measured_bytes_per_glyph }.max(1);
-                let max_alloc = unsafe { (io.heap)(true) };
+                let max_alloc = (io.heap)(true);
                 let arena = max_alloc.saturating_sub(4096);
                 let mut fit = ((arena / per) as usize).min(count);
                 while fit > 0 {
@@ -1625,7 +1624,7 @@ impl Cache<'_> {
         let s = unsafe { &mut *self.resident(style) };
         let io = self.services;
         // SAFETY: the owner keeps its heap query live for the whole prewarm.
-        let heap = |largest| unsafe { (io.heap)(largest) };
+        let heap = |largest| (io.heap)(largest);
         let release_mini = |resident: &mut Resident| {
             // SAFETY: prewarm holds the exclusive style loan and uses its paired allocator.
             unsafe { resident.free_mini(io.free) }

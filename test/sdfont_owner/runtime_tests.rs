@@ -294,7 +294,7 @@ unsafe extern "C" fn no_read(
 unsafe extern "C" fn buffer(n: usize, _: bool) -> *mut u8 {
     allocate(n)
 }
-unsafe extern "C" fn free_heap(_: bool) -> u32 {
+extern "C" fn free_heap(_: bool) -> u32 {
     0
 }
 unsafe extern "C" fn now() -> u32 {

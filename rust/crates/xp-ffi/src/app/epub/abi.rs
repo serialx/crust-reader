@@ -164,7 +164,7 @@ pub struct XpEpubGeometry {
 }
 
 #[repr(C)]
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Default)]
 pub struct XpEpubInputFacts {
     pub held_ms: u32,
     pub raw_held: u32,

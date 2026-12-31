@@ -110,11 +110,9 @@ impl EpubSession {
         }
         #[cfg(not(feature = "app-test"))]
         {
-            let mut facts = MaybeUninit::uninit();
-            let facts = unsafe {
-                self.leaves.input_facts(facts.as_mut_ptr());
-                facts.assume_init()
-            };
+            let mut facts = abi::XpEpubInputFacts::default();
+            // SAFETY: The input owner samples synchronously into this exclusive local.
+            unsafe { self.leaves.input_facts(&mut facts) };
             if facts.raw_held != 0
                 || facts.raw_edges != 0
                 || facts.touch != 0 && unsafe { (self.leaves.input_raw_contact)() } != 0

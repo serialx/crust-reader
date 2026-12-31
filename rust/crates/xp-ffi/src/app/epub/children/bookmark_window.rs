@@ -8,13 +8,21 @@ pub(super) const ROWS: usize = 24;
 pub(super) trait Toc {
     fn subtitle(&mut self, spine: u16, prefix: &[u8], output: &mut Text) -> bool;
 }
-#[derive(Default)]
 pub(in crate::app) struct Window {
     subtitles: [Text; ROWS],
     first: Option<usize>,
     count: u8,
 }
 impl Window {
+    pub(super) fn new() -> Self {
+        Self {
+            // Keep a loop over the empty handles on the C3.
+            subtitles: core::array::from_fn(|_| Text::default()),
+            first: None,
+            count: 0,
+        }
+    }
+
     pub(super) fn invalidate(&mut self) {
         self.first = None;
         self.count = 0;

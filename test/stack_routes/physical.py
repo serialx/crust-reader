@@ -292,7 +292,7 @@ if not a.metadata:
     )
 reached = reachable(g, roots)
 external = []
-for n in list(reached):
+for n in sorted(reached):
     if n in caps or n in throw or n == capsule:
         continue
     for c in f[n].get("calls", []):

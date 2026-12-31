@@ -1042,7 +1042,7 @@ def qualify(out, prefix, native=False, in_memory=False, locations=None):
     if not native:
         bind(present, refresh[0], "list.rs:328" if joined else "list.rs:389")
         bind(transfer, refresh[0], "sleep_device.rs:245")
-        for refresher in list_refreshers - ends:
+        for refresher in sorted(list_refreshers - ends):
             bind(refresher, refresh[0], "")  # The call of show() has no line of its own.
         if page:
             bind(xtc_page.SHOW, refresh[0], "list.rs:328")
@@ -1100,7 +1100,7 @@ def qualify(out, prefix, native=False, in_memory=False, locations=None):
             bind(finish, driver, "FreeInkDisplay.cpp:660")
             operation = reader.leaves(work)["render_physical_operation"]
             drawing = {n for n, calls in traces.items() if any("epub/render_physical.rs:40" in l for _, _, loc in calls for l in loc)}
-            for n in drawing:
+            for n in sorted(drawing):
                 bind(n, operation, "epub/render_physical.rs:40")
             # Three more callers sit below another stored call, so no direct prefix
             # leads to them. Two never show a toolbar, and the check of the release

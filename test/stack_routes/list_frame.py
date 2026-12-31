@@ -442,34 +442,34 @@ class Copies:
         """Join each stored call. `parents` are the rows that a list or a page can lend."""
         if not self.groups:
             return
-        for name in self.calls["turn"]:
+        for name in sorted(self.calls["turn"]):
             callback(name, turn, "scene/list/sleep_copy.rs:")
         for group in self.groups:
             record, destroy, *_ = COPIES[group]
             for role, target in (("record", record), ("destroy", destroy)):
                 require(self.calls[role], f"Missing stored call of a sleep copy: {role}")
-                for name in self.calls[role]:
+                for name in sorted(self.calls[role]):
                     edge(group, name, target, "scene/list/sleep_copy.rs:")
         for group in (group for group, line in SCREENS.items() if line[0] == ASKS[0]):
             again = [rebuild for name, (_, rebuild) in kept_routes.RECORDED.items() if kept_routes.RUST[name] == group]
             closures = {name for root in (roots[group], *again) for name in self.described(root)}
             require(len(closures) == 1 + len(again), f"Review the leaves of {group}: {sorted(closures)}")
             for name in ASKS:
-                for target in closures:
+                for target in sorted(closures):
                     edge(group, name, target, "scene/shown_list.rs:")
         for group, root in roots.items():
             if ADOPT not in reachable(self.direct, [root]):
                 continue
             leaves = self.leaves(root)
             require(bool(leaves) == (KIT in self.owned(root)), f"Missing the leaves of the sleep copy of {group}")
-            for name in self.calls["leaf"] if leaves else ():
-                for target in leaves:
+            for name in sorted(self.calls["leaf"]) if leaves else ():
+                for target in sorted(leaves):
                     edge(group, name, target, "scene/list/sleep_copy.rs:")
         own = set(COPY.values())
-        for group in BELOW:
+        for group in sorted(BELOW):
             require(group in SCREENS or group in COPIES, f"Rows below an unknown list: {group}")
             for role in ROWS:
-                for name in self.calls[role]:
+                for name in sorted(self.calls[role]):
                     for target in sorted(parents[role] - own | ({COPY[role]} if self.single() else set())):
                         edge(group, name, target, "scene/list/")
 

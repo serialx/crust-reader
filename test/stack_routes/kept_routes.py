@@ -256,7 +256,7 @@ class ReaderLists:
         self.readers = {n for n, calls in traces.items()
                         if any(where.split(" ")[0].endswith(place) for _, _, places in calls for where in places)}
         require(self.HEADER in self.readers, "Missing the labels of a reader list")
-        for name in self.readers:
+        for name in sorted(self.readers):
             for target in (self.TEXT, self.LAYERS, *self.LABEL.values()):
                 bind(name, target, place)
         self.rows = {kind: {bind(self.DRAWING, f"<{self.CHILDREN}{rows} as {self.CHILDREN}list::Rows>::text",

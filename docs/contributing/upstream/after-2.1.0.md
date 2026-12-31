@@ -1,27 +1,29 @@
 # CrossPoint changes after 2.1.0
 
-**49 commits through 27 December 2026.** Of these, 25 need a maintainer
-decision, 9 are planned, 5 are not needed and 10 are taken (one through
+**55 commits through 30 December 2026.** Of these, 29 need a maintainer
+decision, 11 are planned, 5 are not needed and 10 are taken (one through
 the SDK and nine in step 69). This is a snapshot for planning after the
 Settings pilot. The end of the range is not a release tag.
 
-- By primary purpose, there are 23 fixes, 9 features, 11 refactors,
-  4 tooling or CI changes, 2 documents and 0 standalone translations.
+- By primary purpose, there are 26 fixes, 10 features, 12 refactors,
+  4 tooling or CI changes, 3 documents and 0 standalone translations.
   Six commits edit translations as part of another change.
-- **33 commits** touch at least one path present at CrossPoint 2.1.0
+- **39 commits** touch at least one path present at CrossPoint 2.1.0
   and absent at the Crust parent. New upstream files do not count as
-  deletions. The earlier **32 of 39** result also holds for the narrower
-  product filter. Take non-binary changes to `.c`, `.cpp`, `.h` or
+  deletions. With the narrower product filter, **37 of 44** commits
+  touch such a path. Take non-binary changes to `.c`, `.cpp`, `.h` or
   `.hpp` under `src/` or `lib/`, excluding paths matching
   `builtinFonts|/icons/|I18n|generated|/test/|hyph|\.html$|vendor`.
   That drops #4919, including both deleted HyphenationCommon files.
+  #4849 still passes the filter, but its only absent path is now
+  `test/scaled_glyph/ScaledGlyphTest.cpp`, removed in Crust `6477d35a0`.
 - **Common base**. Both `2.1.0^{commit}` values are
   `67cd59b8ee37008f0d766fd36ee4be4cebf0fb50`.
   Crust merged that revision as the second parent of `57de759d3`
   on 15 December, after the earlier merge `d2d96ee8a` that day.
-  It is the only merge base of Crust `f42fdfbb432b30e2ac08e8ccedddf24f8a2f0ad4`
-  and CrossPoint `82bb8a3cb7d0d711afc2a3d360c9c61e00d95171`.
-  Thus none of the 49 later commits is in the Crust parent's ancestry.
+  It is the only merge base of Crust `fb380cb063c392294fb8e89bff77eef54eb88ede`
+  and CrossPoint `82ff6e63c72ea30de4016605bc05a916d4a2e213`.
+  Thus none of the 55 later commits is in the Crust parent's ancestry.
   The Picco driver change in #4857 reached Crust by a different SDK pin.
 
 ## Where the changes meet
@@ -34,24 +36,30 @@ to look up the diff, source locations and tests.
   together with per-board filtering (#4852). Exercise font management
   (#4915), light gestures (#4846), indentation (#4940), guidelines
   (#4706), tap zones (#4820), launcher selection (#4559) and shortcut
-  keys (#4277). Also check the clock picker (#4994), the web Wi-Fi
-  list (#4922), shared hints (#4956), BLE pairing (#4995) and the
-  Refresh Frequency explanation (#4902).
+  keys (#4277). Check short and double power clicks (#4736) on boards
+  with separate and shared Confirm keys. Also check the clock picker
+  (#4994), the web Wi-Fi list (#4922), shared hints (#4956), BLE
+  pairing (#4995) and the Refresh Frequency explanation (#4902).
 - **Reader**. Fifteen commits edit `src/activities/reader/`.
   Group link selection, fallback lookup and final page placement (#4842,
-  #4887, #4924) with shared location logic (#4897). Pair progress
+  #4887, #4924) with shared location logic (#4897) and footnote
+  placement after hyphenation (#4999). Pair progress
   and recovery (#4552, #4866). Replay auto-turn and end-menu input
   (#4636, #4860), light and taps (#4846, #4820), lists and popups
   (#4916, #4928), book-end apps (#4559), guidelines (#4706), gray
   rendering (#4518, #4934) and scaling (#4277). Related code outside
   the activity directory includes shaping and layout (#3333, #4849,
   #4919, #4920, #4940), indexing and cleanup (#4917, #4927), covers
-  and images (#4926, #4822), suggestions (#4471), status and memory
-  (#4891, #4954).
+  and images (#4926, #4822, #5020), suggestions (#4471), status and
+  memory (#4891, #4954).
+- **Library**. Check author grouping and surname order (#3856) with
+  shared path indexing (#4917) and Library exclusions (#4471).
 - **Connectivity**. Reproduce refusal, timeout and prompt transitions
   together (#4752, #4740, #4928). Test file listings, WebDAV and
   upload fallback together (#4922, #4684). Check #4949 before network
-  downloads and #4904 when changing plugin event delivery.
+  downloads and #4904 when changing plugin event delivery. Check
+  that a power click mapped to Back exits the web server (#4736).
+  #4961 covers LCP and OTA parsing as well as CSS, OPF and serial taps.
 - **Translation files**. Comparing `lib/I18n/translations/*.yaml`
   by language and key gives **13 new English keys, 0 changed values
   for existing keys and 25 removed English keys**. The additions are
@@ -60,10 +68,11 @@ to look up the diff, source locations and tests.
   (#4277, 4). #4927 drops 16 keys and #4820 replaces 9 old ones.
   Across 35 language files, 536 entries disappear (376 and 160 respectively).
   #4852 and #4875 change generation. #4940 reuses `STR_BOOK_S_STYLE`.
-- **Other boards**. #4857 covers Picco. #4518 limits prerendering to
-  EEGO A4, X4 Pro and X4 Classic. #4842, #4846, #4852, #4820 and
-  #4935 depend on touch, light or key capabilities. #4934 depends on
-  inverted gray support. #4866 adds M5Paper v1.1, LilyGo T5S3 and
+- **Other boards**. #4857 covers Picco. #5016 distinguishes Picco and
+  OnePage in the command-line instructions. #4518 limits prerendering
+  to EEGO A4, X4 Pro and X4 Classic. #4842, #4846, #4852, #4820,
+  #4935 and #4736 depend on touch, light or key capabilities.
+  #4934 depends on inverted gray support. #4866 adds M5Paper v1.1, LilyGo T5S3 and
   PaperS3. #4277 adds Metalio E-Ink4-Plus (ESP32-S31), followed by
   #4986. #4960 touches the ESP PNG build including the C61 guard.
   Shared flags (#4916, #4959), SDK pins (#4559, #4277) and NimBLE
@@ -78,14 +87,17 @@ these values again against the eventual release.
    #3333 moves to 81 for Arabic widths. #4706 goes straight to 83
    (82 was development only), sets heading bit `0x04` and uses
    `marginRight` for cell edges. #4924 moves to 84 so anchor maps rebuild.
-   Upstream `lib/Epub/Epub/Section.cpp:99–116` at the tip gives partial
-   version `0xFE - (version - 28)`, hence `0xC6` at 84. Incomplete is 0.
+   #4999 moves to 85 to rebuild footnote lists with the same binary layout.
+   Upstream `lib/Epub/Epub/Section.cpp:100–117` at the tip gives partial
+   version `0xFE - (version - 28)`, hence `0xC5` at 85. Incomplete is 0.
    Use the code for the final byte. The ImHex example updated in #4706
-   still expects 83 (`docs/file-formats.md:478` upstream).
+   still expects 83 (`docs/file-formats.md:487` upstream).
    Keep the 32 CSS bits (#4920) and FNV seeds,
    path lengths and hash byte order (#4917) stable.
+   #5020 raises `CSS_CACHE_VERSION` from 22 to 23. Image width and
+   height store `auto` as unit 5. Rebuild old CSS caches and their sections.
 2. **Settings**. Keep `/.crosspoint/settings.json` (upstream
-   `src/CrossPointSettings.h:523`). Add `edgeLightSwipes` (#4846) and
+   `src/CrossPointSettings.h:526`). Add `edgeLightSwipes` (#4846) and
    `readingGuidelinesEnabled` (#4706), both off by default.
    #4940 uses `paragraphIndentSpaces` value 255 for book style,
    menu entry 0. Stored 0–5 remain numeric. #4820 migrates
@@ -97,6 +109,10 @@ these values again against the eventual release.
    full refresh and back (`src/util/TapZones.h:12–47`). #4277 uses
    `shortcutButtonTapAction`, `shortcutButtonDoubleTapAction` and
    `shortcutButtonLongPressAction`. #4994 changes labels only.
+   For `shortPwrBtn` and `doublePwrBtn`, #4736 keeps `PWR_CONFIRM = 5`
+   and `PWR_FRONTLIGHT = 10` and appends `PWR_BACK = 11`. Crust derives
+   the light default from the last action in
+   `rust/crates/crust-settings/src/store/codec.rs:178–191`.
 3. **Books and files**. #4552 saves spine count, page 0, count 0
    and no offset for a finished book. #4866 protects an existing
    `progress.bin` on failed EPUB or XTC reads. #4897 affects KOReader
@@ -107,6 +123,10 @@ these values again against the eventual release.
    by scaled size and can append an 8-bit BMP to a cover or leave a
    `.nogray` marker. #4922 changes path checks and JSON replies,
    #4684 changes the upload transport.
+   #3856 keeps index format 2 and raises `CLIX_FOLD_VERSION` from 5
+   to 6. The author key sums hashes of folded words except initials
+   into 8 bytes, padded with zeros in the 12-byte field. A leading
+   `0xFF` becomes `0xFE`. Keep arrival history when rebuilding.
 4. **Apps and protocols**. #4559 stores an absolute `customHomeApp`
    path. Match `manifest.json` with `home` true and `app.bin`,
    `device.json` handlers with `app` and `mode` of `read` or `launch`,
@@ -156,7 +176,7 @@ tree. CI has no CrossPoint clone, so the range check is manual.
 
 ```sh
 upstream=/path/to/crosspoint-upstream.git
-python3 scripts/upstream_ledger.py "$upstream" 2.1.0..82bb8a3c
+python3 scripts/upstream_ledger.py "$upstream" 2.1.0..82ff6e63
 python3 test/test_upstream_ledger.py
 ```
 
@@ -164,7 +184,7 @@ The [checker](../../../scripts/upstream_ledger.py) prints rows grouped
 by state. It checks membership, uniqueness and state names. It does
 not judge the mapping. To inspect a row use, for example,
 `git -C "$upstream" show 82285c19`. Compare paths with
-`git ls-tree -r --name-only f42fdfbb4`.
+`git ls-tree -r --name-only fb380cb06`.
 
 I checked the commit diffs, paths and relevant parent sources offline.
 I did not run upstream tests, compare binaries, test hardware, inspect
@@ -179,8 +199,9 @@ date, so adjacent dates can go backwards. File counts include tests,
 docs, generated assets and submodule pointers. Main files are shown by
 basename. **†** means a 2.1.0 path is absent in Crust. The Crust column
 names the replacement owners or the nearest existing code for a new
-feature. Source lines refer to the parent except where a step 69
-repair or a moved build setting is cited.
+feature. Through 27 December, source lines refer to Crust `f42fdfbb4`
+except for step 69 repairs and moved build settings (`3f934d3ea`).
+The last six rows and all path comparisons use step 74 (`fb380cb06`).
 
 Under `rust/crates/`, expand `C/` to `xp-core/src/`, `L/` to
 `xp-layout/src/`, `U/` to `xp-ui/src/`, `F/` to `xp-ffi/src/` and
@@ -204,7 +225,7 @@ Tests name new cases or changes to existing checks in the upstream diff.
 | 57c17e41 | 2026-12-17 | fix: show 100% only at a book's end (#4552) | fix | 6 · `EpubReaderActivity.cpp`†, `BookMetadataCache.cpp`†, `BookProgress.cpp`† | Cap at 99% until the last page, save a finished position | needs decision | `A/epub/persistence.rs:20`, `A/epub/book_owner/home_progress.rs:71`, `U/reader/mod.rs:93` | M | BookMetadataCache spine count |
 | 665c2ec2 | 2026-12-17 | fix: give the first Wi-Fi auto-connect the full timeout (#4740) | fix | 1 · `WifiSelectionActivity.cpp`† | Allow 15 s for the first saved network, 7 s for later ones | taken | Crust 1fb5e83e4 gives the first saved network 15 seconds on each visit. See `U/network/wifi.rs:193–232`. | S | none |
 | 36156d4a | 2026-12-17 | fix: make reader menu -> Links and Footnotes work on touch devices (#4842) | fix | 3 · `EpubReaderFootnoteSelectActivity.cpp`†, `EpubReaderUtils.h` | Highlight links for tapping, switch to a cursor on key input | needs decision | `A/epub/children/footnote.rs:95`, `A/epub/links.rs:5` | M | none |
-| b22ca4a2 | 2026-12-17 | fix: sharpen anti-aliased edges of drop caps (#4849) | fix | 3 · `GfxRenderer.cpp`, `ScaledGlyph.h` | Increase edge contrast on enlarged drop caps | needs decision | `C/glyph/mod.rs:791` via `F/textm.rs:891` | S | ScaledGlyph enlarged ramp, unity and clamps |
+| b22ca4a2 | 2026-12-17 | fix: sharpen anti-aliased edges of drop caps (#4849) | fix | 3 · `GfxRenderer.cpp`, `ScaledGlyph.h`, `ScaledGlyphTest.cpp`† | Increase edge contrast on enlarged drop caps | needs decision | `C/glyph/mod.rs:791` via `F/textm.rs:891` | S | ScaledGlyph enlarged ramp, unity and clamps |
 | 10746539 | 2026-12-17 | chore: Bump freeink-sdk to main for AW32001 Picco charging (#4857) | fix | 1 · `freeink-sdk` | Read charging status on Picco with AW32001 | taken | Crust 43f005581 pins SDK d7bf4563 with 74a36ef. See `freeink-sdk/libs/hardware/BatteryMonitor/src/BatteryMonitor.cpp:162`. Separate SDK history. | S | none in CrossPoint |
 | 7afd5445 | 2026-12-18 | feat: Hide "My Clippings.txt" and "crash_report.txt" from Library, Cover Grid, and "Next Book" suggestions (#4471) | feature | 17 · `LibraryBuilder.cpp`†, `HomeActivity.cpp`†, `LibraryListActivity.cpp`†, `NextBookFinder.cpp`† | Hide the two root reports from Library, grid and suggestions, keep browser access | needs decision | `F/library/builder.rs:373`, `F/library/next.rs:64`, `A/home_books.rs:23`, `A/library_list.rs:40` | M | FsHelpers case, LibraryBuilder and NextBookFinder exclusions, test_library_recents.py |
 | 5532bb74 | 2026-12-19 | fix: block power shortcuts behind end-of-book menu (#4860) | fix | 1 · `EpubReaderActivity.cpp`† | Block power-key clipping and footnotes under the end menu | taken | Crust ea229e198 keeps the end menu in control. See `A/epub/loop_owner.rs:365–380`. | S | none |
@@ -266,3 +287,14 @@ Tests name new cases or changes to existing checks in the upstream diff.
 | 4298ea7f | 2026-12-27 | chore(build): disable GCC interprocedural SRA (#4959) | tooling or CI | 1 · `platformio.ini` | nothing | planned | `platformio.ini` shared build flags. Measure `-fno-ipa-sra` with the remaining C++ code. | S | none |
 | 8e1067ac | 2026-12-27 | fix(clock): move Vancouver to fixed UTC-7 timezone (#4994) | fix | 1 · `Timezones.cpp`† | List Vancouver with fixed UTC−7 Phoenix instead of Los Angeles | taken | Crust cb92eedb2 changes the labels and 69d43c255 updates the test. Saved indices and rules stay the same. See `rust/crates/crust-settings/src/clock/zones.rs:35–37`. | S | none |
 | 82bb8a3c | 2026-12-27 | fix(ble): pairing a second remote deletes the keys of the first (#4995) | fix | 1 · `platformio.ini` | Keep the first remote bonded when pairing another | taken | Crust 390b2d5dd provides one client feature slot per bond. See `platformio.ini:284,298–300`. Remotes that already lost their keys need pairing again. | S | none |
+
+### 29 to 30 December
+
+| Commit | Date | Subject and PR | Kind | Files | Effect | State | Crust at the parent | Size | Upstream tests |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 61368c1a | 2026-12-29 | fix(epub): list a footnote on the page of its reference after hyphenated words (#4999) | fix | 11 · `Section.cpp`†, `ParsedText.cpp`†, `ChapterHtmlSlimParser.cpp`†, `FootnoteEntry.h` | Place each footnote where its link starts, even after hyphenation or line carry | needs decision | `L/chapter/assembly/mod.rs:652–664` counts words. `C/section/mod.rs:141` still uses 80. | M | ChapterHtmlSlimParser soft hyphens, repeated links, carried lines and breaks inside links |
+| 2b8d4151 | 2026-12-29 | docs: update cli installation instructions (#5016) | documents | 1 · `README.md` | Show esptool 5 commands by board and warn that Picco uses `0xE0000` | planned | `README.md:263–271` covers SD updates and PlatformIO uploads. Check the Picco warning against Crust's instructions. | S | none |
+| d2248dd7 | 2026-12-29 | perf: parse without sscanf and strtof (#4961) | refactor | 7 · `AsciiText.h`, `CssParser.cpp`†, `ContentOpfParser.cpp`†, `main.cpp`, `LcpDevice.cpp`†, `OtaVersion.h` | nothing | planned | CSS and OPF share `C/text.rs:4–16`. Check trailing space in `C/epub/opf.rs:223–231`, hex pairs in `F/web_jobs/lcp.rs:156–185` and version limits in `C/ota.rs:7–14`. | S | ContentOpfParser include path only |
+| a4db019d | 2026-12-29 | fix: library author shelf merges or splits authors (#3780) (#3856) | fix | 7 · `LibraryBuilder.cpp`†, `LibraryFormat.h`, `LibraryText.cpp` | Distinguish authors with shared prefixes and keep each author's books together on surname ties | needs decision | `C/library/format.rs:31`, `C/library/text.rs:264–270`, `F/library/builder.rs:821–824` | M | LibraryBuilder stale indexes, backups and surname ties, LibraryText long names and shared words |
+| 0af5896d | 2026-12-30 | fix: honor auto for image width and height (#5020) | fix | 5 · `CssParser.cpp`†, `CssParser.h`, `CssStyle.h` | Let `auto` override a less specific image width or height | needs decision | `C/css/style.rs:475–483`, `C/css/limits.rs:4` | M | CssParser cascade, inline overrides and cache round trip |
+| 82ff6e63 | 2026-12-30 | feat: add Confirm and Back power button actions (#4736) | feature | 8 · `CrossPointSettings.h`, `SettingsList.h`†, `MappedInputManager.cpp`, `CrossPointWebServerActivity.cpp`† | Offer Confirm and Back on a separate power key, keep long presses for sleep and handle Back during web transfers | needs decision | `rust/crates/crust-settings/src/store/schema.rs:346–367`, `U/app/power.rs:105–120`, `A/transfer.rs:395–401` | M | test_remote_button_input.py single Confirm, single and double Back, hold to sleep |

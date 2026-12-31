@@ -377,7 +377,7 @@ mod tests {
             unsafe extern "C" fn gap(p: *mut c_void, _: usize) -> i32 {
                 (*p.cast::<Fixture>()).gap
             }
-            unsafe extern "C" fn start(_: *mut c_void, _: usize, _: usize) -> i32 {
+            extern "C" fn start(_: *mut c_void, _: usize, _: usize) -> i32 {
                 0
             }
             unsafe extern "C" fn end(p: *mut c_void, _: usize, _: usize) -> i32 {

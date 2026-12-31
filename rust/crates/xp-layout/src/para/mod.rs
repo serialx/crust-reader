@@ -329,7 +329,7 @@ mod tests {
     fn split_owns_prefix_and_suffix_and_survives_every_allocation_failure() {
         use super::layout::Widths;
         use super::layout_split::{split, SplitRequest, SplitResult};
-        unsafe extern "C" fn measure(
+        extern "C" fn measure(
             _: *mut core::ffi::c_void,
             _: *const u8,
             n: usize,
@@ -339,10 +339,10 @@ mod tests {
         ) -> u16 {
             (n + usize::from(hyphen)) as u16
         }
-        unsafe extern "C" fn boundary(_: u32, _: u32) -> u8 {
+        extern "C" fn boundary(_: u32, _: u32) -> u8 {
             1
         }
-        unsafe extern "C" fn inserted(_: *mut core::ffi::c_void, _: usize) {}
+        extern "C" fn inserted(_: *mut core::ffi::c_void, _: usize) {}
         for fail in 1..=20 {
             reset(None);
             let mut s = store();

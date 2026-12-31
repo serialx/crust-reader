@@ -87,7 +87,9 @@ impl Parser {
     /// `out` must be aligned, writable, uninitialized storage with no aliases.
     #[inline(never)]
     pub(crate) unsafe fn initialize(out: *mut Self, kind: ParserKind) {
-        Xml::initialize(core::ptr::addr_of_mut!((*out).xml));
+        // Only borrow the uninitialized XML field of the exclusive destination.
+        let xml = core::ptr::addr_of_mut!((*out).xml).cast::<core::mem::MaybeUninit<Xml>>();
+        Xml::initialize(&mut *xml);
         // The exclusive destination includes this still uninitialized field.
         let state = core::ptr::addr_of_mut!((*out).state).cast::<core::mem::MaybeUninit<Simple>>();
         Simple::initialize(&mut *state, kind);

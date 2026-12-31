@@ -255,7 +255,9 @@ impl Parser {
     /// `out` must be aligned, writable, uninitialized storage with no aliases.
     #[inline(never)]
     pub(crate) unsafe fn initialize(out: *mut Self, metadata_only: bool, has_cache: bool) {
-        Xml::initialize(core::ptr::addr_of_mut!((*out).xml));
+        // Only borrow the uninitialized XML field of the exclusive destination.
+        let xml = core::ptr::addr_of_mut!((*out).xml).cast::<core::mem::MaybeUninit<Xml>>();
+        Xml::initialize(&mut *xml);
         // The metadata slot is disjoint from the initialized XML parser.
         let metadata =
             core::ptr::addr_of_mut!((*out).semantics.metadata).cast::<MaybeUninit<Metadata>>();

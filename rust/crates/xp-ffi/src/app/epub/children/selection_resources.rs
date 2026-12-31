@@ -135,27 +135,26 @@ unsafe extern "C" fn xp_ui_selection_resources(frame: *mut Frame) -> Paint {
 
 #[cfg(all(crust_shipping, not(feature = "app-test")))]
 pub(super) unsafe fn present(
-    owner: super::selection_render::Source,
-    loan: &super::selection_render::Frame,
+    loan: &super::selection_render::Frame<'_>,
     scene: &xp_ui::ffi::SceneView,
     resources: &app::abi::Resources,
 ) -> bool {
     let mut frame = Frame {
-        state: &*loan.state,
-        layout: &*loan.layout,
-        words: loan.words,
-        count: loan.count,
-        bytes: loan.bytes,
-        len: loan.len,
+        state: loan.state,
+        layout: loan.layout,
+        words: loan.words.as_ptr(),
+        count: loan.words.len() as u32,
+        bytes: loan.bytes.as_ptr(),
+        len: loan.bytes.len(),
         font: loan.font,
-        x: loan.left + (*loan.next).offset_x,
-        y: loan.top + (*loan.next).offset_y,
+        x: loan.left + loan.next.offset_x,
+        y: loan.top + loan.next.offset_y,
         prewarmed: false,
     };
     let paint = xp_ui_selection_resources(&mut frame);
     let complete = app::scene::paint(resources, scene, &paint) != 0;
     if complete {
-        super::selection_render::commit(owner, scene.refresh);
+        super::selection_render::commit(loan.source, scene.refresh);
     } else {
         app::app().unwrap().epub.log_line(
             1,

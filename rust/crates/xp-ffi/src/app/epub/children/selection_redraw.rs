@@ -61,7 +61,7 @@ impl Selection {
 }
 
 unsafe fn capture(
-    page: &SelectionPage,
+    page: &SelectionPage<'_>,
     state: &State,
     layout: &Layout,
     words: &[Word],
@@ -78,29 +78,23 @@ unsafe fn capture(
         clip: Some(clip),
         decoration: Decoration::Words(selection),
     };
-    Rows::new(
-        recipe,
-        Some(slice::from_raw_parts(page.bytes, page.len)),
-        repeat,
-        first_page,
-    )
+    Rows::new(recipe, Some(page.bytes), repeat, first_page)
 }
 
 #[cfg(crust_shipping)]
 use crate::app::epub::children::selection_render;
 
 #[cfg(crust_shipping)]
-unsafe fn page(
-    frame: &selection_render::Frame,
+fn page<'a>(
+    frame: &selection_render::Frame<'a>,
     painted: &xp_ui::dictionary::selection::Painted,
-) -> SelectionPage {
+) -> SelectionPage<'a> {
     SelectionPage {
         bytes: frame.bytes,
-        len: frame.len,
         font: frame.font,
         x: frame.left + painted.offset_x,
         y: frame.top + painted.offset_y,
-        clip: (*frame.layout).safe,
+        clip: frame.layout.safe,
     }
 }
 
@@ -113,10 +107,10 @@ unsafe extern "C" fn replay(
 ) -> *mut c_void {
     let frame = (*owner.cast::<crate::app::epub::children::clip::Clip>()).loan(true);
     capture(
-        &page(&frame, &*frame.painted),
-        &*frame.state,
-        &*frame.layout,
-        slice::from_raw_parts(frame.words, frame.count as usize),
+        &page(&frame, frame.painted),
+        frame.state,
+        frame.layout,
+        frame.words,
         repeat,
         first_page,
     )
@@ -146,28 +140,24 @@ unsafe extern "C" fn feed(ctx: *mut c_void, buf: *mut u8, first: u16, rows: u16)
 #[cfg(crust_shipping)]
 #[inline(never)]
 pub(in crate::app::epub::children) unsafe fn present(
-    owner: selection_render::Source,
-    frame: &selection_render::Frame,
+    frame: &selection_render::Frame<'_>,
 ) -> Option<()> {
-    let page = &page(frame, &*frame.next);
+    let page = &page(frame, frame.next);
     let panel_geometry = crate::app::epub::band_geometry::BandGeometry::current();
     let leaves = crate::app::app()?.epub;
-    if leaves.query(Query::UsesBandPath) == 0
-        || leaves.query(Query::IsBw) == 0
-        || page.bytes.is_null()
-    {
+    if leaves.query(Query::UsesBandPath) == 0 || leaves.query(Query::IsBw) == 0 {
         return None;
     }
     let mut first_page = abi::Text::from_bytes(b"");
     let mut rows = capture(
         page,
-        &*frame.state,
-        &*frame.layout,
-        slice::from_raw_parts(frame.words, frame.count as usize),
+        frame.state,
+        frame.layout,
+        frame.words,
         false,
         &mut first_page,
     )?;
-    rows.prepare(Some(slice::from_raw_parts(page.bytes, page.len)))?;
+    rows.prepare(Some(page.bytes))?;
     let scratch = rows.pixels.as_ref()?.scratch.as_ptr();
     let last = panel_geometry.first();
     if rows_band(&mut rows, last as i32, panel_geometry.first_rows() as i32).is_null() {
@@ -190,11 +180,17 @@ pub(in crate::app::epub::children) unsafe fn present(
     if !leaves.source(&mut source) {
         return refused(leaves, b"Band refusal: source-install (words)");
     }
-    selection_render::commit(owner, Refresh::Fast as u8);
+    selection_render::commit(frame.source, Refresh::Fast as u8);
     if !leaves.source(ptr::null_mut()) {
         crate::app::epub::render_resources::renderer::source_lost();
     }
     drop(rows);
-    publication::publish(frame.storage(), owner.cast(), replay, None, false);
+    publication::publish(
+        frame.source.storage(),
+        ptr::from_ref(frame.source).cast(),
+        replay,
+        None,
+        false,
+    );
     Some(())
 }

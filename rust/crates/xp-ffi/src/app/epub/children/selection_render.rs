@@ -9,7 +9,7 @@ use xp_ui::{
         selection::{Layout, Painted, State, Word},
     },
     ffi::{Buffer, SceneView},
-    scene::{Command, Refresh},
+    scene::Refresh,
 };
 
 type Owner = *mut c_void;
@@ -17,31 +17,28 @@ mod input;
 mod policy;
 pub(super) use input::*;
 
-pub(super) struct Frame {
-    pub state: *const State,
-    pub layout: *mut Layout,
-    pub words: *const Word,
-    pub count: u32,
-    pub bytes: *const u8,
-    pub len: usize,
+pub(super) struct Frame<'a> {
+    pub source: &'a super::clip::Clip,
+    pub state: &'a State,
+    pub layout: &'a mut Layout,
+    pub words: &'a [Word],
+    pub bytes: &'a [u8],
     pub font: i32,
     pub left: i32,
     pub top: i32,
-    pub painted: *mut Painted,
-    pub next: *mut Painted,
-    pub commands: *mut Command,
+    pub painted: &'a mut Painted,
+    pub next: &'a mut Painted,
 }
 
-impl Frame {
-    #[cfg(all(feature = "display-uc8253", not(feature = "reader-strips")))]
-    pub(super) unsafe fn storage(&self) -> Owner {
-        self.commands.add(17).cast()
-    }
-
-    unsafe fn build(&self, resources: &abi::Resources, scene: &mut MaybeUninit<SceneView>) -> bool {
+impl Frame<'_> {
+    unsafe fn build(
+        &mut self,
+        resources: &abi::Resources,
+        scene: &mut MaybeUninit<SceneView>,
+    ) -> bool {
         use xp_core::i18n::ids::{STR_BOOKMARK_OPTION, STR_CLIP, STR_LOOKUP};
         let layout = &mut *self.layout;
-        if layout.touch != 0 && (*self.state).range_start >= 0 {
+        if layout.touch != 0 && self.state.range_start >= 0 {
             let font = layout.action_font;
             layout.label_width = [STR_LOOKUP, STR_CLIP, STR_BOOKMARK_OPTION]
                 .into_iter()
@@ -50,14 +47,18 @@ impl Frame {
                 .unwrap() as i16;
             layout.label_height = resources.line_height(font) as i16;
         }
-        if (*self.painted).selected != (*self.state).selected
-            && crate::book_policy::xp_book_page_images(self.bytes, self.len, ptr::null_mut(), None)
-                != 0
+        if self.painted.selected != self.state.selected
+            && crate::book_policy::xp_book_page_images(
+                self.bytes.as_ptr(),
+                self.bytes.len(),
+                ptr::null_mut(),
+                None,
+            ) != 0
         {
-            (*self.painted).valid = 0;
+            self.painted.valid = 0;
         }
         let buffer = Buffer {
-            commands: self.commands,
+            commands: self.source.commands(),
             hits: ptr::null_mut(),
             command_capacity: if cfg!(feature = "band-only") && layout.touch == 0 {
                 17
@@ -68,8 +69,8 @@ impl Frame {
         };
         selection_view(
             self.state,
-            self.words,
-            self.count,
+            self.words.as_ptr(),
+            self.words.len() as u32,
             layout,
             self.painted,
             &buffer,
@@ -79,40 +80,39 @@ impl Frame {
     }
 }
 
-pub(super) type Source = *const super::clip::Clip;
-pub(super) unsafe fn commit(source: Source, refresh: u8) {
-    (*source).gate(true);
+pub(super) unsafe fn commit(source: &super::clip::Clip, refresh: u8) {
+    source.gate(true);
     if refresh != Refresh::None as u8 {
         (app::app().unwrap().resources.refresh)(refresh);
     }
 }
 
 #[inline(never)]
-pub(super) unsafe fn render(source: Source) {
+pub(super) unsafe fn render(source: &super::clip::Clip) {
     let app = app::app().unwrap();
-    let popup = (*source).dialog();
+    let popup = source.dialog();
     if !popup.is_null() {
         #[cfg(all(feature = "display-uc8253", not(feature = "reader-strips")))]
-        let slot = [(*source).storage(), (*source).parent_storage()];
+        let slot = [source.storage().cast_const(), source.parent_storage()];
         #[cfg(not(all(feature = "display-uc8253", not(feature = "reader-strips"))))]
         let slot = [ptr::null(); 2];
         super::super::option_popup::selection::present(app.resources, popup, slot);
         return;
     }
-    let frame = (*source).loan(false);
+    let mut frame = source.loan(false);
     let mut scene = MaybeUninit::zeroed();
     if frame.build(app.resources, &mut scene) {
         let scene = scene.assume_init_ref();
         #[cfg(all(feature = "display-uc8253", not(feature = "reader-strips")))]
         if scene.refresh == Refresh::Fast as u8
             && scene.command_count != 0
-            && super::lookup_bands::present_selection(source, &frame).is_some()
+            && super::lookup_bands::present_selection(&frame).is_some()
         {
             *frame.painted = *frame.next;
             return;
         }
         #[cfg(not(feature = "band-only"))]
-        if super::selection_resources::present(source, &frame, scene, app.resources) {
+        if super::selection_resources::present(&frame, scene, app.resources) {
             *frame.painted = *frame.next;
             return;
         }
@@ -124,6 +124,6 @@ pub(super) unsafe fn render(source: Source) {
         );
     }
     #[cfg(all(feature = "display-uc8253", not(feature = "reader-strips")))]
-    xp_selection_forget(frame.storage());
-    (*source).gate(false);
+    xp_selection_forget(source.storage());
+    source.gate(false);
 }

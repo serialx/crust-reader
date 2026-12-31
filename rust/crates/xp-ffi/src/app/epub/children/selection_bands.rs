@@ -2,10 +2,8 @@
 //! A word selector builds its absolute page and selection before a FAST refresh.
 use xp_ui::scene::Rect;
 
-#[repr(C)]
-pub struct SelectionPage {
-    pub(super) bytes: *const u8,
-    pub(super) len: usize,
+pub struct SelectionPage<'a> {
+    pub(super) bytes: &'a [u8],
     pub(super) font: i32,
     pub(super) x: i32,
     pub(super) y: i32,

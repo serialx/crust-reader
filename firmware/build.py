@@ -87,7 +87,12 @@ def main():
     os.chdir(WORK)
     os.environ.update(CARGO_HOME=str(SLOTS / "slot-embassy/cargo"), PYTHON=sys.executable,
                       CARGO_BUILD_JOBS="3", RUSTC_BOOTSTRAP="1", PYTHONDONTWRITEBYTECODE="1")
+    # Match scripts/git_branch.py. esp_app_desc includes a UTC timestamp.
+    os.environ["SOURCE_DATE_EPOCH"] = "0"
     OUT.mkdir(parents=True, exist_ok=True)
+    # Cargo hashes rustflags into each crate identifier. Pass the checkout
+    # path to rustc after that step to keep both identifiers and DWARF stable.
+    os.environ["RUSTC_WRAPPER"] = str(WORK / "remap.sh")
     flags = ["--offline", "--locked", "--target", TARGET, "--release", "-Zbuild-std=core,alloc",
              *offline_sources()]
     if args.profile != "default":

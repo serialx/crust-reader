@@ -22,6 +22,7 @@ extern "C" void guest_bind(bool mounted) {
     UITheme::getInstance().reload();
     ButtonNavigator::setMappedInputManager(mappedInputManager);
     xp_plugin_refresh(SETTINGS.pluginsEnabled);
+    xp_hal_time_init(trustedtime::readerServices());
     bleturner::begin(pageturner::host, SETTINGS.ble);
     retainScreen = board_retain(SETTINGS.shortPwrBtn == CrossPointSettings::SHORT_PWRBTN::SLEEP,
                                 APP_STATE.showBootScreen);

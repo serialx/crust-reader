@@ -256,6 +256,7 @@ dependencies = [
  "crust-flash",
  "embassy-embedded-hal",
  "embassy-executor",
+ "embassy-futures",
  "embassy-sync 0.8.0",
  "embassy-time",
  "embedded-hal 1.0.0",
@@ -268,6 +269,7 @@ dependencies = [
  "esp-rtos",
  "esp-sync",
  "portable-atomic",
+ "riscv",
  "sha2 0.10.9",
  "static_cell",
 ]

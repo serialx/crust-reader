@@ -4,6 +4,7 @@
 use super::{Name, Names, Storage};
 use core::ffi::CStr;
 
+#[inline(always)]
 fn at<'a>(names: &Names<'a>, rows: &[Name], i: usize) -> Option<&'a CStr> {
     names.get(*rows.get(i)?)
 }
@@ -174,12 +175,14 @@ pub(super) fn sort(io: &impl Storage, names: &Names<'_>, rows: &mut [Name]) -> O
     }
     // Strict insertion across the final short runs leaves ties in place.
     for end in 1..rows.len() {
-        let moving = names.get(rows[end]);
+        let moving = rows[end];
+        let name = names.get(moving);
         let mut j = end;
-        while j > 0 && before(io, moving, names.get(rows[j - 1])) {
-            rows.swap(j, j - 1);
+        while j > 0 && before(io, name, names.get(rows[j - 1])) {
+            rows[j] = rows[j - 1];
             j -= 1;
         }
+        rows[j] = moving;
     }
     Some(())
 }

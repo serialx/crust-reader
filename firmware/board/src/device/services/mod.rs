@@ -57,5 +57,6 @@ macro_rules! unavailable {
     }
 }
 mod client;
-mod server;
+mod http;
+pub(super) mod server;
 mod updates;

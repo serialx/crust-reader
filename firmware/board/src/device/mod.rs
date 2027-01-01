@@ -1,6 +1,7 @@
 mod codec;
 mod hardware;
 mod heap;
+mod radio;
 mod services;
 mod sync;
 
@@ -42,6 +43,7 @@ fn main() -> ! {
     sync::init();
     static EXECUTOR: StaticCell<Executor> = StaticCell::new();
     EXECUTOR.init_with(Executor::new).run(|spawner| {
+        spawner.spawn(radio::serve().unwrap());
         spawner.spawn(hardware::serve(io).unwrap());
     })
 }

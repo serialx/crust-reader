@@ -280,6 +280,87 @@ fn fuel_and_charger() {
     })
 }
 #[test]
+fn cw2017_only_programs_a_known_mismatch_then_waits_for_version_and_soc() {
+    // BatteryMonitor.cpp:319-411. Give every byte a distinct value to
+    // expose reordering. The image builder takes BATINFO from lines 309-314.
+    let profile = core::array::from_fn(|i| 80 - i as u8);
+    let a = 0x63;
+    let initial = || [r(a, 8, &[0]), r(a, 0, &[13]), r(a, 11, &[128])];
+    let mut trace = Vec::from(initial());
+    trace.extend([r(a, 16, &[80]), r(a, 17, &[0])]);
+    for i in 0..80 {
+        trace.push(w(a, &[16 + i, 80 - i]));
+    }
+    trace.extend([w(a, &[11, 128]), Wait(20_000)]);
+    for mode in [0xf0, 0x30, 0] {
+        trace.extend([w(a, &[8, mode]), Wait(20_000)]);
+    }
+    trace.extend([
+        r(a, 0, &[0xa0]),
+        Wait(20_000),
+        r(a, 0, &[15]),
+        r(a, 4, &[255]),
+        Wait(100_000),
+        r(a, 4, &[100]),
+    ]);
+    trace.extend(initial());
+    trace.extend((0..80).map(|i| r(a, 16 + i, &[80 - i])));
+    trace.push(r(a, 4, &[77]));
+    trace.extend(initial());
+    trace.extend([r(a, 16, &[80]), Error]);
+    block_on(async {
+        let (mut wire, mut delay) = model(trace);
+        for expect in [Some(()), Some(()), None] {
+            assert_eq!(
+                supply::cw2017(&mut Bus(&mut wire), &mut delay, a, &profile).await,
+                expect
+            );
+        }
+        wire.done();
+    })
+}
+
+#[test]
+fn cw2015_wake_upload_readback_and_failed_resident_read() {
+    // BatteryMonitor.cpp:428-472. Read in bursts of eight, write in
+    // single bytes. A matching resident profile with UFG clear stays put.
+    let profile = core::array::from_fn(|i| i as u8 + 1);
+    let a = 0x62;
+    let mut trace = vec![r(a, 10, &[0xc0]), w(a, &[10, 0])];
+    trace.extend((0..8).map(|i| r(a, 16 + 8 * i, &[0; 8])));
+    trace.extend([r(a, 8, &[0x80]), r(a, 10, &[0x21])]);
+    trace.extend((0..64).map(|i| w(a, &[16 + i, 1 + i])));
+    trace.extend([
+        w(a, &[8, 0x82]),
+        w(a, &[10, 0x2f]),
+        Wait(20_000),
+        w(a, &[10, 0x20]),
+    ]);
+    let readback = || {
+        profile
+            .as_chunks::<8>()
+            .0
+            .iter()
+            .enumerate()
+            .map(|(i, part)| r(a, 16 + 8 * i as u8, part))
+    };
+    trace.extend(readback());
+    trace.extend([r(a, 8, &[0x82]), r(a, 10, &[0])]);
+    trace.extend(readback());
+    trace.extend([r(a, 10, &[0]), r(a, 16, &[0; 8]), Error]);
+    block_on(async {
+        let (mut wire, mut delay) = model(trace);
+        for expect in [Some(()), Some(()), None] {
+            assert_eq!(
+                supply::cw2015(&mut Bus(&mut wire), &mut delay, a, &profile).await,
+                expect
+            );
+        }
+        wire.done();
+    })
+}
+
+#[test]
 fn display_rails() {
     block_on(async {
         // Axp2101.h:87-123, MetalioEInk4Board.h:83-124.
@@ -513,6 +594,52 @@ fn light_and_motor_controls_preserve_channel_order() {
             .await
             .unwrap();
         assert!(picco(b, &mut delay, false, None).await.is_none());
+        wire.done();
+    })
+}
+
+#[test]
+fn a4_light_starts_dark_and_preserves_the_control_bits() {
+    // FrontlightManager.cpp:318-348,395-401. All-warm at maximum.
+    use crust_drivers::peripherals::light::eego;
+    let a = 0x36;
+    let (mut wire, mut delay) = model([
+        Wait(2_000),
+        w(a, &[]),
+        w(a, &[0x50, 3]),
+        r(a, 1, &[0x87]),
+        w(a, &[1, 0x80]),
+        w(a, &[2, 0x38]),
+        r(a, 5, &[0x9f]),
+        w(a, &[5, 0x90]),
+        r(a, 6, &[0x40]),
+        w(a, &[6, 0x50]),
+        r(a, 0, &[0xff]),
+        w(a, &[0, 0xeb]),
+        r(a, 0, &[0xeb]),
+        w(a, &[0, 0xe0]),
+        Wait(2_000),
+        w(a, &[3, 0]),
+        w(a, &[4, 0]),
+        r(a, 0, &[0xe0]),
+        w(a, &[0, 0x60]),
+        Wait(2_000),
+        w(a, &[3, 255]),
+        w(a, &[4, 0]),
+        r(a, 0, &[0x60]),
+        w(a, &[0, 0x64]),
+        r(a, 0, &[0x64]),
+        w(a, &[0, 0x64]),
+        Wait(2_000),
+        Error,
+    ]);
+    block_on(async {
+        for expect in [Some(()), None] {
+            assert_eq!(
+                eego(&mut Bus(&mut wire), &mut delay, true, 100, 100, &[0.; 101]).await,
+                expect
+            );
+        }
         wire.done();
     })
 }

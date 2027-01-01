@@ -91,6 +91,19 @@ class SelectionTests(unittest.TestCase):
                 self.assertEqual(set(names), core_set.on(fixed, ['x3']))
                 self.assertTrue(core_set.on(self.index['files'], ['x3']) - set(names))
 
+    def test_x4_guards_once_in_steps_only(self):
+        guards = core_set.on(self.guards, ['x4'])
+        shared = min(guards)
+        _, _, parts, _ = plan.select([], [], STEP, x4_guards=True, wanted=[shared],
+                                     hits={'draw': {shared}}, seconds={shared: 1})
+        self.assertEqual(set(parts['guard']), set(self.guards))
+        self.assertFalse(parts['wanted'] or parts['cover'])
+        names = [n for section in parts.values() for n in section]
+        self.assertEqual(len(names), len(set(names)))
+        self.assertEqual(core_set.on(names, ['x4']), guards)
+        for args in [('--full', 'release'), ('--mapped',)]:
+            self.assertIn('for steps only', self.planner('example', '--x4-guards', *args)[1])
+
     def test_prefer_held_then_cheapest_and_fill_to_three(self):
         groups = dict(a='files', b='files', c='web/', d='web/', e='web/', f='web/')
         costs = dict(a=9, b=1, c=5, d=3, e=2, f=2)

@@ -61,6 +61,7 @@ class Test:
     environment: list[str]
     location: str
     disabled: bool = False
+    build_targets: tuple[str, ...] = ()
 
 
 def configured(build):
@@ -89,7 +90,10 @@ def configured(build):
             if name.endswith("_NOT_BUILT"):
                 command = [str(directory / name.removesuffix("_NOT_BUILT"))]
             location = f"{os.path.relpath(directory)}/CTestTestfile.cmake:1"
-        yield Test(name, command, props.get("ENVIRONMENT", []), location, props.get("DISABLED", False))
+        # Products that the command opens indirectly, e.g. one executable per panel.
+        declared = tuple(label.removeprefix("build:") for label in props.get("LABELS", [])
+                         if label.startswith("build:"))
+        yield Test(name, command, props.get("ENVIRONMENT", []), location, props.get("DISABLED", False), declared)
 
 
 def statements(text):
@@ -400,29 +404,33 @@ def select(readers, paths, ties, why):
 
 def targets(tests, build):
     outputs = set()
+    declared = set()
     root = build.resolve()
     for test in tests:
+        declared.update(test.build_targets)
         for arg in test.command + test.environment:
             for value in re.split("[=:;]", arg):
                 if value.startswith("/"):
                     path = Path(os.path.normpath(value))
                     if path.is_relative_to(root) and path != root:
                         outputs.add(str(path.relative_to(root)))
-    if outputs and (root / "build.ninja").is_file():
+    if (outputs or declared) and (root / "build.ninja").is_file():
         # Some commands also name scratch directories that the tests create.
         listing = subprocess.check_output(["ninja", "-C", root, "-t", "targets", "all"], text=True)
         known = {line.rsplit(": ", 1)[0] for line in listing.splitlines()}
+        if missing := declared - known:
+            raise ValueError("Unknown declared Ninja target: " + ", ".join(sorted(missing)))
         for path in sorted(outputs - known):
             print(f"not a Ninja target: {path}", file=sys.stderr)
         outputs.intersection_update(known)
-    return sorted(outputs)
+    return sorted(outputs | declared)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, epilog=(
         "The search misses tests that walk rust/ or src/ without naming a file, and tests "
-        "that link the Rust archive without naming a source. --targets cannot see a file "
-        "opened without naming it in the command or environment. If a test fails for a "
+        "that link the Rust archive without naming a source. Declare indirect prerequisites "
+        "with CTest labels build:TARGET next to add_test. If a test fails for a "
         "missing output, add that target and rerun it. With Ninja, paths that are not "
         "build outputs are reported on stderr. Run from the repository root."))
     parser.add_argument("base", metavar="BASE")

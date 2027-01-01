@@ -1,6 +1,8 @@
 """Exercise the held web client's short PUT boundary over real loopback sockets."""
 import concurrent.futures
+from contextlib import redirect_stderr, redirect_stdout
 import http.client
+import io
 import json
 import subprocess
 from pathlib import Path
@@ -16,6 +18,42 @@ from unittest.mock import patch
 # The staged launch module loads emulator configuration at import time.
 with patch.dict(sys.modules, launch=types.ModuleType('launch')):
     from lane_kit import web
+
+
+class WebSides(unittest.TestCase):
+    def run_web(self, folder, *options, reference=False):
+        case = 'x3-calibre-held3'
+        calls = []
+
+        def guest(path, mode, board, build, split, chunk):
+            path.mkdir(parents=True)
+            calls.append((path.name, mode, board, build.name, split, chunk))
+            return dict(shots=[], cs=1)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / 'inputs').mkdir()
+            (root / 'inputs/handoff-35-final-web.tsv').write_text('case\nx3-settings-held1\n' + case + '\n')
+            env = {'REFONLY': '1'} if reference else {}
+            with patch.object(web, 'D', root, create=True), patch.object(web, 'test', guest), \
+                    patch.object(web.os, 'environ', env), redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+                web.main([folder, case, *options])
+            self.assertEqual(len(json.loads((root / folder / case / 'pair.json').read_text())), len(calls))
+        return calls
+
+    def test_paths_and_explicit_counts(self):
+        pair = [('old', 'calibre', 'x3', 'ref-ui', False, True), ('new', 'calibre', 'x3', 'ui', False, True)]
+        for folder in ['runs', 'controls/p4', 'uncontrolled']:
+            self.assertEqual(self.run_web(folder), pair)
+            self.assertEqual(self.run_web(folder, reference=True), pair[:1])
+        refs = ['old', 'ref2', 'ref3']
+        for count, expected in enumerate([['old'], ['old', 'new'], refs, refs + ['new']], 1):
+            rows = self.run_web('runs', '--sides', str(count), reference=count == 3)
+            self.assertEqual([row[0] for row in rows], expected)
+        for count in [0, 2, 4, 5]:
+            with self.assertRaises(SystemExit) as error:
+                self.run_web('runs', '--sides', str(count), reference=True)
+            self.assertEqual(error.exception.code, 2)
 
 
 class HeldWeb(unittest.TestCase):

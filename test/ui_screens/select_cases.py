@@ -379,7 +379,7 @@ def explain(changed, maps, index, machines, revisions, notes):
 
 
 def select(changed, maps, step, full=None, machines=DEFAULT_MACHINES, revisions=(None,),
-           *, hits=None, seconds=None, wanted=(), mapped_only=False):
+           *, hits=None, seconds=None, wanted=(), mapped_only=False, x4_guards=False):
     """Maps explain unknown reach. Only recorded execution adds cases to cover."""
     declared = inventory()
     index = {group: core_set.on(cases, machines) for group, cases in declared.items()}
@@ -391,7 +391,7 @@ def select(changed, maps, step, full=None, machines=DEFAULT_MACHINES, revisions=
     guards = set(json.loads((HERE / 'guards.json').read_text()))
     if unknown := guards - set().union(*declared.values()):
         raise ValueError(f'undeclared guards: {sorted(unknown)}')
-    guards = core_set.on(guards, machines)
+    guards = core_set.on(guards, [*machines, 'x4'] if x4_guards else machines)
     if full or any(fnmatchcase(path, pattern) for path in changed for pattern in SD_LIST_INPUTS):
         guards.update(core_set.on(core_set.SD_LIST_GUARDS, machines))
     data = json.loads((HERE / 'coverage.json').read_text())
@@ -458,10 +458,13 @@ def main():
     parser.add_argument('--costs', type=Path, help='TSV with case and seconds columns')
     parser.add_argument('--wanted', type=Path, help='card cases, one ID per line, including any required X4 or bars')
     parser.add_argument('--machines', nargs='+', choices=MACHINES, default=DEFAULT_MACHINES,
-                        help='plan the cases of these machines (default: x3)')
+                        help='base machines (default: x3). Wanted cases and recorded witnesses may add other machines')
+    parser.add_argument('--x4-guards', action='store_true', help='include all X4 guards in a step')
     parser.add_argument('--full', metavar='REASON', help='force the real full matrix. Required before a release or RC')
     parser.add_argument('--sd-ui', type=Path, help='write X3 release SD font groups and case IDs as JSON')
     args = parser.parse_args()
+    if args.x4_guards and (args.mapped or args.full is not None):
+        parser.error('--x4-guards is for steps only')
     if args.mapped and any((args.reach, args.costs, args.wanted, args.full is not None, args.sd_ui)):
         parser.error('--mapped cannot be combined with --reach, --costs, --wanted, --full or --sd-ui')
     if args.step < 0 or args.full == '':
@@ -485,7 +488,8 @@ def main():
         local = mapped_groups(json.loads((HERE / 'coverage.json').read_text()))
         mode, reason, parts, notes = select(changed, [coverage(parent), coverage(candidate), local],
                                             args.step, args.full, args.machines, (parent, candidate),
-                                            hits=hits, seconds=seconds, wanted=wanted, mapped_only=args.mapped)
+                                            hits=hits, seconds=seconds, wanted=wanted, mapped_only=args.mapped,
+                                            x4_guards=args.x4_guards)
         if args.sd_ui:
             save(args.sd_ui, release_sd_ui(core_set.suite()))
     except (ValueError, OSError, subprocess.CalledProcessError) as exc:

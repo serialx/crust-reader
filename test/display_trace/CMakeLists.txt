@@ -248,4 +248,6 @@ if(TARGET FrontPixels AND DISPLAY_TRACE_RUST)
   target_compile_definitions(FrontPixels PRIVATE DRAW_PANEL_TRACE)
   add_test(NAME DrawPanel COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/draw_panel.py
     $<TARGET_FILE:FrontPixels> ${CMAKE_CURRENT_BINARY_DIR})
+  set_property(TEST DrawPanel APPEND PROPERTY LABELS
+    build:display_trace_c3_single build:display_trace_x4pro_dual build:display_trace_a4_single)
 endif()

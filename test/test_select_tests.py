@@ -120,6 +120,9 @@ add_test(NAME optional COMMAND python optional.py)
 set_tests_properties(optional PROPERTIES DISABLED TRUE)
 add_custom_command(OUTPUT bin/probe lib.a data.bin COMMAND ${CMAKE_COMMAND} -E true)
 add_custom_target(outputs DEPENDS bin/probe lib.a data.bin)
+add_custom_target(assets)
+set_property(TEST one two APPEND PROPERTY LABELS default build:assets build:outputs)
+set_property(TEST wrong APPEND PROPERTY LABELS build:unknown)
 add_test(NAME binary.test COMMAND ${CMAKE_BINARY_DIR}/bin/probe --archive=${CMAKE_BINARY_DIR}/lib.a
   --scratch ${CMAKE_BINARY_DIR}/scratch)
 set_tests_properties(binary.test PROPERTIES ENVIRONMENT "DATA=${CMAKE_BINARY_DIR}/data.bin")
@@ -256,6 +259,13 @@ xp_test_lanes(EXHAUSTIVE slow)
         command = shlex.split(self.select("--ctest", *args, paths=[]))
         self.assertEqual(command[-2:], ["-R", r"^(binary\.test)$"])
         self.assertEqual(shlex.split(self.select("--ctest", paths=[]))[-1], "^$")
+
+    def test_declared_products(self):
+        def outputs(*tests, **kwargs):
+            return self.select("--targets", "--also", *tests, paths=[], **kwargs).splitlines()
+        self.assertEqual(outputs("one", "two"), ["assets", "outputs"])
+        self.assertEqual(outputs("right"), [])
+        outputs("wrong", status=2, error="Unknown declared Ninja target: unknown")
 
     def test_fallback(self):
         self.assertIn("literal: test/direct.py", self.select(build=False, paths=["test/direct.py"]))

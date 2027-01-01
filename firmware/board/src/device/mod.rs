@@ -2,6 +2,7 @@ mod codec;
 mod console;
 mod hardware;
 mod heap;
+#[cfg(feature = "esp32c3")]
 mod power;
 mod radio;
 mod services;
@@ -38,7 +39,10 @@ static PAINT: Signal<CriticalSectionRawMutex, ()> = Signal::new();
 fn main() -> ! {
     let peripherals = esp_hal::init(esp_hal::Config::default().with_cpu_clock(CpuClock::max()));
     heap::init();
+    #[cfg(feature = "esp32c3")]
     esp_println::println!("Crust C3 ABI {}", crust_board::xp_abi_version());
+    #[cfg(feature = "buffered")]
+    esp_println::println!("Crust ABI {}", crust_board::xp_abi_version());
     let (io, timer) = hardware::prepare(peripherals);
     esp_rtos::start(TimerGroup::new(timer).timer0);
     CurrentThreadHandle::get().set_priority(2);
@@ -53,6 +57,9 @@ fn main() -> ! {
 // The application ABI is synchronous. Give each of its two independent
 // call stacks a thread, so a borrowed buffer can outlive an awaited transfer.
 fn start_guest(mounted: bool) {
+    #[cfg(feature = "buffered")]
+    static APP: ConstStaticCell<Stack<24576>> = ConstStaticCell::new(Stack::new());
+    #[cfg(feature = "esp32c3")]
     static APP: ConstStaticCell<Stack<16384>> = ConstStaticCell::new(Stack::new());
     ThreadSpawner::from_static(APP.take())
         .with_name("application")
@@ -169,11 +176,19 @@ unsafe extern "C" fn board_fill_random(p: *mut u8, n: usize) {
 extern "C" fn board_restart() -> ! {
     esp_hal::system::software_reset()
 }
+#[cfg(target_arch = "xtensa")]
+#[unsafe(no_mangle)]
+extern "C" fn abort() -> ! {
+    board_restart()
+}
+
+#[cfg(target_arch = "riscv32")]
 #[unsafe(naked)]
 #[unsafe(no_mangle)]
 extern "C" fn abort() -> ! {
     core::arch::naked_asm!("mv a0, ra", "tail {report}", report = sym abort_at);
 }
+#[cfg(target_arch = "riscv32")]
 extern "C" fn abort_at(caller: usize) -> ! {
     esp_println::println!("Crust abort at {caller:08x}");
     board_restart()

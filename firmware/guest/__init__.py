@@ -78,6 +78,8 @@ def section(source, start, end):
 
 
 def translate(path, source):
+    if path.name == "Txt.cpp":
+        source = source.replace("getFileNameWithoutExtension(filepath)", "getFileNameWithoutExtension(std::string_view(filepath))")
     if path.name == "BoardConfig.h":
         source = source.replace(section(source, "#if FREEINK_DEVICE_STICKY\ninline HardwareSerial", "// Physical device family"), "")
         # Board facts, not the SDK's GPIO functions.
@@ -235,6 +237,7 @@ def compile_guest(keys, profile, prefix, arch):
         flags += [f"-I{font}/third_party/freetype/include",
                   "-DFREEINK_FONT_ENABLE_AUTOHINT=1", "-DFREEINK_FONT_ENABLE_CFF=1"]
         staged.append(stage(ROOT / "lib/hal/VectorFontPhysical.cpp"))
+        staged.append(stage(ROOT / "lib/Txt/Txt.cpp"))
         staged.extend(font / "src" / name for name in ("FtFont.cpp", "Gpos.cpp", "Gsub.cpp"))
         staged.extend(sorted((font / "src/freetype").glob("*.c")))
     for flag in kit.board_flags(fonts, keys):

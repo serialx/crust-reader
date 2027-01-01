@@ -1,18 +1,24 @@
 //! The C3's two clients share SPI2. A single Embassy task owns the bus,
 //! pins and open files. Reply before the calling thread releases its borrow.
-use crate::device::{
-    power::{self, Battery, Contacts},
-    sync,
-};
+#[cfg(feature = "esp32c3")]
+use crate::device::power::{self, Battery, Contacts};
+use crate::device::sync;
+#[cfg(feature = "buffered")]
+mod preview;
 use core::{cell::Cell, ffi::CStr};
 use critical_section::Mutex as Critical;
 use crust_drivers::{
     card::Card,
     keys::{Frame, Inbox, Keys},
-    power::{Start, Wake},
     sd,
-    sensors::{self, Calendar, Sensors},
+    sensors::Calendar,
 };
+#[cfg(feature = "esp32c3")]
+use crust_drivers::{
+    power::{Start, Wake},
+    sensors::{self, Sensors},
+};
+#[cfg(not(feature = "sdmmc"))]
 use embassy_embedded_hal::shared_bus::asynch::spi::SpiDevice;
 use embassy_sync::{
     blocking_mutex::raw::CriticalSectionRawMutex, channel::Channel, mutex::Mutex,
@@ -21,22 +27,33 @@ use embassy_sync::{
 use embassy_time::{Delay, Duration, Timer, with_timeout};
 use esp_hal::{
     Async,
-    analog::adc::{Adc, AdcConfig, Attenuation},
     gpio::{Input, InputConfig, Level, Output, OutputConfig, Pull},
-    i2c::master::{Config as I2cConfig, I2c},
-    peripherals::{ADC1, GPIO0, GPIO1, GPIO2, GPIO20, I2C0, LPWR, Peripherals, TIMG0},
+    peripherals::{LPWR, Peripherals, TIMG0},
     spi::master::{Config, Spi},
     time::Rate,
     usb::usb_serial_jtag::UsbSerialJtag,
 };
+#[cfg(feature = "esp32c3")]
+use esp_hal::{
+    i2c::master::{Config as I2cConfig, I2c},
+    peripherals::{GPIO0, GPIO1, GPIO2, GPIO20, I2C0},
+};
+#[cfg(any(feature = "esp32c3", feature = "onepage", feature = "picco", feature = "eego_a4"))]
+use esp_hal::{analog::adc::{Adc, AdcConfig, Attenuation}, peripherals::ADC1};
 use esp_radio_rtos_driver::semaphore::{SemaphoreHandle as Sem, SemaphoreKind};
+#[cfg(feature = "buffered")]
+pub use preview::{prepare, serve};
 
 struct Panel {
     cs: Output<'static>,
     dc: Output<'static>,
+    #[cfg(feature = "esp32c3")]
     reset: Output<'static>,
+    #[cfg(feature = "buffered")]
+    reset: Option<Output<'static>>,
     busy: Input<'static>,
 }
+#[cfg(feature = "esp32c3")]
 pub struct Board {
     flash: esp_hal::flash::Flash<'static, esp_hal::Blocking>,
     sd_power: Output<'static>,
@@ -53,6 +70,7 @@ pub struct Board {
     side: GPIO2<'static>,
     lpwr: LPWR<'static>,
 }
+#[cfg(feature = "esp32c3")]
 pub fn prepare(p: Peripherals) -> (Board, TIMG0<'static>) {
     crust_board::c3::RADIO.get_or_init(|| crust_board::c3::RadioPorts::new(p.WIFI, p.BT));
     let out = OutputConfig::default();
@@ -129,6 +147,34 @@ impl Request {
         }
         // SAFETY: the calling stack lends exclusive access to len bytes.
         unsafe { core::slice::from_raw_parts_mut(self.ptr as *mut u8, self.len) }
+    }
+    fn settings(&mut self, settings: &mut Option<Nvs<'_>>) -> u64 {
+        match self.op {
+            35 => settings.is_some() as u64,
+            36 => match settings.as_mut().and_then(|s| s.device_secret().ok()) {
+                Some(Some(bytes)) => {
+                    self.output().copy_from_slice(&bytes);
+                    0
+                }
+                Some(None) => 1,
+                None => 2,
+            },
+            37 => settings
+                .as_mut()
+                .is_some_and(|s| s.provision(self.input().try_into().unwrap()).is_ok())
+                as u64,
+            38 => {
+                if let Some(nvs) = settings.as_mut() {
+                    if self.arg > 0 && nvs.raise_clock_floor(self.arg as i64).is_err() {
+                        esp_println::println!("Clock floor write failed");
+                    }
+                    nvs.clock_floor().ok().flatten().unwrap_or(0) as u64
+                } else {
+                    0
+                }
+            }
+            _ => ERROR,
+        }
     }
     async fn file<D: sd::BlockWrite>(&mut self, c: &mut Card<D>) -> Option<u64> {
         let id = self.slot;
@@ -207,7 +253,13 @@ unsafe extern "C" fn board_panel(op: u32, ptr: usize, len: usize, arg: u32) -> u
     if op == 0 {
         assert!(gate.owner.take(None));
     }
-    let value = call(op + 40, 0, ptr, len, u64::from(arg));
+    let value = call(
+        op + 40,
+        (arg >> 31) as usize,
+        ptr,
+        len,
+        u64::from(arg & 0x7fff_ffff),
+    );
     if op == 1 {
         gate.owner.give();
     }
@@ -215,7 +267,9 @@ unsafe extern "C" fn board_panel(op: u32, ptr: usize, len: usize, arg: u32) -> u
 }
 static KEYS: OnceLock<Critical<core::cell::RefCell<Inbox>>> = OnceLock::new();
 
+#[cfg(feature = "esp32c3")]
 type Pad = Mutex<CriticalSectionRawMutex, Contacts>;
+#[cfg(feature = "esp32c3")]
 #[embassy_executor::task]
 async fn scan_keys(pad: &'static Pad, mut keys: Keys) {
     let queue = KEYS.get_or_init(|| Critical::new(core::cell::RefCell::new(Inbox::default())));
@@ -276,9 +330,15 @@ extern "C" fn board_calendar(t: &mut Calendar) -> bool {
     call(34, 0, core::ptr::from_mut(t).addr(), 0, 0) != 0
 }
 // SDCardManager chooses 40 MHz for both Xteink boards after init.
+#[cfg(feature = "esp32c3")]
 fn sd_config() -> Config {
     Config::default().with_frequency(Rate::from_mhz(40))
 }
+#[cfg(feature = "buffered")]
+fn sd_config() -> Config {
+    Config::default().with_frequency(Rate::from_mhz(20))
+}
+
 impl Panel {
     async fn operation(&mut self, r: Request, bus: &mut Spi<'static, Async>) -> u64 {
         use embedded_hal_async::spi::SpiBus;
@@ -286,8 +346,12 @@ impl Panel {
             40 => {
                 // BoardConfig::XTEINK_DISPLAY_SPI_HZ. Only change clocks
                 // with both chip selects high and no transfer in flight.
+                #[cfg(feature = "esp32c3")]
+                let clock = Rate::from_mhz(16);
+                #[cfg(feature = "buffered")]
+                let clock = Rate::from_hz(preview::PANEL_HZ);
                 if bus
-                    .apply_config(&Config::default().with_frequency(Rate::from_mhz(16)))
+                    .apply_config(&Config::default().with_frequency(clock))
                     .is_err()
                 {
                     return 0;
@@ -321,12 +385,25 @@ impl Panel {
                     return 0;
                 }
             }
+            #[cfg(feature = "buffered")]
+            45 => {
+                if let Some(reset) = &mut self.reset {
+                    reset.set_level(if r.arg == 0 { Level::Low } else { Level::High });
+                }
+            }
+            #[cfg(feature = "esp32c3")]
             45 => self
                 .reset
                 .set_level(if r.arg == 0 { Level::Low } else { Level::High }),
             46 => return self.busy.is_high() as u64,
             47 | 48 => {
                 let timeout = Duration::from_millis(r.arg);
+                #[cfg(feature = "buffered")]
+                if r.op == 47 && r.slot != 0 {
+                    return with_timeout(timeout, self.busy.wait_for_low())
+                        .await
+                        .is_ok() as u64;
+                }
                 if r.op == 47 {
                     let _ =
                         with_timeout(Duration::from_millis(1000), self.busy.wait_for_low()).await;
@@ -342,6 +419,7 @@ impl Panel {
     }
 }
 
+#[cfg(feature = "esp32c3")]
 #[embassy_executor::task]
 pub async fn serve(mut b: Board, spawner: embassy_executor::Spawner) {
     GATE.get_or_init(|| Gate {
@@ -470,29 +548,7 @@ pub async fn serve(mut b: Board, spawner: embassy_executor::Spawner) {
                 }
             }
             34 => 0,
-            35 => settings.is_some() as u64,
-            36 => match settings.as_mut().and_then(|s| s.device_secret().ok()) {
-                Some(Some(bytes)) => {
-                    r.output().copy_from_slice(&bytes);
-                    0
-                }
-                Some(None) => 1,
-                None => 2,
-            },
-            37 => settings
-                .as_mut()
-                .is_some_and(|s| s.provision(r.input().try_into().unwrap()).is_ok())
-                as u64,
-            38 => {
-                if let Some(nvs) = settings.as_mut() {
-                    if r.arg > 0 && nvs.raise_clock_floor(r.arg as i64).is_err() {
-                        esp_println::println!("Clock floor write failed");
-                    }
-                    nvs.clock_floor().ok().flatten().unwrap_or(0) as u64
-                } else {
-                    0
-                }
-            }
+            35..=38 => r.settings(&mut settings),
             39 if x3 => {
                 let Battery::Gauge(sensors) = &mut battery else {
                     unreachable!()
@@ -558,12 +614,18 @@ fn nvs<'a>(flash: &'a mut esp_hal::flash::Flash<'static, esp_hal::Blocking>) -> 
     let entry = table
         .find_partition(PartitionType::Data(DataPartitionSubType::Nvs))
         .ok()??;
-    if (entry.offset(), entry.len()) != (0x9000, 0x5000) {
+    let size = if cfg!(feature = "picco") {
+        0xc000
+    } else {
+        0x5000
+    };
+    if (entry.offset(), entry.len()) != (0x9000, size) {
         return None;
     }
     Some(crust_flash::Settings(entry.as_flash_region(flash).ok()?))
 }
 
+#[cfg(feature = "esp32c3")]
 fn select_board(nvs: &mut Nvs<'_>, detected: Option<sensors::Board>) -> bool {
     let forced = nvs.device_override().ok().flatten();
     let cached = nvs.detected_device().ok().flatten();

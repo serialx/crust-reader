@@ -28,7 +28,18 @@ void _free_r(_reent*, void* p) { free(p); }
 void* heap_caps_aligned_alloc(size_t, size_t, uint32_t);
 void* aligned_alloc(size_t align, size_t size) { return heap_caps_aligned_alloc(align, size, 0); }
 void* _memalign_r(_reent*, size_t align, size_t size) { return aligned_alloc(align, size); }
+#if BOARD_HAS_PSRAM
+void* fiFontMalloc(size_t bytes) {
+  void* p = heap_caps_malloc(bytes, MALLOC_CAP_SPIRAM);
+  return p ? p : heap_caps_malloc(bytes, MALLOC_CAP_INTERNAL);
+}
+void* fiFontRealloc(void* ptr, size_t bytes) {
+  void* p = heap_caps_realloc(ptr, bytes, MALLOC_CAP_SPIRAM);
+  return p || !bytes ? p : heap_caps_realloc(ptr, bytes, MALLOC_CAP_INTERNAL);
+}
+#else
 void* fiFontMalloc(size_t bytes) { return malloc(bytes); }
+#endif
 void fiFontFree(void* ptr) { free(ptr); }
 }
 

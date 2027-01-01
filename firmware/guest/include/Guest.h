@@ -45,6 +45,7 @@ struct BoardLock { void* handle; };
 constexpr uint32_t MALLOC_CAP_INTERNAL = 1 << 11, MALLOC_CAP_8BIT = 4, MALLOC_CAP_SPIRAM = 1 << 10,
                    MALLOC_CAP_DEFAULT = 1 << 12;
 extern "C" {
+bool board_probe_panel();
 uint32_t board_millis();
 void board_delay(uint32_t);
 void board_mac(uint8_t*);

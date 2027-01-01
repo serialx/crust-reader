@@ -1,0 +1,252 @@
+//! A fixed board owns the display, the media transport and one set of input
+//! peripherals. The guest and file commands use the same rendezvous as C3.
+use super::*;
+use crate::device::{console, heap};
+use crust_drivers::{
+    keys::Sample,
+    power::{Boot, Start, Wake},
+};
+use esp_hal::{
+    gpio::{Event, WakeupConfig},
+    rtc_cntl::{
+        SocResetReason, WakeupSource,
+        sleep::{LowPower, RtcSleepConfig},
+    },
+};
+
+include!(concat!(env!("CRUST_NATIVE"), "/wiring.rs"));
+
+#[cfg(feature = "esp32c61")]
+mod onepage;
+#[cfg(feature = "esp32c61")]
+use onepage::{Devices, connect};
+
+#[cfg(feature = "esp32s3")]
+mod s3;
+#[cfg(feature = "esp32s3")]
+use s3::{Devices, connect};
+#[cfg(feature = "sdmmc")]
+mod native;
+
+pub const PANEL_HZ: u32 = match fact!("displaySpiHz") {
+    0 => 20_000_000,
+    hz => hz,
+};
+type Bus = Mutex<CriticalSectionRawMutex, Spi<'static, Async>>;
+type Pad = Mutex<CriticalSectionRawMutex, Devices>;
+
+pub struct Board {
+    flash: esp_hal::flash::Flash<'static, esp_hal::Blocking>,
+    lpwr: LPWR<'static>,
+    devices: Devices,
+    panel: Panel,
+    spi: Spi<'static, Async>,
+    usb: UsbSerialJtag<'static, Async>,
+    #[cfg(not(feature = "sdmmc"))]
+    sd_cs: Output<'static>,
+    #[cfg(feature = "eego_a4")]
+    card_spi: Spi<'static, Async>,
+    #[cfg(feature = "sdmmc")]
+    native: native::Native,
+}
+
+fn up(pin: impl esp_hal::gpio::InputPin + 'static) -> Input<'static> {
+    Input::new(pin, InputConfig::default().with_pull(Pull::Up))
+}
+
+fn drive(pin: impl esp_hal::gpio::OutputPin + 'static, high: bool) -> Output<'static> {
+    Output::new(pin, Level::from(high), OutputConfig::default())
+}
+
+pub fn prepare(p: Peripherals) -> (Board, TIMG0<'static>) {
+    connect(p)
+}
+
+#[embassy_executor::task]
+async fn scan(pad: &'static Pad) {
+    let mut keys = Keys::default();
+    let queue = KEYS.try_get().unwrap();
+    loop {
+        let buttons = pad.lock().await.sample().await;
+        let frame = keys.buttons(buttons, super::super::millis());
+        let raw = Sample {
+            first: u16::from(buttons),
+            second: 4095,
+            power: buttons & 64 != 0,
+        };
+        critical_section::with(|cs| queue.borrow(cs).borrow_mut().push(raw, frame));
+        Timer::after_millis(10).await;
+    }
+}
+
+async fn wake(pin: &mut Input<'static>, high: bool) {
+    while pin.is_high() == high {
+        Timer::after_millis(50).await;
+    }
+    pin.apply_wakeup_config(&WakeupConfig::default().with_low_power_path(true))
+        .unwrap();
+    pin.listen(if high {
+        Event::HighLevel
+    } else {
+        Event::LowLevel
+    });
+}
+
+unsafe extern "C" {
+    fn xp_hal_wake_reason(
+        deep: bool,
+        button: bool,
+        undefined: bool,
+        power: bool,
+        unknown: bool,
+        usb: bool,
+        cold_button: bool,
+    ) -> u32;
+}
+
+async fn boot(devices: &mut Devices) -> Boot {
+    let reset = esp_hal::system::reset_reason();
+    let source = esp_hal::rtc_cntl::wakeup_cause();
+    let pressed = source.contains(WakeupSource::Gpio);
+    #[cfg(feature = "esp32s3")]
+    let pressed = pressed || source.contains(WakeupSource::Ext1);
+    let usb = devices.usb().await;
+    let cold = cfg!(any(
+        feature = "x4pro",
+        feature = "x4c",
+        feature = "sticky",
+        feature = "papermono",
+        feature = "metalio_eink4"
+    ));
+    // SAFETY: the shared wake decision takes seven values and retains nothing.
+    let code = unsafe {
+        xp_hal_wake_reason(
+            reset == Some(SocResetReason::CoreDeepSleep),
+            pressed,
+            source.iter().next().is_none(),
+            reset == Some(SocResetReason::ChipPowerOn),
+            reset.is_none(),
+            usb,
+            cold,
+        )
+    };
+    let cause = match code {
+        0 => Wake::Power,
+        1 => Wake::Flash,
+        2 => Wake::Usb,
+        _ => Wake::Other,
+    };
+    let mut keys = Keys::default();
+    let start = super::super::millis();
+    let frame = loop {
+        let raw = devices.sample().await;
+        let now = super::super::millis();
+        let frame = keys.buttons(raw, now);
+        if now.wrapping_sub(start) >= 8 && (cause != Wake::Power || raw & 64 == 0 || now >= 500) {
+            break frame;
+        }
+        Timer::after_millis(5).await;
+    };
+    Boot {
+        cause,
+        verified: frame.down & 64 != 0,
+        keys: frame,
+    }
+}
+
+#[embassy_executor::task]
+pub async fn serve(mut b: Board, spawner: embassy_executor::Spawner) {
+    GATE.get_or_init(|| Gate {
+        secret: Sem::new(SemaphoreKind::Mutex),
+        owner: Sem::new(SemaphoreKind::RecursiveMutex),
+        ready: sync::binary(),
+        result: Critical::new(Cell::new(0)),
+    });
+    spawner.spawn(console::receive(b.usb).unwrap());
+    b.devices.begin().await;
+    let boot = boot(&mut b.devices).await;
+    let mut inbox = Inbox::default();
+    inbox.push(
+        Sample {
+            first: u16::from(boot.keys.down),
+            second: 4095,
+            power: boot.keys.down & 64 != 0,
+        },
+        boot.keys,
+    );
+    KEYS.get_or_init(|| Critical::new(core::cell::RefCell::new(inbox)));
+    static PAD: static_cell::StaticCell<Pad> = static_cell::StaticCell::new();
+    let pad: &'static Pad = PAD.init(Mutex::new(b.devices));
+    spawner.spawn(scan(pad).unwrap());
+    let bus = Bus::new(b.spi);
+    let mut settings = nvs(&mut b.flash);
+    #[cfg(feature = "sdmmc")]
+    let mut storage = b.native.mount(pad).await;
+    #[cfg(feature = "eego_a4")]
+    let card_bus = &Bus::new(b.card_spi);
+    #[cfg(any(feature = "sticky", feature = "onepage"))]
+    let card_bus = &bus;
+    #[cfg(not(feature = "sdmmc"))]
+    let mut cs = b.sd_cs;
+    #[cfg(not(feature = "sdmmc"))]
+    let mut storage = {
+        let mut tries = if cfg!(feature = "onepage") { 5 } else { 1 };
+        loop {
+            tries -= 1;
+            let mut spi = card_bus.lock().await;
+            let init = Config::default().with_frequency(Rate::from_khz(400));
+            spi.apply_config(&init).unwrap();
+            let ready = sd::send_init_clocks(&mut *spi).await.is_ok();
+            drop(spi);
+            let mut card = None;
+            if ready
+                && let Ok(device) =
+                    sd::SpiSdCard::new(SpiDevice::new(card_bus, &mut cs), Delay).await
+            {
+                card_bus.lock().await.apply_config(&sd_config()).unwrap();
+                card = Card::mount(device).await.ok();
+            }
+            if card.is_some() || tries == 0 {
+                break card;
+            }
+            Timer::after_millis(80).await;
+        }
+    };
+    super::super::start_guest(storage.is_some());
+    loop {
+        let mut r = QUEUE.receive().await;
+        let value = match r.op {
+            0..=29 => match storage.as_mut() {
+                Some(c) => r.file(c).await.unwrap_or(ERROR),
+                None => ERROR,
+            },
+            32 => 0,
+            33 => pad.lock().await.battery().await.map_or(ERROR, u64::from),
+            35..=38 => r.settings(&mut settings),
+            40..=49 => b.panel.operation(r, &mut *bus.lock().await).await,
+            60 => pad.lock().await.usb().await as u64,
+            61 => (boot.cause == Wake::Power) as u64,
+            62 if boot.start(r.slot != 0, r.arg != 0) != Start::Park => {
+                (boot.start(r.slot != 0, r.arg != 0) == Start::Retain) as u64
+            }
+            62 | 64 => {
+                if let Some(card) = storage.take()
+                    && card.shutdown().await.is_err()
+                {
+                    esp_println::println!("SD shutdown failed");
+                }
+                #[cfg(feature = "sdmmc")]
+                {
+                    drop(storage);
+                    b.native.park();
+                }
+                pad.lock().await.park(&mut b.panel).await;
+                LowPower::new(b.lpwr).sleep_deep(RtcSleepConfig::deep())
+            }
+            _ => 0,
+        };
+        let gate = GATE.try_get().unwrap();
+        critical_section::with(|cs| gate.result.borrow(cs).set(value));
+        gate.ready.give();
+    }
+}

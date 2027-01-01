@@ -3,6 +3,7 @@
 #include <HalDisplay.h>
 
 extern "C" uint32_t board_panel(uint32_t, const uint8_t*, size_t, uint32_t);
+#if FREEINK_BAND_ONLY
 extern "C" bool freeink_x3_reverse_columns(void*, const uint8_t* data, size_t n, uint8_t first, uint8_t columns) {
   return board_panel(4, data, n, first | (uint32_t(columns) << 8)) != 0;
 }
@@ -10,6 +11,7 @@ extern "C" bool freeink_x3_reverse_band(void* ctx, const uint8_t* data, size_t n
   return freeink_x3_reverse_columns(ctx, data, n, 0, 99);
 }
 extern "C" void freeink_x3_abandon_band() { display.abandonResidentText(); }
+#endif
 extern "C" bool xp_native_uc8179_resident_bands() {
   return BoardConfig::usesUltraChipX4BandPath() && display.getController() == HalDisplay::Controller::UC8179;
 }
@@ -37,17 +39,20 @@ uint32_t plane(void* p, uint8_t cmd, const uint8_t* bytes, uint32_t n, uint16_t 
   if (dir > XP_DISPLAY_ROWS_REVERSE || transform != XP_DISPLAY_BYTES_IDENTITY) return XP_DISPLAY_UNSUPPORTED;
   sendCmd(p, cmd);
   beginTx(p);
+#if FREEINK_BAND_ONLY
   if (dir == XP_DISPLAY_ROWS_REVERSE && stride == 99) {
     freeink_x3_reverse_band(p, bytes, n);
-  } else {
+  } else
+#endif
+  {
     for (size_t i = 0; i < n; i += stride) span(p, bytes + (dir ? n - stride - i : i), stride);
   }
   endTx(p);
   return XP_DISPLAY_OK;
 }
-void waitPanel(unsigned op, unsigned tag) {
+void waitPanel(unsigned op, unsigned tag, unsigned polarity = 2) {
   const auto start = board_millis();
-  if (!board_panel(op, nullptr, 0, 30000)) {
+  if (!board_panel(op, nullptr, 0, 30000u | (polarity == 0 ? 1u << 31 : 0u))) {
     LOG_ERR("EPD", "Panel wait timed out (tag %u)", tag);
     return;
   }
@@ -62,14 +67,17 @@ const XpDisplayBus bus{
     [](void* p, uint8_t b) { sendData(p, &b, 1); }, sendData, sendPair,
     beginTx, command, byteTx, span, endTx, reset, resetLevel,
     [](void*) -> uint8_t { return board_panel(6, nullptr, 0, 0); },
-    [](void*, uint32_t, uint32_t tag) { waitPanel(7, tag); },
+    [](void*, uint32_t polarity, uint32_t tag) { waitPanel(7, tag, polarity); },
     [](void*, uint32_t tag) { waitPanel(8, tag); },
     [](void*, uint32_t ms) { board_delay(ms); },
     [](void*, uint32_t us) { board_panel(9, nullptr, 0, us); },
     [](void*) { return board_millis(); },
     [](void*, uint32_t, uint32_t) -> uint32_t { return 0; },
     nullptr, plane};
-alignas(XP_DISPLAY_STATE_ALIGN) uint8_t state[XP_DISPLAY_STATE_BYTES];
+alignas(XP_DISPLAY_STATE_ALIGN) uint8_t state[FREEINK_DEVICE_PAPERMONO ? size_t(XP_DISPLAY_PAPER_MONO_STATE_BYTES) : size_t(XP_DISPLAY_STATE_BYTES)];
+#if !FREEINK_BAND_ONLY
+#include "Buffered.inc"
+#endif
 XpDisplaySource* source;
 Panel::DeferredBaseline* baseline;
 bool pending, inverted, dirty;
@@ -90,12 +98,28 @@ bool residentOp(uint32_t op, uint32_t mode) {
 }
 uint32_t execute(XpDisplayRequest r) {
   uint32_t result = 0, status;
+#if !FREEINK_BAND_ONLY
+  if (!r.data && (residentOp(r.operation, r.mode) || r.operation == XP_DISPLAY_OP_GRAY_DISPLAY ||
+                  r.operation == XP_DISPLAY_OP_DISPLAY_WINDOW || r.operation == XP_DISPLAY_OP_GRAY_BEGIN ||
+                  r.operation == XP_DISPLAY_OP_SEED_PREVIOUS)) {
+    r.data = pixels;
+    r.data_len = display.getBufferSize();
+  }
+  const bool invert = inverted && r.data == pixels;
+  if (invert) invertPixels();
+#endif
+#if FREEINK_BAND_ONLY
   if (source && residentOp(r.operation, r.mode)) {
     r.flags |= XP_DISPLAY_FLAG_RESIDENT_SOURCE;
     status = xp_display_execute_source(state, &bus, &r, source, &result);
-  } else {
+  } else
+#endif
+  {
     status = xp_display_execute(state, &bus, &r, &result);
   }
+#if !FREEINK_BAND_ONLY
+  if (invert) invertPixels();
+#endif
   if (status != XP_DISPLAY_OK) LOG_ERR("EPD", "Operation %u failed (%u)", unsigned(r.operation), unsigned(status));
   return result;
 }
@@ -129,14 +153,20 @@ uint16_t HalDisplay::getDisplayHeight() const { return BoardConfig::ACTIVE.displ
 uint16_t HalDisplay::getDisplayWidthBytes() const { return (getDisplayWidth() + 7) / 8; }
 uint32_t HalDisplay::getBufferSize() const { return getDisplayWidthBytes() * getDisplayHeight(); }
 void HalDisplay::begin(bool seamless) {
+#if FREEINK_BAND_ONLY
   const uint32_t kind = getController() == Controller::UC8253 ? XP_DISPLAY_UC8253_X3 :
                         getController() == Controller::UC8279 ? XP_DISPLAY_UC8279_X3 : XP_DISPLAY_SSD1677;
   const XpDisplayConfig config{XP_DISPLAY_ABI_VERSION, sizeof(XpDisplayConfig), kind, 0,
                                getDisplayWidth(), getDisplayHeight(), 0, nullptr, 0};
   if (xp_display_init_v2(state, sizeof(state), &config, nullptr) != XP_DISPLAY_OK) abort();
   run(XP_DISPLAY_OP_BEGIN);
+#else
+  beginBuffered();
+  run(XP_DISPLAY_OP_BEGIN, 0, false, BoardConfig::isX4Pro() || BoardConfig::isX4Classic());
+#endif
   run(seamless ? XP_DISPLAY_OP_SKIP_INITIAL_RESYNC : XP_DISPLAY_OP_RESYNC);
 }
+#if FREEINK_BAND_ONLY
 bool HalDisplay::setResidentTextSource(XpDisplaySource* value, bool replace) {
   if (!value && baseline) return true;
   finish(replace ? value : nullptr);
@@ -157,6 +187,42 @@ bool HalDisplay::deferResidentBaseline(DeferredBaseline* value) {
 void HalDisplay::abandonResidentText() { xp_display_abort(state); }
 bool Panel::hasResidentBaseline() const { return source || baseline; }
 Panel::DeferredBaseline* Panel::pendingResidentBaseline() const { return baseline; }
+#else
+bool HalDisplay::usesBandPath() const { return false; }
+uint8_t* HalDisplay::getFrameBuffer() const { return lent ? nullptr : pixels; }
+uint8_t* HalDisplay::lendFrameBufferStorage(uint32_t* n) {
+  if (lent || pending || !pixels || !n) return nullptr;
+  lent = true;
+  *n = getBufferSize();
+  return pixels;
+}
+void HalDisplay::returnFrameBufferStorage() {
+  if (lent) {
+    lent = false;
+    clearScreen();
+  }
+}
+void HalDisplay::drawImage(const uint8_t* image, uint16_t x, uint16_t y, uint16_t w, uint16_t h, bool) const {
+  if (!image || lent) return;
+  const unsigned stride = (w + 7) / 8;
+  for (unsigned row = 0; row < h && row + y < getDisplayHeight(); ++row) {
+    for (unsigned col = 0; col < w && col + x < getDisplayWidth(); ++col) {
+      const bool white = image[row * stride + col / 8] & (0x80 >> (col % 8));
+      auto& out = pixels[(row + y) * getDisplayWidthBytes() + (col + x) / 8];
+      const auto bit = 0x80 >> ((col + x) % 8);
+      out = white ? out | bit : out & ~bit;
+    }
+  }
+}
+void HalDisplay::clearScreen(uint8_t color) const { memset(pixels, color, getBufferSize()); }
+void HalDisplay::refreshDisplay(RefreshMode mode, bool off) { displayBuffer(mode, off); }
+bool HalDisplay::supportsAsyncGrayscaleBase() const { return grayscaleCapabilities().asyncBase; }
+void HalDisplay::copyGrayscaleBuffers(const uint8_t* lsb, const uint8_t* msb) {
+  copyGrayscaleLsbBuffers(lsb);
+  copyGrayscaleMsbBuffers(msb);
+}
+extern "C" bool board_probe_panel() { return false; }
+#endif
 const char* Panel::getControllerName() const {
   if (display.getController() == HalDisplay::Controller::UC8279) return "UC8279";
   return BoardConfig::ACTIVE.board == BoardConfig::Board::XteinkX3 ? "UC8253" : "SSD1677";
@@ -220,9 +286,18 @@ bool HalDisplay::displayGrayscaleBase(GrayscaleMode mode, RefreshMode fallback, 
   dirty = false;
   return true;
 }
-void HalDisplay::copyGrayscaleLsbBuffers(const uint8_t*) { run(XP_DISPLAY_OP_GRAY_LSB); }
-void HalDisplay::copyGrayscaleMsbBuffers(const uint8_t*) { run(XP_DISPLAY_OP_GRAY_MSB); }
-void HalDisplay::cleanupGrayscaleBuffers(const uint8_t*) { finish(); run(XP_DISPLAY_OP_GRAY_CLEANUP); }
+void HalDisplay::copyGrayscaleLsbBuffers(const uint8_t* bytes) {
+  execute({sizeof(XpDisplayRequest), XP_DISPLAY_OP_GRAY_LSB, 0, 0, 0,
+           0, 0, 0, 0, bytes, bytes ? getBufferSize() : 0});
+}
+void HalDisplay::copyGrayscaleMsbBuffers(const uint8_t* bytes) {
+  execute({sizeof(XpDisplayRequest), XP_DISPLAY_OP_GRAY_MSB, 0, 0, 0,
+           0, 0, 0, 0, bytes, bytes ? getBufferSize() : 0});
+}
+void HalDisplay::cleanupGrayscaleBuffers(const uint8_t* bytes) {
+  finish(); execute({sizeof(XpDisplayRequest), XP_DISPLAY_OP_GRAY_CLEANUP, 0, 0, 0,
+           0, 0, 0, 0, bytes, bytes ? getBufferSize() : 0});
+}
 void HalDisplay::displayGrayBuffer(bool off) { run(XP_DISPLAY_OP_GRAY_DISPLAY, 0, off); }
 void HalDisplay::writeGrayscalePlaneStrip(bool lsb, const uint8_t* data, uint16_t y, uint16_t rows) {
   execute({sizeof(XpDisplayRequest), XP_DISPLAY_OP_GRAY_STRIP, unsigned(!lsb), 0, 0,

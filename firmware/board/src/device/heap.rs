@@ -25,8 +25,63 @@ pub fn init() {
     unsafe { HEAP.add_region(region) };
     // The installed C3 bootloader has handed dram2_seg back to the app.
     // It is separate from the first region across the main executor stack.
+    #[cfg(feature = "esp32c3")]
     esp_alloc::heap_allocator!(#[esp_hal::ram(reclaimed)] size: 66_320);
     MIN_FREE.with(|min| *min = HEAP.free());
+}
+
+const INTERNAL: u32 = 1 << 11;
+const DMA: u32 = 1 << 3;
+
+#[cfg(feature = "buffered")]
+pub fn psram(peripheral: esp_hal::peripherals::PSRAM<'static>) {
+    use esp_hal::psram::{Psram, PsramConfig};
+    let config = PsramConfig {
+        #[cfg(feature = "esp32c61")]
+        ram_frequency: esp_hal::psram::SpiRamFreq::Freq40m,
+        #[cfg(feature = "esp32s3")]
+        mode: esp_hal::psram::PsramMode::OctalSpi,
+        ..Default::default()
+    };
+    let memory = Psram::new(peripheral, config);
+    let (base, bytes) = memory.raw_parts();
+    if bytes != 0 {
+        // SAFETY: the single PSRAM token yields the mapped range once at boot.
+        let region = unsafe { HeapRegion::new(base, bytes, MemoryCapability::External.into()) };
+        // SAFETY: PSRAM is disjoint from the internal linker region. The mapping
+        // stays active for the program's lifetime, even across a flash write.
+        unsafe { HEAP.add_region(region) };
+        core::mem::forget(memory);
+    }
+    MIN_FREE.with(|min| *min = HEAP.free());
+}
+
+fn capability(caps: u32) -> Option<MemoryCapability> {
+    if caps & SPIRAM != 0 {
+        Some(MemoryCapability::External)
+    } else if caps & (INTERNAL | DMA) != 0 {
+        Some(MemoryCapability::Internal)
+    } else {
+        None
+    }
+}
+
+fn allocate(layout: Layout, caps: u32) -> *mut u8 {
+    if let Some(cap) = capability(caps) {
+        // SAFETY: a checked nonzero layout, with a mandatory capability.
+        return unsafe { HEAP.alloc_caps(cap.into(), layout) };
+    }
+    #[cfg(feature = "buffered")]
+    if layout.size() > 16 * 1024 || heap_caps_get_free_size(INTERNAL) < 65536 + layout.size() {
+        // Leave the last 64 KiB of internal memory for radio and DMA.
+        // SAFETY: the caller included a nonempty header in layout.
+        let p = unsafe { HEAP.alloc_caps(MemoryCapability::External.into(), layout) };
+        if !p.is_null() || heap_caps_get_free_size(INTERNAL) < 65536 + layout.size() {
+            return p;
+        }
+    }
+    // SAFETY: layout includes the header even for a zero-size allocation.
+    unsafe { HEAP.alloc(layout) }
 }
 
 // Reserve the prefix for free(), which receives neither size nor alignment.
@@ -45,7 +100,7 @@ impl Header {
 
 #[unsafe(no_mangle)]
 extern "C" fn heap_caps_aligned_alloc(align: usize, size: usize, caps: u32) -> *mut u8 {
-    if caps & SPIRAM != 0 || !align.is_power_of_two() {
+    if caps & SPIRAM != 0 && caps & (INTERNAL | DMA) != 0 || !align.is_power_of_two() {
         return ptr::null_mut();
     }
     let header = Header {
@@ -57,8 +112,7 @@ extern "C" fn heap_caps_aligned_alloc(align: usize, size: usize, caps: u32) -> *
     };
     // SAFETY: nonzero layout includes an aligned prefix large enough for Header.
     let base = MIN_FREE.with(|min| {
-        // SAFETY: layout includes the header even for a zero-size allocation.
-        let base = unsafe { HEAP.alloc(layout) };
+        let base = allocate(layout, caps);
         *min = (*min).min(HEAP.free());
         base
     });
@@ -88,10 +142,14 @@ extern "C" fn malloc(size: usize) -> *mut u8 {
 
 #[unsafe(no_mangle)]
 extern "C" fn calloc(count: usize, size: usize) -> *mut u8 {
+    zeroed(count, size, 0)
+}
+
+fn zeroed(count: usize, size: usize, caps: u32) -> *mut u8 {
     let Some(bytes) = count.checked_mul(size) else {
         return ptr::null_mut();
     };
-    let data = malloc(bytes);
+    let data = heap_caps_aligned_alloc(ALIGN, bytes, caps);
     if !data.is_null() {
         // SAFETY: this new block is exclusively owned until return.
         unsafe { data.write_bytes(0, bytes) }
@@ -118,8 +176,14 @@ unsafe extern "C" fn heap_caps_free(data: *mut u8) {
 
 #[unsafe(no_mangle)]
 unsafe extern "C" fn realloc(data: *mut u8, size: usize) -> *mut u8 {
+    // SAFETY: same ownership contract, no additional capabilities requested.
+    unsafe { heap_caps_realloc(data, size, 0) }
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn heap_caps_realloc(data: *mut u8, size: usize, caps: u32) -> *mut u8 {
     if data.is_null() {
-        return malloc(size);
+        return heap_caps_aligned_alloc(ALIGN, size, caps);
     }
     if size == 0 {
         // SAFETY: the caller relinquishes its live block.
@@ -128,7 +192,7 @@ unsafe extern "C" fn realloc(data: *mut u8, size: usize) -> *mut u8 {
     }
     // SAFETY: caller lends a live block exclusively. Keep it intact on failure.
     let h = unsafe { header(data) };
-    let next = heap_caps_aligned_alloc(h.align, size, 0);
+    let next = heap_caps_aligned_alloc(h.align, size, caps);
     if !next.is_null() {
         // SAFETY: disjoint allocations, bounded by both payloads.
         unsafe { ptr::copy_nonoverlapping(data, next, size.min(h.size)) };
@@ -139,41 +203,35 @@ unsafe extern "C" fn realloc(data: *mut u8, size: usize) -> *mut u8 {
 }
 
 #[unsafe(no_mangle)]
-unsafe extern "C" fn heap_caps_realloc(data: *mut u8, size: usize, caps: u32) -> *mut u8 {
-    if caps & SPIRAM != 0 {
-        return ptr::null_mut();
-    }
-    // SAFETY: same contract as realloc.
-    unsafe { realloc(data, size) }
-}
-
-#[unsafe(no_mangle)]
 extern "C" fn heap_caps_get_free_size(caps: u32) -> usize {
-    if caps & SPIRAM != 0 { 0 } else { HEAP.free() }
+    capability(caps).map_or_else(|| HEAP.free(), |cap| HEAP.free_caps(cap.into()))
 }
 
 #[unsafe(no_mangle)]
 extern "C" fn heap_caps_get_total_size(caps: u32) -> usize {
-    if caps & SPIRAM != 0 {
-        0
-    } else {
-        HEAP.stats().size
-    }
+    let stats = HEAP.stats();
+    let Some(cap) = capability(caps) else {
+        return stats.size;
+    };
+    stats
+        .region_stats
+        .iter()
+        .flatten()
+        .filter(|region| region.capabilities.contains(cap))
+        .map(|region| region.size)
+        .sum()
 }
 
 #[unsafe(no_mangle)]
 extern "C" fn heap_caps_get_largest_free_block(caps: u32) -> usize {
-    if caps & SPIRAM != 0 {
-        return 0;
-    }
-    MIN_FREE.with(|_| largest())
+    MIN_FREE.with(|_| largest(caps))
 }
 
-fn fits(size: usize) -> bool {
+fn fits(size: usize, caps: u32) -> bool {
     let layout = Header { size, align: 8 }.layout().unwrap();
     // SAFETY: the probe uses the same nonzero layout as heap_caps_malloc.
     // No pointer escapes and no other thread can allocate during this query.
-    let probe = unsafe { HEAP.alloc(layout) };
+    let probe = allocate(layout, caps);
     if probe.is_null() {
         return false;
     }
@@ -182,12 +240,12 @@ fn fits(size: usize) -> bool {
     true
 }
 
-fn largest() -> usize {
+fn largest(caps: u32) -> usize {
     let mut low = 0;
-    let mut high = HEAP.free() + 1;
+    let mut high = heap_caps_get_free_size(caps) + 1;
     while high - low > 1 {
         let size = (high + low) / 2;
-        if fits(size) {
+        if fits(size, caps) {
             low = size;
         } else {
             high = size;
@@ -198,7 +256,7 @@ fn largest() -> usize {
     (1..=2)
         .rev()
         .map(|words| low + words * 4)
-        .find(|&n| fits(n))
+        .find(|&n| fits(n, caps))
         .unwrap_or(low)
 }
 
@@ -222,11 +280,11 @@ extern "C" fn heap_caps_get_minimum_free_size(caps: u32) -> usize {
 // Radio objects can be freed by either spelling, so keep one prefix layout.
 #[unsafe(no_mangle)]
 extern "C" fn malloc_internal(size: usize) -> *mut u8 {
-    malloc(size)
+    heap_caps_aligned_alloc(ALIGN, size, INTERNAL)
 }
 #[unsafe(no_mangle)]
 extern "C" fn calloc_internal(n: u32, size: usize) -> *mut u8 {
-    calloc(n as usize, size)
+    zeroed(n as usize, size, INTERNAL)
 }
 #[unsafe(no_mangle)]
 unsafe extern "C" fn free_internal(data: *mut u8) {
@@ -236,9 +294,9 @@ unsafe extern "C" fn free_internal(data: *mut u8) {
 #[unsafe(no_mangle)]
 unsafe extern "C" fn realloc_internal(data: *mut u8, n: usize) -> *mut u8 {
     // SAFETY: the caller transfers the allocation exactly as for realloc.
-    unsafe { realloc(data, n) }
+    unsafe { heap_caps_realloc(data, n, INTERNAL) }
 }
 #[unsafe(no_mangle)]
 extern "C" fn get_free_internal_heap_size() -> usize {
-    HEAP.free()
+    heap_caps_get_free_size(INTERNAL)
 }

@@ -10,7 +10,7 @@ import subprocess
 import sys
 import tempfile
 
-from profiles import BOARDS
+from profiles import BOARDS, write_wiring
 
 WORK = Path(__file__).resolve().parent
 ROOT = WORK.parent
@@ -119,6 +119,8 @@ def main():
     os.environ.update(CARGO_HOME=str(SLOTS / "slot-embassy/cargo"), PYTHON=sys.executable,
                       CARGO_BUILD_JOBS="3", RUSTC_BOOTSTRAP="1", PYTHONDONTWRITEBYTECODE="1")
     OUT.mkdir(parents=True, exist_ok=True)
+    if args.profile in BOARDS:
+        write_wiring(args.profile, OUT)
     flags = ["--offline", "--locked", "--target", TARGET, "--release", "-Zbuild-std=core,alloc",
              *offline_sources()]
     if args.profile in BOARDS:

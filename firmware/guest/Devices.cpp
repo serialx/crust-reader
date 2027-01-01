@@ -31,8 +31,10 @@ extern "C" bool board_x3();
 extern "C" bool board_calendar(XpHalCalendar*);
 
 void HalGPIO::begin() {
+#if FREEINK_MCU_C3
   _deviceType = board_x3() ? DeviceType::X3 : DeviceType::X4;
   BoardConfig::ACTIVE = deviceIsX3() ? BoardConfig::XTEINK_X3 : BoardConfig::XTEINK_X4;
+#endif
   update();
 }
 void HalGPIO::update() {
@@ -58,7 +60,11 @@ XpHalRawInput HalGPIO::rawInputSample() {
   if (board_power_pressed()) return {1, 0, 0, 0};
   Frame discard;
   const auto v = board_sample(&discard, false);
+#if FREEINK_MCU_C3
   return {0, 0, int(v & 65535), int(v >> 16)};
+#else
+  return {0, static_cast<uint8_t>(v & 255), 4095, 4095};
+#endif
 }
 bool HalGPIO::rawInputActive() {
   auto s = rawInputSample();
@@ -73,8 +79,8 @@ unsigned long HalGPIO::getHeldTime() const { return frame.held; }
 unsigned long HalGPIO::getPowerButtonHeldTime() const { return frame.power; }
 bool HalGPIO::isUsbConnected() const { return board_usb(); }
 bool HalGPIO::wasUsbStateChanged() const { return state.usb_changed; }
-bool HalGPIO::isXteinkDevice() const { return true; }
-bool HalGPIO::hasEdgeSideButtons() const { return true; }
+bool HalGPIO::isXteinkDevice() const { return FREEINK_MCU_C3 || BoardConfig::isX4Pro() || BoardConfig::isX4Classic(); }
+bool HalGPIO::hasEdgeSideButtons() const { return deviceIsX3() || BoardConfig::isX4Pro(); }
 bool HalGPIO::hasToggleSwitch() const { return false; }
 bool HalGPIO::isToggleSwitchOn() const { return false; }
 bool HalGPIO::hasHomeKey() const { return false; }

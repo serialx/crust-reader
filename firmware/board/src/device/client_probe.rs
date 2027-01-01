@@ -39,7 +39,7 @@ unsafe extern "C" fn receive(raw: *mut core::ffi::c_void, data: Bytes) -> bool {
     s.total += b.len();
     true
 }
-fn endpoint(watchdog: &mut protection::Guard) -> ([u8; 4], u16) {
+fn endpoint() -> ([u8; 4], u16) {
     if cfg!(feature = "client_loopback") {
         return ([10, 0, 2, 2], 19872);
     }
@@ -52,7 +52,7 @@ fn endpoint(watchdog: &mut protection::Guard) -> ([u8; 4], u16) {
             let byte = console::board_read();
             if byte < 0 {
                 super::board_delay(10);
-                watchdog.frame_completed();
+                protection::frame_completed();
                 continue;
             }
             input[count] = byte as u8;
@@ -63,8 +63,7 @@ fn endpoint(watchdog: &mut protection::Guard) -> ([u8; 4], u16) {
                 let port = u16::from_be_bytes([h, l]);
                 if &input[..4] == b"NETC"
                     && core::net::Ipv4Addr::from(ip).is_private()
-                    && port >= 1024
-                    && port < u16::MAX
+                    && (1024..u16::MAX).contains(&port)
                 {
                     return (ip, port);
                 }
@@ -108,8 +107,8 @@ fn measure(ip: [u8; 4], port: u16, tls: bool, cut: bool) -> bool {
     );
     code == 0 && s.total > 0
 }
-pub(super) fn run(mounted: bool, watchdog: &mut protection::Guard) -> ! {
-    let (ip, port) = endpoint(watchdog);
+pub(super) fn run(mounted: bool) -> ! {
+    let (ip, port) = endpoint();
     esp_println::println!("NETC mounted={} before={}", mounted, esp_alloc::HEAP.free());
     let t = Instant::now();
     let mut ok = mounted && board_probe_join();
@@ -121,14 +120,14 @@ pub(super) fn run(mounted: bool, watchdog: &mut protection::Guard) -> ! {
     );
     for tls in [false, true] {
         for cut in [false, true] {
-            watchdog.frame_completed();
+            protection::frame_completed();
             ok = ok && measure(ip, port + u16::from(tls), tls, cut);
         }
     }
     radio::board_disconnect(true);
     esp_println::println!("NETC done={} free={}", ok, esp_alloc::HEAP.free());
     loop {
-        watchdog.frame_completed();
+        protection::frame_completed();
         super::board_delay(50);
     }
 }

@@ -174,8 +174,15 @@ void Panel::refreshVcom() { run(XP_DISPLAY_OP_REFRESH_VCOM); }
 void Panel::imageGrayLevels(uint8_t* levels) const {
   for (int i = 0; i < 4; ++i) levels[i] = i * 85;
 }
+void HalDisplay::deepSleep() { finish(); run(XP_DISPLAY_OP_SLEEP); }
 void Panel::controllerIdle() { finish(); run(XP_DISPLAY_OP_IDLE); }
-void HalDisplay::setInverted(bool value) { dirty |= value != inverted; inverted = value; }
+void HalDisplay::setInverted(bool value) {
+  if (value == inverted) return;
+  finish();
+  dirty = true;
+  inverted = value;
+  run(XP_DISPLAY_OP_BACKGROUND, 0, false, value);
+}
 bool HalDisplay::isInverted() const { return inverted; }
 void HalDisplay::displayBuffer(RefreshMode mode, bool off) {
   finish();
@@ -186,6 +193,7 @@ void HalDisplay::displayBuffer(RefreshMode mode, bool off) {
   dirty = false;
 }
 void HalDisplay::displayBufferAsync(RefreshMode mode) {
+  if (!supportsAsyncRefresh()) return displayBuffer(mode);
   finish();
   resync(mode);
   if (dirty && mode == FAST_REFRESH) mode = HALF_REFRESH;
@@ -194,14 +202,17 @@ void HalDisplay::displayBufferAsync(RefreshMode mode) {
   dirty = false;
 }
 void HalDisplay::waitRefreshComplete() { finish(); }
-bool HalDisplay::supportsAsyncRefresh() const { return xp_display_capabilities(state, 0) & XP_DISPLAY_CAP_ASYNC_DISPLAY; }
+bool HalDisplay::supportsAsyncRefresh() const {
+  return !inverted && !dirty && (xp_display_capabilities(state, 0) & XP_DISPLAY_CAP_ASYNC_DISPLAY);
+}
 void HalDisplay::displayWindow(uint16_t x, uint16_t y, uint16_t w, uint16_t h, bool off) {
   finish();
   console.printf("[EPD] displayWindow %u,%u %ux%u\n", x, y, w, h);
   execute({sizeof(XpDisplayRequest), XP_DISPLAY_OP_DISPLAY_WINDOW, 0, unsigned(off), 0, x, y, w, h});
 }
 HalDisplay::GrayscaleCapabilities HalDisplay::grayscaleCapabilities(GrayscaleMode mode) const {
-  // Neither Xteink controller can overlay gray on an inverted base.
+  // Neither Xteink panel can overlay gray masks in inverted mode. In
+  // particular a quick wake must not follow the saved B/W plane with gray.
   if (inverted) return {};
   const auto bits = xp_display_capabilities(state, uint32_t(mode));
   return {bits & XP_DISPLAY_CAP_ABSOLUTE ? GrayscaleEncoding::AbsolutePlanes :
@@ -219,10 +230,9 @@ void HalDisplay::preconditionGrayscale(uint16_t x, uint16_t y, uint16_t w, uint1
   execute({sizeof(XpDisplayRequest), XP_DISPLAY_OP_GRAY_PRECONDITION, 0, 0, 0, x, y, w, h});
 }
 void HalDisplay::displayGrayscaleBase(RefreshMode mode, bool off) {
-  if (inverted || dirty) {
-    displayBuffer(mode, off);
-    return;
-  }
+  // Reader text also uses this overload when the overlay is unavailable.
+  // The controller needs the ordinary B/W waveform in that case.
+  if (inverted || dirty) return displayBuffer(mode, off);
   finish();
   resync(mode);
   run(XP_DISPLAY_OP_GRAY_BASE, mode, off);
@@ -231,7 +241,10 @@ bool HalDisplay::displayGrayscaleBase(GrayscaleMode mode, RefreshMode fallback, 
   if (!grayscaleCapabilities(mode).supported()) return false;
   finish();
   resync(fallback, 0);
-  if (dirty && fallback == FAST_REFRESH) fallback = HALF_REFRESH;
+  if (dirty && fallback == FAST_REFRESH &&
+      (mode == GrayscaleMode::Overlay || grayscaleCapabilities(mode).base == GrayscaleBase::Separate)) {
+    fallback = HALF_REFRESH;
+  }
   run(XP_DISPLAY_OP_GRAY_BEGIN, uint32_t(mode), off, fallback);
   dirty = false;
   return true;

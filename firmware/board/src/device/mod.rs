@@ -7,6 +7,9 @@ mod hardware;
 mod heap;
 #[cfg(any(feature = "ui_oracle", feature = "device_control"))]
 mod marks;
+mod power;
+#[cfg(feature = "power-trace")]
+mod power_trace;
 mod protection;
 mod radio;
 mod services;
@@ -58,7 +61,10 @@ fn main() -> ! {
         crust_board::xp_abi_version()
     );
     let (io, timer) = hardware::prepare(peripherals);
+    #[cfg(not(feature = "power-trace"))]
     esp_rtos::start(TimerGroup::new(timer).timer0);
+    #[cfg(feature = "power-trace")]
+    esp_rtos::start_with_idle_hook(TimerGroup::new(timer).timer0, power_trace::idle);
     CurrentThreadHandle::get().set_priority(2);
     sync::init();
     static EXECUTOR: StaticCell<Executor> = StaticCell::new();
@@ -71,8 +77,7 @@ fn main() -> ! {
 
 // The application ABI is synchronous. Give each of its two independent
 // call stacks a thread, so a borrowed buffer can outlive an awaited transfer.
-fn start_guest(mounted: bool, watchdog: protection::Guard) {
-    protection::arm(watchdog);
+fn start_guest(mounted: bool) {
     static APP: ConstStaticCell<Stack<16384>> = ConstStaticCell::new(Stack::new());
     let stack = APP.take();
     #[cfg(any(feature = "ui_oracle", feature = "device_control"))]
@@ -86,13 +91,17 @@ fn start_guest(mounted: bool, watchdog: protection::Guard) {
             unsafe {
                 marks::APP.start(bottom)
             };
+            #[cfg(feature = "power-trace")]
+            let entry = 0;
+            #[cfg(feature = "power-trace")]
+            power_trace::start(0, &entry);
             constructors();
             // As on the product, the serial port opens after static initialization.
             SERIAL_OPEN.store(true, Ordering::Release);
             esp_println::println!("Guest initialized");
             #[cfg(feature = "client_probe")]
             if cfg!(feature = "client_probe") {
-                client_probe::run(mounted, &mut watchdog);
+                client_probe::run(mounted);
             }
             // SAFETY: C++ objects are initialized and this thread owns app startup.
             unsafe { guest_bind(mounted) };
@@ -102,7 +111,11 @@ fn start_guest(mounted: bool, watchdog: protection::Guard) {
             // SAFETY: the table is bound and the render executor is running.
             unsafe { guest_launch(mounted, crash) };
             let mut first = mounted && !crash;
+            #[cfg(feature = "power-trace")]
+            let mut start = 0;
             loop {
+                #[cfg(feature = "power-trace")]
+                power_trace::frame(&mut start);
                 // SAFETY: only this thread enters the shared application loop.
                 unsafe { guest_frame() };
                 if first {
@@ -111,7 +124,7 @@ fn start_guest(mounted: bool, watchdog: protection::Guard) {
                 }
                 #[cfg(feature = "ui_oracle")]
                 protection::exercise();
-                protection::progress();
+                protection::frame_completed();
             }
         })
         .detach();
@@ -143,6 +156,10 @@ fn start_render() {
             unsafe {
                 marks::RENDER.start(bottom)
             };
+            #[cfg(feature = "power-trace")]
+            let entry = 0;
+            #[cfg(feature = "power-trace")]
+            power_trace::start(1, &entry);
             EXECUTOR
                 .init_with(Executor::new)
                 .run(|spawner| spawner.spawn(render().unwrap()))
@@ -186,11 +203,20 @@ extern "C" fn board_millis() -> u32 {
 }
 #[unsafe(no_mangle)]
 extern "C" fn delay(ms: u32) {
-    CurrentThreadHandle::get().delay(Duration::from_millis(ms as u64));
+    // Only crust_platform::delay_ms enters here. The 10 ms waits in
+    // app/driver.rs and runtime_ports.rs poll the same contact sampler.
+    // All timed guest operations use board_delay, including panel resets.
+    if ms == 10 {
+        hardware::next_sample();
+    } else {
+        board_delay(ms);
+    }
 }
 #[unsafe(no_mangle)]
 extern "C" fn board_delay(ms: u32) {
-    delay(ms)
+    #[cfg(feature = "power-trace")]
+    power_trace::delay();
+    CurrentThreadHandle::get().delay(Duration::from_millis(ms as u64));
 }
 #[unsafe(export_name = "yield")]
 extern "C" fn yield_task() {

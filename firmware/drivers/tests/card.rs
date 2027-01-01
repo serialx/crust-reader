@@ -105,6 +105,62 @@ fn cache_identity_preserves_dos_time_and_first_cluster() {
     });
 }
 
+// Keep the medium alive across unmount so the next boot sees only flushed data.
+struct Shared<'a> {
+    disk: &'a mut RamCard,
+    reject: &'a std::cell::Cell<bool>,
+    writes: &'a std::cell::Cell<usize>,
+}
+impl BlockDevice for Shared<'_> {
+    type Error = ();
+    async fn num_blocks(&mut self) -> Result<u32, ()> {
+        self.disk.num_blocks().await.map_err(|_| ())
+    }
+    async fn read_block(&mut self, block: u32, data: &mut [u8; 512]) -> Result<(), ()> {
+        self.disk.read_block(block, data).await.map_err(|_| ())
+    }
+}
+impl BlockWrite for Shared<'_> {
+    async fn write_block(&mut self, block: u32, data: &[u8; 512]) -> Result<(), ()> {
+        self.writes.set(self.writes.get() + 1);
+        if self.reject.replace(false) {
+            return Err(());
+        }
+        self.disk.write_block(block, data).await.map_err(|_| ())
+    }
+}
+
+#[test]
+fn sleep_drains_open_writers_and_reports_the_first_failure() {
+    block_on(async {
+        for fail in [false, true] {
+            let mut disk = blank();
+            let reject = std::cell::Cell::new(false);
+            let writes = std::cell::Cell::new(0);
+            let mut card = Card::mount(Shared {
+                disk: &mut disk,
+                reject: &reject,
+                writes: &writes,
+            })
+            .await
+            .unwrap();
+            let first = card.open("/state", CREATE | WRITE).await.unwrap();
+            let second = card.open("/frame", CREATE | WRITE).await.unwrap();
+            card.write(first, b"state").await.unwrap();
+            card.write(second, b"frame").await.unwrap();
+            writes.set(0);
+            reject.set(fail);
+            assert_eq!(card.shutdown().await.is_err(), fail);
+            assert!(writes.get() >= 2);
+            let mut boot = Card::mount(disk).await.unwrap();
+            let second = boot.open("/frame", 0).await.unwrap();
+            let mut data = [0; 5];
+            assert_eq!(boot.read(second, &mut data).await.unwrap(), 5);
+            assert_eq!(&data, b"frame");
+        }
+    });
+}
+
 // A real FAT16 geometry, including a fixed root and reserved media entries.
 // Also exercise its MBR location and sentinels outside the volume.
 fn fat16(start: usize) -> RamCard {

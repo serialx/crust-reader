@@ -43,6 +43,10 @@ pub struct Frame {
 }
 
 impl Keys {
+    pub fn pending(&self) -> bool {
+        self.down != self.candidate
+    }
+
     pub fn sample(&mut self, raw: Sample, now: u32) -> Frame {
         let buttons = raw.buttons();
         if buttons != self.candidate {

@@ -32,6 +32,12 @@ impl<I: I2c> Sensors<I> {
     pub async fn gauge(&mut self, reg: u8) -> Option<u16> {
         Some(u16::from_le_bytes(self.read(0x55, reg).await?))
     }
+    pub async fn percent(&mut self) -> Option<u16> {
+        self.gauge(0x2c).await.map(|soc| soc.min(100))
+    }
+    pub async fn charging(&mut self) -> bool {
+        self.gauge(0x0c).await.is_some_and(|ma| ma as i16 > 0)
+    }
     pub async fn probe(&mut self) -> u8 {
         let gauge = matches!(self.gauge(0x2c).await, Some(0..=100))
             && matches!(self.gauge(8).await, Some(2500..=5000));

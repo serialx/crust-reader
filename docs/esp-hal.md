@@ -122,6 +122,13 @@ request for the clock cases. It injects the recorded popup after freezing
 the sleep background for the two `sl3-exit` cases. Use the regular oracle
 for all other cases. Both images run the application code of the same commit.
 
+The OPDS cancellation, service reader and sync sleep checks enable the
+emulator's idle pacing. Otherwise the guest can advance several seconds
+while a local server answers. The service reader waits ten seconds at
+Home so that the first cached clock sample expires before opening the book.
+The [sync lane](../test/ui_screens/sync_lane.py) checks the session times
+on the card against the upload and accepts 15 or 16 seconds for that walk.
+
 Read `results/cases.tsv` for screenshot counts and differences, saved
 files, service calls, both refresh counts, panel comparison, file system
 check and product readback. The panel comparison counts empty chip selects

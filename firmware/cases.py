@@ -74,6 +74,7 @@ def board_steps(steps):
         "shot:dictionary-order": ["wait-log:Settings bands=", "wait-quiet:1"],
         "shot:image-large-gray": ["wait-log:Entering activity: BmpViewer", "wait:16", "wait-quiet:3"],
         "shot:image-large-mono": ["wait:12", "wait-quiet:2"],
+        "shot:indic-list": ["wait-log:Reader list bands="],
         "shot:sleep-daily-home-2-before": ["wait-quiet:3"],
         "shot:sleep-daily-home-3-before": ["wait-quiet:3"],
     }

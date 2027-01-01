@@ -21,7 +21,7 @@ python3.13 firmware/cases.py --out /tmp/crust/found-home x3-o0-d0-home-theme-2
 
 The other build choices are `default` and `device_control`. The build
 outputs go to `firmware/target/<profile>`. For a list, use `--list FILE`
-with one case per line. Use a fresh output directory. Each child takes one
+with one `x3-…` or `x4-…` case per line. Use a fresh output directory. Each child takes one
 of slots 1 to 4, with a maximum of two children. It runs the product
 steps, compares every screenshot and the card inventory with step 81 and
 records panel counts. A failed capture or missing reference fails the case.
@@ -91,7 +91,7 @@ never wait for their own paint.
 [The hardware task](../firmware/board/src/device/hardware.rs) owns SPI2
 (clock 8, input 7, output 10), the panel (select 21, data 4, reset 5,
 busy 6), card select 12 and the shared X3 card rail or X4 latch 13.
-I²C0 uses SDA 20 and SCL 0. It serves the gauge, RTC and motion sensor.
+On X3, I²C0 uses SDA 20 and SCL 0 for the gauge, RTC and motion sensor.
 ADC1 samples GPIO1 and GPIO2. GPIO3 is the power contact. Probe results
 and the stored override select the shared X3/X4 image at runtime.
 BoardConfig supplies the guest's geometry. Read the controller's current
@@ -106,6 +106,112 @@ and refresh policy. The renderer lends a source until finish or transfers
 ownership in a deferred baseline. Raw wake sampling must leave key edges
 for the next application poll. Time uses the monotonic clock for intervals
 and a calendar read plus the application's timezone for local time.
+
+## X3 and X4 selection
+
+The [hardware task](../firmware/board/src/device/hardware.rs) drives GPIO13
+high before opening flash. On an X4 this holds the battery latch after the
+user releases Power. Both boards keep the pin high during card operations.
+See `BoardConfig.h` lines 942–980 and `HalPowerManager.cpp` lines 103–111.
+
+Use the first matching row. The two settings are unsigned bytes in the
+`cphw` namespace. A saved choice skips the bus test. It still runs the
+panel test for that board.
+
+| Input | Board | Write to `dev_det` | Product source |
+| --- | --- | --- | --- |
+| `dev_ovr` is 1 or 2 | 1 selects X4, 2 selects X3 | None | [gpio.rs](../rust/crates/xp-ffi/src/hal/gpio.rs) 18–28 |
+| Otherwise `dev_det` is 1 or 2 | 1 selects X4, 2 selects X3 | None | `gpio.rs` 21–28 |
+| Both probe scores are at least 2 | X3 | 2 | `XteinkDetect.cpp` 680–692, `gpio.rs` 29–43 |
+| Both scores are zero | X4 | 1 | Same |
+| Any other pair | X4 for this boot | None | Same |
+
+Each [probe](../firmware/drivers/src/sensors.rs) scores one point for
+each row below. It uses 400 kHz I²C with a 6 ms transaction timeout,
+releases both pins and waits 2 ms between passes. A failed read scores
+nothing for that chip. Addresses and register numbers are hexadecimal.
+
+| Chip | Required reply | Product source |
+| --- | --- | --- |
+| BQ27220 at 55 | Register 2C is 0–100 and 08 is 2500–5000 mV, both little-endian | `XteinkDetect.cpp` 628–650 |
+| DS3231 at 68 | Register 00, ignoring bit 7, has BCD seconds from 00 to 59 | 652–658 |
+| QMI8658 at 6B or 6A | Register 00 is 05 at either address | 660–665 |
+
+### X4 panel selection
+
+Before SPI2 starts, the [probe](../firmware/board/src/device/probe.rs)
+switches GPIO10 from output to input with a pull-up for each reply.
+It reads status (71) and five version bytes (70) twice. Each pass holds
+reset high for 2 ms, low for 1 ms, then high for 30 ms. The gap is 2 ms.
+The second low pulse lasts 50 ms if the first pass has a stock ID or a
+signature. A signature requires non-uniform version bytes and an idle
+status (bit 0 set and status other than FF). A stock ID starts with 00 00
+followed by one of the IDs in the first two rows. All numbers below are hex.
+
+| Input, in order | Controller | Product source in `XteinkDetect.cpp` |
+| --- | --- | --- |
+| Identical versions with stock ID 01 or 40, any status | UC8179 | 120–136, 286–304, 529–551 |
+| Identical versions with stock ID 02, 03, 41, 42, 67, 68 or 69, any status | UC8279 | Same |
+| Identical versions and two signatures | UC8279 for a third byte in the second row, UC8179 otherwise | 107–136, 286–304, 529–551 |
+| Two all-FF versions, first status idle, positive MTP test | UC8179, variant FF | 317–358, 529–551 |
+| Any other reply, including disagreement or a floating bus | SSD1677 | 280–366, 527–531 |
+
+The [decision code](../firmware/drivers/src/x4.rs) reads MTP (A2) on a
+match or a first idle status. Skip the dummy byte. A5 in the first byte
+passes. Otherwise a non-uniform 48-byte block must repeat exactly. Keep
+the third version byte for UltraChip. The C3 X4 does not use the X4
+Classic's screen type setting. X3 uses its own version test, with 66
+selecting UC8279 and all other values selecting UC8253.
+
+### X4 display and power
+
+The [guest](../firmware/guest/Panel.cpp) passes the 800 × 480 profile,
+controller and variant to the same xp-display programs as the product.
+The panel runs at 16 MHz. Each row occupies 100 bytes. The panel and card
+share the bus, so finish a transfer before switching the chip select.
+
+| Program | Refresh and gray levels | Last sleep command and data |
+| --- | --- | --- |
+| [SSD1677](../rust/crates/xp-display/src/ssd1677.rs) | Active-high BUSY, update command 20, levels 0/85/170/255 | 10 03 |
+| [UC8179](../rust/crates/xp-display/src/ultrachip/x4.rs) | Active-low BUSY, refresh 12, reversed rows, levels 0/60/179/255 | 07 A5 |
+| [UC8279](../rust/crates/xp-display/src/ultrachip/x4.rs) | Active-low BUSY, refresh 12, gate offset 120, levels 0/43/125/255 | 07 A5 |
+
+On X4, GPIO20 high means USB power. The calibrated GPIO0 reading is
+half the cell voltage. The [divider conversion](../firmware/drivers/src/power.rs)
+rounds at the midpoints of the product's 10% steps. A failed sample
+gives 0%. See `BatteryMonitor.cpp` lines 822, 1005–1009 and 1137–1169.
+Only X3 starts the clock chip and offers a motion sensor. Both boards
+use the [key scanner](../firmware/drivers/src/keys.rs) on GPIO1 and GPIO2
+and the active-low Power contact on GPIO3.
+
+The [shared sleep path](../firmware/guest/include/Sleep.h) finishes the
+screen and file work. The [power driver](../firmware/board/src/device/power.rs)
+holds GPIO13 low and panel reset high. It waits for Power release before
+arming a low level on GPIO3 for wake. On battery the latch can cut power.
+The next Power press then starts the reader from a cold boot.
+
+### Check an X4 by hand
+
+Use a public test book with text and gray pictures. Compare with the
+same board running 2.1.0-crust.11, with the same settings. Repeat these
+ten steps on each panel. The table gives the checks that vary by panel.
+
+1. Start on battery and release Power. The reader stays on and reaches Home.
+2. Open Files, move in both directions and go back. Each front key performs its assigned action once.
+3. Open a book and turn pages both ways with the side keys. The page changes once per tap.
+4. Force a full refresh. The whole page becomes clear, including both edges.
+5. Turn several text pages. Fast updates leave the same text and margins as the release.
+6. Open a gray picture and turn to the next one. Check shades and orientation against the table.
+7. Repeat with inversion enabled, then restore the setting. Light and dark switch and return without lost rows.
+8. Connect and disconnect USB. The USB indication follows the cable and the battery reading stays plausible.
+9. Let the reader time out on battery. The selected sleep image remains. Hold Power to resume at the saved page.
+10. With USB connected, request sleep and release Power. The reader stays asleep until the next Power press and resumes without an extra page turn.
+
+| Panel | What to inspect in steps 4–7 and 9–10 |
+| --- | --- |
+| SSD1677 | Check gray polarity against the physical release. Its emulator can swap light and dark. The sleep image should remain stable. |
+| UC8179 | Check the first and last rows, picture orientation and gray steps. Check for old text after wake. |
+| UC8279 | Check both margins, the progress bar and gray steps. Check for a clipped or shifted first page after wake. |
 
 ## Adding a service
 
@@ -157,7 +263,7 @@ teardown the signal clears. `PageTurner::take_edges` feeds a single input
 frame. The restart callback lives in [Services.cpp](../firmware/guest/Services.cpp).
 
 **PWR** owns the `Sleep` transition after the last refresh and file
-flush. The power callback enters through Services.cpp. Coordinate rail,
+flush. The power callback enters through [Sleep.h](../firmware/guest/include/Sleep.h). Coordinate rail,
 button and RTC operations in the hardware task. Preserve the X4 latch
 through any ordinary card operation. The normal idle path has no
 frequency change.
@@ -165,8 +271,7 @@ frequency change.
 **BOARDS** adds board pin constructors, probes and controller choices in
 the hardware module. Supply an async block device for SDMMC instead of
 the SPI transport and give USB exclusive use only after storage drains.
-Keep one mounted volume and one owner of each bus. The current test
-target is the X3.
+Keep one mounted volume and one owner of each bus. The shared C3 image targets the X3 and X4.
 
 **FLASH** binds the peripheral once in `prepare`. The
 [update bindings](../firmware/board/src/device/services/updates.rs)

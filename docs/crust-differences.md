@@ -1337,6 +1337,11 @@ bootloader returns to the previous working image. After confirmation you
 can still install the earlier release from the SD card. Both directions
 keep saved settings. See [updates and return](flash-updates.md).
 
+The X4 uses the same keys, battery scale and sleep choices as the release.
+We still need to compare the three panels on real readers. In particular,
+check gray pictures, page turns, the battery indicator and the first page
+after wake. See [Check an X4 by hand](esp-hal.md#check-an-x4-by-hand).
+
 ## Known gaps
 
 - On the JPEG page we tested, Crust showed the page 911 ms earlier than

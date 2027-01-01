@@ -220,6 +220,9 @@ void HalDisplay::preconditionGrayscale(uint16_t x, uint16_t y, uint16_t w, uint1
   execute({sizeof(XpDisplayRequest), XP_DISPLAY_OP_GRAY_PRECONDITION, 0, 0, 0, x, y, w, h});
 }
 void HalDisplay::displayGrayscaleBase(RefreshMode mode, bool off) {
+  // Reader text also uses this overload when the overlay is unavailable.
+  // The controller needs the ordinary B/W waveform in that case.
+  if (inverted || dirty) return displayBuffer(mode, off);
   finish();
   resync(mode);
   run(XP_DISPLAY_OP_GRAY_BASE, mode, off);

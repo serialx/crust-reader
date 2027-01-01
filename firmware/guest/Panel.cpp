@@ -214,8 +214,11 @@ HalDisplay::GrayscaleCapabilities HalDisplay::grayscaleCapabilities(GrayscaleMod
           bool(bits & XP_DISPLAY_CAP_STRIPS), !dirty && bool(bits & XP_DISPLAY_CAP_ASYNC_BASE),
           bool(bits & XP_DISPLAY_CAP_BUSY_STAGING)};
 }
-void HalDisplay::preconditionGrayscale() { finish(); run(XP_DISPLAY_OP_GRAY_PRECONDITION); }
+void HalDisplay::preconditionGrayscale() {
+  preconditionGrayscale(0, 0, getDisplayWidth(), getDisplayHeight());
+}
 void HalDisplay::preconditionGrayscale(uint16_t x, uint16_t y, uint16_t w, uint16_t h) {
+  if (inverted) return;
   finish();
   execute({sizeof(XpDisplayRequest), XP_DISPLAY_OP_GRAY_PRECONDITION, 0, 0, 0, x, y, w, h});
 }

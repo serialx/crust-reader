@@ -114,12 +114,9 @@ def main():
     if args.power_trace and args.profile == "default":
         parser.error("--power-trace needs a test profile")
     os.chdir(WORK)
-    # esp-bootloader-esp-idf embeds the wall clock in the app descriptor
-    # unless the builder supplies a reproducible timestamp.
-    os.environ.setdefault("SOURCE_DATE_EPOCH", "0")
     os.environ.update(CARGO_HOME=str(SLOTS / "slot-embassy/cargo"), PYTHON=sys.executable,
                       CARGO_BUILD_JOBS="3", RUSTC_BOOTSTRAP="1", PYTHONDONTWRITEBYTECODE="1")
-    # Match scripts/git_branch.py. esp_app_desc includes a UTC timestamp.
+    # Read the requested card year before pinning esp_app_desc's timestamp.
     os.environ["CRUST_CARD_YEAR"] = str(card_year(args.release, os.environ.get("SOURCE_DATE_EPOCH")))
     os.environ["SOURCE_DATE_EPOCH"] = "0"
     OUT.mkdir(parents=True, exist_ok=True)

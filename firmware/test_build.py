@@ -41,6 +41,19 @@ class CommandTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             build.card_year(True, "not an epoch")
 
+    def test_release_without_epoch_dates_the_card_before_fixing_descriptor_time(self):
+        class StopBeforeCompilation(Exception):
+            pass
+
+        with mock.patch.dict(build.os.environ, {}, clear=True), \
+                mock.patch.object(sys, "argv", ["build", "default", "--release"]), \
+                mock.patch.object(build.os, "chdir"), \
+                mock.patch.object(build, "offline_sources", side_effect=StopBeforeCompilation):
+            with self.assertRaises(StopBeforeCompilation):
+                build.main()
+            self.assertEqual(build.os.environ["CRUST_CARD_YEAR"], str(build.datetime.date.today().year))
+            self.assertEqual(build.os.environ["SOURCE_DATE_EPOCH"], "0")
+
     def test_bad_profile_does_not_start_cargo(self):
         with mock.patch.object(build.subprocess, "run") as execute:
             self.check_error(build, ["unknown"])

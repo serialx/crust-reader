@@ -1,6 +1,7 @@
 """Installed preview profiles. No bootloader or partition table is emitted."""
 import json
 import re
+import math
 import hashlib
 import struct
 from pathlib import Path
@@ -80,3 +81,20 @@ def write_wiring(profile, out):
         if len(table)!=size:
             raise ValueError(f"unexpected {kind} battery profile length")
         (out/"battery.bin").write_bytes(table)
+
+    if profile in {"x4pro","picco","eego_a4"}:
+        source=(sdk/"FrontlightManager/src/FrontlightManager.cpp").read_text()
+        def array(pattern):
+            body=source.split(pattern+" = {")[1].split("};")[0]
+            return [int(x) for x in re.findall(r"\d+",re.sub(r"//.*","",body))]
+        if profile=="x4pro":
+            gamma=array("GAMMA_TABLE[101]")
+            light=f"const GAMMA:[u16;101]={gamma};"
+        elif profile=="picco":
+            values=array("PICCO_FL_LUT[10][10][4]")
+            steps=[9*(i/99)*math.sqrt(i/99) for i in range(100)]
+            light=f"const LUT:[u8;400]={values}; const STEP:[f32;100]={steps};"
+        else:
+            offsets=[0.0]+[-5.8*math.log(i/100)/math.log(.85) for i in range(1,101)]
+            light=f"const OFFSET:[f32;101]={offsets};"
+        (out/"light.rs").write_text(light)

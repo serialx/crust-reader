@@ -53,6 +53,11 @@ def link(objects, image, flags):
     if CHIP == "esp32s3":
         # rustc drives the Xtensa linker through GCC. Pass ld options
         # explicitly and use the ESP entry point instead of the C runtime.
+        # GNU ld resolves INSERT directives within the script they belong
+        # to. Load both section descriptions as one script.
+        script = OUT / "runtime.x"
+        script.write_text('INCLUDE "linkall.x"\n' + (HERE / "runtime.x").read_text())
+        args[args.index("-Tlinkall.x"):args.index("-Tlinkall.x") + 2] = ["-T" + str(script)]
         args = ["-nostartfiles", *["-Wl," + a if str(a).startswith(("--wrap=", "-Map=")) else a
                                   for a in args if a not in ("--error-limit=0", "--no-demangle")]]
     for name in ["stdc++", "supc++", "c", "m", "gcc", "nosys"]:

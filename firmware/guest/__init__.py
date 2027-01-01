@@ -25,7 +25,7 @@ src/*.cpp src/activities/*.cpp src/activities/library/*.cpp
 src/activities/reader/*.cpp src/activities/util/*.cpp src/activities/settings/UpdateCanvas.cpp src/activities/settings/UpdateStorage.cpp
 src/activities/settings/SettingsUiAbi.cpp src/components/**/*.cpp src/util/BookmarkUtil.cpp
 src/util/NothrowAllocation.cpp src/util/ButtonNavigator.cpp src/util/StringUtils.cpp
-lib/HttpHeader/HttpText.cpp src/network/OpdsHttpPhysical.cpp src/sync/SyncEngine.cpp src/vocabulary/VocabularyStore.cpp src/util/Dict*.cpp
+lib/HttpHeader/HttpText.cpp src/sync/SyncEngine.cpp src/vocabulary/VocabularyStore.cpp src/util/Dict*.cpp
 src/util/PluginEventIo.cpp src/activities/network/NetworkModeAssets.cpp
 lib/Memory/*.cpp lib/Epub/Epub.cpp lib/Epub/BookKey.cpp lib/Epub/ProtectionHal.cpp src/sync/BookmarkSync.cpp
 src/activities/plugins/PluginPhysical.cpp lib/*ToBmpConverter/*.cpp lib/ImageOps/src/*.cpp
@@ -154,10 +154,6 @@ def translate(path, source):
     elif path.name == "KOReaderCredentialStore.cpp":
         source = source.replace("#include <MD5Builder.h>", "").replace("#include <base64.h>", "")
         source = source.replace(section(source, "std::string View::getMd5Password()", "std::string View::getBaseUrl()"), "")
-    elif path.name == "OpdsHttpPhysical.cpp":
-        # The transport owns response headers. Offline there is no
-        # response, but the account and browser still borrow the loan.
-        source = source.replace(section(source, "  if (index == 0) {", "  if (index >= s.headers.size())"), "")
     elif path.name == "HttpTransfer.h":
         source = source.replace("#include <SecureHttpClient.h>", "").replace(
             "alignas(freeink::SecureHttpClient) std::byte bytes[sizeof(freeink::SecureHttpClient)];", "void* session;")
@@ -173,6 +169,17 @@ def translate(path, source):
             "inputMgr.isPowerButtonPhysicallyPressed()", "board_power_pressed()")
     elif path.name in ("HalTiltSensor.h", "HalClock.h"):
         source = source.replace("  mutable Rtc _sdkRtc;", "").replace("  mutable Imu _sdkImu;", "")
+    elif path.name == "HalHaptics.h" and OUT.name in BOARDS:
+        source = source.replace("#include <HapticManager.h>", 'extern "C" bool board_haptic(uint8_t, uint8_t);')
+        source = source.replace(section(source, "    auto& motor =", "    return true;"),
+                                "    return board_haptic(static_cast<uint8_t>(op), value);\n").replace("    return true;\n  }\n#endif", "  }\n#endif", 1)
+    elif path.name == "HalFrontlight.h" and OUT.name in BOARDS:
+        source = '#include <BoardConfig.h>\nextern "C" bool board_light(uint8_t, uint8_t, uint8_t);\n' + source
+        source = source.replace("FrontlightManager manager;", "bool available = false; uint8_t warmthValue = 0;")
+        source = source.replace("manager.present()", "available").replace("manager.hasColorTemperature()", "available && !BoardConfig::isPaperMono()")
+        source = source.replace("manager.setBrightness(brightness)", "if (available) board_light(1, brightness, warmthValue)")
+        source = source.replace("manager.setColorTemperature(warmth)", "warmthValue = warmth; writeOutput(xp_hal_light_output(&state))")
+        source = source.replace("manager.colorTemperature()", "warmthValue")
     elif path.name == "HalFrontlight.h":
         source = source.replace("FrontlightManager manager;", "uint8_t warmthValue = 0;")
         source = source.replace("manager.present()", "false").replace("manager.hasColorTemperature()", "false")

@@ -1,4 +1,4 @@
-#![allow(unsafe_code)]
+#![forbid(unsafe_code)]
 use super::*;
 use crate::{
     model::{self, Input},
@@ -192,42 +192,4 @@ fn file_directory_transition_waits_for_loaded_resource_set() {
     s.loaded(file::DIRECTORY, 0, 4);
     assert_eq!(s.list.selected, 0);
     assert_eq!(s.list.top, 0);
-}
-#[test]
-fn null_view_boundaries_do_not_publish_outputs() {
-    let mut scene = crate::ffi::SceneView {
-        generation: 77,
-        commands: core::ptr::null(),
-        text: core::ptr::null(),
-        interactions: core::ptr::null(),
-        command_count: 0,
-        text_len: 0,
-        interaction_count: 0,
-        refresh: 0,
-        reserved: 0,
-    };
-    let mut feedback = file_view::Feedback {
-        path_start: 123,
-        ..file_view::Feedback::default()
-    };
-    let mut hits = hits::Layout {
-        first_index: 456,
-        ..hits::Layout::default()
-    };
-    let result = unsafe {
-        list_ffi::file_view(
-            core::ptr::null(),
-            core::ptr::null(),
-            core::ptr::null(),
-            core::ptr::null(),
-            core::ptr::null(),
-            &mut feedback,
-            &mut hits,
-            &mut scene,
-        )
-    };
-    assert_eq!(result, 0);
-    assert_eq!(feedback.path_start, 123);
-    assert_eq!(hits.first_index, 456);
-    assert_eq!(scene.generation, 77);
 }

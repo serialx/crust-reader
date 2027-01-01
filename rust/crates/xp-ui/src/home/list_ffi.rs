@@ -1,7 +1,7 @@
 #![allow(unsafe_code)]
 //! Private family list resources and borrowed command boundary.
 use super::{
-    file, file_view, hits,
+    hits,
     rows::{self, Resources},
 };
 use crate::{
@@ -81,87 +81,6 @@ impl Resources for Rows {
 /// # Safety
 /// Aligned disjoint descriptors are borrowed for this call. Callback strings stay
 /// immutable through painting. Commands are exclusive; output changes only on success.
-#[allow(clippy::too_many_arguments)]
-#[inline(never)]
-pub unsafe fn file_view(
-    state: *const file::State,
-    facts: *const file::Facts,
-    layout: *const file_view::Layout,
-    rows: *const Rows,
-    buffer: *const Buffer,
-    feedback: *mut file_view::Feedback,
-    geometry: *mut hits::Layout,
-    out: *mut SceneView,
-) -> u8 {
-    let (Some(s), Some(f), Some(l), Some(rs), Some(b)) = (
-        unsafe { state.as_ref() },
-        unsafe { facts.as_ref() },
-        unsafe { layout.as_ref() },
-        unsafe { rows.as_ref() },
-        unsafe { buffer.as_ref() },
-    ) else {
-        return 0;
-    };
-    if feedback.is_null()
-        || geometry.is_null()
-        || out.is_null()
-        || b.commands.is_null()
-        || usize::from(b.command_capacity) > MAX_COMMAND_BYTES / 32
-        || b.hit_capacity != 0
-        || rs.path_len > 0x0fff_ffff
-        || (rs.path.is_null() && rs.path_len != 0)
-    {
-        return 0;
-    }
-    let mut resources = *rs;
-    let path = if rs.path_len == 0 {
-        &[]
-    } else {
-        unsafe { core::slice::from_raw_parts(rs.path, rs.path_len as usize) }
-    };
-    let commands =
-        unsafe { core::slice::from_raw_parts_mut(b.commands, usize::from(b.command_capacity)) };
-    let mut state = *s;
-    for pass in 0..=8 {
-        let mut hit = hits::Layout::default();
-        let Ok(mut arena) = Arena::with_hit_sink(commands, &mut hit) else {
-            return 0;
-        };
-        let next = match file_view::view(&mut arena, &state, *f, l, path, &mut resources) {
-            Ok(n) => n,
-            Err(Error::Capacity) => return 2,
-            Err(_) => return 0,
-        };
-        let Ok(scene) = arena.finish(Refresh::Fast, 1) else {
-            return 0;
-        };
-        if next.list.follow != 0 && pass < 8 {
-            state.list = next.list;
-            continue;
-        }
-        let count = scene.commands.len() as u16;
-        unsafe {
-            feedback.write(next);
-            geometry.write(hit);
-            out.write(SceneView {
-                commands: b.commands,
-                text: core::ptr::null(),
-                interactions: core::ptr::null(),
-                generation: 1,
-                command_count: count,
-                text_len: 0,
-                interaction_count: 0,
-                refresh: Refresh::Fast as u8,
-                reserved: 0,
-            });
-        }
-        return 1;
-    }
-    0
-}
-
-/// # Safety
-/// Descriptors and callbacks follow the same borrowing contract as file_view.
 #[allow(clippy::too_many_arguments)]
 #[inline(never)]
 pub unsafe fn library_view(

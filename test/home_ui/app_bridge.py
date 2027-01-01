@@ -33,7 +33,7 @@ source = source.replace('// FACTORY', """[](const XpAppLaunch* launch) -> void* 
       case XP_APP_FILE_TRANSFER:
         return makeUniqueNoThrow<CrossPointWebServerActivity>(renderer, input, launch->value.transfer_join_network != 0);
       case XP_APP_FILES:
-        return makeUniqueNoThrow<FileBrowserActivity>(renderer, input, owned(launch->value.file_path));
+        return makeUniqueNoThrow<FilesLaunch>(renderer, input, owned(launch->value.file_path));
       case XP_APP_BITMAP:
         return makeUniqueNoThrow<BmpViewerActivity>(renderer, input, owned(launch->value.bitmap_path));
       case XP_APP_LIBRARY:
@@ -47,7 +47,6 @@ source = source.replace('// FACTORY', """[](const XpAppLaunch* launch) -> void* 
   };
   return ownLegacy(create()).release();
 }""")
-source = source.replace('// FILE_CONSTRUCTOR', method((ROOT/'test/home_ui/native_files.inc').read_text(), 'FileBrowserActivity::FileBrowserActivity('))
 keyboard = (ROOT/'test/ui_runtime/native_oracle/KeyboardEntryActivity.cpp.txt').read_text()
 projection = method(keyboard, 'void xp_keyboard_deliver(')
 check = r"""

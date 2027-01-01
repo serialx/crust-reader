@@ -56,7 +56,7 @@ fn directory(n: usize, len: usize) -> (Rc<Card>, Box<Visit>) {
 
 // The shorter parent scenes share the prefix through the last visible row.
 fn recorded(n: usize) -> (Vec<Command>, hits::Layout) {
-    let commands = include!("file_commands.rs");
+    let commands = include!("file_commands.inc");
     let count = n.min(24);
     let mut expected = commands[..4 + 4 * count].to_vec();
     if count == 0 {

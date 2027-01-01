@@ -31,8 +31,11 @@ The scoped fake service tables and Home allocation probes retain normal leak
 checking. Their fixed thread-local observer uses the existing toolbar test
 allocator; it adds no allocation inside allocator callbacks.
 
-`facade_oracle.py` retains the FileBrowser/Library native binding assertions and
-runs Home resource validation through the production Rust owner. The USB manager
+`facade_oracle.py` checks Library bindings and the Rust Files popup and return
+paths. The Files input trace stays frozen at bcdfb3386. The differential test
+also checks that moving the Back boundary by one millisecond changes the trace.
+The launch observer in `app_bridge.cpp` checks path ownership. Files sessions
+and presenter commands run in the Rust owner tests. The USB manager
 and remote-input oracles likewise drive the real Rust application. The real
 xp-ffi host archive enables `app-test` for four read-only probes; these symbols
 must be absent from every firmware image.

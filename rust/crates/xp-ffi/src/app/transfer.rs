@@ -275,7 +275,9 @@ impl Run<'_> {
     fn start(&mut self) {
         let held = self.owner.app.snapshot(false, true, false).input.held;
         self.io.back = Inherited::new(held);
-        self.io.server = self.owner.start_server();
+        self.io.server = Server::begin(!self.owner.calibre).ok();
+        #[cfg(crust_board_panic)]
+        self.check_listener_memory();
         self.owner
             .model
             .with(|m| m.running = self.io.server.is_some());
@@ -548,15 +550,13 @@ fn activity_log(message: &core::ffi::CStr, value: u32) {
     unsafe { xp_web_activity_log(message.as_ptr(), value) }
 }
 
-impl Transfer {
-    /// A listener allocation failure takes precedence over a network error.
-    fn start_server(&self) -> Option<Box<Server>> {
-        let result = Server::begin(!self.calibre).ok();
-        #[cfg(crust_board_panic)]
+#[cfg(crust_board_panic)]
+impl Run<'_> {
+    // The board reserves the listeners on the first networking call.
+    fn check_listener_memory(&mut self) {
         if crate::take_web_allocation_failure() {
-            self.failure();
-            return None;
+            self.owner.failure();
+            self.io.server = None;
         }
-        result
     }
 }

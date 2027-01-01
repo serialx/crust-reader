@@ -184,6 +184,11 @@ for the exact increase. Use it only for an arm of an existing test double
 left behind by a typed firmware path or a helper now called only by host
 tests. Put new test code in test files.
 
+A rise in production `unsafe_blocks` requires an `unsafe_blocks` allowance
+card for the exact increase. Both `unsafe` and `unsafe_shipping` must stay
+level or fall. This can happen when one large block or an `unsafe fn`
+becomes one block per operation.
+
 ## Updating either lock
 
 Use matching, freshly built default-X3 objects and the linked Rust archive:

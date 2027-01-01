@@ -982,6 +982,40 @@ struct Row { callback: fn(), data: *const u8 }
         self.assertIn("test_lines: expected one allowance", failure.stderr)
         self.assertIn("new unsafe", failure.stderr)
 
+    def check_blocks_card(self, amount, problem=None, *, host=False, extra="", last="3"):
+        guard = "#[cfg(not(crust_shipping))] " if host else ""
+        self.source.write_text(guard + "unsafe fn f() { unsafe { 1 } } unsafe fn g() {}")
+        self.commit()
+        card = self.root / ratchet.budget.ALLOWANCES / "blocks.json"
+        card.parent.mkdir(parents=True)
+        card.write_text(json.dumps(dict(reason="split", unit="Q4", counter="unsafe_blocks", amount=amount)))
+        self.git("add", str(card))
+        self.source.write_text("fn f() { unsafe { 1 } unsafe { 2 } unsafe { " + last + " } }" + extra)
+        update = self.run_tool("update", "--clippy", self.report, status=int(bool(problem)))
+        self.commit()
+        step = self.run_tool("step", "HEAD^", status=int(bool(problem)))
+        if problem:
+            for result in (update, step):
+                self.assertIn(problem, result.stderr)
+
+    def test_blocks_card_exact(self):
+        self.check_blocks_card(2)
+
+    def test_blocks_card_too_large(self):
+        self.check_blocks_card(3, "unsafe_blocks: allowance 3 must match production rise 2")
+
+    def test_blocks_card_too_small(self):
+        self.check_blocks_card(1, "unsafe_blocks: allowance 1 must match production rise 2")
+
+    def test_blocks_card_unsafe_rises(self):
+        self.check_blocks_card(2, "unsafe_blocks: production unsafe rises", extra=" unsafe fn g() {}")
+
+    def test_blocks_card_shipping_rises(self):
+        self.check_blocks_card(2, "unsafe_blocks: production unsafe_shipping rises", host=True)
+
+    def test_blocks_card_cannot_admit_larger_blocks(self):
+        self.check_blocks_card(2, "largest_block", last="f()")
+
     def test_real_test_lines_replace_shipping_alternative(self):
         self.source.write_text('#[cfg(any(feature="display-uc8253", feature="app-test"))]\nfn draw() {}')
         self.commit()

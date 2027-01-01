@@ -198,7 +198,7 @@ def replacement_errors(cards, pairs, old, new, after):
                 yield f"{path}: cannot credit replacement when {scope} {key} rises"
 
 
-def evaluate(before, after, base, tip, *, action="check", extra=(), test_lines_rise=0):
+def evaluate(before, after, base, tip, *, action="check", extra=(), production_delta=None):
     old, sources = inventory(before)
     new, destinations = inventory(after)
     moves, edits, replacements, additions = compare_sites(sources, destinations, before, after)
@@ -230,13 +230,21 @@ def evaluate(before, after, base, tip, *, action="check", extra=(), test_lines_r
             errors.extend(invalid)
             named = []
     remaining = used.copy()
-    # Test-only lines are a production total. They have no individual sites.
-    if "test_lines" in remaining:
-        amount = remaining.pop("test_lines")
-        if sum(card["counter"] == "test_lines" for card in entries) != 1:
-            errors.append("test_lines: expected one allowance for the production rise")
-        elif amount != test_lines_rise:
-            errors.append(f"test_lines: allowance {amount} must match production rise {test_lines_rise}")
+    # Derived counters have no individual sites to pair.
+    production_delta = production_delta or {}
+    for key in ("test_lines", "unsafe_blocks"):
+        if key not in remaining:
+            continue
+        amount = remaining.pop(key)
+        rise = max(0, production_delta.get(key, 0))
+        if sum(card["counter"] == key for card in entries) != 1:
+            errors.append(f"{key}: expected one allowance for the production rise")
+        elif amount != rise:
+            errors.append(f"{key}: allowance {amount} must match production rise {rise}")
+        if key == "unsafe_blocks":
+            for guard in ("unsafe", "unsafe_shipping"):
+                if production_delta.get(guard, 0) > 0:
+                    errors.append(f"{key}: production {guard} rises")
     charged = Counter()
     for item in additions:
         key = item["counter"]

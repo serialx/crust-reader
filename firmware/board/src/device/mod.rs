@@ -12,7 +12,6 @@ mod wall;
 
 use core::sync::atomic::{AtomicBool, Ordering};
 use embassy_sync::{blocking_mutex::raw::CriticalSectionRawMutex, signal::Signal};
-use embassy_time::Timer;
 use esp_hal::{
     clock::CpuClock,
     time::{Duration, Instant},
@@ -148,12 +147,16 @@ async fn render() {
         let ticket = sync::pending();
         protection::painting(true);
         loop {
+            // UITheme sets its pending flag before taking the scene lock,
+            // then clears it before releasing that lock. Arm before the
+            // test so even an unlock during the call is observed.
+            sync::SCENE_RELEASED.reset();
             // SAFETY: exclusive render entry. The adapter takes the application
             // render lock before borrowing a scene or drawing anything.
             if unsafe { guest_render() } {
                 break;
             }
-            Timer::after_millis(1).await;
+            sync::SCENE_RELEASED.wait().await;
         }
         sync::complete(ticket);
         protection::painting(false);

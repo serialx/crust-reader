@@ -2,7 +2,9 @@
 //! interrupt handler. Only the short model update masks interrupts.
 use core::{cell::Cell, ffi::c_void, ptr::NonNull};
 use critical_section::{Mutex, RestoreState};
-use embassy_sync::once_lock::OnceLock;
+use embassy_sync::{
+    blocking_mutex::raw::CriticalSectionRawMutex, once_lock::OnceLock, signal::Signal,
+};
 use esp_radio_rtos_driver::semaphore::{SemaphoreHandle as Sem, SemaphoreKind};
 
 pub fn binary() -> Sem {
@@ -12,6 +14,7 @@ struct Locks {
     paint: Sem,
     done: Sem,
 }
+pub(super) static SCENE_RELEASED: Signal<CriticalSectionRawMutex, ()> = Signal::new();
 static LOCKS: OnceLock<Locks> = OnceLock::new();
 #[derive(Default, Clone, Copy)]
 struct State {
@@ -115,6 +118,7 @@ extern "C" fn xp_platform_render_unlock(token: *const c_void) {
     assert_eq!(token, xp_platform_render_lock_token());
     edit(|s| s.owner = None);
     locks().paint.give();
+    SCENE_RELEASED.signal(());
 }
 #[unsafe(no_mangle)]
 extern "C" fn xp_platform_model_lock() {

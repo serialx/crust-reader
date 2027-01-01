@@ -116,7 +116,7 @@ mod zip;
 pub use xp_ui::ffi;
 mod ui_home;
 
-#[cfg(target_os = "none")]
+#[cfg(all(target_os = "none", not(crust_board_panic)))]
 use core::panic::PanicInfo;
 #[cfg(crust_shipping)]
 use crust_platform::InternalHeap;
@@ -131,7 +131,7 @@ unsafe extern "C" {
 #[global_allocator]
 static ALLOCATOR: InternalHeap = InternalHeap;
 
-#[cfg(target_os = "none")]
+#[cfg(all(target_os = "none", not(crust_board_panic)))]
 #[panic_handler]
 fn panic(_info: &PanicInfo<'_>) -> ! {
     abort()

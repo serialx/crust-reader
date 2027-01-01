@@ -1,0 +1,473 @@
+//! The C3's two clients share SPI2. A single Embassy task owns the bus,
+//! pins and open files. Reply before the calling thread releases its borrow.
+use crate::device::sync;
+use core::{cell::Cell, ffi::CStr};
+use critical_section::Mutex as Critical;
+use crust_drivers::{
+    card::Card,
+    keys::{Frame, Keys, Sample},
+    sd,
+    sensors::{self, Calendar, Sensors},
+};
+use embassy_embedded_hal::shared_bus::asynch::spi::SpiDevice;
+use embassy_sync::{
+    blocking_mutex::raw::CriticalSectionRawMutex, channel::Channel, mutex::Mutex,
+    once_lock::OnceLock,
+};
+use embassy_time::{Delay, Duration, Timer, with_timeout};
+use esp_hal::{
+    Async,
+    analog::adc::{Adc, AdcConfig, AdcPin, Attenuation},
+    gpio::{Input, InputConfig, Level, Output, OutputConfig, Pull},
+    i2c::master::{Config as I2cConfig, I2c},
+    peripherals::{ADC1, GPIO1, GPIO2, Peripherals, TIMG0},
+    spi::master::{Config, Spi},
+    time::Rate,
+};
+use esp_radio_rtos_driver::semaphore::{SemaphoreHandle as Sem, SemaphoreKind};
+
+struct Panel {
+    cs: Output<'static>,
+    dc: Output<'static>,
+    reset: Output<'static>,
+    busy: Input<'static>,
+}
+pub struct Board {
+    flash: esp_hal::flash::Flash<'static, esp_hal::Blocking>,
+    _sd_power: Output<'static>,
+    sd_cs: Output<'static>,
+    panel: Panel,
+    spi: Spi<'static, Async>,
+    sensors: Sensors<I2c<'static, Async>>,
+    power: Input<'static>,
+    adc: Adc<'static, ADC1<'static>, Async>,
+    front: AdcPin<GPIO1<'static>, ADC1<'static>>,
+    side: AdcPin<GPIO2<'static>, ADC1<'static>>,
+}
+pub fn prepare(p: Peripherals) -> (Board, TIMG0<'static>) {
+    crust_board::c3::RADIO.get_or_init(|| crust_board::c3::RadioPorts::new(p.WIFI, p.BT));
+    let out = OutputConfig::default();
+    let sd_power = Output::new(p.GPIO13, Level::High, out);
+    let sd_cs = Output::new(p.GPIO12, Level::High, out);
+    let panel = Panel {
+        cs: Output::new(p.GPIO21, Level::High, out),
+        dc: Output::new(p.GPIO4, Level::High, out),
+        reset: Output::new(p.GPIO5, Level::High, out),
+        busy: Input::new(p.GPIO6, InputConfig::default()),
+    };
+    let power = Input::new(p.GPIO3, InputConfig::default().with_pull(Pull::Up));
+    let spi = Spi::new(
+        p.SPI2,
+        Config::default().with_frequency(Rate::from_khz(400)),
+    )
+    .unwrap()
+    .with_sck(p.GPIO8)
+    .with_miso(p.GPIO7)
+    .with_mosi(p.GPIO10)
+    .into_async();
+    let sensors = Sensors(
+        I2c::new(
+            p.I2C0,
+            I2cConfig::default().with_frequency(Rate::from_khz(400)),
+        )
+        .unwrap()
+        .with_sda(p.GPIO20)
+        .with_scl(p.GPIO0)
+        .into_async(),
+    );
+    let mut adc = AdcConfig::new();
+    let front = adc.enable_pin(p.GPIO1, Attenuation::_11dB);
+    let side = adc.enable_pin(p.GPIO2, Attenuation::_11dB);
+    let adc = Adc::new(p.ADC1, adc).unwrap().into_async();
+    (
+        Board {
+            flash: esp_hal::flash::Flash::new(p.FLASH, Default::default()).unwrap(),
+            _sd_power: sd_power,
+            sd_cs,
+            panel,
+            spi,
+            sensors,
+            adc,
+            front,
+            side,
+            power,
+        },
+        p.TIMG0,
+    )
+}
+
+const ERROR: u64 = u64::MAX;
+#[derive(Clone, Copy)]
+struct Request {
+    op: u32,
+    slot: usize,
+    ptr: usize,
+    len: usize,
+    arg: u64,
+}
+impl Request {
+    fn path(&self, ptr: usize) -> Option<&str> {
+        if ptr == 0 {
+            return None;
+        }
+        // SAFETY: path operations pass a NUL-terminated string borrowed until reply.
+        unsafe { CStr::from_ptr(ptr as *const core::ffi::c_char) }
+            .to_str()
+            .ok()
+    }
+    fn input(&self) -> &[u8] {
+        if self.len == 0 {
+            return &[];
+        }
+        // SAFETY: input operations lend len initialized bytes until reply.
+        unsafe { core::slice::from_raw_parts(self.ptr as *const u8, self.len) }
+    }
+    fn output(&mut self) -> &mut [u8] {
+        if self.len == 0 {
+            return &mut [];
+        }
+        // SAFETY: the calling stack lends exclusive access to len bytes.
+        unsafe { core::slice::from_raw_parts_mut(self.ptr as *mut u8, self.len) }
+    }
+    async fn file<D: sd::BlockWrite>(&mut self, c: &mut Card<D>) -> Option<u64> {
+        let id = self.slot;
+        let path = || self.path(self.ptr);
+        let other = || self.path(self.len);
+        Some(match self.op {
+            0 => c.open(path()?, self.arg as u32).await.ok()? as u64,
+            1 => c.exists(path()?).await as u64,
+            2 => c.is_dir(path()?).await as u64,
+            3 => c.mkdir(path()?, self.arg != 0).await.is_ok() as u64,
+            4 => c.remove(path()?, self.arg != 0).await.is_ok() as u64,
+            5 => c.rename(path()?, other()?).await.is_ok() as u64,
+            6 => c.replace(path()?, other()?).await.is_ok() as u64,
+            7 => c.bytes(),
+            8 => c.next(id).await.ok()? as u64,
+            9 => c.close(id).await.is_ok() as u64,
+            10 => c.read(id, self.output()).await.ok()? as u64,
+            11 => c.write(id, self.input()).await.ok()? as u64,
+            12 => c.flush(id).await.is_ok() as u64,
+            13 => c.seek(id, self.arg).await.is_ok() as u64,
+            14 => c.truncate(id, self.arg).await.is_ok() as u64,
+            15 => c.position(id),
+            16 => c.size(id),
+            17 => c.error(id) as u64,
+            18 => c.dir(id) as u64,
+            19 => {
+                let name = c.name(id)?.as_bytes();
+                let out = self.output();
+                let n = name.len().min(out.len().checked_sub(1)?);
+                out[..n].copy_from_slice(&name[..n]);
+                out[n] = 0;
+                n as u64
+            }
+            21 => c.atomic(self.path(id)?, self.input()).await.is_ok() as u64,
+            20 => c.rename_handle(id, path()?).await.is_ok() as u64,
+            _ => return None,
+        })
+    }
+}
+static QUEUE: Channel<CriticalSectionRawMutex, Request, 1> = Channel::new();
+struct Gate {
+    secret: Sem,
+    owner: Sem,
+    ready: Sem,
+    result: Critical<Cell<u64>>,
+}
+static GATE: OnceLock<Gate> = OnceLock::new();
+
+fn call(op: u32, slot: usize, ptr: usize, len: usize, arg: u64) -> u64 {
+    let gate = GATE.try_get().unwrap();
+    assert!(gate.owner.take(None));
+    let transfer = Request {
+        op,
+        slot,
+        ptr,
+        len,
+        arg,
+    };
+    assert!(QUEUE.try_send(transfer).is_ok());
+    assert!(gate.ready.take(None));
+    let value = critical_section::with(|cs| gate.result.borrow(cs).get());
+    gate.owner.give();
+    value
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn board_file(op: u32, id: usize, ptr: usize, len: usize, arg: u64) -> u64 {
+    call(op, id, ptr, len, arg)
+}
+#[unsafe(no_mangle)]
+unsafe extern "C" fn board_panel(op: u32, ptr: usize, len: usize, arg: u32) -> u32 {
+    let gate = GATE.try_get().unwrap();
+    if op == 0 {
+        assert!(gate.owner.take(None));
+    }
+    let value = call(op + 40, 0, ptr, len, u64::from(arg));
+    if op == 1 {
+        gate.owner.give();
+    }
+    value as u32
+}
+#[unsafe(no_mangle)]
+extern "C" fn board_sample(frame: &mut Frame, advance: bool) -> u32 {
+    call(30, 0, core::ptr::from_mut(frame).addr(), 0, advance as u64) as u32
+}
+#[unsafe(no_mangle)]
+extern "C" fn board_power_pressed() -> bool {
+    call(31, 0, 0, 0, 0) != 0
+}
+#[unsafe(no_mangle)]
+extern "C" fn board_x3() -> bool {
+    call(32, 0, 0, 0, 0) != 0
+}
+#[unsafe(no_mangle)]
+extern "C" fn board_battery(reg: u8) -> i32 {
+    call(33, reg as usize, 0, 0, 0) as i32
+}
+#[unsafe(no_mangle)]
+extern "C" fn board_calendar(t: &mut Calendar) -> bool {
+    call(34, 0, core::ptr::from_mut(t).addr(), 0, 0) != 0
+}
+impl Panel {
+    async fn operation(&mut self, r: Request, bus: &mut Spi<'static, Async>) -> u64 {
+        use embedded_hal_async::spi::SpiBus;
+        match r.op {
+            40 => self.cs.set_low(),
+            41 => self.cs.set_high(),
+            42..=44 => {
+                self.dc
+                    .set_level(if r.op == 42 { Level::Low } else { Level::High });
+                if r.op == 44 {
+                    let first = (r.arg & 255) as usize;
+                    let end = first + ((r.arg >> 8) & 255) as usize;
+                    if first >= end || end > 99 || !r.len.is_multiple_of(99) {
+                        return 0;
+                    }
+                    for row in r.input().rchunks_exact(99) {
+                        if SpiBus::write(bus, &row[first..end]).await.is_err() {
+                            return 0;
+                        }
+                    }
+                } else if SpiBus::write(bus, r.input()).await.is_err() {
+                    return 0;
+                }
+                if SpiBus::flush(bus).await.is_err() {
+                    return 0;
+                }
+            }
+            45 => self
+                .reset
+                .set_level(if r.arg == 0 { Level::Low } else { Level::High }),
+            46 => return self.busy.is_high() as u64,
+            47 | 48 => {
+                let timeout = Duration::from_millis(r.arg);
+                if r.op == 47 {
+                    let _ =
+                        with_timeout(Duration::from_millis(1000), self.busy.wait_for_low()).await;
+                }
+                return with_timeout(timeout, self.busy.wait_for_high())
+                    .await
+                    .is_ok() as u64;
+            }
+            49 => Timer::after_micros(r.arg).await,
+            _ => return 0,
+        }
+        1
+    }
+}
+
+#[embassy_executor::task]
+pub async fn serve(mut b: Board) {
+    GATE.get_or_init(|| Gate {
+        secret: Sem::new(SemaphoreKind::Mutex),
+        owner: Sem::new(SemaphoreKind::RecursiveMutex),
+        ready: sync::binary(),
+        result: Critical::new(Cell::new(0)),
+    });
+    let a = b.sensors.probe().await;
+    Timer::after_millis(2).await;
+    let detect = sensors::identify(a, b.sensors.probe().await);
+    let mut settings = nvs(&mut b.flash);
+    let x3 = settings
+        .as_mut()
+        .map_or(detect == Some(sensors::Board::X3), |s| {
+            select_board(s, detect)
+        });
+    esp_println::println!("Board {:?}", detect);
+    if x3 {
+        b.sensors.start_clock().await;
+    }
+    let bus = Mutex::<CriticalSectionRawMutex, _>::new(b.spi);
+    let mut keys = Keys::default();
+    sd::send_init_clocks(&mut *bus.lock().await).await.unwrap();
+    let card = sd::SpiSdCard::new(SpiDevice::new(&bus, b.sd_cs), Delay).await;
+    bus.lock()
+        .await
+        .apply_config(&Config::default().with_frequency(Rate::from_mhz(16)))
+        .unwrap();
+    let mut storage = match card {
+        Ok(device) => match Card::mount(device).await {
+            Ok(card) => Some(card),
+            Err(e) => {
+                esp_println::println!("SD mount {e:?}");
+                None
+            }
+        },
+        Err(e) => {
+            esp_println::println!("SD init {e:?}");
+            None
+        }
+    };
+    esp_println::println!("SD mounted {}", storage.is_some());
+    super::start_guest(storage.is_some());
+    loop {
+        let mut r = QUEUE.receive().await;
+        let value = match r.op {
+            0..=29 => match storage.as_mut() {
+                Some(c) => r.file(c).await.unwrap_or(ERROR),
+                None => ERROR,
+            },
+            30 => {
+                let first = b.adc.read_oneshot(&mut b.front).await.unwrap_or(4095);
+                let second = b.adc.read_oneshot(&mut b.side).await.unwrap_or(4095);
+                let raw = Sample {
+                    first,
+                    second,
+                    power: b.power.is_low(),
+                };
+                let frame = if r.arg != 0 {
+                    keys.sample(raw, super::millis())
+                } else {
+                    Frame::default()
+                };
+                // SAFETY: board_sample lends a unique Frame until reply.
+                unsafe { (r.ptr as *mut Frame).write(frame) };
+                u64::from(first) | (u64::from(second) << 16)
+            }
+            31 => b.power.is_low() as u64,
+            32 => x3 as u64,
+            33 if x3 => b.sensors.gauge(r.slot as u8).await.map_or(ERROR, u64::from),
+            34 if x3 => {
+                if let Some(date) = b.sensors.calendar().await {
+                    // SAFETY: board_calendar lends a unique Calendar until reply.
+                    unsafe { (r.ptr as *mut Calendar).write(date) };
+                    1
+                } else {
+                    0
+                }
+            }
+            34 => 0,
+            35 => settings.is_some() as u64,
+            36 => match settings.as_mut().and_then(|s| s.device_secret().ok()) {
+                Some(Some(bytes)) => {
+                    r.output().copy_from_slice(&bytes);
+                    0
+                }
+                Some(None) => 1,
+                None => 2,
+            },
+            37 => settings
+                .as_mut()
+                .is_some_and(|s| s.provision(r.input().try_into().unwrap()).is_ok())
+                as u64,
+            38 => {
+                if let Some(nvs) = settings.as_mut() {
+                    if r.arg > 0 && nvs.raise_clock_floor(r.arg as i64).is_err() {
+                        esp_println::println!("Clock floor write failed");
+                    }
+                    nvs.clock_floor().ok().flatten().unwrap_or(0) as u64
+                } else {
+                    0
+                }
+            }
+            40.. => b.panel.operation(r, &mut *bus.lock().await).await,
+            _ => ERROR,
+        };
+        let gate = GATE.try_get().unwrap();
+        critical_section::with(|cs| gate.result.borrow(cs).set(value));
+        gate.ready.give();
+    }
+}
+
+type Nvs<'a> = crust_flash::Settings<esp_bootloader_esp_idf::partitions::FlashRegion<'a, 'static>>;
+fn nvs<'a>(flash: &'a mut esp_hal::flash::Flash<'static, esp_hal::Blocking>) -> Option<Nvs<'a>> {
+    use esp_bootloader_esp_idf::partitions::{
+        DataPartitionSubType, PARTITION_TABLE_MAX_LEN, PartitionType, read_partition_table,
+    };
+    let mut buf = [0; PARTITION_TABLE_MAX_LEN];
+    let table = read_partition_table(flash, &mut buf).ok()?;
+    let entry = table
+        .find_partition(PartitionType::Data(DataPartitionSubType::Nvs))
+        .ok()??;
+    if (entry.offset(), entry.len()) != (0x9000, 0x5000) {
+        return None;
+    }
+    Some(crust_flash::Settings::new(entry.as_flash_region(flash).ok()?))
+}
+
+fn select_board(nvs: &mut Nvs<'_>, detected: Option<sensors::Board>) -> bool {
+    let forced = nvs.device_override().ok().flatten();
+    let cached = nvs.detected_device().ok().flatten();
+    match forced {
+        Some(1) => false,
+        Some(2) => true,
+        _ => match detected {
+            None => cached == Some(2),
+            Some(board) => {
+                let code = if board == sensors::Board::X3 { 2 } else { 1 };
+                if cached != Some(code) && nvs.cache_device(code).is_err() {
+                    esp_println::println!("Board cache unavailable");
+                }
+                code == 2
+            }
+        },
+    }
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn xp_secret_lock() {
+    assert!(GATE.try_get().unwrap().secret.take(None));
+}
+#[unsafe(no_mangle)]
+extern "C" fn xp_secret_unlock() {
+    GATE.try_get().unwrap().secret.give();
+}
+#[unsafe(no_mangle)]
+extern "C" fn xp_secret_open(handle: &mut u32) -> bool {
+    *handle = 1;
+    call(35, 0, 0, 0, 0) != 0
+}
+#[unsafe(no_mangle)]
+extern "C" fn xp_secret_read(handle: u32, out: &mut [u8; 32], len: &mut usize) -> u8 {
+    if handle != 1 {
+        return 2;
+    }
+    let status = call(36, 0, core::ptr::from_mut(out).addr(), 32, 0) as u8;
+    if status == 0 {
+        *len = 32;
+    }
+    status
+}
+#[unsafe(no_mangle)]
+extern "C" fn xp_secret_random(out: &mut [u8; 32]) {
+    for p in out.as_chunks_mut::<4>().0 {
+        p.copy_from_slice(&super::board_random().to_ne_bytes());
+    }
+}
+#[unsafe(no_mangle)]
+extern "C" fn xp_secret_write(handle: u32, data: &[u8; 32]) -> bool {
+    handle == 1 && call(37, 0, data.as_ptr().addr(), 32, 0) == 1
+}
+#[unsafe(no_mangle)]
+extern "C" fn xp_secret_commit(handle: u32) -> bool {
+    // Settings::provision commits synchronously before returning success.
+    handle == 1
+}
+#[unsafe(no_mangle)]
+extern "C" fn xp_secret_close(_handle: u32) {}
+
+#[unsafe(no_mangle)]
+extern "C" fn board_clock_floor(raise: i64) -> i64 {
+    call(38, 0, 0, 0, raise as u64) as i64
+}

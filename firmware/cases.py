@@ -1,0 +1,131 @@
+#!/usr/bin/env python3
+"""Run X3 cases against step 81 without using the product's IDF heap walker."""
+import argparse
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import redirect_stdout
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent
+SCREENS = ROOT / "test/ui_screens"
+STORE = Path("/tmp/crust/keep/val81/c/runs")
+BUILD = HERE / "target/ui_oracle"
+IDENTITY = Path("/tmp/crust/emu/emulator-identity.json")
+GDB = Path("/tmp/crust/keep/gdb-wrapper")
+
+
+def photos(folder):
+    shots = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in (folder / "run/shots").glob("*.png")}
+    if not shots:
+        raise ValueError(f"no screenshots in {folder}")
+    return shots
+
+
+def reference(name):
+    if not re.fullmatch("x3-[a-zA-Z0-9_-]+", name):
+        raise ValueError("expected an X3 case name")
+    case = STORE / name / name
+    if not (case / "wire").is_file():
+        raise ValueError(f"no stored recording for {name}")
+    return case
+
+
+def compare(base, case):
+    import guard_pair
+    import stored_card
+
+    def record(path):
+        rows = json.loads((path.parent / "manifest.json").read_bytes())["runs"]
+        row, = (e for e in rows if e["name"] == path.name)
+        return stored_card.compared(path, row)
+
+    before = photos(base)
+    after = photos(case)
+    old, _, a = guard_pair.wire(base / "wire")
+    new, _, b = guard_pair.wire(case / "wire")
+    left, screenshots = record(base)
+    right, current = record(case)
+    return dict(name=case.name, pictures=len(before),
+                changed_shots=sorted(k for k in before.keys() | after.keys() if before.get(k) != after.get(k)),
+                changed_files=sorted(k for k in left.keys() | right.keys() if left.get(k) != right.get(k)),
+                screenshots_match=screenshots == current,
+                records=[len(old), len(new)], refreshes=[a, b], wire_match=old == new)
+
+
+def worker(out, name):
+    # Scope the process hook and the harness's theme selection to this child.
+    sys.path.insert(0, str(SCREENS))
+    import core_set
+    import receipts
+
+    base = reference(name)
+    case = out / name
+    args = argparse.Namespace(plugin=None, names=[name], build=BUILD, emulator_identity=IDENTITY, out=out, gdb=GDB)
+    identity = receipts.environment(args)["emulator"]
+
+    class Trace(subprocess.Popen):
+        def __init__(self, cmd, *rest, **kwargs):
+            if isinstance(cmd, list) and cmd[:2] == [identity["cli"], "run"]:
+                cmd.extend(["--qemu-arg=-trace", "--qemu-arg=qmp_enter_qom_set",
+                            "--qemu-arg=-trace", "--qemu-arg=esp32c3_cpu_clock",
+                            "--qemu-arg=-plugin", f"--qemu-arg={identity['wire_plugin']},out={case}/wire"])
+            super().__init__(cmd, *rest, **kwargs)
+
+    subprocess.Popen = Trace
+    with receipts.slot(range(1, 5)), open(os.devnull, "w") as quiet, redirect_stdout(quiet):
+        core_set.capture_cases(args)
+    result = compare(base, case)
+    (out / "comparison.json").write_text(json.dumps(result, indent=2) + "\n")
+    print(json.dumps(result, separators=(",", ":")), flush=True)
+    return int(bool(result["changed_shots"] or result["changed_files"] or not result["screenshots_match"]))
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--out", type=Path, required=True)
+    p.add_argument("--list", type=Path)
+    p.add_argument("--worker", action="store_true", help=argparse.SUPPRESS)
+    p.add_argument("names", nargs="*")
+    args = p.parse_args()
+    names = list(args.names)
+    if args.list:
+        names.extend(line.strip() for line in args.list.read_text().splitlines() if line.strip())
+    if not names or len(set(names)) != len(names):
+        p.error("supply at least one case and no duplicates")
+    try:
+        for name in names:
+            reference(name)
+    except ValueError as e:
+        p.error(str(e))
+    out = args.out.resolve()
+    if args.worker:
+        if len(names) != 1:
+            p.error("one case per process")
+        return worker(out, names[0])
+    if out.exists() and any(out.iterdir()):
+        p.error("use a new or empty output directory")
+    out.mkdir(parents=True, exist_ok=True)
+    lib = [str(SCREENS), str(Path.home() / "pio-slots/crust-offline-kit/pylib"),
+           str(Path.home() / ".platformio/penv/lib/python3.13/site-packages")]
+    os.environ["PYTHONPATH"] = os.pathsep.join(lib)
+
+    def run(name):
+        command = [sys.executable, "-B", str(Path(__file__).resolve()), "--worker", "--out", out / name, name]
+        status = subprocess.run(command, cwd=ROOT).returncode
+        if status:
+            print(f"{name} failed", file=sys.stderr)
+        return status
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        codes = list(pool.map(run, names))
+    return int(any(codes))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

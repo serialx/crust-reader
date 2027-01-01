@@ -17,3 +17,7 @@ after the pilot.
 4. [Compare against reference recordings](04-recordings.md)
 5. [Judge image size and counters once per step](05-budgets.md)
 6. [Rewrite the rules in two parts](06-rules.md)
+
+## 2027-01-01
+
+7. [The chip platform is esp-hal with Embassy](07-platform.md)

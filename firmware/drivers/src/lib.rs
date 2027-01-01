@@ -1,0 +1,8 @@
+#![no_std]
+#![forbid(unsafe_code)]
+
+extern crate alloc;
+pub mod card;
+pub mod keys;
+pub mod sensors;
+pub use sdmmc_async as sd;

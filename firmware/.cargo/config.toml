@@ -1,0 +1,14 @@
+[build]
+jobs = 3
+
+[target.riscv32imc-unknown-none-elf]
+rustflags = ["-Cllvm-args=--force-dwarf-frame-section", "-C", "target-feature=+relax"]
+
+[env]
+RUSTC_BOOTSTRAP = "1"
+XP_LOG_LEVEL = "2"
+XP_I18N_BUILTIN_LANGS = "all"
+XP_I18N_STRIP_UNUSED = "1"
+XP_I18N_EEGO_A4 = "0"
+ESP_ALLOC_CONFIG_MAX_REGIONS = "1"
+ESP_RTOS_CONFIG_TICK_RATE_HZ = "1000"

@@ -1,0 +1,133 @@
+//! Xteink ADC ladders. Edges last exactly one application frame.
+#[derive(Default, Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Sample {
+    pub first: u16,
+    pub second: u16,
+    pub power: bool,
+}
+
+impl Sample {
+    pub fn buttons(self) -> u8 {
+        let front = match self.first {
+            ..=750 => 8,
+            751..=2090 => 4,
+            2091..=3100 => 2,
+            3101..=3900 => 1,
+            _ => 0,
+        };
+        let side = match self.second {
+            ..=1120 => 32,
+            1121..=3900 => 16,
+            _ => 0,
+        };
+        front | side | (u8::from(self.power) << 6)
+    }
+}
+
+#[derive(Default)]
+pub struct Keys {
+    candidate: u8,
+    changed: u32,
+    down: u8,
+    start: [u32; 2],
+    finish: [u32; 2],
+}
+#[derive(Default, Clone, Copy)]
+#[repr(C)]
+pub struct Frame {
+    pub down: u8,
+    pub pressed: u8,
+    pub released: u8,
+    pub held_ms: u32,
+    pub power_ms: u32,
+}
+
+impl Keys {
+    pub fn sample(&mut self, raw: Sample, now: u32) -> Frame {
+        let buttons = raw.buttons();
+        if buttons != self.candidate {
+            self.changed = now;
+            self.candidate = buttons;
+        }
+        let before = self.down;
+        if now.wrapping_sub(self.changed) > 5 {
+            self.down = buttons;
+        }
+        let mut held = [0; 2];
+        for (i, mask) in [u8::MAX, 64].into_iter().enumerate() {
+            match (before & mask != 0, self.down & mask != 0) {
+                (false, true) => self.start[i] = now,
+                (true, false) => self.finish[i] = now,
+                _ => {}
+            }
+            let end = if self.down & mask == 0 {
+                self.finish[i]
+            } else {
+                now
+            };
+            held[i] = end.wrapping_sub(self.start[i]);
+        }
+        Frame {
+            down: self.down,
+            pressed: self.down & !before,
+            released: before & !self.down,
+            held_ms: held[0],
+            power_ms: held[1],
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn contacts() {
+        for (first, expected) in [
+            (0, 8),
+            (750, 8),
+            (751, 4),
+            (2090, 4),
+            (2091, 2),
+            (3100, 2),
+            (3101, 1),
+            (3900, 1),
+            (3901, 0),
+            (4095, 0),
+        ] {
+            for (second, side) in [(1120, 32), (1121, 16), (3900, 16), (3901, 0)] {
+                assert_eq!(
+                    Sample {
+                        first,
+                        second,
+                        power: false
+                    }
+                    .buttons(),
+                    expected | side
+                );
+            }
+        }
+    }
+    #[test]
+    fn reject_bounce_and_preserve_release_duration_across_wrap() {
+        let mut keys = Keys::default();
+        let idle = Sample {
+            first: 4095,
+            second: 4095,
+            power: false,
+        };
+        let key = Sample {
+            power: true,
+            ..idle
+        };
+        keys.sample(key, u32::MAX - 8);
+        assert_eq!(keys.sample(idle, u32::MAX - 4).pressed, 0);
+        keys.sample(key, u32::MAX - 2);
+        assert_eq!(keys.sample(key, 2).pressed, 0);
+        assert_eq!(keys.sample(key, 3).pressed, 64);
+        assert_eq!(keys.sample(key, 4).pressed, 0);
+        keys.sample(idle, 10);
+        let released = keys.sample(idle, 16);
+        assert_eq!((released.released, released.power_ms), (64, 13));
+        assert_eq!(keys.sample(idle, 20).released, 0);
+    }
+}

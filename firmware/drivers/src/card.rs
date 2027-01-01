@@ -1,0 +1,341 @@
+//! One mounted card. Only the storage task can access the volume or its
+//! cursors. Handles cross the guest boundary as positive integer indices.
+use crate::sd::{BlockWrite, Directory, Error, File, Volume};
+use alloc::{string::String, vec::Vec};
+
+pub const CREATE: u32 = 1;
+pub const EXCLUSIVE: u32 = 2;
+pub const TRUNCATE: u32 = 4;
+pub const END: u32 = 8;
+pub const WRITE: u32 = 16;
+pub const APPEND: u32 = 32;
+
+enum Node {
+    Dir {
+        start: Directory,
+        current: Directory,
+        index: u64,
+    },
+    File {
+        file: File,
+        flags: u32,
+        read_error: bool,
+    },
+}
+struct Entry {
+    path: String,
+    node: Node,
+}
+pub struct Card<D: BlockWrite> {
+    volume: Volume<D>,
+    slots: Vec<Option<Entry>>,
+    bytes: u64,
+}
+
+type Result<T, E> = core::result::Result<T, Error<E>>;
+
+fn string<E>(parts: &[&str]) -> Result<String, E> {
+    let mut s = String::new();
+    s.try_reserve_exact(parts.iter().map(|p| p.len()).sum())
+        .map_err(|_| Error::NoSpace)?;
+    for p in parts {
+        s.push_str(p);
+    }
+    Ok(s)
+}
+
+impl<D: BlockWrite> Card<D> {
+    pub async fn mount(mut device: D) -> Result<Self, D::Error> {
+        let bytes = u64::from(device.num_blocks().await.map_err(Error::Device)?) * 512;
+        let volume = Volume::mount(device).await?;
+        Ok(Self {
+            volume,
+            slots: Vec::new(),
+            bytes,
+        })
+    }
+    pub fn bytes(&self) -> u64 {
+        self.bytes
+    }
+
+    pub async fn is_dir(&mut self, path: &str) -> bool {
+        self.volume.open_dir(path).await.is_ok()
+    }
+    pub async fn exists(&mut self, path: &str) -> bool {
+        self.volume.open_file(path).await.is_ok() || self.is_dir(path).await
+    }
+    pub async fn mkdir(&mut self, path: &str, parents: bool) -> Result<(), D::Error> {
+        if parents {
+            for (i, _) in path
+                .match_indices('/')
+                .chain(core::iter::once((path.len(), "")))
+            {
+                let dir = &path[..i];
+                if !dir.is_empty() && !self.is_dir(dir).await {
+                    self.volume.create_dir(dir).await?;
+                }
+            }
+        } else {
+            self.volume.create_dir(path).await?;
+        }
+        self.volume.sync().await
+    }
+
+    fn free_slot(&mut self) -> Result<usize, D::Error> {
+        if let Some(i) = self.slots.iter().position(Option::is_none) {
+            return Ok(i + 1);
+        }
+        self.slots.try_reserve(1).map_err(|_| Error::NoSpace)?;
+        self.slots.push(None);
+        Ok(self.slots.len())
+    }
+    fn entry(&self, id: usize) -> Option<&Entry> {
+        self.slots.get(id.checked_sub(1)?)?.as_ref()
+    }
+    fn split(&mut self, id: usize) -> Result<(&mut Volume<D>, &mut Entry), D::Error> {
+        let entry = self
+            .slots
+            .get_mut(id.wrapping_sub(1))
+            .and_then(Option::as_mut)
+            .ok_or(Error::InvalidOperation)?;
+        Ok((&mut self.volume, entry))
+    }
+    pub async fn open(&mut self, path: &str, flags: u32) -> Result<usize, D::Error> {
+        let path = if path == "/" {
+            path
+        } else {
+            path.trim_end_matches('/')
+        };
+        if path.is_empty() {
+            return Err(Error::InvalidName);
+        }
+        let path = string(&[path])?;
+        let id = self.free_slot()?;
+        let existing = if path == "/" {
+            Err(Error::NotAFile)
+        } else {
+            self.volume.open_file(&path).await
+        };
+        let node = match existing {
+            Err(Error::NotAFile) if flags & WRITE == 0 => {
+                let start = if path == "/" {
+                    self.volume.open_root()
+                } else {
+                    self.volume.open_dir(&path).await?
+                };
+                Node::Dir {
+                    start,
+                    current: start,
+                    index: 0,
+                }
+            }
+            result => {
+                let mut file = match result {
+                    Ok(_) if flags & (CREATE | EXCLUSIVE) == CREATE | EXCLUSIVE => {
+                        return Err(Error::AlreadyExists);
+                    }
+                    Ok(file) => file,
+                    Err(Error::NotFound) if flags & CREATE != 0 => {
+                        self.volume.create_file(&path).await?
+                    }
+                    Err(e) => return Err(e),
+                };
+                if flags & TRUNCATE != 0 {
+                    self.volume.set_len(&mut file, 0).await?;
+                }
+                if flags & END != 0 {
+                    let end = file.size();
+                    self.volume.seek(&mut file, end).await?;
+                }
+                Node::File {
+                    file,
+                    flags,
+                    read_error: false,
+                }
+            }
+        };
+        self.slots[id - 1] = Some(Entry { path, node });
+        Ok(id)
+    }
+    pub fn name(&self, id: usize) -> Option<&str> {
+        self.entry(id)?.path.rsplit('/').next()
+    }
+    pub fn dir(&self, id: usize) -> bool {
+        self.entry(id)
+            .is_some_and(|e| matches!(e.node, Node::Dir { .. }))
+    }
+    pub fn error(&self, id: usize) -> bool {
+        self.entry(id).is_none_or(|e| {
+            matches!(
+                e.node,
+                Node::File {
+                    read_error: true,
+                    ..
+                }
+            )
+        })
+    }
+    pub fn position(&self, id: usize) -> u64 {
+        match self.entry(id).map(|e| &e.node) {
+            Some(Node::Dir { index, .. }) => *index,
+            Some(Node::File { file, .. }) => file.position(),
+            None => 0,
+        }
+    }
+    pub fn size(&self, id: usize) -> u64 {
+        if let Some(Entry {
+            node: Node::File { file, .. },
+            ..
+        }) = self.entry(id)
+        {
+            file.size()
+        } else {
+            0
+        }
+    }
+    pub async fn next(&mut self, id: usize) -> Result<usize, D::Error> {
+        let (volume, entry) = self.split(id)?;
+        let Node::Dir { current, index, .. } = &mut entry.node else {
+            return Err(Error::NotADirectory);
+        };
+        let Some(item) = volume.next_entry(current).await? else {
+            return Ok(0);
+        };
+        *index += 1;
+        let path = string(&[entry.path.trim_end_matches('/'), "/", item.name.as_str()])?;
+        self.open(&path, 0).await
+    }
+    pub async fn seek(&mut self, id: usize, pos: u64) -> Result<(), D::Error> {
+        let (volume, entry) = self.split(id)?;
+        match &mut entry.node {
+            Node::File { file, .. } => volume.seek(file, pos).await,
+            Node::Dir {
+                start,
+                current,
+                index,
+            } => {
+                if *index > pos {
+                    *current = *start;
+                    *index = 0;
+                }
+                while *index < pos {
+                    if volume.next_entry(current).await?.is_none() {
+                        return Err(Error::InvalidPosition);
+                    }
+                    *index += 1;
+                }
+                Ok(())
+            }
+        }
+    }
+    pub async fn read(&mut self, id: usize, out: &mut [u8]) -> Result<usize, D::Error> {
+        let (volume, entry) = self.split(id)?;
+        let Node::File {
+            file, read_error, ..
+        } = &mut entry.node
+        else {
+            return Err(Error::NotAFile);
+        };
+        let result = volume.read_file(file, out).await;
+        *read_error |= result.is_err();
+        result
+    }
+    pub async fn write(&mut self, id: usize, data: &[u8]) -> Result<usize, D::Error> {
+        let (volume, entry) = self.split(id)?;
+        let Node::File { file, flags, .. } = &mut entry.node else {
+            return Err(Error::NotAFile);
+        };
+        if *flags & WRITE == 0 {
+            return Err(Error::InvalidOperation);
+        }
+        if *flags & APPEND != 0 {
+            volume.seek(file, file.size()).await?;
+        }
+        volume.write_file(file, data).await
+    }
+    pub async fn truncate(&mut self, id: usize, len: u64) -> Result<(), D::Error> {
+        let (volume, entry) = self.split(id)?;
+        let Node::File { file, flags, .. } = &mut entry.node else {
+            return Err(Error::NotAFile);
+        };
+        if *flags & WRITE == 0 {
+            return Err(Error::InvalidOperation);
+        }
+        volume.set_len(file, len).await
+    }
+    pub async fn flush(&mut self, id: usize) -> Result<(), D::Error> {
+        let (volume, entry) = self.split(id)?;
+        if let Node::File { file, flags, .. } = &mut entry.node
+            && *flags & WRITE != 0
+        {
+            volume.flush_file(file).await?;
+            volume.sync().await?;
+        }
+        Ok(())
+    }
+    pub async fn close(&mut self, id: usize) -> Result<(), D::Error> {
+        let result = self.flush(id).await;
+        if let Some(slot) = self.slots.get_mut(id.wrapping_sub(1)) {
+            *slot = None;
+        }
+        result
+    }
+    pub async fn remove(&mut self, path: &str, dir: bool) -> Result<(), D::Error> {
+        if dir {
+            self.volume.remove_dir(path).await?;
+        } else {
+            self.volume.remove_file(path).await?;
+        }
+        self.volume.sync().await
+    }
+    pub async fn rename(&mut self, path: &str, to: &str) -> Result<(), D::Error> {
+        self.volume.rename(path, to).await?;
+        self.volume.sync().await
+    }
+    pub async fn rename_handle(&mut self, id: usize, to: &str) -> Result<(), D::Error> {
+        let path = string(&[&self.entry(id).ok_or(Error::InvalidOperation)?.path])?;
+        self.flush(id).await?;
+        self.rename(&path, to).await?;
+        self.slots[id - 1] = None;
+        Ok(())
+    }
+    async fn recover(&mut self, path: &str, backup: &str) -> Result<(), D::Error> {
+        if self.exists(backup).await {
+            if self.exists(path).await {
+                self.remove(path, false).await?;
+            }
+            self.rename(backup, path).await?;
+        }
+        Ok(())
+    }
+    pub async fn replace(&mut self, temp: &str, path: &str) -> Result<(), D::Error> {
+        let backup = string(&[path, ".bak"])?;
+        self.recover(path, &backup).await?;
+        let previous = self.exists(path).await;
+        if previous {
+            self.rename(path, &backup).await?;
+        }
+        let mut result = self.rename(temp, path).await;
+        if result.is_ok() && previous {
+            result = self.remove(&backup, false).await;
+        }
+        if result.is_err() && previous {
+            self.recover(path, &backup).await?;
+        }
+        result
+    }
+
+    pub async fn atomic(&mut self, path: &str, bytes: &[u8]) -> Result<(), D::Error> {
+        let temp = string(&[path, ".tmp"])?;
+        let backup = string(&[path, ".bak"])?;
+        self.recover(path, &backup).await?;
+        let id = self.open(&temp, CREATE | TRUNCATE | WRITE).await?;
+        let full = self.write(id, bytes).await.is_ok_and(|n| n == bytes.len());
+        let closed = self.close(id).await.is_ok();
+        if full && closed && self.replace(&temp, path).await.is_ok() {
+            return Ok(());
+        }
+        let _ = self.remove(&temp, false).await;
+        Err(Error::InvalidOperation)
+    }
+}

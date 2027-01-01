@@ -198,7 +198,9 @@ A rise expected by the task card does not hold the unit.
 Report these production numbers before and after the unit. Use the names
 that the tool prints. Give the six site counters (`unsafe`, `exports`,
 `imports`, `raw_fields`, `fn_fields`, `extern_c_fns`), `unsafe_statements`,
-`unsafe_lines` and `largest_block`. Give `bare_ops` for each crate, the
+`unsafe_lines` and `largest_block`. Report the split of `unsafe` into
+`unsafe_shipping` (firmware) and `unsafe_host` (host-only) on separate lines.
+Measure progress against `unsafe_shipping`. Give `bare_ops` for each crate, the
 export caller groups (`native`, `rust`, `extern`, `tests`, `none`) and the
 count of each Clippy lint. A site counter may rise only when the task card
 expects the rise and a committed allowance card admits it.
@@ -276,8 +278,15 @@ Any increase in unsafe tokens or exports in such a file needs a reason.
 Adding the reason, removing the file, or removing its last unsafe use and
 export retires the exception on the next update. The list can only shrink.
 
-The scanner counts tokens before macro expansion. A production file with
-inline tests keeps all its counters. The report separates unsafe blocks,
+The scanner counts tokens before macro expansion. In a production file,
+`unsafe` includes every site, including inline tests. A site counts toward
+`unsafe_host` when a `cfg` on its item, statement, block, enclosing item
+or file excludes it from every firmware profile for every owning crate.
+All other sites count toward `unsafe_shipping`, including possible board
+features and guards that depend on `cfg_attr` or macro expansion.
+A host-only site cannot pay for a firmware site, even through a move or
+replacement. Making a host-only site available to firmware requires an
+`unsafe` allowance. The report separates unsafe blocks,
 functions, function types, extern blocks, impls, traits and other uses. It
 also measures distinct code lines, semicolons and the largest token count
 inside an unsafe block. A fourth count, `bare_ops`, records compiler

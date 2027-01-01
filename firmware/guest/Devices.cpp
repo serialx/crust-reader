@@ -1,0 +1,209 @@
+#include <HalClock.h>
+#include <HalGPIO.h>
+#include <HalFrontlight.h>
+#include <HalPowerManager.h>
+#include <HalSystem.h>
+#include <HalTiltSensor.h>
+#include <BoardConfig.h>
+#ifdef ENABLE_SERIAL_CONTROL
+#include <SerialInput.h>
+#endif
+
+HalGPIO gpio;
+HalPowerManager powerManager;
+HalClock halClock;
+HalTiltSensor halTiltSensor;
+namespace {
+struct Frame {
+  uint8_t down, pressed, released;
+  uint32_t held, power;
+};
+Frame frame;
+#ifdef ENABLE_SERIAL_CONTROL
+bool physicalActive;
+#endif
+void event(void*, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t) {}
+}
+extern "C" uint32_t board_sample(Frame*, bool);
+extern "C" int32_t board_battery(uint8_t);
+extern "C" uint8_t board_model();
+extern "C" bool board_calendar(XpHalCalendar*);
+
+void HalGPIO::begin() {
+  const auto model = board_model();
+  _deviceType = model ? DeviceType::X3 : DeviceType::X4;
+  BoardConfig::ACTIVE = model == 2 ? BoardConfig::XTEINK_X3_UC8279 :
+                        model == 1 ? BoardConfig::XTEINK_X3 : BoardConfig::XTEINK_X4;
+  update();
+}
+void HalGPIO::update() {
+  auto input = pollRaw();
+  xp_hal_input_update(input.state, input.buttons, input.usb);
+}
+XpHalInputPoll HalGPIO::pollRaw() {
+  board_sample(&frame, true);
+#ifdef ENABLE_SERIAL_CONTROL
+  physicalActive = frame.down || frame.pressed || frame.released;
+  if (serialInput.down() || serialInput.released()) frame.held = serialInput.heldMs(board_millis());
+  if ((serialInput.down() | serialInput.released()) & (1 << BTN_POWER)) frame.power = frame.held;
+  frame.down |= serialInput.down();
+  frame.pressed |= serialInput.pressed();
+  frame.released |= serialInput.released();
+#endif
+  return {&state, 0, isUsbConnected()};
+}
+#ifdef ENABLE_SERIAL_CONTROL
+bool HalGPIO::physicalInputActive() const { return physicalActive; }
+#endif
+XpHalRawInput HalGPIO::rawInputSample() {
+  if (board_power_pressed()) return {1, 0, 0, 0};
+  Frame discard;
+  const auto v = board_sample(&discard, false);
+  return {0, 0, int(v & 65535), int(v >> 16)};
+}
+bool HalGPIO::rawInputActive() {
+  auto s = rawInputSample();
+  return s.power || s.auxiliary || xp_hal_input_adc(s.first, s.second);
+}
+bool HalGPIO::isPressed(uint8_t i) const { return i <= BTN_POWER && (frame.down & (1 << i)); }
+bool HalGPIO::wasPressed(uint8_t i) const { return i <= BTN_POWER && (frame.pressed & (1 << i)); }
+bool HalGPIO::wasReleased(uint8_t i) const { return i <= BTN_POWER && (frame.released & (1 << i)); }
+bool HalGPIO::wasAnyPressed() const { return frame.pressed; }
+bool HalGPIO::wasAnyReleased() const { return frame.released; }
+unsigned long HalGPIO::getHeldTime() const { return frame.held; }
+unsigned long HalGPIO::getPowerButtonHeldTime() const { return frame.power; }
+bool HalGPIO::isUsbConnected() const { return deviceIsX3() && int16_t(board_battery(0x0c)) > 0; }
+bool HalGPIO::wasUsbStateChanged() const { return state.usb_changed; }
+bool HalGPIO::isXteinkDevice() const { return true; }
+bool HalGPIO::hasEdgeSideButtons() const { return true; }
+bool HalGPIO::hasToggleSwitch() const { return false; }
+bool HalGPIO::isToggleSwitchOn() const { return false; }
+bool HalGPIO::hasHomeKey() const { return false; }
+bool HalGPIO::wasHomeKeyPressed() const { return false; }
+bool HalGPIO::wasHomeKeyTapped() const { return false; }
+bool HalGPIO::wasHomeKeyLongPressed() const { return false; }
+bool HalGPIO::hasTouch() const { return false; }
+bool HalGPIO::wasTouchDown(float&, float&) const { return false; }
+bool HalGPIO::wasTouchTap(float&, float&) const { return false; }
+bool HalGPIO::wasTouchLongPress(float&, float&) const { return false; }
+bool HalGPIO::isTouchTapCandidate(float&, float&, unsigned long&) const { return false; }
+bool HalGPIO::isTouchHeldAt(float&, float&) const { return false; }
+bool HalGPIO::wasSwipe(float&, float&, float&, float&) const { return false; }
+bool HalGPIO::wasTouchActivity() const { return false; }
+bool HalGPIO::wasTouchReleased() const { return false; }
+unsigned long HalGPIO::lastTouchHeldMs() const { return 0; }
+void HalGPIO::suppressTouchContact() {}
+void HalGPIO::setSharedConfirmPowerShortPressEmitsPower(bool) {}
+
+HalFrontlight HalFrontlight::instance;
+void HalFrontlight::begin(uint8_t, uint8_t, bool) {
+  // Neither Xteink board has a frontlight to probe.
+  assert(!present());
+}
+
+HalPowerManager::Lock::Lock() {
+  const auto ops = powerManager.services();
+  valid = xp_hal_power_lock(&powerManager.state, &ops);
+}
+HalPowerManager::Lock::~Lock() {
+  const auto ops = powerManager.services();
+  xp_hal_power_unlock(&powerManager.state, &ops, valid);
+}
+void HalPowerManager::begin() {
+  static BoardLock idle;
+  modeMutex = board_lock_init(&idle);
+  state.normal_freq = 160;
+}
+XpHalPowerServices HalPowerManager::services() {
+  // The app tracks idle transitions even when both frequencies are the
+  // same. esp-rtos waits for interrupts between deadlines.
+  return {modeMutex, [](void* raw, XpHalPowerOp op, int32_t requested) -> int32_t {
+    auto* lock = static_cast<BoardLock*>(raw);
+    switch (op) {
+      case XP_HAL_POWER_WIFI: return board_wifi_active();
+      case XP_HAL_POWER_LOCK: return board_lock_take(lock, UINT32_MAX);
+      case XP_HAL_POWER_UNLOCK: board_lock_give(lock); return 0;
+      case XP_HAL_POWER_FREQUENCY: return requested == 160;
+    }
+    return 0;
+  }, [](void*, uint32_t transition, uint32_t, uint32_t, uint32_t, uint32_t) {
+    if (transition == 0) LOG_DBG("PWR", "Going to low-power mode (WFI)");
+  }, state.normal_freq};
+}
+XpHalBattery* HalPowerManager::batteryContext(XpHalBatteryServices& s, bool& gauge) const {
+  gauge = gpio.deviceIsX3();
+  s = {nullptr, board_millis,
+       [](void*, uint16_t* out) {
+         auto percent = board_battery(0x2c);
+         if (percent < 0 || percent > 100) return false;
+         *out = percent;
+         return true;
+       }, [](void*) -> uint16_t { return 0; }};
+  return &batteryState;
+}
+uint16_t HalPowerManager::getBatteryPercentage() const {
+  XpHalBatteryServices s;
+  bool gauge;
+  batteryContext(s, gauge);
+  return xp_hal_power_battery(&batteryState, &s, gauge);
+}
+extern "C" uint8_t board_capacity_step(uint16_t mah);
+extern "C" uint8_t board_capacity() {
+  return board_capacity_step(BoardConfig::ACTIVE.batteryGauge.designCapacityMah);
+}
+
+void HalClock::begin() { state.available = gpio.deviceIsX3(); }
+XpHalClock* HalClock::readContext(XpHalClockServices& s) const {
+  s = {const_cast<HalClock*>(this), [](void* ctx, XpHalCalendar* out) {
+    if (!board_calendar(out)) return false;
+    static_cast<HalClock*>(ctx)->lastReadMs = board_millis();
+    return true;
+  }, board_millis};
+  return &state;
+}
+void HalClock::setTimezone(const char* rule) {
+  setenv("TZ", rule && *rule ? rule : "UTC0", 1);
+  tzset();
+  state.last_poll_ms = 0;
+}
+bool HalClock::cachedUtc(time_t& out, bool cachedOnly) const {
+  XpHalClockServices s;
+  readContext(s);
+  if (cachedOnly) s.read = nullptr;
+  int64_t utc;
+  if (!xp_hal_clock_read(&state, &s, &utc)) return false;
+  out = utc;
+  return true;
+}
+bool HalClock::utcNow(time_t& out) const {
+  if (!cachedUtc(out, false) || readAgeMs() >= 30000) return false;
+  out += readAgeMs() / 1000;
+  return true;
+}
+bool HalClock::localTime(struct tm& out, bool cachedOnly) const {
+  time_t value;
+  return cachedUtc(value, cachedOnly) && localtime_r(&value, &out);
+}
+bool HalClock::formatTime(char* buf, size_t n, bool use12, bool cachedOnly) const {
+  struct tm t;
+  return n >= (use12 ? 9u : 6u) && localTime(t, cachedOnly) && xp_hal_clock_format(buf, n, use12, t.tm_hour, t.tm_min);
+}
+extern "C" bool board_imu(uint32_t, float*);
+XpHalTiltServices HalTiltSensor::services() {
+  return {nullptr, [](void*, XpHalImuOp op) {
+            float unused[2];
+            return board_imu(op, unused);
+          }, [](void*, float* x, float* y) {
+            float xy[2];
+            if (!board_imu(4, xy)) return false;
+            *x = xy[0];
+            *y = xy[1];
+            return true;
+          }, board_millis, event};
+}
+void HalTiltSensor::begin() {
+  const auto s = services();
+  xp_hal_tilt_begin(&state, &s);
+}
+extern "C" const char* board_panic_reason();
+const char* HalSystem::panicReason() { return board_panic_reason(); }

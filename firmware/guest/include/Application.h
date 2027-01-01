@@ -1,0 +1,79 @@
+#pragma once
+// C++ resources must be live before binding the application's one platform table.
+extern "C" void guest_bind(bool mounted) {
+  gpio.begin();
+  powerManager.begin();
+  halClock.begin();
+  xp_hal_time_init(trustedtime::readerServices());
+  halTiltSensor.begin();
+  if (mounted) {
+    APP_STATE.loadFromFile();
+    SETTINGS.loadFromFile();
+    timezones::applyToClock();
+    xp_recent_load();
+    I18N.setLanguage(static_cast<Language>(SETTINGS.language));
+    ko::load();
+    xp_servers_load();
+    xp_tokens_load();
+    xp_passphrases_load();
+    UITheme::getInstance().reload();
+    ButtonNavigator::setMappedInputManager(mappedInputManager);
+    xp_plugin_refresh(SETTINGS.pluginsEnabled);
+    time_t rtc;
+    if (halClock.utcNow(rtc)) trustedtime::adopt(rtc);
+    trustedtime::init();
+    bleturner::begin(pageturner::host, SETTINGS.ble);
+    Frontlight.begin(SETTINGS.frontlightBrightness, SETTINGS.frontlightWarmth, false);
+    if (!Frontlight.present() && SETTINGS.doublePwrBtn == CrossPointSettings::PWR_FRONTLIGHT) {
+      SETTINGS.doublePwrBtn = CrossPointSettings::IGNORE;
+    }
+  }
+  setupDisplayAndFonts();
+}
+
+extern "C" void guest_launch(bool mounted, bool crash) {
+  if (!mounted) {
+    activityManager.goToFullScreenMessage("SD card error", EpdFontFamily::BOLD);
+    return;
+  }
+  activityManager.goToBoot();
+  if (crash) {
+    activityManager.goToCrashReport();
+  } else if (APP_STATE.openEpubPath.empty() || !APP_STATE.lastSleepFromReader ||
+             mappedInputManager.isPressed(MappedInputManager::Button::Back) || APP_STATE.readerActivityLoadCount) {
+    activityManager.goHome();
+  } else {
+    auto path = std::move(APP_STATE.openEpubPath);
+    APP_STATE.openEpubPath.clear();
+    ++APP_STATE.readerActivityLoadCount;
+    APP_STATE.saveToFile();
+    activityManager.goToReader(std::move(path));
+  }
+  const bool held = mappedInputManager.isPowerHeld();
+  mappedInputManager.setPowerSuppressed(held);
+  XpAppEvent input{.kind = XP_APP_BOOT_INPUT_STATE};
+  input.value.boot_input = {board_millis() + 2000, 1, static_cast<uint8_t>(held)};
+  xp_app_event(&input);
+#ifdef CROSSPOINT_UI_ORACLE
+  uiOracleEnter(renderer, mappedInputManager);
+#endif
+}
+
+extern "C" void guest_frame() {
+#ifdef ENABLE_SERIAL_CONTROL
+  SerialControl::beginFrame();
+#endif
+  activityManager.loop();
+#ifdef ENABLE_SERIAL_CONTROL
+  SerialControl::endFrame();
+#endif
+}
+
+extern "C" bool guest_render() {
+  if (UITheme::getInstance().themeChangePending()) return false;
+  RenderLock lock;
+  display.setInverted(SETTINGS.screenInverted != 0);
+  XpAppRenderToken token{&lock};
+  xp_app_render(&token);
+  return true;
+}

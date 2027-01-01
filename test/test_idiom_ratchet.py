@@ -23,6 +23,13 @@ class SourceTests(unittest.TestCase):
         ratchet.scan(source, sites=sites, guards=guards)
         return ratchet.host_sites(guards, owners or [({"board", "sd-font-catalog"}, set())])
 
+    def test_parallel_platform_does_not_hide_product_sources(self):
+        files = {"flash/src/lib.rs", "firmware/board/src/main.rs", "firmware/shared.rs",
+                 "test/firmware/card.rs", "firmware-old/a.rs", "other.rs"}
+        self.assertEqual(ratchet.independent_sources(files, {"firmware/shared.rs"}),
+                         {"flash/src/lib.rs", "firmware/board/src/main.rs"})
+        self.assertFalse(ratchet.independent_sources(files, files))
+
     def test_unsafe_guard_conditions(self):
         for expr in ("test", 'feature = "app-test"', "not(crust_shipping)",
                      'any(test, feature = "app-test")',
@@ -64,6 +71,16 @@ class SourceTests(unittest.TestCase):
                      "fn f() { match t { #[cfg(test)] T { x } => unsafe { a() }, _ => unsafe { b() } } }"):
             with self.subTest(source=code):
                 self.assertEqual(self.host_indexes(code), {0})
+
+    def test_board_only_path_is_independent_until_an_arduino_edge_uses_it(self):
+        path = "firmware/card.rs"
+        files = {path}
+        attrs = [["path", "=", '"firmware/card.rs"']]
+        board = ["cfg", "(", "all", "(", "crust_board", ",", "target_os", "=", '"none"', ")", ")"]
+        edges = [("card", [board, *attrs], []), ("shared", attrs, [])]
+        result = ratchet.module_paths("lib.rs", Path("."), edges, (set(), set()), files)
+        self.assertEqual([(p, active) for p, _, active in result], [(path, False), (path, True)])
+        self.assertIs(ratchet.condition(["crust_board"], None), None)
 
     def test_shipping_is_enabled_in_all_firmware_profiles(self):
         self.assertIs(ratchet.condition(["crust_shipping"], (set(), set())), True)

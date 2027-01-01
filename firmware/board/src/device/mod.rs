@@ -1,0 +1,246 @@
+mod codec;
+mod console;
+mod font;
+mod hardware;
+mod heap;
+#[cfg(any(feature = "ui_oracle", feature = "device_control"))]
+mod marks;
+mod protection;
+mod services;
+mod sync;
+mod wall;
+
+use core::sync::atomic::{AtomicBool, Ordering};
+use embassy_sync::{blocking_mutex::raw::CriticalSectionRawMutex, signal::Signal};
+use esp_hal::{
+    clock::CpuClock,
+    time::{Duration, Instant},
+    timer::timg::TimerGroup,
+};
+use esp_rtos::{
+    CurrentThreadHandle,
+    embassy::Executor,
+    thread::{Stack, ThreadSpawner},
+};
+use static_cell::{ConstStaticCell, StaticCell};
+
+esp_bootloader_esp_idf::esp_app_desc!();
+
+unsafe extern "C" {
+    static __init_array_start: u8;
+    static __init_array_end: u8;
+    fn guest_bind(mounted: bool);
+    fn guest_launch(mounted: bool, crash: bool);
+    fn guest_frame();
+    fn guest_render() -> bool;
+}
+
+static PAINT: Signal<CriticalSectionRawMutex, ()> = Signal::new();
+
+#[esp_hal::main]
+fn main() -> ! {
+    let peripherals = esp_hal::init(esp_hal::Config::default().with_cpu_clock(CpuClock::max()));
+    heap::init();
+    #[cfg(any(feature = "ui_oracle", feature = "device_control"))]
+    {
+        unsafe extern "C" {
+            static _stack_end: u8;
+        }
+        // SAFETY: runtime.x places _stack_end at the base of this executor stack.
+        unsafe { marks::IO.start((&raw const _stack_end).addr()) };
+    }
+    esp_println::println!(
+        "Crust C3 ABI {} CROSSPOINT-BOARD-V1:x4;",
+        crust_board::xp_abi_version()
+    );
+    let (io, timer) = hardware::prepare(peripherals);
+    esp_rtos::start(TimerGroup::new(timer).timer0);
+    CurrentThreadHandle::get().set_priority(2);
+    sync::init();
+    static EXECUTOR: StaticCell<Executor> = StaticCell::new();
+    EXECUTOR.init_with(Executor::new).run(|spawner| {
+        spawner.spawn(hardware::serve(io, spawner).unwrap());
+    })
+}
+
+// The application ABI is synchronous. Give each of its two independent
+// call stacks a thread, so a borrowed buffer can outlive an awaited transfer.
+fn start_guest(mounted: bool, watchdog: protection::Guard) {
+    protection::arm(watchdog);
+    static APP: ConstStaticCell<Stack<16384>> = ConstStaticCell::new(Stack::new());
+    let stack = APP.take();
+    #[cfg(any(feature = "ui_oracle", feature = "device_control"))]
+    let bottom = core::ptr::from_mut(stack).addr();
+    ThreadSpawner::from_static(stack)
+        .with_name("application")
+        .with_priority(1)
+        .spawn(move || {
+            #[cfg(any(feature = "ui_oracle", feature = "device_control"))]
+            // SAFETY: bottom is the address of the Stack passed to this spawner.
+            unsafe {
+                marks::APP.start(bottom)
+            };
+            constructors();
+            // As on the product, the serial port opens after static initialization.
+            SERIAL_OPEN.store(true, Ordering::Release);
+            esp_println::println!("Guest initialized");
+            // SAFETY: C++ objects are initialized and this thread owns app startup.
+            unsafe { guest_bind(mounted) };
+            esp_println::println!("Application bound");
+            start_render();
+            let crash = protection::crust_boot_crash();
+            // SAFETY: the table is bound and the render executor is running.
+            unsafe { guest_launch(mounted, crash) };
+            let mut first = mounted && !crash;
+            loop {
+                // SAFETY: only this thread enters the shared application loop.
+                unsafe { guest_frame() };
+                if first {
+                    hardware::confirm_start();
+                    first = false;
+                }
+                #[cfg(feature = "ui_oracle")]
+                protection::exercise();
+                protection::progress();
+            }
+        })
+        .detach();
+}
+
+fn constructors() {
+    let mut init = (&raw const __init_array_start).cast::<unsafe extern "C" fn()>();
+    while init.addr() < (&raw const __init_array_end).addr() {
+        // SAFETY: runtime.x retains only aligned constructor pointers here.
+        let run = unsafe { init.read() };
+        // SAFETY: one call per constructor in link order before guest startup.
+        unsafe { run() };
+        init = init.wrapping_add(1);
+    }
+}
+
+fn start_render() {
+    static RENDER: ConstStaticCell<Stack<12288>> = ConstStaticCell::new(Stack::new());
+    static EXECUTOR: StaticCell<Executor> = StaticCell::new();
+    let stack = RENDER.take();
+    #[cfg(any(feature = "ui_oracle", feature = "device_control"))]
+    let bottom = core::ptr::from_mut(stack).addr();
+    ThreadSpawner::from_static(stack)
+        .with_name("render")
+        .with_priority(1)
+        .spawn(move || {
+            #[cfg(any(feature = "ui_oracle", feature = "device_control"))]
+            // SAFETY: bottom is the address of the Stack passed to this spawner.
+            unsafe {
+                marks::RENDER.start(bottom)
+            };
+            EXECUTOR
+                .init_with(Executor::new)
+                .run(|spawner| spawner.spawn(render().unwrap()))
+        })
+        .detach();
+}
+
+#[embassy_executor::task]
+async fn render() {
+    loop {
+        PAINT.wait().await;
+        let ticket = sync::pending();
+        protection::painting(true);
+        loop {
+            // UITheme sets its pending flag before taking the scene lock,
+            // then clears it before releasing that lock. Arm before the
+            // test so even an unlock during the call is observed.
+            sync::SCENE_RELEASED.reset();
+            // SAFETY: exclusive render entry. The adapter takes the application
+            // render lock before borrowing a scene or drawing anything.
+            if unsafe { guest_render() } {
+                break;
+            }
+            sync::SCENE_RELEASED.wait().await;
+        }
+        sync::complete(ticket);
+        protection::painting(false);
+        heap::log();
+        #[cfg(any(feature = "ui_oracle", feature = "device_control"))]
+        marks::log();
+    }
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn esp_timer_get_time() -> i64 {
+    Instant::now().duration_since_epoch().as_micros() as i64
+}
+#[unsafe(no_mangle)]
+extern "C" fn millis() -> u32 {
+    (esp_timer_get_time() / 1000) as u32
+}
+#[unsafe(no_mangle)]
+extern "C" fn board_millis() -> u32 {
+    millis()
+}
+#[unsafe(no_mangle)]
+extern "C" fn delay(ms: u32) {
+    CurrentThreadHandle::get().delay(Duration::from_millis(ms as u64));
+}
+#[unsafe(no_mangle)]
+extern "C" fn board_delay(ms: u32) {
+    delay(ms)
+}
+#[unsafe(export_name = "yield")]
+extern "C" fn yield_task() {
+    esp_radio_rtos_driver::yield_task()
+}
+#[unsafe(no_mangle)]
+extern "C" fn board_is_render() -> bool {
+    CurrentThreadHandle::get().name() == Some("render")
+}
+static SERIAL_OPEN: AtomicBool = AtomicBool::new(false);
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn board_write(p: *const u8, len: usize) {
+    if len == 0 || !SERIAL_OPEN.load(Ordering::Acquire) {
+        return;
+    }
+    // SAFETY: the guest retains this readable span for the synchronous write.
+    let bytes = unsafe { core::slice::from_raw_parts(p, len) };
+    esp_println::Printer::write_bytes(bytes);
+}
+#[unsafe(no_mangle)]
+extern "C" fn board_random() -> u32 {
+    esp_hal::rng::Rng::new().random()
+}
+#[unsafe(no_mangle)]
+unsafe extern "C" fn board_fill_random(p: *mut u8, n: usize) {
+    for i in 0..n {
+        // SAFETY: caller provides n writable output bytes.
+        unsafe { p.wrapping_add(i).write(board_random() as u8) };
+    }
+}
+#[unsafe(no_mangle)]
+extern "C" fn board_restart() -> ! {
+    esp_hal::system::software_reset()
+}
+#[unsafe(naked)]
+#[unsafe(no_mangle)]
+extern "C" fn abort() -> ! {
+    core::arch::naked_asm!("mv a0, ra", "tail {report}", report = sym abort_at);
+}
+extern "C" fn abort_at(caller: usize) -> ! {
+    protection::remember(crust_drivers::restart::Record {
+        cause: crust_drivers::restart::Cause::Abort,
+        location: caller as u32,
+        line: 0,
+    });
+    esp_println::println!("Crust abort at {caller:08x}");
+    board_restart()
+}
+
+#[panic_handler]
+fn panic(info: &core::panic::PanicInfo<'_>) -> ! {
+    let (file, line) = info.location().map_or(("", 0), |at| (at.file(), at.line()));
+    protection::remember(crust_drivers::restart::Record::panic(file, line));
+    if let Some(location) = info.location() {
+        esp_println::println!("Crust panic at {}:{}", location.file(), location.line());
+    }
+    board_restart()
+}

@@ -1,0 +1,52 @@
+[workspace]
+members = ["board", "drivers", "crates/application"]
+exclude = ["shared", "vendor/sdmmc-async"]
+default-members = ["board", "drivers"]
+resolver = "2"
+
+# SdFat's directory timestamps differ from upstream's clock policy.
+[patch.crates-io]
+sdmmc-async = { path = "vendor/sdmmc-async" }
+
+[profile.release]
+opt-level = "s"
+lto = "fat"
+codegen-units = 8
+panic = "abort"
+debug = true
+
+[profile.release.package.miniz_oxide]
+opt-level = 3
+
+[profile.release.package.xp-gif]
+opt-level = 3
+
+[profile.release.package.xp-ui]
+opt-level = "z"
+
+[profile.release.package.xp-layout]
+opt-level = "z"
+
+[profile.release.package.crust-sys]
+opt-level = "z"
+
+[profile.release.package.crust-platform]
+opt-level = "z"
+
+[profile.release.package.crust-settings]
+opt-level = "z"
+
+[profile.release.package.crust-app]
+opt-level = "z"
+
+[profile.release.package.crust-application]
+opt-level = "z"
+
+[profile.release.package.xp-core]
+opt-level = "z"
+
+[profile.release.package.core]
+opt-level = 3
+
+[profile.release.package.alloc]
+opt-level = 3

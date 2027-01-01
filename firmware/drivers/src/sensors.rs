@@ -1,0 +1,200 @@
+//! X3 two-pass board detection and physical register formats.
+use embedded_hal_async::i2c::I2c;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Board {
+    X3,
+    X4,
+}
+
+pub fn identify(a: u8, b: u8) -> Option<Board> {
+    match (a, b) {
+        (2.., 2..) => Some(Board::X3),
+        (0, 0) => Some(Board::X4),
+        _ => None,
+    }
+}
+
+mod capacity;
+pub use capacity::Capacity;
+
+pub struct Sensors<I>(pub I);
+
+impl<I: I2c> Sensors<I> {
+    async fn read<const N: usize>(&mut self, chip: u8, register: u8) -> Option<[u8; N]> {
+        let mut bytes = [0; N];
+        self.0
+            .write_read(chip, &[register], &mut bytes)
+            .await
+            .ok()?;
+        Some(bytes)
+    }
+    pub async fn gauge(&mut self, reg: u8) -> Option<u16> {
+        Some(u16::from_le_bytes(self.read(0x55, reg).await?))
+    }
+    pub async fn probe(&mut self) -> u8 {
+        let gauge = matches!(self.gauge(0x2c).await, Some(0..=100))
+            && matches!(self.gauge(8).await, Some(2500..=5000));
+        let clock = self
+            .read::<1>(0x68, 0)
+            .await
+            .is_some_and(|[v]| bcd(v & 0x7f).is_some_and(|s| s < 60));
+        let tilt = self.imu_address().await.is_some();
+        u8::from(gauge) + u8::from(clock) + u8::from(tilt)
+    }
+    pub async fn imu_address(&mut self) -> Option<u8> {
+        for addr in [0x6b, 0x6a] {
+            if self.read(addr, 0).await == Some([5]) {
+                return Some(addr);
+            }
+        }
+        None
+    }
+    // QMI8658, CTRL1 auto-increment, CTRL2 ±2g and CTRL3 ±512 dps,
+    // both at 117 Hz. Put the oscillator back in standby on a partial init.
+    pub async fn begin_imu(&mut self) -> Option<u8> {
+        let addr = self.imu_address().await?;
+        for pair in [[8, 0], [2, 0x40], [3, 6], [4, 0x56], [8, 3]] {
+            if self.0.write(addr, &pair).await.is_err() {
+                self.sleep_imu(addr).await;
+                return None;
+            }
+        }
+        Some(addr)
+    }
+    pub async fn sleep_imu(&mut self, addr: u8) -> bool {
+        let disabled = self.0.write(addr, &[8, 0]).await.is_ok();
+        self.0.write(addr, &[2, 0x41]).await.is_ok() && disabled
+    }
+    pub async fn wake_imu(&mut self, addr: u8) -> bool {
+        self.0.write(addr, &[2, 0x40]).await.is_ok() && self.0.write(addr, &[8, 3]).await.is_ok()
+    }
+    pub async fn rotation(&mut self, addr: u8) -> Option<[f32; 2]> {
+        let [a, b, c, d, _, _] = self.read(addr, 0x3b).await?;
+        self.read::<6>(addr, 0x35).await?;
+        Some([[a, b], [c, d]].map(|v| f32::from(i16::from_le_bytes(v)) / 64.0))
+    }
+    pub async fn start_clock(&mut self) -> bool {
+        self.read::<1>(0x68, 15).await.is_some() && self.0.write(0x68, &[14, 4]).await.is_ok()
+    }
+    pub async fn calendar(&mut self) -> Option<Calendar> {
+        if self.read::<1>(0x68, 15).await?[0] & 128 != 0 {
+            return None;
+        }
+        Calendar::decode(self.read(0x68, 0).await?)
+    }
+}
+
+fn bcd(v: u8) -> Option<u8> {
+    (v & 15 <= 9 && v >> 4 <= 9).then(|| (v >> 4) * 10 + (v & 15))
+}
+
+#[derive(Clone, Copy, Default, Debug, Eq, PartialEq)]
+#[repr(C)]
+pub struct Calendar {
+    pub year: u16,
+    pub month: u8,
+    pub day: u8,
+    pub hour: u8,
+    pub minute: u8,
+    pub second: u8,
+}
+impl Calendar {
+    pub fn decode(bytes: [u8; 7]) -> Option<Self> {
+        let [ss, mm, hh, _, dd, mon, yy] = bytes;
+        let hour = if hh & 64 == 0 {
+            bcd(hh & 63)?
+        } else {
+            let h = bcd(hh & 31)?;
+            if !(1..=12).contains(&h) {
+                return None;
+            }
+            h % 12 + if hh & 32 != 0 { 12 } else { 0 }
+        };
+        let date = Self {
+            year: 2000 + u16::from(bcd(yy)?),
+            month: bcd(mon & 31)?,
+            day: bcd(dd & 63)?,
+            hour,
+            minute: bcd(mm & 127)?,
+            second: bcd(ss & 127)?,
+        };
+        ((1..=12).contains(&date.month)
+            && (1..=31).contains(&date.day)
+            && hour < 24
+            && date.minute < 60
+            && date.second < 60)
+            .then_some(date)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn qmi_second_address_and_partial_setup_failure() {
+        use embedded_hal_async::i2c::{ErrorKind, ErrorType, Operation};
+        struct Chip {
+            ctrl1: u8,
+            fail: bool,
+        }
+        impl ErrorType for Chip {
+            type Error = ErrorKind;
+        }
+        impl I2c for Chip {
+            async fn transaction(
+                &mut self,
+                address: u8,
+                transactions: &mut [Operation<'_>],
+            ) -> Result<(), Self::Error> {
+                if address != 0x6a {
+                    return Err(ErrorKind::Other);
+                }
+                match transactions {
+                    [Operation::Write([2, value])] => self.ctrl1 = *value,
+                    [Operation::Write([4, _])] if self.fail => return Err(ErrorKind::Other),
+                    [Operation::Write([_, _])] => (),
+                    [Operation::Write([0]), Operation::Read(buf)] => buf[0] = 5,
+                    [Operation::Write([0x3b]), Operation::Read(buf)] => {
+                        buf.copy_from_slice(&[64, 0, 128, 255, 0, 0])
+                    }
+                    [Operation::Write([0x35]), Operation::Read(buf)] => buf.fill(0),
+                    _ => return Err(ErrorKind::Other),
+                }
+                Ok(())
+            }
+        }
+        embassy_futures::block_on(async {
+            let mut sensor = Sensors(Chip {
+                ctrl1: 0,
+                fail: false,
+            });
+            assert_eq!(sensor.begin_imu().await, Some(0x6a));
+            assert_eq!(sensor.rotation(0x6a).await, Some([1., -2.]));
+            assert!(sensor.sleep_imu(0x6a).await);
+            assert_eq!(sensor.0.ctrl1, 0x41);
+            assert!(sensor.wake_imu(0x6a).await);
+            assert_eq!(sensor.0.ctrl1, 0x40);
+            sensor.0.fail = true;
+            assert!(sensor.begin_imu().await.is_none());
+            assert_eq!(sensor.0.ctrl1, 0x41);
+            assert!(sensor.rotation(0x6b).await.is_none());
+        });
+    }
+    #[test]
+    fn require_two_independent_passes() {
+        assert_eq!(identify(0, 0), Some(Board::X4));
+        assert_eq!(identify(2, 3), Some(Board::X3));
+        assert_eq!(identify(3, 1), None);
+        assert_eq!(identify(0, 1), None);
+    }
+    #[test]
+    fn reject_bad_bcd_and_convert_am_pm() {
+        let read = |hour| Calendar::decode([0x58, 0x12, hour, 5, 0x31, 0x12, 0x26]).map(|t| t.hour);
+        assert_eq!(read(0x52), Some(0));
+        assert_eq!(read(0x72), Some(12));
+        assert_eq!(read(0x23), Some(23));
+        assert_eq!(read(0x24), None);
+        assert_eq!(read(0x1a), None);
+    }
+}

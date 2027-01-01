@@ -1,0 +1,20 @@
+[package]
+name = "crust-drivers"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[features]
+card-check = ["dep:sha2"]
+
+[dependencies]
+sha2 = { version = "0.10.9", default-features = false, optional = true }
+embassy-sync = "0.8"
+embedded-hal = "1"
+embedded-storage = "0.3"
+embedded-hal-async = "1"
+sdmmc-async = { version = "=0.3.2", features = ["write"] }
+
+[dev-dependencies]
+sdmmc-async = { version = "=0.3.2", features = ["test-support", "write"] }
+embassy-futures = "0.1"

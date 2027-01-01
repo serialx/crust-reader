@@ -146,7 +146,7 @@ def crypto(work, archive, faulty):
         f'#[path="{src}/json_slice.rs"] mod json_slice;',
         f'#[path="{src}/web/json_output.rs"] mod json_output;',
         "use core::ffi::{c_char, c_void}; type Result<T> = core::result::Result<T, ()>;",
-        between(web, "#[repr(C)]\n#[derive(Clone, Copy)]\npub struct Span", "\nunsafe extern"),
+        between(web, "#[repr(C)]\n#[derive(Clone, Copy)]\npub struct Span", "\nstruct Text(Vec<u8>);"),
         between(web, "#[repr(u32)]\n#[derive(Clone, Copy)]\nenum Io", "    fn arg(&self"),
         between(web, "    fn send(&self, status:", "    #[inline"),
         "}",

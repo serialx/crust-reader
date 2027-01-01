@@ -4,6 +4,7 @@ import unittest
 
 import release_proof as proof
 import budgets
+import epub_book
 import popup_layer
 import replay_owners
 import splash_text
@@ -104,10 +105,14 @@ class ReleaseProof(unittest.TestCase):
             proof.popup_allocation(slot, functions, blocks)
 
     def test_debug_log_must_be_gone(self):
-        owner = proof.SESSION + "book_loading_log::receive"
-        calls = [dict(name="indirect", pc=pc) for pc in ("102", "106")]
-        functions = {owner: dict(frame=16, calls=calls)}
-        body = "100: lw a0,116(a0)\n102: jalr a0\n104: lw a0,120(a0)\n106: jalr a0\n"
+        owner = proof.SESSION + "book_loading_log"
+        href = "<xp_ffi::app::epub::book_owner::ReaderBook>::spine_href"
+        calls = [dict(name=proof.SESSION + "book"), dict(name="indirect", pc="102"),
+                 dict(name="indirect", pc="106"), dict(name=href), dict(name="indirect", pc="112"),
+                 dict(name="indirect", pc="116"), dict(name="core::option::unwrap_failed")]
+        functions = {owner: dict(frame=32, calls=calls)}
+        body = ("100: lw a0,116(a0)\n102: jalr a0\n104: lw a0,120(a0)\n106: jalr a0\n"
+                "110: lw a0,116(a0)\n112: jalr a0\n114: lw a0,120(a0)\n116: jalr a0\n")
         events = []
 
         def edge(caller, target):
@@ -124,7 +129,40 @@ class ReleaseProof(unittest.TestCase):
         with self.assertRaises(AssertionError):
             run(body + "108: jal 300 <logPrintf(char const*, ...)>\n")
         with self.assertRaises(AssertionError):
-            run(body.replace("120(a0)", "116(a0)"))
+            run(body.replace("114: lw a0,120", "114: lw a0,116"))
+        with self.assertRaises(AssertionError):
+            run(body.split("110:")[0])
+        calls[3]["name"] = "other"
+        with self.assertRaises(AssertionError):
+            run(body)
+
+    def test_loading_and_toc_use_profile_specific_edges(self):
+        book = "xp_ffi::app::epub::book_owner::"
+        owner = proof.SESSION + "book_loading_log"
+        debug = proof.SESSION + "book_format_log"
+        wrapper = proof.SESSION + "book_log_formatted"
+        toc = book + "queries::toc"
+        cache = f"<{book}BookCache>::toc"
+        logger = book + "log::formatted"
+        message = book + "log::message"
+
+        def verify(release, functions, edges):
+            routes = {"load": {"segments": [owner, book + "queries::spine", owner + "::receive", debug]},
+                      "toc": {"segments": ["label", toc, logger]}}
+            expected = set(edges)
+            epub_book.loans(routes, functions, lambda a, b: expected.remove((a, b)), gh_release=release)
+            self.assertFalse(expected)
+            return routes["load"]["segments"]
+
+        release = {toc + "_row": {"calls": [dict(name=cache)]}, logger: {}}
+        edges = [(owner, f"<{book}ReaderBook>::spine_href"), (toc + "_row", cache), (cache, logger)]
+        self.assertEqual(verify(True, release, edges), [owner, debug])
+        with self.assertRaises(AssertionError):
+            verify(True, {**release, wrapper: {}}, edges)
+        with self.assertRaises(AssertionError):
+            verify(True, {**release, toc + "_row": {"calls": [dict(name=logger)]}}, edges)
+        direct = [(owner, wrapper), (wrapper, debug), (toc + "_row", message), (message, logger)]
+        self.assertEqual(verify(False, {message: {}}, direct), [owner, wrapper, debug])
 
     def test_model_sites_require_each_direct_binding_including_tail_unlock(self):
         def edge(owner, name):

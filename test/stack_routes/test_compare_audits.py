@@ -15,9 +15,9 @@ SCRIPT = Path(__file__).with_name("compare_audits.py")
 
 
 class ReplaySites(unittest.TestCase):
-    def bounds(self, *rows, pairing=None, **options):
+    def bounds(self, *rows, pairing=None, prior=False, **options):
         data = dict(routes=rows, matched={}, tails=[dict(chain=["tail"], extra=0)])
-        result = owned_routes.Bounds()
+        result = owned_routes.Bounds(prior=prior)
         result.replays(data, "stack", {"loop": 8192}, set(), lambda chain, *_: chain,
                        pairing or self.pairing(rows, rows), **options)
         return result
@@ -26,6 +26,18 @@ class ReplaySites(unittest.TestCase):
     def row(prefix, *targets, total=512):
         return dict(task="loop", prefix=prefix, pc="42000000", total=total,
                     targets={name: dict(tail=0, total=total) for name in targets})
+
+    def test_prior_sync_dispatch_keeps_its_charge_and_exact_name(self):
+        target = "xp_manual_sync_replay"
+        key = "stack/named/loop/" + target + "/input-joined"
+        prefix = list(owned_routes.budgets.paths.MANUAL_SYNC[0][1])
+        pos = prefix.index("<xp_ffi::app::epub::manual_sync::ManualSync>::event") + 1
+        old = prefix[:pos] + ["xp_ui_koreader_sync"] + prefix[pos:]
+        row = self.row(old, target)
+        self.assertIn(key, self.bounds(self.row(prefix, target)).rows)
+        self.assertNotIn(key, self.bounds(row).rows)
+        self.assertEqual(self.bounds(row, prior=True).rows[key][2], [tuple(old + ["tail"])])
+        self.assertNotIn(key, self.bounds(self.row(old + ["extra"], target), prior=True).rows)
 
     def test_unstable_prefix_before_empty_prefix(self):
         extra = self.row(["inlined"], "release")

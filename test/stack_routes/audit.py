@@ -180,7 +180,7 @@ vector_drops = [
 ]
 
 
-proof["reader loans"] = epub_book.loans(spec["routes"], by_name, call_edge)
+proof["reader loans"] = epub_book.loans(spec["routes"], by_name, call_edge, gh_release=options.gh_release)
 
 
 # LLVM function merging keeps one name for identical drop glue. The TOC
@@ -647,7 +647,7 @@ for original, checked, patch in (
         epilogue[-1] = proof["list epilogue"]["link"]["callee"]["name"]
         if proof["teardown"]:
             expected["routes"][route]["segments"].remove(dtor)
-        assert epub_book.loans(expected["routes"], by_name, call_edge) == proof["reader loans"]
+        assert epub_book.loans(expected["routes"], by_name, call_edge, gh_release=options.gh_release) == proof["reader loans"]
         original_routes = json.loads(source.read_text())["routes"]
         for label, row in expected["routes"].items():
             chain = row["segments"]

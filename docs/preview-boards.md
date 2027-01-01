@@ -17,6 +17,8 @@ The clock check uses a board that already has a valid time.
 
 ## Seeed Sticky
 
+built and compared on the Mac, never run
+
 Profile `sticky`. Built-in keys and touch share navigation.
 
 1. Start on battery. Home appears with the same language and theme.
@@ -31,6 +33,8 @@ Profile `sticky`. Built-in keys and touch share navigation.
 10. Wake with the same key. The last page opens and the card is readable.
 
 ## Waveshare ESP32-S3-ePaper-3.97
+
+built and compared on the Mac, never run
 
 Profile `ws397`. Use the GPIO0 key for Back and wake.
 
@@ -47,6 +51,8 @@ Profile `ws397`. Use the GPIO0 key for Back and wake.
 
 ## Xteink X4 Pro
 
+built and compared on the Mac, never run
+
 Profile `x4pro`. Record the detected controller and panel revision.
 
 1. Boot on battery. Home appears in the saved orientation.
@@ -61,6 +67,8 @@ Profile `x4pro`. Record the detected controller and panel revision.
 10. Unplug, sleep and wake with Power. The last page returns with touch and light settings intact.
 
 ## Xteink X4 Classic
+
+built and compared on the Mac, never run
 
 Profile `x4c`. Keep any saved panel choice for both runs.
 
@@ -77,6 +85,8 @@ Profile `x4c`. Keep any saved panel choice for both runs.
 
 ## MetalIO EInk4
 
+built and compared on the Mac, never run
+
 Profile `metalio_eink4`. Check the side keys and haptic response separately.
 
 1. Start on battery. Home and the saved settings appear.
@@ -91,6 +101,8 @@ Profile `metalio_eink4`. Check the side keys and haptic response separately.
 10. Request shutdown and restart with Power. The display retains the sleep picture, the motor stays off and the last page returns.
 
 ## M5Stack Paper Mono
+
+built and compared on the Mac, never run
 
 Profile `papermono`. The power button belongs to the M5PM1.
 
@@ -107,6 +119,8 @@ Profile `papermono`. The power button belongs to the M5PM1.
 
 ## EEGO Reader A4
 
+built and compared on the Mac, never run
+
 Profile `eego_a4`. Check the light only on a model fitted with one.
 
 1. Start with Power. The latch keeps the reader on after release.
@@ -122,6 +136,8 @@ Profile `eego_a4`. Check the light only on a model fitted with one.
 
 ## Onyx Picco or BOOX Tiles
 
+built and compared on the Mac, never run
+
 Profile `picco`. Use the installed application slot and keep factory recovery intact.
 
 1. Start on battery. The same panel variant draws Home with the expected orientation.
@@ -136,6 +152,8 @@ Profile `picco`. Use the installed application slot and keep factory recovery in
 10. Sleep on battery and wake with Power. The saved page returns without entering recovery.
 
 ## OnePage Reader
+
+built and compared on the Mac, never run
 
 Profile `onepage`. The panel reset and card power share a pin.
 

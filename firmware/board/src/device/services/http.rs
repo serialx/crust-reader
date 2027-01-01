@@ -115,18 +115,23 @@ impl Client {
         if user.is_empty() {
             return Ok(());
         }
-        let mut text = Buffer::default();
-        text.append(user)?;
-        text.append(b":")?;
-        text.append(pass)?;
-        let mut encoded = Vec::new();
-        let size = text.bytes().len().div_ceil(3) * 4 + 6;
-        encoded.try_reserve_exact(size).map_err(|_| Error::Memory)?;
-        encoded.extend_from_slice(b"Basic ");
-        encoded.resize(size, 0);
-        base64::encode_config_slice(text.bytes(), base64::STANDARD, &mut encoded[6..]);
-        self.request.headers.field(b"Authorization", &encoded)
+        self.request
+            .headers
+            .field(b"Authorization", &basic(user, pass)?)
     }
+}
+pub(super) fn basic(user: &[u8], pass: &[u8]) -> Result<Vec<u8>> {
+    let mut text = Buffer::default();
+    text.append(user)?;
+    text.append(b":")?;
+    text.append(pass)?;
+    let mut encoded = Vec::new();
+    let size = text.bytes().len().div_ceil(3) * 4 + 6;
+    encoded.try_reserve_exact(size).map_err(|_| Error::Memory)?;
+    encoded.extend_from_slice(b"Basic ");
+    encoded.resize(size, 0);
+    base64::encode_config_slice(text.bytes(), base64::STANDARD, &mut encoded[6..]);
+    Ok(encoded)
 }
 
 pub(super) fn allocate<T>(value: T) -> *mut T {

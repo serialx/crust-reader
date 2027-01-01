@@ -162,7 +162,7 @@ extern "C" fn heap_caps_get_total_size(caps: u32) -> usize {
 }
 
 #[unsafe(no_mangle)]
-extern "C" fn heap_caps_get_largest_free_block(caps: u32) -> usize {
+pub(super) extern "C" fn heap_caps_get_largest_free_block(caps: u32) -> usize {
     if caps & SPIRAM != 0 {
         return 0;
     }

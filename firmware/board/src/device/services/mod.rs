@@ -59,4 +59,5 @@ macro_rules! unavailable {
 mod client;
 mod http;
 pub(super) mod server;
+mod sync_client;
 pub(super) mod updates;

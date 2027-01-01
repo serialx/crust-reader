@@ -614,6 +614,7 @@ fn move_uses_raw_source_and_reloads_only_after_invalidation() {
         (&format!("{}책", "a".repeat(491)), false, false),
     ] {
         let (card, mut visit) = book();
+        card.tree.borrow_mut().insert("/책/1.epub".into());
         let target = format!("/책/{stem}.epub");
         let operation = format!("move {SOURCE} {target}");
         if collision {
@@ -636,9 +637,12 @@ fn move_uses_raw_source_and_reloads_only_after_invalidation() {
         assert_eq!(card.tree.borrow().contains(SOURCE), collision || fail);
         if collision || fail {
             assert!(reload.is_none());
+            assert_eq!(visit.model.state.list.selected, 0);
             continue;
         }
+        assert!(card.tree.borrow().contains(&target));
         visit.apply(&card, reload.unwrap());
+        assert_eq!(visit.model.state.list.selected, 2);
         assert_eq!(visit.selected().unwrap(), format!("{stem}.epub").as_bytes());
         assert_eq!(card.take()[0], "open /책");
     }
@@ -665,6 +669,7 @@ fn partial_delete_stops_at_first_fatal_failure() {
         (None, 7, false, false, true),
     ] {
         let (card, mut visit) = book();
+        card.tree.borrow_mut().remove("/책/0.epub");
         card.tree.borrow_mut().insert(cache.clone());
         if let Some(i) = failure {
             card.fail(&trace[i]);
@@ -678,7 +683,9 @@ fn partial_delete_stops_at_first_fatal_failure() {
         if let Some(result) = result {
             visit.apply(&card, result);
             assert_eq!(visit.model.state.list.selected, 0);
+            assert_eq!(visit.rows.len(), 0);
         } else {
+            assert_eq!(visit.rows.len(), 2);
             assert_eq!(visit.model.state.list.selected, 1);
         }
     }
@@ -805,7 +812,11 @@ fn nested_delete_closes_children_before_mutation_and_removes_parents_last() {
             calls.push("rmdir /책/");
         }
         assert_eq!(card.take(), calls);
-        assert_eq!(card.tree.borrow().len(), if reject { 3 } else { 1 });
+        let mut paths = vec!["/"];
+        if reject {
+            paths.extend(["/책/", "/책/sub/"]);
+        }
+        assert_eq!(card.tree.borrow().iter().collect::<Vec<_>>(), paths);
     }
 }
 
@@ -1568,4 +1579,159 @@ fn composed_entry_keeps_the_original_bytes_for_rename() {
     );
     visit.apply(&card, reload);
     assert_eq!(visit.selected(), Some(&b"summer.txt"[..]));
+}
+
+#[test]
+fn popup_activation() {
+    let empty = Card::new(&[]);
+    let mut visit = enter(&empty, Launch::Books(b""));
+    assert!(visit.show_using(|_, _| panic!()).is_none());
+    let picker = enter(&empty, Launch::PickFirmware);
+    assert_eq!(picker.activate().kind, 0);
+    empty.tree.borrow_mut().insert("/a.bin".into());
+    let mut picker = enter(&empty, Launch::PickFirmware);
+    assert_eq!(picker.activate().kind, file::PICK);
+    picker.model.state.list.selected = -1;
+    assert_eq!(picker.activate().kind, 0);
+
+    let card = Card::new(&["/A/", "/B/", "/second.epub"]);
+    for (index, title, kind, count) in [
+        (1, "B", file::DIRECTORY, 2),
+        (2, "second.epub", file::OPEN, 3),
+    ] {
+        for (touch, reveal, hold_row) in [
+            (false, false, false),
+            (true, false, false),
+            (true, true, false),
+            (true, false, true),
+        ] {
+            let mut v = enter(&card, Launch::Books(b""));
+            v.render(layout(), &mut Fonts::default(), |_, _, _| Some(7))
+                .unwrap();
+            let rect = v.model.hits().unwrap().row(index as usize).unwrap().rect;
+            v.model.state.list.selected = if hold_row { 0 } else { index };
+            v.model.state.list.top = 1;
+            if reveal {
+                v.model.state.revealed = index;
+            }
+            let update = v.update(
+                Input::default(),
+                touch,
+                !hold_row,
+                hold_row,
+                (rect.x, rect.y),
+            );
+            assert_eq!(update.effect.kind, file::OPTIONS);
+            let mut popup = Options::default();
+            assert!(matches!(
+                v.dispatch(&card, &mut popup, update.effect),
+                Some(Route::Refresh)
+            ));
+            assert_eq!(popup.headline, title.as_bytes());
+            assert_eq!(popup.actions.len(), count);
+            let effect = v.activate();
+            assert_eq!((effect.kind, effect.value), (kind, index));
+            assert_eq!(
+                (v.model.state.list.selected, v.model.state.list.top),
+                (index, 1)
+            );
+            let route = v.choose(&card, Action::Open).unwrap();
+            if kind == file::DIRECTORY {
+                assert!(matches!(route, Route::Refresh));
+                assert_eq!(v.path(), b"/B");
+            } else {
+                assert!(matches!(route, Route::Read(path) if path.bytes()==b"/second.epub"));
+            }
+        }
+    }
+}
+
+#[test]
+fn rejected_input_matrix() {
+    let card = Card::new(&["/A/", "/A/a.epub", "/A/a.bin"]);
+    for first in [false, true] {
+        for build in [false, true] {
+            for picker in [false, true] {
+                for root in [false, true] {
+                    for held_ms in [0, 1001] {
+                        let mut v = enter(
+                            &card,
+                            if picker {
+                                Launch::PickFirmware
+                            } else {
+                                Launch::Books(b"")
+                            },
+                        );
+                        let confirm = Input {
+                            released: model::CONFIRM,
+                            ..Input::default()
+                        };
+                        assert_eq!(
+                            v.update(confirm, false, false, false, (0, 0)).effect.kind,
+                            file::DIRECTORY
+                        );
+                        if !root {
+                            release(&mut v, &card, model::CONFIRM);
+                        }
+                        let mut fonts = Fonts::default();
+                        if first {
+                            v.render(layout(), &mut fonts, |_, _, _| Some(1)).unwrap();
+                        }
+                        let mut bad = layout();
+                        if build {
+                            bad.theme.screen.w = 0;
+                        }
+                        assert!(v
+                            .render(bad, &mut fonts, |_, _, _| {
+                                assert!(!build);
+                                None
+                            })
+                            .is_err());
+                        card.take();
+                        for button in [model::CONFIRM, model::NAV_NEXT, model::POWER] {
+                            for i in [
+                                Input {
+                                    pressed: button,
+                                    held: button,
+                                    held_ms: 1001,
+                                    ..Input::default()
+                                },
+                                Input {
+                                    released: button,
+                                    ..Input::default()
+                                },
+                            ] {
+                                assert_eq!(v.update(i, false, false, false, (0, 0)).effect.kind, 0);
+                            }
+                        }
+                        for touch_flags in [
+                            model::TOUCH_PRESSED | model::TOUCH_HELD,
+                            model::TOUCH_RELEASED,
+                        ] {
+                            let i = Input {
+                                touch_flags,
+                                ..Input::default()
+                            };
+                            assert_eq!(v.update(i, true, false, false, (0, 0)).effect.kind, 0);
+                        }
+                        assert_eq!(v.model.state.list.selected, 0);
+                        let back = Input {
+                            released: model::BACK,
+                            held_ms,
+                            ..Input::default()
+                        };
+                        let expected = v.model.state.update_bound(back, v.facts()).effect;
+                        let got = v.update(back, false, false, false, (0, 0)).effect;
+                        assert_eq!((got.kind, got.value), (expected.kind, expected.value));
+                        assert!(card.take().is_empty());
+                        v.render(layout(), &mut fonts, |_, _, _| Some(2)).unwrap();
+                        assert_ne!(
+                            v.update(confirm, false, false, false, (0, 0)).effect.kind,
+                            0
+                        );
+                    }
+                }
+            }
+        }
+    }
 }

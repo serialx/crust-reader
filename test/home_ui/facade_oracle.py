@@ -71,6 +71,22 @@ class FacadeRoutes(unittest.TestCase):
                                "  groupCount = 0; std::string(2000, 'x').swap(frame.headerSearchTitle);"),
                 reject=True)
 
+    def test_files_dispatch(self):
+        device = (SOURCE / 'rust/crates/xp-ffi/src/app/files/device.rs').read_text()
+        popup = method(method(device, 'fn input(&self,'), 'Err(input_response) =>')
+        source = (HERE / 'files_dispatch.rs').read_text().replace(
+            '// POPUP', popup.split('=>', 1)[1]).replace(
+            '// RETURNED', method(device, 'fn returned(&self,'))
+        with tempfile.TemporaryDirectory() as directory:
+            probe = Path(directory) / 'dispatch'
+            for before, after in [(None, None), ('chosen.replace(-1)', 'chosen.get()'),
+                                  ('drop(guard);', 'let _ = &guard;')]:
+                code = source if before is None else source.replace(before, after)
+                subprocess.run(['rustc', '--edition=2021', '-', '-o', probe],
+                               input=code, text=True, check=True)
+                result = subprocess.run([probe], capture_output=True, text=True)
+                self.assertEqual(result.returncode, 0 if before is None else 101, result.stderr)
+
     def test_popup_open(self):
         source = (HERE / 'facade_file.cpp').read_text()
         popup = (ROOT / 'src/components/OptionPopup.h').read_text()

@@ -91,13 +91,21 @@ def translate(path, source):
                   '#include "Sleep.h"\n' +
                   section(source, "namespace {\nvoid mappedSnapshot", "uint8_t serviceConsole") +
                   '#include "Console.h"\n' +
+                  section(source, "uint8_t serviceConsole", "const XpAppRuntime& appRuntime()") +
                   section(source, "const XpAppRuntime& appRuntime()", "      .ble_restart =") +
                   '      .ble_restart = board_ble_restart, .sleep_enter = board_sleep,\n' +
                   section(source, "      .diagnostic =", "void setup()") +
                   '#include "Application.h"\n')
         source = source.replace('if (!(Serial || FREEINK_LOG_TRANSPORT == FREEINK_LOG_TRANSPORT_ROM_PRINTF)) return;', '')
+        source = source.replace(section(source, "    if (logSerial.available() <= 0)", "#endif"),
+                                "    if (!board_screenshot_requested()) return 0;\n")
         source = source.replace('BatteryMonitor::loadDesignCapacity()', 'board_capacity()')
         source = source.replace('#include <XteinkDetect.h>', '').replace('#include "platform/UsbSerialJtagHandoff.h"', '')
+    elif path.name == "SerialControl.cpp":
+        source = '#include "Console.h"\n' + source
+        source = source.replace("RTC_NOINIT_ATTR uint32_t sleepGuard;", "uint32_t sleepGuard;")
+        source = source.replace("controlRequested.load()", "board_requested()")
+        source = source.replace("controlCompleted.load()", "board_completed()")
     elif path.name == "BookmarkSync.cpp":
         source = source.replace("#include <mbedtls/sha256.h>", "").replace(
             "mbedtls_sha256(xpath.data, xpath.len, digest, 0) != 0", "!board_sha256(xpath.data, xpath.len, digest)")
@@ -148,7 +156,7 @@ def translate(path, source):
         source = source.replace("#include <EInkDisplay.h>", '#include "Panel.h"').replace("EInkDisplay", "Panel")
     elif path.name == "HalStorage.h":
         source = source.replace("  SemaphoreHandle_t storageMutex = nullptr;", "")
-    source = PLATFORM.sub("", source)
+    source = PLATFORM.sub("", source).replace("logSerial.", "console.").replace(", logSerial,", ", console,").replace("(logSerial,", "(console,")
     source = re.sub(r'\bdelay\(', 'board_delay(', source)
     source = re.sub(r'\brandom\(', 'board_random_below(', source)
     source = re.sub(r'\bARDUINO\b', 'CRUST_DEVICE', source)

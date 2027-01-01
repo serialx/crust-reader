@@ -9,12 +9,15 @@ import argparse
 import csv
 from dataclasses import dataclass
 import hashlib
+import io
 import json
 from pathlib import Path
 import re
 import struct
 import subprocess
 
+from elftools.elf.constants import SH_FLAGS
+from elftools.elf.elffile import ELFFile
 from profiles import BOARDS
 
 SLOT = Path.home() / "pio-slots/slot-hybrid"
@@ -121,6 +124,47 @@ def check(profile, image):
     return segments
 
 
+def payload(image, segments, address, expected):
+    # esptool may split a RAM section at a flash alignment boundary.
+    # Walk the loaded ranges so a missing zero byte also fails.
+    pos = address
+    for segment in sorted(segments, key=lambda s: s.address):
+        end = min(address + len(expected), segment.address + segment.size)
+        if pos >= end or segment.address > pos:
+            continue
+        start = segment.offset + pos - segment.address
+        require(image[start:start + end - pos] == expected[pos - address:end - address],
+                f"ELF payload differs at section {address:#x}")
+        pos = end
+    require(pos == address + len(expected), f"unloaded ELF bytes in section {address:#x}")
+
+
+def loaded_sections(profile, image, segments, elf):
+    file = ELFFile(io.BytesIO(elf))
+    require(file.elfclass == 32 and file.little_endian, "expected little-endian ELF32")
+    machine = "EM_RISCV" if BOARDS[profile].chip == "esp32c61" else "EM_XTENSA"
+    require(file["e_machine"] == machine, "ELF target")
+    require(file["e_entry"] == struct.unpack_from("<I", image, 4)[0], "ELF entry")
+    count = 0
+    descriptor = False
+    for section in file.iter_sections():
+        if section["sh_type"] == "SHT_NOBITS" or not section["sh_flags"] & SH_FLAGS.SHF_ALLOC:
+            continue
+        if not section["sh_size"]:
+            continue
+        data = section.data()
+        if section.name == ".flash.appdesc":
+            require(len(data) == 256 and section["sh_addr"] == segments[0].address,
+                    "misplaced ELF application descriptor")
+            # build.py supplies --elf-sha256-offset 0xb0, relative to the BIN.
+            data = data[:144] + hashlib.sha256(elf).digest() + data[176:]
+            descriptor = True
+        payload(image, segments, section["sh_addr"], data)
+        count += 1
+    require(descriptor, "missing ELF application descriptor")
+    return count
+
+
 def installed(profile, table):
     # flash/src/c3.rs:41-95. A default install can run from either slot.
     # Picco keeps the vendor recovery partition and only one application.
@@ -201,7 +245,7 @@ def compare(profile, ref, candidate, elf):
             "ceiling": BOARDS[profile].ceiling, "published_segments": len(before),
             "candidate_segments": len(after),
             "published_header": ref[:24].hex(), "candidate_header": candidate[:24].hex(),
-            "sha256": hashlib.sha256(candidate).hexdigest()}
+            "sha256": hashlib.sha256(candidate).hexdigest()}, after
 
 
 def describe(chip, path):
@@ -228,7 +272,10 @@ def main():
             image = args.built / f"{name}.bin"
         for label, path in [("published", ref), ("candidate", image)]:
             (args.out / f"{name}-{label}.txt").write_text(describe(board.chip, path))
-        summary = compare(name, ref.read_bytes(), image.read_bytes(), image.with_suffix(".elf").read_bytes())
+        candidate = image.read_bytes()
+        elf = image.with_suffix(".elf").read_bytes()
+        summary, segments = compare(name, ref.read_bytes(), candidate, elf)
+        summary["loaded_sections"] = loaded_sections(name, candidate, segments, elf)
         print(json.dumps(summary))
 
 

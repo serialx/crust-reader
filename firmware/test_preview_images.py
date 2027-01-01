@@ -3,7 +3,7 @@ import hashlib
 import struct
 import unittest
 
-from check_images import ROOT, Segment, check, compare, installed, mappings, product_settings
+from check_images import ROOT, Segment, check, compare, installed, mappings, payload, product_settings
 
 
 def image():
@@ -26,6 +26,17 @@ def image():
 
 
 class Images(unittest.TestCase):
+    def test_split_ram_section_requires_every_byte_even_when_zero(self):
+        address = 0x3fc88000
+        first = Segment(4, address, 4)
+        second = Segment(12, address + 4, 4)
+        data = b"....DATA....\x00END"
+        payload(data, [second, first], address + 2, b"TA\x00END")
+        with self.assertRaisesRegex(ValueError, "payload differs"):
+            payload(data, [first, second], address, b"DATA\x00BAD")
+        with self.assertRaisesRegex(ValueError, "unloaded"):
+            payload(data, [first, Segment(13, address + 5, 3)], address, b"DATA\x00END")
+
     def test_xtensa_reservations_are_not_loadable(self):
         desc = Segment(32, 0x3C000020, 256)
         code = Segment(0x10020, 0x42010020, 256)

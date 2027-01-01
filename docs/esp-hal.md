@@ -116,11 +116,18 @@ share SPI2. A4 uses SPI3 for the card. The other boards use SDMMC slot 1,
 with one data wire on X4 Pro, X4 Classic and MetalIO, and four on WS397,
 Paper Mono and Picco. [The sector adapter](../firmware/drivers/src/native_sd.rs)
 stages 512 bytes in aligned internal memory for the same filesystem as X3.
+The [FAT16 adapter](../firmware/drivers/src/card/fat16.rs) presents a
+fixed root directory to that filesystem. It leaves the boot sector and
+cluster numbers on the card intact. FAT32 and exFAT pass through. USB
+gets the physical sectors after the filesystem closes the volume.
 
 [The allocator](../firmware/board/src/device/heap.rs) adds the detected
 external RAM to the heap, nominally 8 MiB octal on S3 and 2 MiB quad on
-C61. Explicit internal and DMA allocations stay in internal RAM. Large
-general allocations prefer external RAM. The frame survives a split
+C61. After startup the HAL makes 64 KiB of bootloader RAM available to
+the internal heap on both chips. Explicit internal and DMA allocations
+stay in internal RAM. General allocations over 16 KiB and requests that
+would leave under 64 KiB of internal heap prefer external RAM.
+The frame survives a split
 refresh. The [display guest](../firmware/guest/Buffered.inc) selects
 the existing Rust controller and its product waveform data. Calibrated
 panels read and save voltage history through [FLASH](../flash/src/settings.rs).
@@ -143,7 +150,7 @@ fresh output folder.
 ```sh
 python3.13 firmware/check_boards.py
 python3.13 firmware/check_panels.py "$HOST"
-python3.13 firmware/check_images.py --published "$PUBLISHED" --out "$RESULTS"
+PYTHONPATH="$HOME/pio-slots/crust-offline-kit/pylib" python3.13 firmware/check_images.py --published "$PUBLISHED" --out "$RESULTS"
 (cd flash && FLASH_PREVIEW_DIR="$PWD/../firmware/target" CARGO_HOME="$HOME/pio-slots/slot-embassy/cargo" rustup run 1.101.0 cargo test --release --locked --offline preview_images -- --ignored)
 (cd firmware && CARGO_HOME="$HOME/pio-slots/slot-embassy/cargo" rustup run 1.101.0 cargo test --locked --offline -p crust-drivers --features sdmmc,drive,card-check)
 ```
@@ -155,7 +162,9 @@ begin, full refresh, fast refresh and sleep for each selected controller.
 Probe bytes have [a separate test](../firmware/drivers/tests/panel_id.rs).
 [The image check](../firmware/check_images.py) reads both files with
 esptool and verifies the header, application identity, page mappings,
-load addresses, entry point, size and integrity fields.
+load addresses, entry point, size and integrity fields. It checks every
+initialized ELF section that the loader or the flash mappings must supply,
+including sections split across image segments.
 [The installer test](../flash/src/update/tests.rs) checks board and chip
 identity and writes the inactive application slot in a flash model. On
 Picco, which keeps a factory recovery slot, it only validates the image.

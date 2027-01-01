@@ -348,7 +348,6 @@ pub mod hits;
 
 pub mod file_view;
 
-#[cfg(feature = "legacy-library-oracles")]
 pub mod list_ffi;
 
 pub mod tabs;

@@ -12,8 +12,8 @@ CONFIG = dict(
         SAFE: ("rust/crates/xp-ui/src/home/file.rs", "rust/crates/xp-ui/src/home/file_view.rs",
                "rust/crates/crust-app/src/files", "rust/crates/crust-files/src/"),
     },
-    callers={"Files", "Viewer", "Library", "Home", "recorded lists", "reader"},
-    kernel_count=15,
+    callers={"Files", "Viewer", "Library", "Home", "recorded lists", "reader", "Home tests"},
+    kernel_count=16,
     ceilings={
         SESSION: (68, 0, 1, 21, 24, 173, 40),
         "broad": (68, 0, 1, 21, 24, 173, 40),

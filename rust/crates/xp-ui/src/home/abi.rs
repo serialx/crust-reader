@@ -2,6 +2,7 @@
 //! Private wire layout, checked on both supported firmware targets and hosts.
 use super::*;
 use core::mem::{align_of, offset_of, size_of};
+const P: usize = size_of::<*const ()>();
 const _: () = {
     assert!(size_of::<rows::Row>() == 24 && align_of::<rows::Row>() == 4);
     assert!(offset_of!(rows::Row, label) == 0);
@@ -11,10 +12,6 @@ const _: () = {
     assert!(offset_of!(rows::Row, heading) == 16);
     assert!(offset_of!(rows::Row, icon_size) == 20);
     assert!(offset_of!(rows::Row, reserved) == 22);
-};
-#[cfg(feature = "legacy-library-oracles")]
-const _: () = {
-    const P: usize = size_of::<*const ()>();
     assert!(size_of::<list_ffi::Rows>() == P * 9 && align_of::<list_ffi::Rows>() == P);
     assert!(offset_of!(list_ffi::Rows, context) == 0);
     assert!(offset_of!(list_ffi::Rows, window) == P);
@@ -25,8 +22,6 @@ const _: () = {
     assert!(offset_of!(list_ffi::Rows, path) == P * 6);
     assert!(offset_of!(list_ffi::Rows, path_len) == P * 7);
     assert!(offset_of!(list_ffi::Rows, position) == P * 8);
-};
-const _: () = {
     assert!(size_of::<hits::Layout>() == 228 && align_of::<hits::Layout>() == 4);
     assert!(offset_of!(hits::Layout, first) == 0);
     assert!(offset_of!(hits::Layout, first_index) == 8);

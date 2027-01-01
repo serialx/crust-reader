@@ -1340,18 +1340,6 @@
       "xp_ffi::app::epub::book_owner::css::files::call"
     ]
   },
-  "xp_core::book::document::container": {
-    "source": "rust/crates/xp-core/src/book/document.rs:16",
-    "targets": [
-      "xp_ffi::app::epub::book_owner::package::document::call"
-    ]
-  },
-  "xp_core::book::document::opf": {
-    "source": "rust/crates/xp-core/src/book/document.rs:16",
-    "targets": [
-      "xp_ffi::app::epub::book_owner::package::document::call"
-    ]
-  },
   "xp_core::book::load": {
     "source": "rust/crates/xp-core/src/book/mod.rs:98",
     "targets": [

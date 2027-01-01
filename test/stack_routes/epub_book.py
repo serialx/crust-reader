@@ -59,6 +59,20 @@ def rebind(routes, functions, leaves, attestations, blocks):
             assert target == f"<{book}writer::Writer>::build", (label, target)
         chain[i:end] = via
 
+    # The package passes can inline into run. Pin both the trait call and
+    # the fallible operation it wraps. linked.routes checks every direct edge.
+    document = book + "package::document::Context"
+    service = f"<{document} as xp_core::book::document::Services>::call"
+    for route in routes.values():
+        chain = route["segments"]
+        for i in reversed(range(len(chain))):
+            if chain[i] != book + "package::document::call":
+                continue
+            assert chain[i - 2] == f"<{document}>::run"
+            policy = chain[i - 1]
+            assert policy in ("xp_core::book::document::opf", "xp_core::book::document::container")
+            chain[i - 1:i + 1] = [name for name in (policy, service) if name in functions] + [f"<{document}>::call"]
+
     # The linked session drops the boxed book before reaching BookCache.
     chain = routes["session-teardown-cache-close"]["segments"]
     cache = f"core::ptr::drop_glue::<{book}BookCache>"

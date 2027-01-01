@@ -798,10 +798,6 @@ if items_stream not in by_name:
             else:
                 chain.pop(i - 1)
                 i -= 1
-        context = "<xp_ffi::app::epub::book_owner::package::document::Context>::call"
-        if chain[i - 1].endswith("package::document::call") and context in by_name:
-            chain.insert(i, context)
-            i += 1
         chain[i] = reserved_stream
         last = i + 1
         archive = "<xp_ffi::app::epub::book_owner::zip::Archive>::stream_reserved"

@@ -9,7 +9,7 @@ Keep that build on its own Rust toolchain through the switch.
 On the development Mac, run these from the repository root. The build uses
 Rust 1.101.0, its rust-src component and C3 target, the shared Embassy Cargo
 cache, the offline kit and the hybrid slot's RISC-V GCC and esptool. It
-builds with the lock file offline. Each image directory contains the
+builds with the lock file offline. Each C3 image directory contains the
 application, ELF, map and copies of the installed bootloader and partitions
 for the emulator.
 
@@ -63,6 +63,86 @@ control build for automated walks. Keep network settings out of logs.
 Restore the reference image and card in the same session, including on
 failure. A normal run must reach Home and accept a page turn without a
 reset, crash page, memory error or sleep.
+
+## Preview boards
+
+Use the profile printed on the [owner checklist](preview-boards.md).
+Each command writes only the application, ELF and map in
+`firmware/target/<profile>/`. An installed reader keeps its bootloader,
+partitions and NVS. Picco keeps the recovery image in its factory slot.
+A profile is part of the update identity. Two S3 boards can have the
+same chip ID and different electrical connections.
+
+```sh
+python3.13 firmware/build.py sticky
+python3.13 firmware/build.py ws397
+python3.13 firmware/build.py x4pro
+python3.13 firmware/build.py x4c
+python3.13 firmware/build.py metalio_eink4
+python3.13 firmware/build.py papermono
+python3.13 firmware/build.py eego_a4
+python3.13 firmware/build.py picco
+python3.13 firmware/build.py onepage
+```
+
+[The build](../firmware/build.py) selects one chip feature. The eight
+ESP32-S3 profiles use `esp-1.100`, `xtensa-esp32s3-none-elf` and Xtensa
+GCC 14.2 for the guest. OnePage uses Rust 1.101.0 and
+`riscv32imac-unknown-none-elf` for the ESP32-C61. The S3 linker keeps
+Xtensa literal pools near their instructions and retains GCC constructors.
+The C61 maps flash code and read-only data in one address range. Its
+[linker rule](../firmware/board/c61.x) starts code on a separate MMU page.
+
+[The board](../firmware/board/src/device/hardware/preview.rs) takes the
+GPIO and peripheral tokens once. [Profile data](../firmware/wiring.json)
+selects the pins at compile time. The scanner and the application share one
+lock on the input peripherals. A command to the storage task borrows the
+card or panel until the reply. On Sticky and OnePage the card and display
+share SPI2. A4 uses SPI3 for the card. The other boards use SDMMC slot 1,
+with one data wire on X4 Pro, X4 Classic and MetalIO, and four on WS397,
+Paper Mono and Picco. [The sector adapter](../firmware/drivers/src/native_sd.rs)
+stages 512 bytes in aligned internal memory for the same filesystem as X3.
+
+[The allocator](../firmware/board/src/device/heap.rs) adds the detected
+external RAM to the heap, nominally 8 MiB octal on S3 and 2 MiB quad on
+C61. Explicit internal and DMA allocations stay in internal RAM. Large
+general allocations prefer external RAM. The frame survives a split
+refresh. The [display guest](../firmware/guest/Buffered.inc) selects
+the existing Rust controller and its product waveform data. Calibrated
+panels read and save voltage history through [FLASH](../flash/src/settings.rs).
+
+Sticky and OnePage use USB Serial/JTAG only. On the seven other boards,
+[the USB task](../firmware/board/src/device/hardware/preview/usb.rs)
+takes the card after unmount, stops the console and takes its pins.
+Embassy USB runs the mass-storage class on the S3 full-speed OTG
+peripheral. On disconnect the task waits for the current sector operation
+and releases OTG before restoring the Serial/JTAG PHY. The application
+restarts before returning the card to Files.
+
+### Comparing a preview build
+
+Run the following from the repository root. Use the configured host test
+build tree for `HOST`, after building its `display_trace` tests. Set
+`PUBLISHED` to the folder of published crust.11 binaries and `RESULTS` to a
+fresh output folder.
+
+```sh
+python3.13 firmware/check_boards.py
+python3.13 firmware/check_panels.py "$HOST"
+python3.13 firmware/check_images.py --published "$PUBLISHED" --out "$RESULTS"
+(cd firmware && CARGO_HOME="$HOME/pio-slots/slot-embassy/cargo" rustup run 1.101.0 cargo test --locked --offline -p crust-drivers --features sdmmc,drive,card-check)
+```
+
+[The pin check](../firmware/check_boards.py) compiles the pinned SDK
+aggregates with the profile flags. [The panel check](../firmware/check_panels.py)
+compares command and data transactions, payloads and wait requests at
+begin, full refresh, fast refresh and sleep for each selected controller.
+Probe bytes have [a separate test](../firmware/drivers/tests/panel_id.rs).
+[The image check](../firmware/check_images.py) reads both files with
+esptool and verifies the header, application identity, page mappings,
+load addresses, entry point, size and integrity fields. A real boot,
+the actual display, power draw and radio, card and USB signalling remain
+[owner checks](preview-boards.md).
 
 ## Dependency direction
 

@@ -112,7 +112,7 @@ def replay(args, name, ref, here, cli):
     return old, here
 
 
-def adapt(cmd, cli, out, ready):
+def adapt(cmd, cli, out, ready, name=None):
     if not isinstance(cmd, list) or len(cmd) < 2:
         return
     if cmd[1] == "do":
@@ -122,6 +122,12 @@ def adapt(cmd, cli, out, ready):
     if "--trace" in cmd:
         cmd.remove("--trace")
     script = Path(cmd[cmd.index("--script") + 1])
+    # Fast-forwarding through host I/O can fire the next progress update
+    # before Back is released, exhaust the service budget, or lengthen the
+    # timed reading session before the sleep upload.
+    reader = name == "service/x3-o0-d0-reader"
+    if reader or name in ("opds/x3-o0-d0-cancel", "sync/x3-o0-d0-sleep"):
+        cmd[cmd.index("--sleep") + 1] = "on"
     # The server fixture needs a marker before issuing client requests.
     # The IDF heap inspector cannot interpret the esp-hal allocator.
     lines = []
@@ -131,6 +137,9 @@ def adapt(cmd, cli, out, ready):
         if line.startswith("heap:"):
             line = "mark:heap-" + line[5:]
         lines.append(line)
+    if reader:
+        # Expire the initial RTC sample at Home, outside the timed session.
+        lines.insert(lines.index("press:confirm"), "wait:10")
     script.write_text("\n".join(lines) + "\n")
     if "--wifi" in cmd and not any("access-points" in str(t) for t in cmd):
         cmd += ["--qemu-arg=-global", "--qemu-arg=esp32_wifi.access-points=on"]
@@ -139,12 +148,12 @@ def adapt(cmd, cli, out, ready):
 
 
 @contextmanager
-def observe(cli, out, ready):
+def observe(cli, out, ready, name=None):
     original = subprocess.Popen
 
     class Runner(original):
         def __init__(self, cmd, *a, **kw):
-            adapt(cmd, cli, out, ready)
+            adapt(cmd, cli, out, ready, name)
             super().__init__(cmd, *a, **kw)
 
     subprocess.Popen = Runner
@@ -159,7 +168,7 @@ def guard(args, name, ref, here, cli):
     action = short[9:]
     number = read(ref / "val.json")["slot"]
     ready = "PluginHubInstall" if kind == "service" and action in ("cut", "download") else "Home"
-    with observe(cli, here, ready):
+    with observe(cli, here, ready, name):
         if kind == "service":
             result = plugin_service.run(cli, args.build, here, 19300 + number, action)
             drf = re.findall(r"X3_DRF \(\d+ ms\)", (here / "run/log.txt").read_text())
@@ -178,6 +187,19 @@ def guard(args, name, ref, here, cli):
                 fault.run_with_breakpoint = partial(fault.run_with_breakpoint, esp_hal=True)
                 guard_pair.run(opts, args.build, here, cli)
     return ref, here
+
+
+def sync_calls(before, after):
+    # compared() already verified the upload against the actual card.
+    # Use the same two admissible durations as the product's sync lane.
+    def request_log(record):
+        return {key: record[key] for key in ("case", "calls")}
+
+    try:
+        sync_lane.compare(request_log(before), request_log(after))
+    except ValueError:
+        return False
+    return True
 
 
 def inventory(name, ref, old, here):
@@ -201,7 +223,7 @@ def inventory(name, ref, old, here):
         calls = calls and read(old / "calls.json") == read(here / "calls.json")
     if name.startswith("sync/"):
         a, b = read(ref / "compared.json"), sync_lane.compared(here)
-        calls = a["calls"] == b["calls"]
+        calls = sync_calls(a, b)
         left.update(a["files"])
         right.update(b["files"])
     elif name.startswith("service/"):

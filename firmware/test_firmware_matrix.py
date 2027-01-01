@@ -46,6 +46,33 @@ class MatrixTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 matrix_replay.seed_asset(root, root, "/outside/missing.bin")
 
+    def test_wall_clock_clients_keep_their_inputs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = root / "steps"
+            for name, paced, wait in (
+                ("service/x3-o0-d0-reader", "on", "wait:10\n"),
+                ("opds/x3-o0-d0-cancel", "on", ""),
+                ("sync/x3-o0-d0-sleep", "on", ""),
+                ("service/x3-o0-d0-catalog", "off", ""),
+            ):
+                path.write_text("ready\npress:confirm\npress:confirm\nshot:open\n")
+                cmd = ["cli", "run", ".", "--script", path, "--sleep", "off", "--wifi"]
+                matrix_replay.adapt(cmd, dict(wire_plugin="test"), root, "Home", name)
+                self.assertEqual(cmd[cmd.index("--sleep") + 1], paced)
+                self.assertEqual(path.read_text(), "wait-log:Home bands=\n" + wait +
+                                 "press:confirm\npress:confirm\nshot:open\n")
+
+    def test_checked_sleep_seconds_use_the_sync_lane_bounds(self):
+        def session(seconds, method="POST"):
+            call = dict(path="/api/v1/stats/sessions", method=method,
+                        body='{"items":[{"seconds":%d}]}' % seconds)
+            return dict(case="sleep", calls=[call])
+
+        self.assertTrue(matrix_replay.sync_calls(session(16), session(15)))
+        self.assertFalse(matrix_replay.sync_calls(session(16), session(17)))
+        self.assertFalse(matrix_replay.sync_calls(session(16), session(16, "PUT")))
+
 
 if __name__ == "__main__":
     unittest.main()

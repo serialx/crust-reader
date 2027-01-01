@@ -11,6 +11,7 @@ sd-font-catalog = ["xp-layout/sd-font-catalog"]
 legacy-reader-oracles = []
 legacy-keyboard-oracles = []
 legacy-network-oracles = []
+legacy-library-oracles = []
 host-publish-observer = []
 
 [dependencies]

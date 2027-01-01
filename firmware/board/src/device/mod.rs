@@ -1,6 +1,7 @@
 mod codec;
 mod hardware;
 mod heap;
+mod power;
 mod services;
 mod sync;
 

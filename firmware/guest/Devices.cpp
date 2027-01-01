@@ -21,7 +21,8 @@ Frame frame;
 void event(void*, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t) {}
 }
 extern "C" uint32_t board_sample(Frame*, bool);
-extern "C" int32_t board_battery(uint8_t);
+extern "C" int32_t board_battery();
+extern "C" bool board_usb();
 extern "C" bool board_x3();
 extern "C" bool board_calendar(XpHalCalendar*);
 
@@ -60,7 +61,7 @@ bool HalGPIO::wasAnyPressed() const { return frame.pressed; }
 bool HalGPIO::wasAnyReleased() const { return frame.released; }
 unsigned long HalGPIO::getHeldTime() const { return frame.held; }
 unsigned long HalGPIO::getPowerButtonHeldTime() const { return frame.power; }
-bool HalGPIO::isUsbConnected() const { return deviceIsX3() && int16_t(board_battery(0x14)) > 0; }
+bool HalGPIO::isUsbConnected() const { return board_usb(); }
 bool HalGPIO::wasUsbStateChanged() const { return state.usb_changed; }
 bool HalGPIO::isXteinkDevice() const { return true; }
 bool HalGPIO::hasEdgeSideButtons() const { return true; }
@@ -92,11 +93,11 @@ XpHalBattery* HalPowerManager::batteryContext(XpHalBatteryServices& s, bool& gau
   gauge = gpio.deviceIsX3();
   s = {nullptr, board_millis,
        [](void*, uint16_t* out) {
-         auto percent = board_battery(0x2c);
+         auto percent = board_battery();
          if (percent < 0 || percent > 100) return false;
          *out = percent;
          return true;
-       }, [](void*) -> uint16_t { return 0; }};
+       }, [](void*) -> uint16_t { return std::max<int32_t>(0, board_battery()); }};
   return &batteryState;
 }
 uint16_t HalPowerManager::getBatteryPercentage() const {
@@ -105,7 +106,16 @@ uint16_t HalPowerManager::getBatteryPercentage() const {
   batteryContext(s, gauge);
   return xp_hal_power_battery(&batteryState, &s, gauge);
 }
-extern "C" uint8_t board_capacity() { return powerManager.getBatteryPercentage(); }
+bool HalPowerManager::readBatteryPercentage(uint16_t& out) const {
+  const auto value = board_battery();
+  if (value < 0) return false;
+  out = value;
+  return true;
+}
+bool HalPowerManager::cachedGaugePercentage(uint16_t& out) const {
+  return gpio.deviceIsX3() && xp_hal_power_cached_gauge(&batteryState, board_millis(), &out);
+}
+extern "C" uint8_t board_capacity() { return 0; }
 
 void HalClock::begin() { state.available = gpio.deviceIsX3(); }
 XpHalClock* HalClock::readContext(XpHalClockServices& s) const {

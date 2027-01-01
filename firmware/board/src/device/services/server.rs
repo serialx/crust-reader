@@ -1,26 +1,6 @@
 use super::*;
 
 unavailable! {
-    xp_web_bytes_delete(*mut u8);
-    xp_web_bytes_new(usize) -> *mut u8 = Default::default();
-    xp_web_crypto_clear(Handle);
-    xp_web_crypto_delete(Handle);
-    xp_web_crypto_encode(Handle,Span,Handle) -> bool = false;
-    xp_web_crypto_error(Handle) -> Span = Default::default();
-    xp_web_crypto_init(Handle);
-    xp_web_crypto_new() -> Handle = Default::default();
-    xp_web_crypto_output(Handle,u32) -> Span = Default::default();
-    xp_web_crypto_password(Handle,Span);
-    xp_web_decode(Span,*mut u8,usize) -> i32 = -1;
-    xp_web_decrypt(Handle,Span,Span,Span,*mut u8) -> bool = false;
-    xp_web_encrypt(Span,Span,*mut u8,usize) -> i32 = -1;
-    xp_web_extract(Handle,Span) -> bool = false;
-    xp_web_generate(Handle) -> bool = false;
-    xp_web_hash(Handle,bool,Span,*mut u8);
-    xp_web_private(Handle,Span,Span,*mut u8) -> isize = -1;
-    xp_web_public(Handle,Span,Span,*mut u8) -> isize = -1;
-    xp_web_random(Handle,*mut u8,usize);
-    xp_web_sign(Handle,Span,Span,*mut u8) -> bool = false;
     xp_web_ticks() -> u32 = super::super::millis();
     xp_web_watchdog();
 }
@@ -73,6 +53,7 @@ extern "C" fn xp_web_sha256(data: Span, out: &mut [u8; 32]) -> bool {
     true
 }
 
+mod crypto;
 mod listeners;
 mod network;
 mod outbound;

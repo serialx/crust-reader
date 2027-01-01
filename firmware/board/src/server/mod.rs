@@ -1,6 +1,7 @@
 //! Packet handling shared between the Embassy runner and host sockets.
 #![forbid(unsafe_code)]
 
+pub mod codec;
 mod dhcp;
 mod dns;
 pub mod fetch;

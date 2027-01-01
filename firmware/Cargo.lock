@@ -2370,8 +2370,6 @@ dependencies = [
 [[package]]
 name = "sdmmc-async"
 version = "0.3.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0fe602adafe0c7fe5cdc4a3490f3a8e0719f276c7b1be8671db86a1dac58c362"
 dependencies = [
  "embedded-hal 1.0.0",
  "embedded-hal-async",

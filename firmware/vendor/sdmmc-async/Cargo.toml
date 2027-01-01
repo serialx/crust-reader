@@ -1,0 +1,35 @@
+[package]
+name = "sdmmc-async"
+version = "0.3.2"
+edition = "2021"
+rust-version = "1.87"
+license = "MIT OR Apache-2.0"
+description = "An async, no_std, no-alloc SD card stack: SPI-mode and SD-bus-mode card drivers and FAT32 and exFAT (read-only, or writable with the `write` feature), over embedded-hal-async."
+readme = "README.md"
+exclude = ["examples", ".github"]
+repository = "https://github.com/michielbaird/sdmmc-async"
+keywords = ["sd-card", "sdmmc", "fat32", "exfat", "embedded"]
+categories = ["embedded", "no-std", "filesystem", "asynchronous"]
+
+[lints.rust]
+unsafe_op_in_unsafe_fn = "warn"
+
+[lints.clippy]
+all = "warn"
+undocumented_unsafe_blocks = "warn"
+
+[features]
+default = ["fat32", "exfat"]
+# The filesystems: leave one (or both, for a card used as raw blocks) out of the build to save its code. A card holding a
+# filesystem that is left out fails to mount with `Error::FilesystemNotEnabled`.
+fat32 = []
+exfat = []
+# A RAM card and FAT32 and exFAT image builders (they need `std`), for the tests of the crates that sit on this one.
+test-support = []
+# Writing: the `BlockWrite` trait, card block writes, and file and directory changes on FAT32 and exFAT. Off by default so a
+# read-only build stays small.
+write = []
+
+[dependencies]
+embedded-hal = "1.0"
+embedded-hal-async = "1.0"

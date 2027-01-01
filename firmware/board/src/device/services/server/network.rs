@@ -35,7 +35,7 @@ extern "C" fn xp_web_ap_begin() -> bool {
     };
     let result = radio::access_point(ap, net);
     if result == Err(crust_board::http::Error::Memory) {
-        super::memory();
+        super::super::http::memory_error();
     }
     result.is_ok()
 }

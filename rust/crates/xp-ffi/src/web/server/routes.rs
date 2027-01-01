@@ -234,9 +234,7 @@ impl Server {
         }
         log(Log::AfterAllocate);
         let Some(mut server) = server else {
-            #[cfg(crust_board_panic)]
-            crate::web_allocation_failed();
-            log(Log::HttpOom);
+            http_oom();
             return Err(());
         };
         server.session.start(&server.io, ap).map_err(|_| ())?;
@@ -302,4 +300,10 @@ pub extern "C" fn xp_test_web_pumps(count: usize) -> bool {
     }
     server.stop();
     true
+}
+
+fn http_oom() {
+    #[cfg(crust_board_panic)]
+    crate::web_allocation_failed();
+    log(Log::HttpOom);
 }

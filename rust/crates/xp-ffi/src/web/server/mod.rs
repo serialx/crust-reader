@@ -178,23 +178,11 @@ impl<'a> Context<'a> {
             }
     }
     fn send(&mut self, status: u16, mime: &[u8], body: &[u8]) {
-        #[cfg(crust_board_panic)]
-        if crate::take_web_allocation_failure() {
-            // SAFETY: the translated message is terminated and stays in firmware.
-            let text = unsafe { CStr::from_ptr(xp_web_memory_error()) };
-            return self.reply.send(
-                &mut self.channel,
-                self.minor,
-                503,
-                b"text/plain",
-                text.to_bytes(),
-            );
-        }
         if self.app.http_oom {
             self.reply.memory_error();
         }
-        self.reply
-            .send(&mut self.channel, self.minor, status, mime, body);
+        // Finalize the status only when all borrowed services have returned.
+        self.send_checked(status, mime, body);
     }
     fn content(&mut self, body: &[u8]) -> wire::Result<()> {
         self.reply.content(&mut self.channel, body)
@@ -329,7 +317,7 @@ impl Request<'_, '_> {
     pub(super) fn release_argument(&self) {
         // The wire request already owns its arguments.
     }
-    pub(super) fn memory_error(&self) -> &[u8] {
+    pub(super) fn memory_error(&self) -> &'static [u8] {
         // SAFETY: the translation is a terminated string in firmware storage.
         unsafe { CStr::from_ptr(xp_web_memory_error()).to_bytes() }
     }
@@ -533,4 +521,18 @@ impl Context<'_> {
 
 fn xp_web_memory_error() -> *const c_char {
     crate::app::web_services::tr(xp_core::i18n::ids::STR_MEMORY_ERROR)
+}
+
+impl Context<'_> {
+    fn send_checked(&mut self, status: u16, mime: &[u8], body: &[u8]) {
+        #[cfg(crust_board_panic)]
+        if crate::take_web_allocation_failure() {
+            let text = self.route_request().memory_error();
+            return self
+                .reply
+                .send(&mut self.channel, self.minor, 503, b"text/plain", text);
+        }
+        self.reply
+            .send(&mut self.channel, self.minor, status, mime, body);
+    }
 }

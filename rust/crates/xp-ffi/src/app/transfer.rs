@@ -275,12 +275,7 @@ impl Run<'_> {
     fn start(&mut self) {
         let held = self.owner.app.snapshot(false, true, false).input.held;
         self.io.back = Inherited::new(held);
-        self.io.server = Server::begin(!self.owner.calibre).ok();
-        #[cfg(crust_board_panic)]
-        if crate::take_web_allocation_failure() {
-            self.owner.failure();
-            self.io.server = None;
-        }
+        self.io.server = self.owner.start_server();
         self.owner
             .model
             .with(|m| m.running = self.io.server.is_some());
@@ -364,14 +359,7 @@ impl web::Effects for Run<'_> {
                 SelectWifi => self.push(wifi::transfer(false)),
                 ApStartLog => activity_log(c"Starting AP", 0),
                 WifiAp => xp_web_ap(),
-                ApBegin => {
-                    let ready = xp_web_ap_begin();
-                    #[cfg(crust_board_panic)]
-                    if crate::take_web_allocation_failure() {
-                        self.owner.failure();
-                    }
-                    return ready.into();
-                }
+                ApBegin => return xp_web_ap_begin().into(),
                 ApDetails => self.details(true),
                 MdnsRestart => {
                     xp_web_mdns_end();
@@ -558,4 +546,17 @@ use crate::net_log::activity as activity_log;
 fn activity_log(message: &core::ffi::CStr, value: u32) {
     // SAFETY: host observer consumes the literal synchronously.
     unsafe { xp_web_activity_log(message.as_ptr(), value) }
+}
+
+impl Transfer {
+    /// A listener allocation failure takes precedence over a network error.
+    fn start_server(&self) -> Option<Box<Server>> {
+        let result = Server::begin(!self.calibre).ok();
+        #[cfg(crust_board_panic)]
+        if crate::take_web_allocation_failure() {
+            self.failure();
+            return None;
+        }
+        result
+    }
 }

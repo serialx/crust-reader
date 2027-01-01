@@ -1,4 +1,5 @@
 """Replay the J5A pointer permutation and trace both real Rust card pools."""
+import hashlib
 import itertools
 from pathlib import Path
 import random
@@ -121,7 +122,11 @@ def scan_sources(work):
     body = (FILES / "storage.rs").read_text()
     storage = "use super::allocate; use crate::app::stable_owner::StableOwner; use core::ffi::CStr;\n"
     (out / "storage").mkdir()
-    shutil.copy(FILES / "storage/order.rs", out / "storage")
+    # Record before the directory rule, which can skip the native comparator.
+    order = (FILES / "storage/order.rs").read_text()
+    rule = "match (a.to_bytes(), b.to_bytes())"
+    assert order.count(rule) == 1
+    (out / "storage/order.rs").write_text(order.replace(rule, "super::pair(a, b); " + rule))
     storage += part(body, "mod order;", "    fn exists(")
     storage += "    fn rmdir(&self, path: &CStr) -> bool;\n}\n"
     storage += part(body, "const CHUNK_BYTES:", "pub fn join(").replace(
@@ -132,8 +137,27 @@ type Text = std::ffi::CString;
 trait Borrow { fn card_name(&self) -> &CStr; }
 impl Borrow for Text { fn card_name(&self) -> &CStr { self.as_c_str() } }
 unsafe extern "C" { safe fn checkOrder(input:*const *const u8, actual:*const *const u8, n:usize); }
+// Identify equal names by their original positions, never by their bytes.
+thread_local! {
+    static POSITIONS: std::cell::RefCell<std::collections::HashMap<*const u8, usize>> =
+        Default::default();
+}
+fn begin(input: &[*const u8]) {
+    if std::env::args().nth(1).as_deref() == Some("pairs") {
+        eprintln!("sort {}", input.len());
+        POSITIONS.replace(input.iter().copied().zip(0..).collect());
+    }
+}
+fn pair(a: &CStr, b: &CStr) {
+    POSITIONS.with_borrow(|ids| {
+        if !ids.is_empty() {
+            eprintln!("{} {}", ids[&a.as_ptr().cast()], ids[&b.as_ptr().cast()]);
+        }
+    });
+}
 pub fn check(card:&impl Storage, lines:&[Text]) {
     let input:Vec<_> = lines.iter().map(|s| s.as_ptr().cast()).collect();
+    begin(&input);
     let order = ordered_names(card, lines).unwrap();
     let actual:Vec<_> = order.iter().map(|name| input[name.0]).collect();
     checkOrder(input.as_ptr(), actual.as_ptr(), actual.len());
@@ -166,6 +190,7 @@ pub fn check(card:&impl Storage, lines:&[Text]) {
         assert_eq!(names.get(*name), Some(walk(name)), "offset {}", name.0);
     }
     let input: Vec<_> = rows.iter().map(|n| walk(n).as_ptr().cast()).collect();
+    begin(&input);
     order::sort(card, &names, &mut rows).unwrap();
     let actual: Vec<_> = rows.iter().map(|n| walk(n).as_ptr().cast()).collect();
     checkOrder(input.as_ptr(), actual.as_ptr(), actual.len());
@@ -196,7 +221,12 @@ if __name__ == "__main__":
             raise AssertionError("two-directory transcript changed:\n" + exhaustion.decode())
         inputs = list(cases())
         data = "".join(" ".join(s) + "\n" for s in inputs).encode()
-        trace = subprocess.check_output([path / "probe"], input=data)
+        run = subprocess.run([path / "probe", "pairs"], input=data, capture_output=True, check=True)
+        # Ordered (left, right) indices for Viewer then Files on each input at f36c87d45.
+        digest = hashlib.sha256(run.stderr).hexdigest()
+        if digest != "518488edbedd88004e945b28a20167da69bbb88d9e9b1d290c1f2947db54f366":
+            raise AssertionError(f"comparison sequence changed: {digest}")
+        trace = run.stdout
         expected = (HERE / "trace.txt").read_bytes()
         if trace != expected:
             raise AssertionError("card call order or result changed:\n" + trace.decode())

@@ -1,3 +1,4 @@
+mod bluetooth;
 mod codec;
 mod console;
 mod hardware;

@@ -30,7 +30,7 @@ lib/HttpHeader/HttpText.cpp lib/Memory/*.cpp lib/Epub/Epub.cpp lib/Epub/BookKey.
 src/activities/plugins/PluginPhysical.cpp lib/*ToBmpConverter/*.cpp lib/ImageOps/src/*.cpp
 lib/miniz/src/InflateStream.cpp lib/GfxRenderer/*.cpp lib/EpdFont/*.cpp lib/LibraryIndex/*.cpp
 lib/hal/WebStorage.cpp lib/hal/SdFontPhysical.cpp lib/Epub/Epub/**/*.cpp
-lib/KOReaderSync/KOReaderCredentialStore.cpp lib/BlePageTurner/src/NoRadio.cpp
+lib/KOReaderSync/KOReaderCredentialStore.cpp
 lib/BlePageTurner/src/Runtime.cpp lib/Serialization/*.cpp lib/ZipFile/*.cpp
 """.split()
 
@@ -218,7 +218,7 @@ def compile_guest(keys, profile, prefix, arch):
     staged = [stage(p) for p in dict.fromkeys(paths)]
     staged += sorted(HERE.glob("*.cpp"))
     staged.append(decoder())
-    flags = [f"-I{HERE}/include", f"-I{JPEG}/src", "-DNO_SIMD", "-DCRUST_DEVICE", "-D__MCUXPRESSO",
+    flags = [f"-I{VIEW}/lib/BlePageTurner/src", f"-I{HERE}/include", f"-I{JPEG}/src", "-DNO_SIMD", "-DCRUST_DEVICE", "-D__MCUXPRESSO",
              "-DFLASH_BLOB_CACHE_EXTERNAL_BACKEND", "-include", "Guest.h"]
     for flag in kit.board_flags(fonts, keys):
         if flag.startswith("-D") and "=kit_" not in flag and flag != "-DARDUINO":

@@ -28,6 +28,7 @@ pub enum Failure {
     Security,
     Input,
     Storage,
+    Memory,
 }
 
 /// Callbacks run only on the BLE executor. Never hold a model guard across
@@ -95,7 +96,11 @@ async fn commands<T: Hci>(
             Command::Scan(ms) => {
                 let mut scanner = Scanner::new(&mut central);
                 let session = scanner
-                    .scan(&ScanConfig::default())
+                    .scan(&ScanConfig {
+                        interval: Duration::from_millis(160),
+                        window: Duration::from_millis(160),
+                        ..Default::default()
+                    })
                     .await
                     .map_err(|_| Failure::Controller)?;
                 let next = with_timeout(Duration::from_millis(ms.into()), port.next()).await;

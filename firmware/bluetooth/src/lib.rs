@@ -10,4 +10,7 @@ pub use scan::{Peer, Scan};
 mod host;
 pub use host::{Command, Failure, Port, run};
 pub use trouble_host::prelude::Address;
+mod reconnect;
 mod security;
+pub use reconnect::Reconnect;
+pub use trouble_host::prelude::BondInformation;

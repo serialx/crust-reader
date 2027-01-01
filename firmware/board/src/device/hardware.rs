@@ -380,81 +380,94 @@ pub async fn serve(mut b: Board, spawner: embassy_executor::Spawner) {
         }
     };
     esp_println::println!("SD mounted {}", storage.is_some());
+    let settings = core::cell::RefCell::new(settings);
+    super::bluetooth::init();
     super::start_guest(storage.is_some());
-    loop {
-        let mut r = QUEUE.receive().await;
-        let value = match r.op {
-            0..=29 => match storage.as_mut() {
-                Some(c) => r.file(c).await.unwrap_or(ERROR),
-                None => ERROR,
-            },
-            32 => x3 as u64,
-            33 if x3 => b.sensors.gauge(r.slot as u8).await.map_or(ERROR, u64::from),
-            34 if x3 => {
-                if let Some(date) = b.sensors.calendar().await {
-                    // SAFETY: board_calendar lends a unique Calendar until reply.
-                    unsafe { (r.ptr as *mut Calendar).write(date) };
-                    1
-                } else {
-                    0
-                }
-            }
-            34 => 0,
-            35 => settings.is_some() as u64,
-            36 => match settings.as_mut().and_then(|s| s.device_secret().ok()) {
-                Some(Some(bytes)) => {
-                    r.output().copy_from_slice(&bytes);
-                    0
-                }
-                Some(None) => 1,
-                None => 2,
-            },
-            37 => settings
-                .as_mut()
-                .is_some_and(|s| s.provision(r.input().try_into().unwrap()).is_ok())
-                as u64,
-            38 => {
-                if let Some(nvs) = settings.as_mut() {
-                    if r.arg > 0 && nvs.raise_clock_floor(r.arg as i64).is_err() {
-                        esp_println::println!("Clock floor write failed");
+    let requests = async {
+        loop {
+            let mut r = QUEUE.receive().await;
+            let value = match r.op {
+                0..=29 => match storage.as_mut() {
+                    Some(c) => r.file(c).await.unwrap_or(ERROR),
+                    None => ERROR,
+                },
+                32 => x3 as u64,
+                33 if x3 => b.sensors.gauge(r.slot as u8).await.map_or(ERROR, u64::from),
+                34 if x3 => {
+                    if let Some(date) = b.sensors.calendar().await {
+                        // SAFETY: board_calendar lends a unique Calendar until reply.
+                        unsafe { (r.ptr as *mut Calendar).write(date) };
+                        1
+                    } else {
+                        0
                     }
-                    nvs.clock_floor().ok().flatten().unwrap_or(0) as u64
-                } else {
-                    0
                 }
-            }
-            39 if x3 => {
-                let ok = match (r.slot, imu) {
-                    (0, _) => {
-                        imu = b.sensors.begin_imu().await;
-                        imu.is_some()
+                34 => 0,
+                35 => settings.borrow().is_some() as u64,
+                36 => match settings
+                    .borrow_mut()
+                    .as_mut()
+                    .and_then(|s| s.device_secret().ok())
+                {
+                    Some(Some(bytes)) => {
+                        r.output().copy_from_slice(&bytes);
+                        0
                     }
-                    (1, Some(addr)) => b.sensors.sleep_imu(addr).await,
-                    (2, Some(addr)) => b.sensors.wake_imu(addr).await,
-                    (3, Some(_)) => true,
-                    (4, Some(addr)) => {
-                        if let Some(xy) = b.sensors.rotation(addr).await {
-                            // SAFETY: board_imu lends the caller's two floats to this request.
-                            unsafe { (r.ptr as *mut [f32; 2]).write(xy) };
-                            true
-                        } else {
-                            false
+                    Some(None) => 1,
+                    None => 2,
+                },
+                37 => settings
+                    .borrow_mut()
+                    .as_mut()
+                    .is_some_and(|s| s.provision(r.input().try_into().unwrap()).is_ok())
+                    as u64,
+                38 => {
+                    if let Some(nvs) = settings.borrow_mut().as_mut() {
+                        if r.arg > 0 && nvs.raise_clock_floor(r.arg as i64).is_err() {
+                            esp_println::println!("Clock floor write failed");
                         }
+                        nvs.clock_floor().ok().flatten().unwrap_or(0) as u64
+                    } else {
+                        0
                     }
-                    _ => false,
-                };
-                u64::from(ok)
-            }
-            40.. => b.panel.operation(r, &mut *bus.lock().await).await,
-            _ => ERROR,
-        };
-        let gate = GATE.try_get().unwrap();
-        critical_section::with(|cs| gate.result.borrow(cs).set(value));
-        gate.ready.give();
-    }
+                }
+                39 if x3 => {
+                    let ok = match (r.slot, imu) {
+                        (0, _) => {
+                            imu = b.sensors.begin_imu().await;
+                            imu.is_some()
+                        }
+                        (1, Some(addr)) => b.sensors.sleep_imu(addr).await,
+                        (2, Some(addr)) => b.sensors.wake_imu(addr).await,
+                        (3, Some(_)) => true,
+                        (4, Some(addr)) => {
+                            if let Some(xy) = b.sensors.rotation(addr).await {
+                                // SAFETY: board_imu lends the caller's two floats to this request.
+                                unsafe { (r.ptr as *mut [f32; 2]).write(xy) };
+                                true
+                            } else {
+                                false
+                            }
+                        }
+                        _ => false,
+                    };
+                    u64::from(ok)
+                }
+                40.. => b.panel.operation(r, &mut *bus.lock().await).await,
+                _ => ERROR,
+            };
+            let gate = GATE.try_get().unwrap();
+            critical_section::with(|cs| gate.result.borrow(cs).set(value));
+            gate.ready.give();
+        }
+    };
+    // Only the hardware executor borrows NVS, synchronously. Bluetooth and
+    // guest requests never hold the borrow across an await.
+    embassy_futures::join::join(requests, super::bluetooth::serve(&settings)).await;
 }
 
-type Nvs<'a> = crust_flash::Settings<esp_bootloader_esp_idf::partitions::FlashRegion<'a, 'static>>;
+pub(super) type Nvs<'a> =
+    crust_flash::Settings<esp_bootloader_esp_idf::partitions::FlashRegion<'a, 'static>>;
 fn nvs<'a>(flash: &'a mut esp_hal::flash::Flash<'static, esp_hal::Blocking>) -> Option<Nvs<'a>> {
     use esp_bootloader_esp_idf::partitions::{
         DataPartitionSubType, PARTITION_TABLE_MAX_LEN, PartitionType, read_partition_table,

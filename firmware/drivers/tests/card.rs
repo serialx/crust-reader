@@ -234,3 +234,213 @@ fn fat16_rejects_bad_geometry_without_a_write() {
         assert_eq!(disk.image(), bytes);
     });
 }
+
+#[test]
+fn reader_state_survives_long_name_replacement_at_every_sector_offset() {
+    // A 10-byte name, and the .tmp and .bak names (14 bytes), take
+    // different numbers of long directory entries. Leave holes on both
+    // sides, then remount after each state save.
+    block_on(async {
+        const STATE: &str = "/.crosspoint/state.json";
+        for offset in 0..16 {
+            let mut disk = blank();
+            {
+                let mut card = Card::mount(&mut disk).await.unwrap();
+                card.mkdir("/.crosspoint", false).await.unwrap();
+                for index in 0..offset {
+                    let file = card
+                        .open(&format!("/.crosspoint/i{index}"), CREATE | WRITE)
+                        .await
+                        .unwrap();
+                    card.close(file).await.unwrap();
+                }
+                card.atomic(STATE, &[0; 183]).await.unwrap();
+                card.atomic("/.crosspoint/recent.json", &[1; 110])
+                    .await
+                    .unwrap();
+                card.atomic("/.crosspoint/reading_sessions.jsonl", &[19; 527])
+                    .await
+                    .unwrap();
+                for index in (0..offset).step_by(3) {
+                    card.remove(&format!("/.crosspoint/i{index}"), false)
+                        .await
+                        .unwrap();
+                }
+            }
+            for count in 1..10 {
+                let mut card = Card::mount(&mut disk).await.unwrap();
+                let id = card.open(STATE, 0).await.unwrap();
+                let mut data = [0; 220];
+                let n = card.read(id, &mut data).await.unwrap();
+                assert!(n >= 183);
+                assert_eq!(&data[..n], &vec![count - 1; n]);
+                card.close(id).await.unwrap();
+                assert!(!card.exists("/.crosspoint/state.json.bak").await);
+                assert!(!card.exists("/.crosspoint/state.json.tmp").await);
+                let path = "/.crosspoint/reading_sessions.jsonl";
+                let sibling = card.open(path, 0).await.unwrap();
+                assert_eq!(card.size(sibling), 527);
+                card.close(sibling).await.unwrap();
+                card.atomic(STATE, &vec![count; 183 + usize::from(count) * 3])
+                    .await
+                    .unwrap();
+            }
+        }
+    });
+}
+
+// SdFat enumeration can list a file by a long name that its lookup skips
+// (two adjacent LAST fragments). A later, well-formed set then resolves by
+// that same name. Give the two files distinct clusters and short aliases.
+async fn ambiguous(parent: &str, extra_fragment: bool) -> RamCard {
+    let mut disk = blank();
+    let mut card = Card::mount(&mut disk).await.unwrap();
+    card.mkdir(parent, false).await.unwrap();
+    for name in ["state.json", "other.json"] {
+        let file = card
+            .open(&format!("{parent}/{name}"), CREATE | WRITE)
+            .await
+            .unwrap();
+        card.write(file, name.as_bytes()).await.unwrap();
+        card.close(file).await.unwrap();
+    }
+    drop(card);
+    let mut sector = [0; 512];
+    disk.read_block(49, &mut sector).await.unwrap();
+    assert_eq!(&sector[96..107], b"STATE~1 JSO");
+    assert_eq!(&sector[160..171], b"OTHER~1 JSO");
+    sector.copy_within(64..96, 128);
+    sector[160..171].copy_from_slice(b"STATE~2 JSO");
+    sector[128 + 13] = sector[160..171]
+        .iter()
+        .fold(0u8, |s, &b| s.rotate_right(1).wrapping_add(b));
+    if extra_fragment {
+        sector.copy_within(64..192, 96);
+    }
+    disk.write_block(49, &sector).await.unwrap();
+    disk
+}
+
+#[test]
+fn ambiguous_boot_state_stops_the_mount_without_writing() {
+    block_on(async {
+        let mut disk = ambiguous("/.crosspoint", false).await;
+        let before = disk.image().to_vec();
+        assert!(matches!(
+            crust_drivers::card::mount(&mut disk).await,
+            Err(Error::AlreadyExists)
+        ));
+        assert_eq!(disk.image(), before);
+    });
+}
+
+#[test]
+fn a_collision_outside_the_boot_directory_keeps_both_files() {
+    block_on(async {
+        let mut disk = ambiguous("/library", true).await;
+        let before = disk.image().to_vec();
+        let mut card = Card::mount(&mut disk).await.unwrap();
+        let path = "/library/STATE.JSON";
+        assert_eq!(card.atomic(path, b"new").await, Err(Error::AlreadyExists));
+        assert_eq!(
+            card.replace("/library/temporary", path).await,
+            Err(Error::AlreadyExists)
+        );
+        drop(card);
+        assert_eq!(disk.image(), before);
+    });
+}
+
+#[test]
+fn repeated_long_name_saves_the_entry_found_by_sdfat() {
+    block_on(async {
+        let mut disk = ambiguous("/.crosspoint", true).await;
+        let mut before = [0; 512];
+        disk.read_block(49, &mut before).await.unwrap();
+        let path = "/.crosspoint/state.json";
+        for expected in [b"other.json".as_slice(), b"saved"] {
+            let mut card = crust_drivers::card::mount(&mut disk).await.unwrap();
+            for (name, bytes) in [
+                (path, expected),
+                ("/.crosspoint/STATE~1.JSO", b"state.json".as_slice()),
+            ] {
+                let id = card.open(name, 0).await.unwrap();
+                let mut data = [0; 32];
+                let n = card.read(id, &mut data).await.unwrap();
+                assert_eq!(&data[..n], bytes);
+                card.close(id).await.unwrap();
+            }
+            card.atomic(path, b"saved").await.unwrap();
+            drop(card);
+            let mut after = [0; 512];
+            disk.read_block(49, &mut after).await.unwrap();
+            assert_eq!(before[..160], after[..160]);
+        }
+    });
+}
+
+#[test]
+fn a_failed_publish_restores_the_original_without_replacing_a_sibling() {
+    block_on(async {
+        let mut card = Card::mount(blank()).await.unwrap();
+        card.atomic("/notes", b"first").await.unwrap();
+        card.atomic("/other", b"second").await.unwrap();
+        assert_eq!(
+            card.replace("/missing", "/notes").await,
+            Err(Error::NotFound)
+        );
+        assert_eq!(
+            card.replace("/notes", "/NOTES").await,
+            Err(Error::InvalidOperation)
+        );
+        assert!(!card.exists("/notes.bak").await);
+        for (path, expected) in [
+            ("/notes", b"first".as_slice()),
+            ("/other", b"second".as_slice()),
+        ] {
+            let id = card.open(path, 0).await.unwrap();
+            let mut data = [0; 16];
+            let n = card.read(id, &mut data).await.unwrap();
+            assert_eq!(&data[..n], expected);
+            card.close(id).await.unwrap();
+        }
+    });
+}
+
+#[test]
+fn repeated_fragments_are_recognized_across_a_cluster_boundary() {
+    block_on(async {
+        let mut disk = ambiguous("/.crosspoint", true).await;
+        // The first subdirectory occupies cluster 3. Extend to cluster 6
+        // and shift the two entries until the first fragment is slot 15.
+        for sector in [32, 40] {
+            let mut data = [0; 512];
+            disk.read_block(sector, &mut data).await.unwrap();
+            data[12..16].copy_from_slice(&6u32.to_le_bytes());
+            data[24..28].copy_from_slice(&0x0fff_ffffu32.to_le_bytes());
+            disk.write_block(sector, &data).await.unwrap();
+        }
+        let mut first = [0; 512];
+        let mut next = [0; 512];
+        disk.read_block(49, &mut first).await.unwrap();
+        next[..128].copy_from_slice(&first[96..224]);
+        first.copy_within(64..96, 480);
+        for slot in first[64..480].as_chunks_mut::<32>().0 {
+            slot[0] = 0xe5;
+        }
+        disk.write_block(49, &first).await.unwrap();
+        disk.write_block(52, &next).await.unwrap();
+        let mut card = crust_drivers::card::mount(&mut disk).await.unwrap();
+        let path = "/.crosspoint/state.json";
+        let id = card.open(path, 0).await.unwrap();
+        let mut data = [0; 10];
+        assert_eq!(card.read(id, &mut data).await.unwrap(), 10);
+        assert_eq!(&data, b"other.json");
+        card.close(id).await.unwrap();
+        card.atomic(path, b"new").await.unwrap();
+        drop(card);
+        let mut data = [0; 512];
+        disk.read_block(52, &mut data).await.unwrap();
+        assert_eq!(next[..64], data[..64]);
+    });
+}

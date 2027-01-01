@@ -67,7 +67,7 @@ def board_steps(steps):
     return steps
 
 
-def worker(out, name):
+def worker(out, name, build):
     # Scope the process hook and the harness's theme selection to this child.
     sys.path.insert(0, str(SCREENS))
     import core_set
@@ -82,7 +82,7 @@ def worker(out, name):
 
     base = reference(name)
     case = out / name
-    args = argparse.Namespace(plugin=None, names=[name], build=BUILD, emulator_identity=IDENTITY, out=out, gdb=GDB)
+    args = argparse.Namespace(plugin=None, names=[name], build=build, emulator_identity=IDENTITY, out=out, gdb=GDB)
     identity = receipts.environment(args)["emulator"]
 
     class Trace(subprocess.Popen):
@@ -106,6 +106,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--list", type=Path)
+    p.add_argument("--build", type=Path, default=BUILD)
     p.add_argument("--worker", action="store_true", help=argparse.SUPPRESS)
     p.add_argument("names", nargs="*")
     args = p.parse_args()
@@ -119,11 +120,15 @@ def main():
             reference(name)
     except ValueError as e:
         p.error(str(e))
+    build = args.build.resolve()
+    for filename in ("firmware.bin", "firmware.elf", "bootloader.bin", "partitions.bin"):
+        if not (build / filename).is_file():
+            p.error(f"image missing {filename} in {build}")
     out = args.out.resolve()
     if args.worker:
         if len(names) != 1:
             p.error("one case per process")
-        return worker(out, names[0])
+        return worker(out, names[0], build)
     if out.exists() and any(out.iterdir()):
         p.error("use a new or empty output directory")
     out.mkdir(parents=True, exist_ok=True)
@@ -132,7 +137,7 @@ def main():
     os.environ["PYTHONPATH"] = os.pathsep.join(lib)
 
     def run(name):
-        command = [sys.executable, "-B", str(Path(__file__).resolve()), "--worker", "--out", out / name, name]
+        command = [sys.executable, "-B", str(Path(__file__).resolve()), "--worker", "--build", build, "--out", out / name, name]
         status = subprocess.run(command, cwd=ROOT).returncode
         if status:
             print(f"{name} failed", file=sys.stderr)

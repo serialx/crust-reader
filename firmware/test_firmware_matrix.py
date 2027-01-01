@@ -105,6 +105,16 @@ class MatrixTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 matrix_replay.seed_asset(root, root, "/outside/missing.bin")
 
+    def test_sd_bookmark_observes_the_page_after_menu_exit(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = root / "steps"
+            steps = ["press:confirm", "wait-quiet:1", "shot:bookmark-saved", "shot:menu"]
+            path.write_text("\n".join(steps) + "\n")
+            cmd = ["cli", "run", ".", "--script", path, "--qemu-arg=-plugin"]
+            matrix_replay.adapt(cmd, {}, root, "Home")
+            self.assertEqual(path.read_text().splitlines(), [*steps[:2], "wait-log:Rendered page in", *steps[2:]])
+
     def test_wall_clock_clients_keep_their_inputs(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

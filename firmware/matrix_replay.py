@@ -136,6 +136,10 @@ def adapt(cmd, cli, out, ready, name=None):
     # The IDF heap inspector cannot interpret the esp-hal allocator.
     lines = []
     for line in script.read_text().splitlines():
+        # With SD menu fonts the panel can be quiet for a second while
+        # the reader is still drawing the page after leaving the menu.
+        if line == "shot:bookmark-saved":
+            lines.append("wait-log:Rendered page in")
         if line == "ready":
             line = "wait-log:" + ready + " bands="
         if line.startswith("heap:"):

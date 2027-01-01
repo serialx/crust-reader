@@ -335,6 +335,12 @@ pub(super) fn connect(p: Peripherals) -> (Board, TIMG0<'static>) {
     )
 }
 
+#[cfg(feature = "eego_a4")]
+#[unsafe(no_mangle)]
+extern "C" fn board_eego_uid() -> u32 {
+    light::eego_uid(crust_flash::c3::station_address())
+}
+
 impl Devices {
     async fn start_touch(&mut self) -> Option<Controller> {
         let kind = Controller::select(fact!("touch.controller"))?;
@@ -501,8 +507,7 @@ impl Devices {
                 Timer::after_millis(2).await;
                 let present = b.write(fact!("i2cFrontlight.address"), &[]).await.is_some();
                 self.enable.set_low();
-                let m = crust_flash::c3::station_address();
-                return present && light::eego_lit(u32::from_be_bytes([0, m[3], m[4], m[5]]));
+                return present && light::eego_lit(board_eego_uid());
             }
             if _level != 0 {
                 self.enable.set_high();

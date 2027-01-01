@@ -39,6 +39,12 @@ async fn setup(b: &mut Bus<'_, impl I2c>, a: u8) -> Option<()> {
     b.write(a, &[2, 0x38]).await
 }
 
+/// HalSystem.cpp:137-147. The About page and the unlit variant check
+/// use the same three factory bytes, most significant byte first.
+pub fn eego_uid(mac: [u8; 6]) -> u32 {
+    u32::from_be_bytes([0, mac[3], mac[4], mac[5]])
+}
+
 pub fn eego_lit(id: u32) -> bool {
     !matches!(id, 0xbb0408 | 0xbb040c | 0xbb0418)
 }

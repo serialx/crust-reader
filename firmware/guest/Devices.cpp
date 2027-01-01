@@ -285,6 +285,13 @@ void HalTiltSensor::begin() {
   const auto s = services();
   xp_hal_tilt_begin(&state, &s);
 }
+#if FREEINK_DEVICE_EEGO_A4
+extern "C" uint32_t board_eego_uid();
+bool HalSystem::getEegoUid(uint32_t& uid) {
+  uid = board_eego_uid();
+  return true;
+}
+#endif
 extern "C" const char* board_panic_reason();
 const char* HalSystem::panicReason() { return board_panic_reason(); }
 

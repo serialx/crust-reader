@@ -429,7 +429,12 @@ fn light_and_motor_controls_preserve_channel_order() {
     assert_eq!(pwm(1, 100, &[0; 101]), [0, 1]);
     assert_eq!(motor(false, 255, 255), 0);
     assert_eq!(motor(true, 128, 127), 64);
-    assert!(!eego_lit(0xbb0408));
+    let mut factory = [0; 6];
+    factory[3..].copy_from_slice(&[0xbb, 4, 8]);
+    assert_eq!(eego_uid(factory), 0xbb0408);
+    assert!(!eego_lit(eego_uid(factory)));
+    factory[5] += 1;
+    assert!(eego_lit(eego_uid(factory)));
     assert_eq!(blend(&[15; 400], 9., 100), [0, 15, 0, 15]);
     block_on(async {
         let (mut wire, mut delay) = model([

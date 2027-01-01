@@ -1,5 +1,5 @@
 #![allow(unsafe_code)]
-//! XTC file lifetime, lazy metadata and page reads over a HAL callback table.
+//! XTC file lifetime, lazy metadata and page reads over a borrowed file.
 use crate::xtc::{self, ChapterAction, Entry, Header, OK, READ_ERROR};
 use core::{cell::Cell, ffi::c_void};
 
@@ -18,7 +18,7 @@ const PAGE_OUT_OF_RANGE: i32 = 5;
 pub const MEMORY_ERROR: i32 = 8;
 
 #[repr(u32)]
-enum Diagnostic {
+pub enum Diagnostic {
     HeaderMagic = 1,
     HeaderVersion = 2,
     Header = 3,
@@ -59,63 +59,96 @@ pub struct State {
     pub chapters_loaded: Cell<bool>,
     pub error: Cell<i32>,
 }
-#[repr(C)]
-pub struct Services {
-    pub context: *mut c_void,
-    pub open: unsafe extern "C" fn(*mut c_void) -> bool,
-    pub is_open: unsafe extern "C" fn(*mut c_void) -> bool,
-    pub close: unsafe extern "C" fn(*mut c_void),
-    pub read: unsafe extern "C" fn(*mut c_void, *mut u8, usize) -> i32,
-    pub seek: unsafe extern "C" fn(*mut c_void, u64) -> bool,
-    pub size: unsafe extern "C" fn(*mut c_void) -> u64,
-    pub metadata: unsafe extern "C" fn(*mut c_void, u32, *const u8, usize),
-    pub chapters: unsafe extern "C" fn(*mut c_void, u32, usize, *const u8, u16, u16) -> usize,
-    pub diagnostic: Option<unsafe extern "C" fn(*mut c_void, u32, u32, u32, u32, u32)>,
+pub enum FileCommand {
+    Open,
+    IsOpen,
+    Close,
+    Seek(u64),
 }
-impl Services {
-    unsafe fn log(&self, event: Diagnostic, a: u32, b: u32, c: u32) {
-        if let Some(log) = self.diagnostic {
-            log(self.context, event as u32, a, b, c, 0);
+
+pub enum Metadata<'a> {
+    Clear,
+    Title(&'a [u8]),
+    Author(&'a [u8]),
+    Shrink,
+    ClearChapters,
+    ReserveChapters(usize),
+    Chapter {
+        name: &'a [u8],
+        start: u16,
+        end: u16,
+    },
+}
+
+// A read may target uninitialized page storage. Never form an initialized
+// slice over it or change the pointer for a zero-length read.
+pub struct Destination<'a> {
+    data: *mut u8,
+    len: usize,
+    borrow: core::marker::PhantomData<&'a mut [core::mem::MaybeUninit<u8>]>,
+}
+
+impl<'a> Destination<'a> {
+    pub fn spare(bytes: &'a mut [core::mem::MaybeUninit<u8>]) -> Self {
+        Self {
+            data: bytes.as_mut_ptr().cast(),
+            len: bytes.len(),
+            borrow: core::marker::PhantomData,
         }
     }
-    unsafe fn read(&self, out: &mut [u8]) -> usize {
-        let count = (self.read)(self.context, out.as_mut_ptr(), out.len());
+
+    pub fn into_parts(self) -> (*mut u8, usize) {
+        (self.data, self.len)
+    }
+}
+
+pub trait Services {
+    /// Close has no failure result. The other commands return the HAL answer.
+    fn file(&self, command: FileCommand) -> bool;
+    fn size(&self) -> u64;
+    fn read_into(&self, out: Destination<'_>) -> i32;
+    /// The chapter count after the operation. Only an append consumes it.
+    fn update(&self, change: Metadata<'_>) -> usize;
+    fn log(&self, event: Diagnostic, a: u32, b: u32, c: u32);
+
+    fn read(&self, out: &mut [u8]) -> usize {
+        let count = self.read_into(Destination {
+            data: out.as_mut_ptr(),
+            len: out.len(),
+            borrow: core::marker::PhantomData,
+        });
         if count < 0 {
             usize::MAX
         } else {
             count as usize
         }
     }
-    unsafe fn seek(&self, offset: u64) -> bool {
-        (self.seek)(self.context, offset)
+    fn seek(&self, offset: u64) -> bool {
+        self.file(FileCommand::Seek(offset))
     }
-    unsafe fn ensure_open(&self) -> bool {
-        (self.is_open)(self.context) || (self.open)(self.context)
+    fn ensure_open(&self) -> bool {
+        self.file(FileCommand::IsOpen) || self.file(FileCommand::Open)
     }
-    unsafe fn close_if_open(&self) {
-        if (self.is_open)(self.context) {
-            (self.close)(self.context);
+    fn close_if_open(&self) {
+        if self.file(FileCommand::IsOpen) {
+            self.file(FileCommand::Close);
         }
-    }
-    unsafe fn chapter_clear(&self) {
-        (self.chapters)(self.context, 0, 0, core::ptr::null(), 0, 0);
     }
 }
 
-/// # Safety
-/// Services obey their buffer bounds and borrow all pointers for their calls only.
-/// They may read State for diagnostics but may not mutate it or reenter this reader.
-pub unsafe fn close(state: &State, io: &Services) {
+pub fn close(state: &State, io: &impl Services) {
     io.close_if_open();
     state.opened.set(false);
     state.chapters_loaded.set(false);
-    io.chapter_clear();
-    (io.metadata)(io.context, 0, core::ptr::null(), 0);
+    io.update(Metadata::ClearChapters);
+    io.update(Metadata::Clear);
     state.has_chapters.set(false);
     state.header.set(Header::default());
 }
 
-unsafe fn header(state: &State, io: &Services) -> i32 {
+// The partial prefix is visible on a failed read. Preserve the unread tail
+// of the caller's header, including on a failed second open.
+unsafe fn header(state: &State, io: &impl Services) -> i32 {
     let mut bytes = [0u8; 56];
     let count = io.read(&mut bytes);
     if count <= bytes.len() {
@@ -146,7 +179,7 @@ unsafe fn header(state: &State, io: &Services) -> i32 {
     }
     error
 }
-unsafe fn metadata(io: &Services, author: bool) -> i32 {
+fn metadata(io: &impl Services, author: bool) -> i32 {
     if !io.seek(u64::from(xtc::metadata_offset(author))) {
         return READ_ERROR;
     }
@@ -154,7 +187,11 @@ unsafe fn metadata(io: &Services, author: bool) -> i32 {
     let length = if author { 63 } else { 127 };
     io.read(&mut bytes[..length]);
     let size = xtc::text_len(&bytes[..length]);
-    (io.metadata)(io.context, if author { 2 } else { 1 }, bytes.as_ptr(), size);
+    io.update(if author {
+        Metadata::Author(&bytes[..size])
+    } else {
+        Metadata::Title(&bytes[..size])
+    });
     io.log(
         if author {
             Diagnostic::Author
@@ -167,8 +204,8 @@ unsafe fn metadata(io: &Services, author: bool) -> i32 {
     );
     OK
 }
-unsafe fn first_page(state: &State, io: &Services) -> i32 {
-    let file_size = (io.size)(io.context);
+fn first_page(state: &State, io: &impl Services) -> i32 {
+    let file_size = io.size();
     if !xtc::table_valid(&state.header.get(), file_size) {
         io.log(
             if state.header.get().page_table_offset == 0 {
@@ -222,53 +259,51 @@ unsafe fn first_page(state: &State, io: &Services) -> i32 {
 }
 
 /// # Safety
-/// The caller has closed the previous session and assigned its new path. Services
-/// obey close's contract; metadata/chapters callbacks own the existing containers.
-pub unsafe fn open(state: &State, io: &Services) -> i32 {
-    if !(io.open)(io.context) {
+/// The previous session must be closed and the new path assigned. No old
+/// view of the header may be used while a partial read overwrites its prefix.
+pub unsafe fn open(state: &State, io: &impl Services) -> i32 {
+    if !io.file(FileCommand::Open) {
         state.error.set(FILE_NOT_FOUND);
         return state.error.get();
     }
     state.error.set(header(state, io));
     if state.error.get() != OK {
         io.log(Diagnostic::HeaderRead, state.error.get() as u32, 0, 0);
-        (io.close)(io.context);
+        io.file(FileCommand::Close);
         return state.error.get();
     }
     if state.header.get().has_metadata != 0 {
         state.error.set(metadata(io, false));
         if state.error.get() != OK {
             io.log(Diagnostic::TitleRead, state.error.get() as u32, 0, 0);
-            (io.close)(io.context);
+            io.file(FileCommand::Close);
             return state.error.get();
         }
         state.error.set(metadata(io, true));
         if state.error.get() != OK {
             io.log(Diagnostic::AuthorRead, state.error.get() as u32, 0, 0);
-            (io.close)(io.context);
+            io.file(FileCommand::Close);
             return state.error.get();
         }
-        (io.metadata)(io.context, 3, core::ptr::null(), 0);
+        io.update(Metadata::Shrink);
     }
     state.error.set(first_page(state, io));
     if state.error.get() != OK {
         io.log(Diagnostic::FirstPageRead, state.error.get() as u32, 0, 0);
-        (io.close)(io.context);
+        io.file(FileCommand::Close);
         return state.error.get();
     }
     state
         .has_chapters
         .set(xtc::has_chapters(&state.header.get()));
     state.chapters_loaded.set(false);
-    (io.close)(io.context);
+    io.file(FileCommand::Close);
     state.opened.set(true);
     io.log(Diagnostic::Opened, 0, 0, 0);
     OK
 }
 
-/// # Safety
-/// Services obey close's contract. Entry is writable and disjoint from State.
-pub unsafe fn page_info(state: &State, io: &Services, index: u32, out: &mut Entry) -> bool {
+pub fn page_info(state: &State, io: &impl Services, index: u32, out: &mut Entry) -> bool {
     if index >= u32::from(state.header.get().page_count) {
         return false;
     }
@@ -302,8 +337,8 @@ pub unsafe fn page_info(state: &State, io: &Services, index: u32, out: &mut Entr
     true
 }
 
-unsafe fn read_chapters(state: &State, io: &Services) -> i32 {
-    io.chapter_clear();
+fn read_chapters(state: &State, io: &impl Services) -> i32 {
+    io.update(Metadata::ClearChapters);
     if !io.ensure_open() {
         return READ_ERROR;
     }
@@ -318,8 +353,7 @@ unsafe fn read_chapters(state: &State, io: &Services) -> i32 {
     if !io.seek(0x30) || io.read(&mut bytes[..8]) != 8 {
         return READ_ERROR;
     }
-    let (offset, count) =
-        xtc::chapter_span(&state.header.get(), &bytes[..8], (io.size)(io.context));
+    let (offset, count) = xtc::chapter_span(&state.header.get(), &bytes[..8], io.size());
     let count = count as usize;
     if count == 0 {
         return OK;
@@ -327,7 +361,7 @@ unsafe fn read_chapters(state: &State, io: &Services) -> i32 {
     if !io.seek(offset) {
         return READ_ERROR;
     }
-    (io.chapters)(io.context, 1, count, core::ptr::null(), 0, 0);
+    io.update(Metadata::ReserveChapters(count));
     let mut emitted = 0;
     for _ in 0..count {
         if io.read(&mut bytes) != bytes.len() {
@@ -339,14 +373,11 @@ unsafe fn read_chapters(state: &State, io: &Services) -> i32 {
         match chapter.action {
             ChapterAction::Skip => {}
             ChapterAction::Emit => {
-                emitted = (io.chapters)(
-                    io.context,
-                    2,
-                    usize::from(chapter.name_len),
-                    bytes.as_ptr(),
-                    chapter.start,
-                    chapter.end,
-                );
+                emitted = io.update(Metadata::Chapter {
+                    name: &bytes[..usize::from(chapter.name_len)],
+                    start: chapter.start,
+                    end: chapter.end,
+                });
             }
             ChapterAction::Stop => break,
         }
@@ -356,15 +387,13 @@ unsafe fn read_chapters(state: &State, io: &Services) -> i32 {
     OK
 }
 
-/// # Safety
-/// Services obey close's contract.
-pub unsafe fn chapters(state: &State, io: &Services) {
+pub fn chapters(state: &State, io: &impl Services) {
     if !state.chapters_loaded.get() && state.has_chapters.get() {
         let error = read_chapters(state, io);
         if error != OK {
             io.log(Diagnostic::LazyChapters, error as u32, 0, 0);
             state.has_chapters.set(false);
-            io.chapter_clear();
+            io.update(Metadata::ClearChapters);
         }
         state.chapters_loaded.set(true);
         io.close_if_open();
@@ -372,25 +401,28 @@ pub unsafe fn chapters(state: &State, io: &Services) {
 }
 
 /// # Safety
-/// Output is writable for capacity bytes; callbacks obey close's contract.
+/// Output is writable for capacity bytes and disjoint from the reader.
 pub unsafe fn load(
     state: &State,
-    io: &Services,
+    io: &impl Services,
     index: u32,
     output: *mut u8,
     capacity: usize,
 ) -> usize {
     load_with(state, io, index, capacity, |size| {
-        (io.read)(io.context, output, size)
+        io.read_into(Destination {
+            data: output,
+            len: size,
+            borrow: core::marker::PhantomData,
+        })
     })
 }
 
-/// # Safety
-/// The reader callbacks obey the same contract as load. The destination reads
+/// The destination reads
 /// one validated payload from the current file position and reports its length.
-pub unsafe fn load_with(
+pub fn load_with(
     state: &State,
-    io: &Services,
+    io: &impl Services,
     index: u32,
     capacity: usize,
     read_payload: impl FnOnce(usize) -> i32,
@@ -480,11 +512,11 @@ pub struct Stream {
     pub emit: unsafe extern "C" fn(*mut c_void, *const u8, usize, usize),
 }
 /// # Safety
-/// IO obeys close's contract. Stream allocates initialized chunk storage, retains
+/// Stream allocates initialized chunk storage, retains
 /// its ownership until return, and borrows each emitted span only for the callback.
 pub unsafe fn stream(
     state: &State,
-    io: &Services,
+    io: &impl Services,
     index: u32,
     chunk_size: usize,
     sink: &Stream,
@@ -534,7 +566,11 @@ pub unsafe fn stream(
     let mut total = 0;
     while total < size {
         let request = chunk_size.min(size - total);
-        let count = (io.read)(io.context, chunk, request);
+        let count = io.read_into(Destination {
+            data: chunk,
+            len: request,
+            borrow: core::marker::PhantomData,
+        });
         // A negative HAL read formerly became SIZE_MAX at the consumer boundary.
         if count <= 0 || count as usize > request {
             return READ_ERROR;

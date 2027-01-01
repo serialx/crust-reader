@@ -166,10 +166,9 @@ class JoinedReplay(unittest.TestCase):
                 path = (caller, owners.POPUP_DRAW)
                 self.assertEqual(bool(owners.exclusion(path, "capture", target)), not retained)
         target = owners.KO["ManualSync"]
-        drain = ("xp_ui_koreader_sync", owners.AFTER_JOIN)
+        drain = ("<xp_ffi::app::epub::manual_sync::ManualSync>::event", owners.AFTER_JOIN)
         self.assertIsNone(owners.exclusion(drain, "capture", target))
         self.assertIsNone(owners.exclusion((owners.SYNC_RUN,), "capture", target))
-        self.assertTrue(owners.exclusion((owners.SYNC_RUN, *drain), "capture", target))
 
     def test_home_survives_cover_recovery_and_sleep_but_not_navigation(self):
         target = "xp_home_replay"

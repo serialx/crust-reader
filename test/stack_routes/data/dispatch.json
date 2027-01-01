@@ -1734,12 +1734,6 @@
       "<xp_ui::utility::owner::labels::View<xp_ffi::app::dialog::NativeHost> as xp_ui::utility::view::Texts>::height"
     ]
   },
-  "xp_ui_koreader_sync": {
-    "source": "rust/crates/xp-ffi/src/app/epub/manual_sync.rs, ManualSync::services",
-    "targets": [
-      "xp_ffi::app::epub::manual_sync::service"
-    ]
-  },
   "xp_ui_plan_scene": {
     "source": "rust/crates/xp-ui/src/scene.rs:326",
     "targets": [

@@ -525,6 +525,10 @@ def condition(expr, features):
         return None
     if expr in (["test"], ["unix"], ["windows"]):
         return False
+    # Only the separate crust-application package sets this in xp-ffi/build.rs.
+    # The Arduino workspace compiles the same source as xp-ffi.
+    if expr == ["crust_board"]:
+        return False
     # xp-ffi/build.rs selects shipping on every firmware target, including ui_oracle.
     if expr == ["crust_shipping"]:
         return True

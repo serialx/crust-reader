@@ -32,7 +32,7 @@ use xp_core::{
     sync::mapping::{Position, Rich, Span},
 };
 use xp_ui::{
-    koreader::{Layout, Message, Operation, Phase, Services, State},
+    koreader::{self, Effects, Entry, Layout, Message, Next, Operation, Phase, State},
     model::{self, EffectKind, Input},
     runtime::SceneGate,
     scene::Interaction,
@@ -264,11 +264,14 @@ impl ManualSync {
         }
     }
     fn selected(&self) -> &Pull {
+        self.pull(false)
+    }
+    fn pull(&self, alternate: bool) -> &Pull {
         let io = self.exchange();
         // SAFETY: selection is fixed from publication through the result draw.
         // No borrow of the scratch or upload fields crosses onto the renderer.
         unsafe {
-            if (*io).adopted {
+            if alternate || (*io).adopted {
                 &(*io).alternate
             } else {
                 &(*io).original
@@ -280,12 +283,6 @@ impl ManualSync {
     }
     fn tr(&self, key: u16) -> *const c_char {
         unsafe { self.app.resources.translate(key).data.cast() }
-    }
-    fn services(&self) -> Services {
-        Services {
-            context: self.raw(),
-            call: Some(service),
-        }
     }
     pub(in crate::app) fn facts(&self) -> abi::LegacyFacts {
         abi::LegacyFacts {
@@ -327,22 +324,15 @@ impl ManualSync {
             unsafe { ReaderBook::close(book) }
         }
     }
-    fn progress(&self) -> Progress {
-        Progress {
-            upload: Upload {
-                path: Span::new(self.path.bytes()),
-                spine: self.local.spine,
-                page: self.local.page,
-                pages: self.local.pages,
-                paragraph: self.local.paragraph,
-                has_paragraph: self.local.has_paragraph,
-                write,
-                extended,
-                sidecar,
-            },
-            read,
-            select,
-        }
+    // The activity task alone mutates the upload. Keep the selected row
+    // independent of this borrow, even while the result screen is visible.
+    fn with_upload<R>(&self, write: impl FnOnce(&mut Option<Local>, &[u8], &[u8]) -> R) -> R {
+        let io = self.exchange();
+        unsafe { write(&mut (*io).local, (*io).document.bytes(), (*io).path.bytes()) }
+    }
+    fn adopt(&self) {
+        // Selection finishes before publication of the result.
+        unsafe { (*self.exchange()).adopt() }
     }
     #[inline(never)]
     fn run(&self, upload: bool) {
@@ -350,15 +340,29 @@ impl ManualSync {
             return;
         }
         unsafe {
-            let services = self.services();
             let http = &*(XP_READER_SYNC.http)();
             let guard = (!upload).then(|| guard_enter(http.radio, http.diagnostics));
             let opts = crate::sync::progress(self.pct);
-            let progress = self.progress();
+            let build = || prepare_upload(self, &opts, self.path.bytes(), &self.local);
             if upload {
-                xp_ui_koreader_upload(&opts, &services, &progress.upload)
+                koreader::upload(self, build);
             } else {
-                xp_ui_koreader_sync(3, 0, &opts, &services, &progress);
+                let app = app().expect("active sync child");
+                koreader::sync(
+                    opts,
+                    self,
+                    build,
+                    |alternate| {
+                        resolve(
+                            self,
+                            opts.local_percentage,
+                            alternate,
+                            app.runtime,
+                            app.epub,
+                        )
+                    },
+                    |commit| commit.save(app.epub),
+                );
             }
             self.release_scratch();
             if let Some(token) = guard {
@@ -368,11 +372,18 @@ impl ManualSync {
         self.running.set(false);
     }
     #[inline(never)]
-    fn event(&self, event: u8) {
+    fn event(&self, event: Entry) {
         let plugin = self.model.with(|m| m.state.plugin);
-        if unsafe { xp_ui_koreader_sync(event, plugin, ptr::null(), &self.services(), ptr::null()) }
-            == 2
-        {
+        if matches!(
+            koreader::entry(
+                event,
+                plugin != 0,
+                self,
+                crate::app::push_sync_wifi,
+                crate::plugin::drain::after_join
+            ),
+            Next::StartSync
+        ) {
             self.run(false)
         }
     }
@@ -389,13 +400,17 @@ impl ManualSync {
             b"ACT",
             format_args!("Entering activity: KOReaderSync"),
         );
-        self.event(0)
+        self.event(Entry::Enter)
     }
     pub(in crate::app) fn joined(&self, cancelled: bool) {
         if self.screen != Screen::Progress {
             return self.auth_joined(cancelled);
         }
-        self.event(if cancelled { 2 } else { 1 })
+        self.event(if cancelled {
+            Entry::Cancelled
+        } else {
+            Entry::Connected
+        })
     }
     #[inline(never)]
     pub(in crate::app) fn exit(&self) {
@@ -503,141 +518,143 @@ impl ManualSync {
         });
     }
 }
-unsafe extern "C" fn service(raw: Io, op: Operation, a: u32, b: u32) -> u32 {
-    let owner = &*raw.cast::<ManualSync>();
-    let app = owner.app;
+impl Effects for ManualSync {
+    #[inline(never)]
+    fn call(&self, op: Operation, a: u32, b: u32) -> u32 {
+        let owner = self;
+        // The activity task serializes the HAL calls and exchange mutations.
+        unsafe {
+            let app = owner.app;
 
-    use Operation::*;
-    match op {
-        Initialize => {
-            (XP_READER_SYNC.orient)();
-            if !owner.initialize() {
-                return 0;
+            use Operation::*;
+            match op {
+                Initialize => {
+                    (XP_READER_SYNC.orient)();
+                    if !owner.initialize() {
+                        return 0;
+                    }
+                    if owner.frozen {
+                        app.request(false);
+                        return 2;
+                    }
+                    let smart = crate::sync::smart();
+                    owner.model.with(|m| m.state.smart = smart);
+                    return 1;
+                }
+                HasCredentials => return (app.epub.has_sync_credentials)().into(),
+                ActivateWifi => {
+                    owner.model.with(|m| m.state.wifi_activated = 1);
+                    return (app.epub.wifi_connected)().into();
+                }
+                DisableSleep => (app.epub.sync_disable_sleep)(),
+                PluginProgress => owner.publish(Phase::Syncing as u8, 0, true),
+                Publish => owner.publish(a as u8, b, false),
+                Repaint => {
+                    if a == 2 {
+                        (app.epub.child_selection_physical.wait_paint)()
+                    } else {
+                        // The Wi-Fi pop requests an update after delivering the result.
+                        // Queue the choice with it so a fast renderer cannot paint twice.
+                        app.request(
+                            a != 0 && owner.model.with(|m| m.state.phase != Phase::Result as u8),
+                        )
+                    }
+                }
+                MarkReturn => owner
+                    .model
+                    .with(|m| m.state.mark_return((app.runtime.now_ms)())),
+                ReturnReader => owner.return_reader(),
+                HashPrimary | HashAlternate => {
+                    return owner.hash(matches!(op, HashAlternate)).into()
+                }
+                FetchPrimary => {
+                    let io = &mut *owner.exchange();
+                    if !crate::sync::clippings() {
+                        exchange::extensions(io.path.bytes(), io.document.bytes())
+                    }
+                    return io.original.fetch(io.document.bytes());
+                }
+                FetchAlternate => {
+                    let io = &mut *owner.exchange();
+                    let result = io.alternate.fetch(io.other.bytes());
+                    io.other = OwnedText::default();
+                    return result;
+                }
+                AdoptAlternate => owner.adopt(),
+                LoadBook => return owner.load_book().is_some().into(),
+                ClipSync => return owner.extensions().into(),
+                ReleaseBook => owner.release_book(),
+                UploadSend => {
+                    let http = &*(XP_READER_SYNC.http)();
+                    let token = guard_enter(http.radio, http.diagnostics);
+                    let result = (*owner.exchange())
+                        .local
+                        .as_ref()
+                        .expect("prepared upload")
+                        .send();
+                    guard_exit(token, http.radio, http.diagnostics);
+                    return result;
+                }
+                RadioStop => (XP_READER_SYNC.stop)(),
+                AuthRequest => return crate::sync::protocol::login(a != 0),
+                JoinFailed | Diagnostic => {}
             }
-            if owner.frozen {
-                app.request(false);
-                return 2;
-            }
-            let smart = crate::sync::smart();
-            owner.model.with(|m| m.state.smart = smart);
-            return 1;
-        }
-        HasCredentials => return (app.epub.has_sync_credentials)().into(),
-        ActivateWifi => {
-            owner.model.with(|m| m.state.wifi_activated = 1);
-            return (app.epub.wifi_connected)().into();
-        }
-        DisableSleep => (app.epub.sync_disable_sleep)(),
-        PluginProgress => owner.publish(Phase::Syncing as u8, 0, true),
-        Publish => owner.publish(a as u8, b, false),
-        Repaint => {
-            if a == 2 {
-                (app.epub.child_selection_physical.wait_paint)()
-            } else {
-                // The Wi-Fi pop requests an update after delivering the result.
-                // Queue the choice with it so a fast renderer cannot paint twice.
-                app.request(a != 0 && owner.model.with(|m| m.state.phase != Phase::Result as u8))
-            }
-        }
-        MarkReturn => owner
-            .model
-            .with(|m| m.state.mark_return((app.runtime.now_ms)())),
-        ReturnReader => owner.return_reader(),
-        HashPrimary | HashAlternate => return owner.hash(matches!(op, HashAlternate)).into(),
-        FetchPrimary => {
-            let io = &mut *owner.exchange();
-            if !crate::sync::clippings() {
-                exchange::extensions(io.path.bytes(), io.document.bytes())
-            }
-            return io.original.fetch(io.document.bytes());
-        }
-        FetchAlternate => {
-            let io = &mut *owner.exchange();
-            let result = io.alternate.fetch(io.other.bytes());
-            io.other = OwnedText::default();
-            return result;
-        }
-        AdoptAlternate => (*owner.exchange()).adopt(),
-        LoadBook => return owner.load_book().is_some().into(),
-        ClipSync => return owner.extensions().into(),
-        ReleaseBook => owner.release_book(),
-        UploadSend => {
-            let http = &*(XP_READER_SYNC.http)();
-            let token = guard_enter(http.radio, http.diagnostics);
-            let result = (*owner.exchange())
-                .local
-                .as_ref()
-                .expect("prepared upload")
-                .send();
-            guard_exit(token, http.radio, http.diagnostics);
-            return result;
-        }
-        RadioStop => (XP_READER_SYNC.stop)(),
-        AuthRequest => return crate::sync::protocol::login(a != 0),
-        JoinFailed | Diagnostic => {}
-    }
-    0
-}
-// Only the synchronous K2 adapters invoke these with the owner's stable address.
-unsafe extern "C" fn write(raw: Io, rich: *const Rich, filename: *const Span) -> Io {
-    let owner = &*raw.cast::<ManualSync>();
-    owner.release_scratch();
-    let io = &mut *owner.exchange();
-    let local = io.local.insert(Local::default());
-    local.document(io.document.bytes());
-    local.write(owner.xpath.bytes(), owner.pct, rich.as_ref(), false);
-    let Some(name) = filename.as_ref() else {
-        return ptr::null_mut();
-    };
-    let book = owner.load_book();
-    let [title, author] = owner.metadata.get();
-    local.metadata(
-        [
-            exchange::bytes(*name),
-            exchange::bytes(title),
-            exchange::bytes(author),
-        ],
-        false,
-    );
-    book.map_or(ptr::null_mut(), NonNull::as_ptr)
-}
-unsafe extern "C" fn extended(raw: Io, fields: *const Metadata) {
-    if let Some(m) = fields.as_ref() {
-        let io = &mut *(*raw.cast::<ManualSync>()).exchange();
-        if let Some(local) = io.local.as_mut() {
-            local.extended(
-                [
-                    exchange::bytes(m.isbn),
-                    exchange::bytes(m.asin),
-                    exchange::bytes(m.series),
-                ],
-                (m.has_index != 0).then_some(m.index),
-                false,
-            );
+            0
         }
     }
 }
-unsafe extern "C" fn sidecar(raw: Io) {
-    let io = &mut *(*raw.cast::<ManualSync>()).exchange();
-    if let Some(local) = io.local.as_mut() {
-        local.sidecar(io.path.bytes(), false)
+
+impl UploadTarget for ManualSync {
+    fn write(&self, rich: Option<&Rich>, filename: Option<&[u8]>) -> Option<NonNull<c_void>> {
+        self.release_scratch();
+        self.with_upload(|slot, document, _| {
+            let local = slot.insert(Local::default());
+            local.document(document);
+            local.write(self.xpath.bytes(), self.pct, rich, false);
+            let name = filename?;
+            let book = self.load_book();
+            let [title, author] = self.metadata.get();
+            // The cache-only owner keeps both spans live until ReleaseBook.
+            let fields = unsafe { [name, exchange::bytes(title), exchange::bytes(author)] };
+            local.metadata(fields, false);
+            book
+        })
+    }
+
+    fn extended(&self, fields: Option<Extended<'_>>) {
+        if let Some(m) = fields {
+            self.with_upload(|slot, _, _| {
+                if let Some(local) = slot {
+                    local.extended(m.fields, m.index, false);
+                }
+            });
+        }
+    }
+
+    fn sidecar(&self) {
+        self.with_upload(|slot, _, path| {
+            if let Some(local) = slot {
+                local.sidecar(path, false);
+            }
+        });
     }
 }
-unsafe extern "C" fn read(raw: Io, alternate: u8, out: *mut Records) {
-    let owner = &*raw.cast::<ManualSync>();
-    (*out).book = owner.model.with(|m| m.book.unwrap().as_ptr());
-    (*out).local = owner.local;
-    let io = &*owner.exchange();
-    (*out).primary = Exchange::record(owner.selected());
-    if alternate != 0 {
-        (*out).alternate = Exchange::record(&io.alternate)
+
+impl ProgressSource for ManualSync {
+    fn read(&self, alternate: bool, out: &mut Records) {
+        out.book = self.model.with(|m| m.book.unwrap().as_ptr());
+        out.local = self.local;
+        out.primary = Exchange::record(self.selected());
+        if alternate {
+            out.alternate = Exchange::record(self.pull(true));
+        }
     }
-}
-unsafe extern "C" fn select(raw: Io, _compared: u8, alternate: u8, position: *const Position) {
-    let owner = &*raw.cast::<ManualSync>();
-    owner.remote.set(*position);
-    if alternate != 0 {
-        (*owner.exchange()).adopt()
+
+    fn select(&self, _compared: bool, alternate: bool, position: &Position) {
+        self.remote.set(*position);
+        if alternate {
+            self.adopt();
+        }
     }
 }
 
@@ -707,7 +724,7 @@ unsafe extern "C" fn xp_test_sync_completion(confirm: bool) -> u8 {
         Screen::Progress,
     )
     .unwrap();
-    assert_eq!(service(owner.raw(), Operation::ActivateWifi, 0, 0), 1);
+    assert_eq!(owner.call(Operation::ActivateWifi, 0, 0), 1);
     owner.joined(false);
     if confirm {
         owner.input(Input {

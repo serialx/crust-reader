@@ -4,7 +4,9 @@ pub mod abi;
 mod run;
 mod state;
 mod view;
-pub use run::{saved, sync, upload, Operation, Options, Services};
+#[cfg(not(any(target_os = "none", crust_shipping)))]
+pub use run::Services;
+pub use run::{auth, entry, saved, sync, upload, Effects, Entry, Next, Operation, Options};
 pub use state::{Message, Phase, State};
 pub use view::Layout;
 

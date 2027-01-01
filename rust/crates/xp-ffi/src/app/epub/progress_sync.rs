@@ -2,14 +2,19 @@
 use super::{
     abi::XpEpubLeaves, app_abi::Runtime, progress_mapping, Native, Owner, Position, ReaderBook,
 };
+#[cfg(not(crust_shipping))]
+use crate::app::app;
 use crate::app::{
-    app,
     epub::{book_owner::log, section_owner::FramebufferLoan},
     RenderGuard,
 };
 use core::{ffi::c_void, ptr::NonNull};
 use xp_core::sync::mapping::{self, Rich, Span};
-use xp_ui::koreader::{self, Options, Services};
+#[cfg(not(crust_shipping))]
+use xp_ui::koreader;
+use xp_ui::koreader::Options;
+#[cfg(not(crust_shipping))]
+use xp_ui::koreader::Services;
 
 #[repr(C)]
 pub(in crate::app) struct Record {
@@ -26,6 +31,7 @@ pub(in crate::app) struct Records {
     pub(in crate::app) primary: Record,
     pub(in crate::app) alternate: Record,
 }
+#[cfg(not(crust_shipping))]
 #[repr(C)]
 pub(in crate::app) struct Metadata {
     pub(in crate::app) isbn: Span,
@@ -34,6 +40,7 @@ pub(in crate::app) struct Metadata {
     pub(in crate::app) index: f32,
     pub(in crate::app) has_index: u8,
 }
+#[cfg(not(crust_shipping))]
 #[repr(C)]
 pub struct Upload {
     pub(in crate::app) path: Span,
@@ -69,66 +76,138 @@ fn rich_position(
     }
 }
 
+pub(in crate::app::epub) struct Extended<'a> {
+    pub fields: [&'a [u8]; 3],
+    pub index: Option<f32>,
+}
+
+pub(in crate::app::epub) trait UploadTarget {
+    fn write(&self, rich: Option<&Rich>, filename: Option<&[u8]>) -> Option<NonNull<c_void>>;
+    fn extended(&self, fields: Option<Extended<'_>>);
+    fn sidecar(&self);
+}
+
+#[inline(never)]
+pub(in crate::app::epub) fn prepare_upload(
+    target: &impl UploadTarget,
+    options: &Options,
+    path: &[u8],
+    local: &Position,
+) {
+    let rich = (options.rich != 0).then(|| {
+        rich_position(
+            options.local_percentage,
+            local.spine,
+            local.page,
+            local.pages,
+            local.paragraph,
+            local.has_paragraph,
+        )
+    });
+    let filename = (options.metadata != 0).then(|| xp_core::sync::document::filename(path));
+    let book = target.write(rich.as_ref(), filename);
+    if filename.is_none() {
+        return;
+    }
+    if options.extended != 0 {
+        if let Some(book) = book {
+            // SAFETY: write lends the cache-only owner until ReleaseBook after preparation.
+            let book = unsafe { book.cast::<ReaderBook>().as_ref() };
+            book.write_extended(|fields| target.extended(fields));
+        }
+    }
+    // Parser and ZIP are both gone before reading the plugin sidecar.
+    target.sidecar();
+}
+
 impl ReaderBook {
-    fn write_extended(&self, mut write: impl FnMut(*const Metadata)) {
+    fn write_extended(&self, mut write: impl FnMut(Option<Extended<'_>>)) {
         let copied = self.sync_metadata(|isbn, asin, series, index| {
-            let fields = Metadata {
-                isbn: Span::new(isbn),
-                asin: Span::new(asin),
-                series: Span::new(series),
-                index: index.unwrap_or_default(),
-                has_index: index.is_some().into(),
-            };
-            write(&fields);
+            write(Some(Extended {
+                fields: [isbn, asin, series],
+                index,
+            }));
         });
         if copied.is_err() {
-            write(core::ptr::null());
+            write(None);
         }
     }
 }
 
-impl Upload {
-    // The caller keeps the source path alive until write has copied the filename.
-    #[inline(never)]
-    unsafe fn build(&self, context: *mut c_void, options: &Options) {
-        let rich = (options.rich != 0).then(|| {
-            rich_position(
-                options.local_percentage,
-                self.spine,
-                self.page,
-                self.pages,
-                self.paragraph,
-                self.has_paragraph,
-            )
+#[cfg(not(crust_shipping))]
+impl Metadata {
+    fn lend(fields: Option<Extended<'_>>, write: impl FnOnce(*const Metadata)) {
+        let fields = fields.map(|fields| Metadata {
+            isbn: Span::new(fields.fields[0]),
+            asin: Span::new(fields.fields[1]),
+            series: Span::new(fields.fields[2]),
+            index: fields.index.unwrap_or_default(),
+            has_index: fields.index.is_some().into(),
         });
-        let filename = (options.metadata != 0).then(|| {
-            let path = unsafe { progress_mapping::span(self.path) };
-            Span::new(xp_core::sync::document::filename(path))
-        });
-        let book = unsafe {
-            (self.write)(
-                context,
-                rich.as_ref().map_or(core::ptr::null(), core::ptr::from_ref),
+        write(
+            fields
+                .as_ref()
+                .map_or(core::ptr::null(), core::ptr::from_ref),
+        );
+    }
+}
+
+#[cfg(not(crust_shipping))]
+struct LegacyUpload<'a>(&'a Upload, *mut c_void);
+
+#[cfg(not(crust_shipping))]
+impl UploadTarget for LegacyUpload<'_> {
+    fn write(&self, rich: Option<&Rich>, filename: Option<&[u8]>) -> Option<NonNull<c_void>> {
+        let filename = filename.map(Span::new);
+        NonNull::new(unsafe {
+            (self.0.write)(
+                self.1,
+                rich.map_or(core::ptr::null(), core::ptr::from_ref),
                 filename
                     .as_ref()
                     .map_or(core::ptr::null(), core::ptr::from_ref),
             )
+        })
+    }
+
+    fn extended(&self, fields: Option<Extended<'_>>) {
+        Metadata::lend(fields, |fields| unsafe {
+            (self.0.extended)(self.1, fields)
+        });
+    }
+
+    fn sidecar(&self) {
+        unsafe { (self.0.sidecar)(self.1) };
+    }
+}
+
+#[cfg(not(crust_shipping))]
+impl Upload {
+    unsafe fn build(&self, context: *mut c_void, options: &Options) {
+        let local = Position {
+            spine: self.spine,
+            page: self.page,
+            pages: self.pages,
+            paragraph: self.paragraph,
+            has_paragraph: self.has_paragraph,
+            ..Position::default()
         };
-        if filename.is_none() {
-            return;
-        }
-        if options.extended != 0 {
-            if let Some(book) = unsafe { book.cast::<ReaderBook>().as_ref() } {
-                book.write_extended(|fields| unsafe { (self.extended)(context, fields) });
-            }
-        }
-        // Parser and ZIP are both gone before reading the plugin sidecar.
-        unsafe { (self.sidecar)(context) };
+        prepare_upload(
+            &LegacyUpload(self, context),
+            options,
+            if options.metadata != 0 {
+                unsafe { progress_mapping::span(self.path) }
+            } else {
+                &[]
+            },
+            &local,
+        );
     }
 }
 
 /// # Safety
 /// The descriptors, path, and callback context are live for this synchronous call.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 #[inline(never)]
 pub unsafe extern "C" fn xp_ui_koreader_upload(
@@ -141,6 +220,7 @@ pub unsafe extern "C" fn xp_ui_koreader_upload(
     }
 }
 
+#[cfg(not(crust_shipping))]
 #[repr(C)]
 pub struct Progress {
     pub(in crate::app) upload: Upload,
@@ -180,14 +260,14 @@ impl ReaderBook {
     }
 }
 
-struct Commit {
+pub(in crate::app::epub) struct Commit {
     cache: Span,
     spine: i32,
     page: i32,
     offset: Option<u32>,
 }
 impl Commit {
-    fn new(cache: Span, p: &Position) -> Self {
+    pub(in crate::app::epub) fn new(cache: Span, p: &Position) -> Self {
         Self {
             cache,
             spine: p.spine,
@@ -197,7 +277,7 @@ impl Commit {
     }
     #[inline(never)]
     // The selected book owns the cache path through this synchronous write.
-    fn save(self, leaves: &XpEpubLeaves) -> bool {
+    pub(in crate::app::epub) fn save(self, leaves: &XpEpubLeaves) -> bool {
         let cache = unsafe { progress_mapping::span(self.cache) };
         let mut data = [0; 10];
         let size = xp_ui::reader::progress_encode(self.spine, self.page, 0, self.offset, &mut data);
@@ -231,10 +311,28 @@ impl Commit {
     }
 }
 
+pub(in crate::app::epub) trait ProgressSource {
+    // read lends the book through save and the record strings until select.
+    fn read(&self, alternate: bool, out: &mut Records);
+    fn select(&self, compared: bool, alternate: bool, remote: &Position);
+}
+
+#[cfg(not(crust_shipping))]
+struct LegacyProgress<'a>(&'a Progress, *mut c_void);
+
+#[cfg(not(crust_shipping))]
+impl ProgressSource for LegacyProgress<'_> {
+    fn read(&self, alternate: bool, out: &mut Records) {
+        unsafe { (self.0.read)(self.1, alternate.into(), out) }
+    }
+    fn select(&self, compared: bool, alternate: bool, remote: &Position) {
+        unsafe { (self.0.select)(self.1, compared.into(), alternate.into(), remote) }
+    }
+}
+
 #[inline(never)]
-unsafe fn resolve(
-    progress: &Progress,
-    context: *mut c_void,
+pub(in crate::app::epub) fn resolve(
+    progress: &impl ProgressSource,
     percentage: f32,
     alternate: bool,
     runtime: &'static Runtime,
@@ -247,7 +345,7 @@ unsafe fn resolve(
     let loan = FramebufferLoan::new(leaves.framebuffer_lend, leaves.framebuffer_restore);
     // A missing alternate has no strings and is never mapped.
     let mut rows: Records = unsafe { core::mem::zeroed() };
-    unsafe { (progress.read)(context, u8::from(alternate), &mut rows) };
+    progress.read(alternate, &mut rows);
     let raw = NonNull::new(rows.book.cast::<ReaderBook>()).expect("loaded sync book");
     let book = unsafe { raw.as_ref() };
     let mut remote = unsafe { book.map_record(&rows.local, &rows.primary) };
@@ -261,7 +359,7 @@ unsafe fn resolve(
             selected = true;
         }
     }
-    unsafe { (progress.select)(context, u8::from(alternate), u8::from(selected), &remote) };
+    progress.select(alternate, selected, &remote);
     drop(loan);
     drop(lock);
     (
@@ -278,6 +376,7 @@ unsafe fn resolve(
 /// live through the synchronous call. After successful load,
 /// read lends the cache-only book until release and strings until select.
 /// Callbacks cannot reenter the run or invalidate the selected book before save.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 #[inline(never)]
 pub unsafe extern "C" fn xp_ui_koreader_sync(
@@ -302,12 +401,11 @@ pub unsafe extern "C" fn xp_ui_koreader_sync(
                 let app = app().expect("active sync child");
                 koreader::sync(
                     *o,
-                    *s,
+                    s,
                     || progress.upload.build(s.context, o),
                     |alternate| {
                         resolve(
-                            progress,
-                            s.context,
+                            &LegacyProgress(progress, s.context),
                             o.local_percentage,
                             alternate,
                             app.runtime,
@@ -323,6 +421,7 @@ pub unsafe extern "C" fn xp_ui_koreader_sync(
 
 /// # Safety
 /// The activity keeps the selected cache path, position and services live for this call.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 #[inline(never)]
 pub unsafe extern "C" fn xp_ui_koreader_save(

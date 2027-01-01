@@ -32,14 +32,59 @@ impl Stream for Tcp {
         Tcp::write(self, b)
     }
 }
+pub(super) enum Connection {
+    Plain(Tcp),
+    Secure(crust_board::tls::Session<Tcp>),
+}
+impl Stream for Connection {
+    fn read(&mut self, b: &mut [u8]) -> Result<usize> {
+        match self {
+            Self::Plain(s) => s.read(b),
+            Self::Secure(s) => s.read(b),
+        }
+    }
+    fn write(&mut self, b: &[u8]) -> Result<usize> {
+        match self {
+            Self::Plain(s) => s.write(b),
+            Self::Secure(s) => s.write(b),
+        }
+    }
+}
+
 pub(super) struct Board;
 impl Connect for Board {
-    type Connection = Tcp;
-    fn connect(&mut self, origin: Url<'_>, timeout: u32) -> Result<Tcp> {
-        if origin.tls {
-            return Err(Error::Network);
+    type Connection = Connection;
+    fn connect(&mut self, origin: Url<'_>, timeout: u32) -> Result<Connection> {
+        use crate::device::heap;
+        let connect = || Tcp::connect(origin.host, origin.port, timeout);
+        let mut tcp = connect()?;
+        if !origin.tls {
+            return Ok(Connection::Plain(tcp));
         }
-        Tcp::connect(origin.host, origin.port, timeout)
+        // Only a failed handshake gets a second connection. A DNS/TCP
+        // failure returns directly, matching SecureClient::connect.
+        for fallback in [false, true] {
+            let start = embassy_time::Instant::now();
+            let free = heap::start_handshake();
+            let session = crust_board::tls::Session::open(tcp, origin.host, fallback);
+            let low = heap::end_handshake();
+            esp_println::println!(
+                "TLS ok={} fallback={} us={} before={} low={} after={}",
+                session.is_ok(),
+                fallback,
+                start.elapsed().as_micros(),
+                free,
+                low,
+                esp_alloc::HEAP.free()
+            );
+            match session {
+                Ok(tls) => return Ok(Connection::Secure(tls)),
+                Err(Error::Memory) => return Err(Error::Memory),
+                Err(e) if fallback => return Err(e),
+                Err(_) => tcp = connect()?,
+            }
+        }
+        unreachable!()
     }
     fn millis(&self) -> u32 {
         crate::device::millis()
@@ -186,9 +231,9 @@ unsafe extern "C" fn board_http_send(
     let body = unsafe { body.bytes() };
     let mut response = Response::default();
     let mut sink = Consumer { raw, callbacks };
-    // SAFETY: acquire retains this slot until release. The request field
-    // stays read-only through every header and chunk callback.
-    let request = unsafe { &(*raw).request };
+    // SAFETY: the client belongs to this transfer. Move the request out
+    // so a nested response-header lookup may borrow the slot exclusively.
+    let request = unsafe { core::mem::take(&mut (*raw).request) };
     // SAFETY: no configuration changes while the request is in progress.
     let failure = unsafe { (*raw).error };
     let result = if let Some(e) = failure {
@@ -199,6 +244,7 @@ unsafe extern "C" fn board_http_send(
     *output = response.facts;
     // SAFETY: the final callback has returned the exclusive client loan.
     let client = unsafe { &mut *raw };
+    client.request = request;
     client.response = response;
     client.check(result);
     if output.status == 0 || output.aborted {

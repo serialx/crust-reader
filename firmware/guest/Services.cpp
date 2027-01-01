@@ -65,3 +65,7 @@ void board_md5_hex(const uint8_t* data, size_t n, char* out) {
   }
   out[32] = 0;
 }
+
+extern "C" int64_t crust_tls_epoch() {
+  return xp_hal_time_now(trustedtime::readerServices());
+}

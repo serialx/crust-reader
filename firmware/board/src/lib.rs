@@ -8,6 +8,8 @@ pub mod content;
 pub mod http;
 pub mod ports;
 pub mod radio;
+#[cfg(any(target_os = "none", feature = "tls-host"))]
+pub mod tls;
 
 #[cfg(target_os = "none")]
 pub mod c3 {

@@ -45,3 +45,6 @@ opt-level = 3
 
 [profile.release.package.alloc]
 opt-level = 3
+
+[profile.release.package.esp-radio]
+opt-level = 3

@@ -27,6 +27,13 @@ pub fn init() {
     // It is separate from the first region across the main executor stack.
     #[cfg(feature = "esp32c3")]
     esp_alloc::heap_allocator!(#[esp_hal::ram(reclaimed)] size: 66_320);
+    // The C61 only has about 21 KiB between static data and the executor.
+    // Both preview chips have a further 64 KiB in the bootloader's
+    // dram2_seg (memory.x, dram2.x). This region cannot hold initialized
+    // data. Use the HAL's reclaimed section for the internal radio and
+    // DMA reserve before adding PSRAM as the third region.
+    #[cfg(feature = "buffered")]
+    esp_alloc::heap_allocator!(#[esp_hal::ram(reclaimed)] size: 65_536);
     MIN_FREE.with(|min| *min = HEAP.free());
 }
 

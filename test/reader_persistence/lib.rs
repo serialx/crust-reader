@@ -1,3 +1,5 @@
+// SAFETY(unsafe_code): This host fixture lends file and byte buffers only
+// through synchronous calls. The chosen close callback frees the file once.
 #![cfg(test)]
 #![allow(dead_code)]
 use core::ffi::c_void;

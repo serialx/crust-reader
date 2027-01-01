@@ -24,6 +24,9 @@ fn main() {
     if !chip {
         return;
     }
+    if cfg!(feature = "power-trace") {
+        println!("cargo:rustc-link-arg=--wrap=handle_interrupts");
+    }
     let recipe = "../target/native/link.txt";
     for input in [
         recipe,

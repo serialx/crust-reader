@@ -362,13 +362,13 @@ extern "C" fn board_imu(op: u32, xy: &mut [f32; 2]) -> bool {
 extern "C" fn board_calendar(t: &mut Calendar) -> bool {
     call(34, 0, core::ptr::from_mut(t).addr(), 0, 0) != 0
 }
-xteink_bus! {
+// Both Xteink devices use a 40 MHz clock after card initialization.
 fn sd_config() -> Config {
-    Config::default().with_frequency(Rate::from_mhz(40))
+    Config::default().with_frequency(Rate::from_mhz(SD))
 }
 impl Panel {
     async fn operation(&mut self, r: Request, bus: &mut Spi<'static, Async>) -> u64 {
-        use embedded_hal_async::spi::SpiBus;
+        #[cfg(not(feature = "buffered"))]
         match r.op {
             40 => {
                 // BoardConfig::XTEINK_DISPLAY_SPI_HZ. Only change clocks
@@ -445,10 +445,10 @@ impl Panel {
             49 => Timer::after_micros(r.arg).await,
             _ => return 0,
         }
-        1
+        panel_reply!(self, r, bus)
     }
 }
-
+#[cfg(not(feature = "buffered"))]
 #[embassy_executor::task]
 pub async fn serve(mut b: Board, spawner: embassy_executor::Spawner) {
     GATE.get_or_init(|| Gate {
@@ -762,7 +762,7 @@ pub async fn serve(mut b: Board, spawner: embassy_executor::Spawner) {
         gate.ready.give();
     }
 }
-}
+
 const CONFIRM_START: u32 = 30;
 
 pub(super) fn confirm_start() {
@@ -842,12 +842,24 @@ unsafe extern "C" fn board_font(op: u32, offset: u32, address: usize, length: u3
     call(op + 50, offset as usize, address, length as usize, 0) as u32
 }
 
-// Keep the 40 MHz SPI2 configuration, panel transaction and owning task
-// together. The preview bus uses its own panel, card and power controls.
-macro_rules! xteink_bus {
-    ($($item:item)*) => { $(#[cfg(not(feature = "buffered"))] $item)* };
+// The band path above completes synchronously with status 1 after a
+// successful command. Buffered panels supply their own operation and reply.
+#[cfg(not(feature = "buffered"))]
+macro_rules! panel_reply {
+    ($panel:expr, $request:expr, $bus:expr) => {
+        1
+    };
 }
-use xteink_bus;
+#[cfg(feature = "buffered")]
+macro_rules! panel_reply {
+    ($panel:expr, $request:expr, $bus:expr) => {
+        $panel.buffered_operation($request, $bus).await
+    };
+}
+use panel_reply;
+const SD: u32 = if cfg!(feature = "buffered") { 20 } else { 40 };
+#[cfg(not(feature = "buffered"))]
+use embedded_hal_async::spi::SpiBus;
 #[cfg(not(feature = "buffered"))]
 type Pad = Mutex<CriticalSectionRawMutex, Contacts>;
 #[cfg(not(feature = "buffered"))]

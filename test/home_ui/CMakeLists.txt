@@ -20,6 +20,7 @@ add_test(NAME home_ui_facade_routes COMMAND ${CMAKE_COMMAND} -E env
 include(${CMAKE_CURRENT_SOURCE_DIR}/../cmake/rust_test.cmake)
 xp_rust_test(home_app_owners ${CMAKE_CURRENT_SOURCE_DIR}/app_owner/Cargo.toml
   DOCS ARGS --locked)
+set_property(TEST home_app_owners APPEND PROPERTY ENVIRONMENT "RUST_TEST_THREADS=1")
 
 add_test(NAME home_app_factory COMMAND ${Python3_EXECUTABLE}
   ${CMAKE_CURRENT_SOURCE_DIR}/app_bridge.py ${XP_FFI_HOST_ARCHIVE} factory)

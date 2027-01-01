@@ -15,8 +15,10 @@ trace. Do not regenerate the frozen goldens to accommodate a port.
 and fake physical/resource leaves. It checks library duplicate/missing filtering
 before corrupt metadata, prepared-title validation without wrapping, early render
 during entry, and Home build/paint rejection with the original input matrix.
-`home_app_owners` runs these cases through CTest. The portable navigation, owned
-result and Home timing tests live in `xp-ui::app`.
+`home_app_owners` runs these cases through CTest. CTest sets `RUST_TEST_THREADS=1`
+because the tests share one app instance and the fixture's model lock only
+detects overlapping borrows. The portable navigation, owned result and Home
+timing tests live in `xp-ui::app`.
 
 The production-App Home target-retention cases in `app/home_tests.rs` run in the
 ordinary host suite and in the normal strict-Miri suite:

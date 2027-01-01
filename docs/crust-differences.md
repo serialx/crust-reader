@@ -1319,6 +1319,17 @@ BMP, while Crust through 2.1.0-crust.8 showed the picture on a blank
 white page. In 2.1.0-crust.9, Crust shows the default sleep screen and
 logs that the page behind the picture is unavailable.
 
+## The esp-hal firmware (in development)
+
+The [new platform](decisions/07-platform.md) has a different idle state.
+When no task has work, the processor waits for an interrupt. It skips the
+10 MHz clock step. Battery life needs a check in daily use.
+
+On the ESP32-C3 there is no low-voltage protection in this firmware.
+The watchdog restarts a stalled reader. After a crash, the reader uses its
+own record to show the crash page and save a report on the card. The
+details in the report can differ from the Arduino firmware.
+
 ## Known gaps
 
 - On the JPEG page we tested, Crust showed the page 911 ms earlier than

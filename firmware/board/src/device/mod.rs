@@ -161,6 +161,13 @@ fn start_guest(mounted: bool) {
                 #[cfg(feature = "ui_oracle")]
                 protection::exercise();
                 protection::frame_completed();
+                // Coalesce requests within one input frame. If the frame
+                // already spent its input wait in a synchronous paint, the
+                // next poll may be ready immediately. Let the renderer take
+                // the result before that poll can close the current popup.
+                if PAINT.signaled() {
+                    board_delay(1);
+                }
             }
         })
         .detach();

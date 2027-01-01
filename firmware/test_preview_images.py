@@ -1,0 +1,52 @@
+"""Negative tests for app-only image checks. No bootloader, card or board needed."""
+import hashlib
+import struct
+import unittest
+
+from check_images import Segment, check, compare, mappings
+
+
+def image():
+    prefix = bytearray.fromhex("e902024f20000142ee0000001400000000ffff0000000001")
+    prefix += struct.pack("<II", 0x42000020, 320)
+    prefix += bytes(320)
+    prefix[32:36] = bytes.fromhex("3254cdab")
+    prefix[176:208] = hashlib.sha256(b"elf").digest()
+    prefix[208:213] = struct.pack("<HHB", 0, 199, 16)
+    board = b"CROSSPOINT-BOARD-V1:onepage;"
+    prefix[288:288 + len(board)] = board
+    prefix[4:8] = struct.pack("<I", 0x42010000 + len(prefix) + 8)
+    prefix += struct.pack("<II", 0x42010000 + len(prefix) + 8, 4)
+    prefix += bytes(4)
+    checksum = 0xEF
+    for byte in prefix[32:352]:
+        checksum ^= byte
+    prefix += bytes(15 - len(prefix) % 16) + bytes([checksum])
+    return prefix + hashlib.sha256(prefix).digest()
+
+
+class Images(unittest.TestCase):
+    def test_disjoint_pages(self):
+        # Both segment offsets can satisfy the modulo rule even when
+        # a later MMU mapping would replace part of an earlier one.
+        mappings("esp32c61", [Segment(32, 0x42000020, 256),
+                               Segment(0x20500, 0x42010500, 100)], 0x42010500)
+        with self.assertRaisesRegex(ValueError, "overlapping flash"):
+            mappings("esp32c61", [Segment(32, 0x42000020, 256),
+                                   Segment(0x20500, 0x42000500, 100)], 0x42000500)
+
+    def test_header_integrity_and_descriptor(self):
+        good = image()
+        compare("onepage", good, good, b"elf")
+        for offset, why in [(0, "magic"), (12, "chip"), (210, "eFuse"), (24, "mapping"),
+                            (290, "board identifier"), (-33, "checksum"), (-1, "hash")]:
+            bad = bytearray(good)
+            bad[offset] ^= 1
+            with self.assertRaisesRegex(ValueError, why):
+                check("onepage", bad)
+        with self.assertRaisesRegex(ValueError, "ELF digest"):
+            compare("onepage", good, good, b"another build")
+
+
+if __name__ == "__main__":
+    unittest.main()

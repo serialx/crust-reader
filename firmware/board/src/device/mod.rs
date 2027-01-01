@@ -42,7 +42,7 @@ esp_bootloader_esp_idf::esp_app_desc!();
 #[cfg(feature = "buffered")]
 esp_bootloader_esp_idf::esp_app_desc!(
     "2.1.0-crust.11",
-    if cfg!(feature = "esp32s3") {
+    if cfg!(feature = "drive") {
         "arduino-lib-builder"
     } else {
         "crust-reader"

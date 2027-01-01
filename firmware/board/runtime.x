@@ -1,5 +1,6 @@
 /* Keep the bootloader's mapping and reserve the X3 executor stack at the top. */
 SECTIONS {
+  .boot_memo (NOLOAD) : ALIGN(4) { *(.boot_memo) } > RWDATA
   .heap (NOLOAD) : ALIGN(16) {
     __heap_start = .;
     . = ORIGIN(RWDATA) + LENGTH(RWDATA) - 65536;

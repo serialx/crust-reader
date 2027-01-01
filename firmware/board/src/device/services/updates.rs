@@ -11,7 +11,19 @@ pub(crate) type Nvs<'a> = Settings<FlashRegion<'a, 'static>>;
 pub(crate) fn bind(flash: FlashStorage<'static>) {
     static DRIVER: StaticCell<FlashStorage<'static>> = StaticCell::new();
     let mut buffer = [0; PARTITION_TABLE_MAX_LEN];
-    match ReaderFlash::open(DRIVER.init(flash), &mut buffer) {
+    #[cfg(feature = "buffered")]
+    let result = ReaderFlash::open_for(
+        DRIVER.init(flash),
+        &mut buffer,
+        update::Target {
+            chip: if cfg!(feature = "esp32s3") { 9 } else { 20 },
+            revision: esp_hal::efuse::chip_revision().combined(),
+            board: env!("CRUST_PROFILE").as_bytes(),
+        },
+    );
+    #[cfg(feature = "esp32c3")]
+    let result = ReaderFlash::open(DRIVER.init(flash), &mut buffer);
+    match result {
         Ok(device) => {
             FLASH.get_or_init(|| FlashPort::new(device));
         }
@@ -30,11 +42,14 @@ pub(crate) fn confirm() -> bool {
     let Some(mut device) = FLASH.try_get().and_then(|p| p.try_lock().ok()) else {
         return false;
     };
-    update::confirm(&mut *device).is_ok()
+    cfg!(feature = "picco") || update::confirm(&mut *device).is_ok()
 }
 
 #[unsafe(no_mangle)]
 extern "C" fn xp_update_partition() -> u32 {
+    if cfg!(feature = "picco") {
+        return 0;
+    }
     FLASH.try_get().map_or(0, |_| update::SLOT_SIZE as u32)
 }
 

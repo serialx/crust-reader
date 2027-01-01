@@ -1,4 +1,4 @@
-//! C3 adapter for an installed X3/X4 table. All writes use the bootloader
+//! ESP adapter for the installed dual-slot and Picco tables. All writes use the bootloader
 //! crate's checked regions. The actual running slot comes from the MMU.
 use crate::{
     Error, Result, Settings,
@@ -17,7 +17,8 @@ pub struct ReaderFlash<'a, 'd> {
     running: Slot,
     nvs: PartitionEntry,
     ota: PartitionEntry,
-    inactive: PartitionEntry,
+    inactive: Option<PartitionEntry>,
+    target: Target,
     fonts: Option<PartitionEntry>,
 }
 
@@ -25,6 +26,18 @@ impl<'a, 'd> ReaderFlash<'a, 'd> {
     pub fn open(
         flash: &'a mut FlashStorage<'d>,
         buffer: &mut [u8; PARTITION_TABLE_MAX_LEN],
+    ) -> Result<Self> {
+        Self::open_for(
+            flash,
+            buffer,
+            Target::xteink(esp_hal::efuse::chip_revision().combined()),
+        )
+    }
+
+    pub fn open_for(
+        flash: &'a mut FlashStorage<'d>,
+        buffer: &mut [u8; PARTITION_TABLE_MAX_LEN],
+        target: Target,
     ) -> Result<Self> {
         let table = read_partition_table(flash, buffer).map_err(|_| Error::Layout)?;
         let entry = |kind, offset, size| {
@@ -34,6 +47,32 @@ impl<'a, 'd> ReaderFlash<'a, 'd> {
                 .filter(|p| p.offset() == offset && p.len() == size && p.flags() == 0)
                 .ok_or(Error::Layout)
         };
+        if target.board == b"picco" {
+            // partitions_picco.csv:5-9. Stock recovery owns the factory
+            // image and OTA records. No second slot exists for in-app OTA.
+            let first = entry(App(Ota0), 0xe0000, 0xe70000)?;
+            entry(
+                App(esp_bootloader_esp_idf::partitions::AppPartitionSubType::Factory),
+                0x20000,
+                0xc0000,
+            )?;
+            if table
+                .booted_partition()
+                .map_err(|_| Error::BootSelection)?
+                .is_none_or(|running| running.offset() != first.offset())
+            {
+                return Err(Error::BootSelection);
+            }
+            return Ok(Self {
+                flash,
+                running: Slot::First,
+                target,
+                nvs: entry(Data(Nvs), 0x9000, 0xc000)?,
+                ota: entry(Data(Ota), 0x15000, 0x2000)?,
+                inactive: None,
+                fonts: None,
+            });
+        }
         let first = entry(App(Ota0), 0x10000, SLOT_SIZE as u32)?;
         let second = entry(App(Ota1), 0x650000, SLOT_SIZE as u32)?;
         let nvs = entry(Data(Nvs), 0x9000, 0x5000)?;
@@ -52,7 +91,8 @@ impl<'a, 'd> ReaderFlash<'a, 'd> {
             running,
             nvs,
             ota,
-            inactive,
+            inactive: Some(inactive),
+            target,
             fonts: entry(Data(Spiffs), 0xc90000, 0x360000)
                 .ok()
                 .filter(|p| p.label_as_str() == "spiffs"),
@@ -84,14 +124,17 @@ impl Device for ReaderFlash<'_, '_> {
         self.running
     }
     fn target(&self) -> Target {
-        Target::xteink(esp_hal::efuse::chip_revision().combined())
+        self.target
     }
     fn inactive(&mut self) -> Result<impl embedded_storage::nor_flash::NorFlash> {
         self.inactive
+            .as_ref()
+            .ok_or(Error::Layout)?
             .as_flash_region(self.flash)
             .map_err(|_| Error::Layout)
     }
     fn otadata(&mut self) -> Result<impl embedded_storage::nor_flash::NorFlash> {
+        self.inactive.as_ref().ok_or(Error::Layout)?;
         self.ota
             .as_flash_region(self.flash)
             .map_err(|_| Error::Layout)

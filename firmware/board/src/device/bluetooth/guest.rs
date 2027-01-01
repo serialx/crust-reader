@@ -10,7 +10,13 @@ unsafe extern "C" {
     fn xp_ble_start_task();
 }
 
-#[esp_hal::ram(unstable(rtc_fast, persistent))]
+#[cfg_attr(
+    not(feature = "esp32c61"),
+    esp_hal::ram(unstable(rtc_fast, persistent))
+)]
+// C61 lacks RTC fast RAM. Preserve only across software resets.
+// SAFETY: runtime.x reserves these integer words outside the zeroed BSS.
+#[cfg_attr(feature = "esp32c61", unsafe(link_section = ".boot_memo"))]
 static mut MEMO: u32 = 0;
 
 #[unsafe(no_mangle)]

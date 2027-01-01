@@ -1,9 +1,6 @@
 //! The executor owns the controller, link and flash. Guest threads can
 //! inspect short snapshots, signal a change, or sleep waiting for shutdown.
-use super::{
-    services::updates,
-    millis,
-};
+use super::{millis, services::updates};
 use allocator_api2::boxed::Box;
 
 use crust_bluetooth::{
@@ -66,7 +63,8 @@ impl Keyboard {
         }
     }
     fn commit(&self, bonds: Bonds) -> bool {
-        let ok = updates::settings(|s| s.save_keyboard_bonds(&bonds.encode())).is_some_and(|r| r.is_ok());
+        let ok = updates::settings(|s| s.save_keyboard_bonds(&bonds.encode()))
+            .is_some_and(|r| r.is_ok());
         if ok {
             edit(|s| s.bonds = bonds);
         }

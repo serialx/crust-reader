@@ -4,7 +4,9 @@
 use crate::sensors::Calendar;
 use embedded_hal_async::{delay::DelayNs, i2c::I2c};
 
+pub mod light;
 pub mod supply;
+pub mod touch;
 
 pub struct Bus<'a, I>(pub &'a mut I);
 impl<I: I2c> Bus<'_, I> {

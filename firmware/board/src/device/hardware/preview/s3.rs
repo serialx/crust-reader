@@ -1,5 +1,18 @@
 //! Fixed S3 wiring. Shared functions (GPIO0 and GPIO4) have one owner.
 use super::*;
+use crust_drivers::peripherals::touch::{self, Controller, Geometry, Gesture};
+use esp_hal::gpio::Flex;
+#[cfg(any(feature = "x4pro", feature = "metalio_eink4"))]
+mod pwm;
+#[cfg(any(feature = "x4pro", feature = "picco", feature = "eego_a4"))]
+include!(concat!(env!("CRUST_NATIVE"), "/light.rs"));
+#[cfg(any(
+    feature = "x4pro",
+    feature = "picco",
+    feature = "eego_a4",
+    feature = "papermono"
+))]
+use crust_drivers::peripherals::light;
 use crust_drivers::peripherals::supply;
 #[cfg(any(feature = "eego_a4", feature = "picco"))]
 use esp_hal::analog::adc::{AdcCalCurve, AdcPin};
@@ -30,6 +43,25 @@ pub(super) struct Devices {
     touch: Rail,
     mic: Rail,
     bus: Wire,
+    kind: Option<Controller>,
+    touch_address: u8,
+    reset: Rail,
+    irq: Option<Flex<'static>>,
+    toggle: Option<Input<'static>>,
+    gesture: Gesture,
+    virtual_keys: u8,
+    #[cfg(feature = "papermono")]
+    button_poll: u32,
+    #[cfg(feature = "papermono")]
+    pulse: u32,
+    #[cfg(feature = "x4pro")]
+    lamp: pwm::Pwm,
+    #[cfg(feature = "metalio_eink4")]
+    pub motor: pwm::Motor,
+    #[cfg(feature = "eego_a4")]
+    enable: Output<'static>,
+    #[cfg(any(feature = "eego_a4", feature = "picco"))]
+    lit: bool,
     #[cfg(any(feature = "eego_a4", feature = "picco"))]
     cell: Option<AdcPin<Voltage, ADC1<'static>, AdcCalCurve<ADC1<'static>>>>,
     #[cfg(any(feature = "eego_a4", feature = "picco"))]
@@ -115,6 +147,45 @@ pub(super) fn connect(p: Peripherals) -> (Board, TIMG0<'static>) {
     #[cfg(any(feature = "picco", feature = "eego_a4"))]
     let mut adc = AdcConfig::new();
     let devices = Devices {
+        kind: None,
+        touch_address: 0,
+        reset: rail(optional_pin!(p, "touch.reset"), true),
+        irq: optional_pin!(p, "touch.irq").map(|pin: AnyPin<'static>| {
+            let mut line = Flex::new(pin);
+            line.apply_input_config(&InputConfig::default().with_pull(Pull::Up));
+            line.set_input_enable(true);
+            line
+        }),
+        toggle: key(optional_pin!(p, "input.toggleSwitch")),
+        gesture: Gesture::default(),
+        virtual_keys: 0,
+        #[cfg(feature = "papermono")]
+        button_poll: 0,
+        #[cfg(feature = "papermono")]
+        pulse: 0,
+        #[cfg(feature = "x4pro")]
+        lamp: pwm::Pwm::new(
+            p.LEDC,
+            pin!(p, "frontlight.gpio").into(),
+            optional_pin!(p, "frontlight.gpioWarm"),
+            fact!("frontlight.pwmFrequency"),
+        ),
+        #[cfg(feature = "metalio_eink4")]
+        motor: pwm::Motor {
+            pwm: pwm::Pwm::new(
+                p.LEDC,
+                pin!(p, "haptic.gpio").into(),
+                None,
+                fact!("haptic.pwmFrequency"),
+            ),
+            gain: 255,
+            enabled: false,
+            sequence: None,
+        },
+        #[cfg(feature = "eego_a4")]
+        enable: drive(pin!(p, "i2cFrontlight.enable"), false),
+        #[cfg(any(feature = "eego_a4", feature = "picco"))]
+        lit: false,
         #[cfg(any(feature = "picco", feature = "eego_a4"))]
         cell: adc
             .enable_pin_with_cal(pin!(p, "batteryAdc"), Attenuation::_11dB)
@@ -232,6 +303,190 @@ pub(super) fn connect(p: Peripherals) -> (Board, TIMG0<'static>) {
 }
 
 impl Devices {
+    async fn start_touch(&mut self) -> Option<Controller> {
+        let kind = Controller::select(fact!("touch.controller"))?;
+        let addr = (fact!("touch.i2cAddress") as i16) as u8;
+        self.touch_address = addr;
+        #[cfg(feature = "sticky")]
+        let b = &mut Registers(&mut self.digitizer);
+        #[cfg(not(feature = "sticky"))]
+        let b = &mut Registers(&mut self.bus);
+        match kind {
+            Controller::Gt911 => {
+                Timer::after_millis(50).await;
+                let irq = self.irq.as_mut()?;
+                let rst = self.reset.as_mut()?;
+                for high in [false, true] {
+                    irq.set_output_enable(true);
+                    rst.set_low();
+                    irq.set_level(Level::from(high));
+                    Timer::after_millis(10).await;
+                    rst.set_high();
+                    Timer::after_millis(10).await;
+                    irq.set_level(Level::from(high));
+                    Timer::after_millis(50).await;
+                    irq.set_output_enable(false);
+                    Timer::after_millis(50).await;
+                    for candidate in [addr, (fact!("touch.i2cAddressAlt") as i16) as u8] {
+                        if candidate != 0 && b.write(candidate, &[]).await.is_some() {
+                            self.touch_address = candidate;
+                            return Some(kind);
+                        }
+                    }
+                }
+                return None;
+            }
+            Controller::Ft5x06 => {
+                #[cfg(feature = "papermono")]
+                {
+                    let ioe = self.ioe?;
+                    b.expander(ioe, 5, 4096, true).await?;
+                    b.expander(ioe, 5, 32, false).await?;
+                    b.expander(ioe, 3, 4128, true).await?;
+                    Timer::after_millis(8).await;
+                    b.expander(ioe, 5, 32, true).await?;
+                    Timer::after_millis(120).await;
+                }
+                for _ in 0..16 {
+                    if touch::ft_start(b, addr).await.is_some() {
+                        return Some(kind);
+                    }
+                    Timer::after_millis(50).await;
+                }
+                return None;
+            }
+            Controller::Cst816 => {}
+            Controller::Gslx680 => {
+                #[cfg(feature = "eego_a4")]
+                {
+                    let rst = self.reset.as_mut()?;
+                    rst.set_low();
+                    Timer::after_millis(20).await;
+                    rst.set_high();
+                    Timer::after_millis(50).await;
+                    touch::gsl_start(
+                        b,
+                        &mut Delay,
+                        addr,
+                        include_bytes!(concat!(env!("CRUST_NATIVE"), "/gsl.bin")),
+                    )
+                    .await?;
+                }
+            }
+            Controller::Tma525 => {
+                let rst = self.reset.as_mut()?;
+                rst.set_high();
+                Timer::after_millis(1).await;
+                rst.set_low();
+                Timer::after_millis(10).await;
+                rst.set_high();
+                Timer::after_millis(50).await;
+                touch::tma_start(b, &mut Delay, self.irq.as_mut()?, addr).await?;
+            }
+        }
+        Some(kind)
+    }
+    async fn contact(&mut self) {
+        let Some(kind) = self.kind else {
+            return;
+        };
+        if matches!(kind, Controller::Cst816 | Controller::Tma525)
+            && self.irq.as_ref().is_some_and(|pin| pin.is_high())
+        {
+            return;
+        }
+        #[cfg(feature = "sticky")]
+        let b = &mut Registers(&mut self.digitizer);
+        #[cfg(not(feature = "sticky"))]
+        let b = &mut Registers(&mut self.bus);
+        let Some(r) = kind.poll(b, self.touch_address).await else {
+            return;
+        };
+        let g = Geometry {
+            min: [fact!("touch.rawMinX"), fact!("touch.rawMinY")],
+            max: [fact!("touch.rawMaxX"), fact!("touch.rawMaxY")],
+            swap: fact!("touch.swapXY") != 0,
+            flip: [fact!("touch.flipX") != 0, fact!("touch.flipY") != 0],
+        };
+        self.virtual_keys = r.keys;
+        self.gesture.sample(&g, r, super::super::super::millis());
+    }
+    pub fn read_touch(&mut self, r: &Request) -> u64 {
+        if r.slot == 1 {
+            self.gesture.suppress();
+            return 1;
+        }
+        let mut event = self.gesture.take();
+        if self.kind.is_some() {
+            event.flags |= 1024;
+        }
+        if self.toggle.as_ref().is_some_and(|pin| pin.is_low()) {
+            event.flags |= 2048;
+        }
+        // SAFETY: the guest loans one Events structure until this reply.
+        unsafe {
+            (r.ptr as *mut touch::Events).write(event);
+        }
+        1
+    }
+    pub async fn light(&mut self, _probe: bool, _level: u8, _warm: u8) -> bool {
+        #[cfg(feature = "x4pro")]
+        {
+            _probe || self.lamp.set(light::pwm(_level, _warm, &GAMMA))
+        }
+        #[cfg(feature = "papermono")]
+        {
+            let b = &mut Registers(&mut self.bus);
+            if _probe {
+                light::paper_setup(b).await.is_some()
+            } else {
+                light::paper(b, _level).await.is_some()
+            }
+        }
+        #[cfg(feature = "picco")]
+        {
+            if _probe {
+                return true;
+            }
+            let codes = (_level > 0)
+                .then(|| light::blend(&LUT, STEP[usize::from(_level.min(100) - 1)], _warm));
+            let ok = light::picco(&mut Registers(&mut self.bus), &mut Delay, !self.lit, codes)
+                .await
+                .is_some();
+            self.lit = ok && _level != 0;
+            ok
+        }
+        #[cfg(feature = "eego_a4")]
+        {
+            let b = &mut Registers(&mut self.bus);
+            if _probe {
+                self.enable.set_high();
+                Timer::after_millis(2).await;
+                let present = b.write(fact!("i2cFrontlight.address"), &[]).await.is_some();
+                self.enable.set_low();
+                let m = crust_flash::c3::station_address();
+                return present && light::eego_lit(u32::from_be_bytes([0, m[3], m[4], m[5]]));
+            }
+            if _level != 0 {
+                self.enable.set_high();
+            }
+            let ok = light::eego(b, &mut Delay, !self.lit, _level, _warm, &OFFSET)
+                .await
+                .is_some();
+            self.lit = ok && _level != 0;
+            if !self.lit {
+                self.enable.set_low();
+            }
+            ok
+        }
+        #[cfg(not(any(
+            feature = "x4pro",
+            feature = "picco",
+            feature = "eego_a4",
+            feature = "papermono"
+        )))]
+        false
+    }
     pub async fn calendar(&mut self) -> Option<Calendar> {
         self.clock?
             .now(&mut Registers(&mut self.bus), fact!("sensors.rtcAddr"))
@@ -313,6 +568,7 @@ impl Devices {
             include_bytes!(concat!(env!("CRUST_NATIVE"), "/battery.bin")),
         )
         .await;
+        self.kind = self.start_touch().await;
         if let Some(clock) = Clock::from_board(fact!("sensors.rtcType"))
             && clock
                 .begin(
@@ -340,7 +596,27 @@ impl Devices {
         }
     }
     pub async fn sample(&mut self) -> u8 {
-        let mut down = 0;
+        #[cfg(feature = "metalio_eink4")]
+        self.motor.update(super::super::super::millis());
+        self.contact().await;
+        let mut down = self.virtual_keys;
+        #[cfg(feature = "papermono")]
+        {
+            let now = super::super::super::millis();
+            if now.wrapping_sub(self.button_poll) >= 250 {
+                self.button_poll = now;
+                if Registers(&mut self.bus)
+                    .byte(supply::PM, 0x48)
+                    .await
+                    .is_some_and(|v| v & 128 != 0)
+                {
+                    self.pulse = now;
+                }
+            }
+            if self.pulse != 0 && now.wrapping_sub(self.pulse) < 35 {
+                down |= 64;
+            }
+        }
         for (i, button) in self.buttons.iter().enumerate() {
             let high = i == 6 && fact!("input.powerActiveHigh") != 0;
             if button.as_ref().is_some_and(|pin| pin.is_high() == high) {
@@ -441,6 +717,9 @@ impl Devices {
             .await
     }
     pub async fn park(&mut self, panel: &mut Panel) {
+        self.light(false, 0, 0).await;
+        #[cfg(feature = "metalio_eink4")]
+        self.motor.command(0, 0, 0);
         hold(
             &mut panel.reset,
             self.display.is_none() && !cfg!(any(feature = "ws397", feature = "picco")),

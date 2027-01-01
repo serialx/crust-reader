@@ -72,11 +72,16 @@ pub fn prepare(p: Peripherals) -> (Board, TIMG0<'static>) {
 
 #[embassy_executor::task]
 async fn scan(pad: &'static Pad) {
-    let mut keys = Keys::default();
+    let mut keys = crust_drivers::keys::Digital::default();
     let queue = KEYS.try_get().unwrap();
     loop {
         let buttons = pad.lock().await.sample().await;
-        let frame = keys.buttons(buttons, super::super::millis());
+        let frame = keys.buttons(
+            buttons,
+            super::super::millis(),
+            fact!("inputStyle"),
+            SHARED_POWER.load(core::sync::atomic::Ordering::Relaxed),
+        );
         let raw = Sample {
             first: u16::from(buttons),
             second: 4095,
@@ -263,6 +268,8 @@ pub async fn serve(mut b: Board, spawner: embassy_executor::Spawner) {
             #[cfg(feature = "papermono")]
             45 => pad.lock().await.panel_reset(r.arg != 0).await.is_some() as u64,
             40..=49 => b.panel.operation(r, &mut *bus.lock().await).await,
+            #[cfg(feature = "esp32s3")]
+            50..=52 => input(pad, r).await,
             60 => pad.lock().await.usb().await as u64,
             61 => (boot.cause == Wake::Power) as u64,
             62 if boot.start(r.slot != 0, r.arg != 0) != Start::Park => {
@@ -299,4 +306,62 @@ fn reply(value: u64) {
     let gate = GATE.try_get().unwrap();
     critical_section::with(|cs| gate.result.borrow(cs).set(value));
     gate.ready.give();
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn board_light(op: u8, brightness: u8, warmth: u8) -> bool {
+    call(
+        50,
+        op as usize,
+        0,
+        0,
+        u64::from(brightness) | (u64::from(warmth) << 8),
+    ) == 1
+}
+#[cfg(feature = "metalio_eink4")]
+#[unsafe(no_mangle)]
+extern "C" fn board_haptic(op: u8, value: u8) -> bool {
+    call(51, op as usize, 0, 0, u64::from(value)) == 1
+}
+
+#[cfg(feature = "esp32s3")]
+#[unsafe(no_mangle)]
+extern "C" fn board_touch(frame: &mut crust_drivers::peripherals::touch::Events, suppress: bool) {
+    call(
+        52,
+        suppress as usize,
+        core::ptr::from_mut(frame).addr(),
+        0,
+        0,
+    );
+}
+
+#[cfg(feature = "esp32s3")]
+async fn input(pad: &Pad, r: Request) -> u64 {
+    match r.op {
+        #[cfg(feature = "esp32s3")]
+        50 => {
+            pad.lock()
+                .await
+                .light(r.slot == 0, r.arg as u8, (r.arg >> 8) as u8)
+                .await as u64
+        }
+        #[cfg(feature = "metalio_eink4")]
+        51 => pad
+            .lock()
+            .await
+            .motor
+            .command(r.slot, r.arg as u8, super::super::millis()) as u64,
+        #[cfg(feature = "esp32s3")]
+        52 => pad.lock().await.read_touch(&r),
+        _ => 0,
+    }
+}
+
+static SHARED_POWER: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+
+#[cfg(feature = "esp32s3")]
+#[unsafe(no_mangle)]
+extern "C" fn board_shared_power(enabled: bool) {
+    SHARED_POWER.store(enabled, core::sync::atomic::Ordering::Relaxed);
 }

@@ -13,6 +13,7 @@ use std::{cell::RefCell, collections::VecDeque, rc::Rc};
 enum Step {
     Tx(u8, Vec<u8>),
     Rx(u8, Vec<u8>, Vec<u8>),
+    Receive(u8, Vec<u8>),
     Wait(u32),
     Error,
 }
@@ -57,6 +58,10 @@ impl I2c for Wire {
             (Rx(a, v, data), [Operation::Write(p), Operation::Read(out)]) => {
                 assert_eq!(addr, a);
                 assert_eq!(*p, v);
+                out.copy_from_slice(&data);
+            }
+            (Receive(a, data), [Operation::Read(out)]) => {
+                assert_eq!(addr, a);
                 out.copy_from_slice(&data);
             }
             (Error, _) => return Err(ErrorKind::Bus),
@@ -315,6 +320,190 @@ fn display_rails() {
         let b = &mut Bus(&mut wire);
         supply::metalio(b, &mut delay).await.unwrap();
         assert!(supply::metalio(b, &mut delay).await.is_none());
+        assert!(supply::paper(b, &mut delay).await.is_none());
+        wire.done();
+    })
+}
+
+#[test]
+fn five_digitizers_read_acknowledge_and_fail_closed() {
+    use crust_drivers::peripherals::touch::{Controller::*, *};
+    block_on(async {
+        // InputManager.cpp:3165-3316,1766-1936,2124-2189,2490-2545.
+        let mut gsl = [0; 24];
+        gsl[..12].copy_from_slice(&[2, 0, 0, 0, 45, 0, 123, 0x10, 32, 0, 0xa0, 0x23]);
+        let mut tma = [0; 17];
+        tma[..13].copy_from_slice(&[17, 0, 1, 0, 0, 1, 0, 0, 0, 123, 0, 45, 0]);
+        for (kind, a, script) in [
+            (
+                Gt911,
+                93,
+                vec![
+                    Rx(93, vec![129, 78], vec![129]),
+                    Rx(93, vec![129, 80], vec![123, 0, 45, 0, 0, 0, 0, 0]),
+                    w(93, &[129, 78, 0]),
+                ],
+            ),
+            (Ft5x06, 56, vec![r(56, 2, &[1, 0, 123, 0, 45])]),
+            (Cst816, 21, vec![r(21, 2, &[1, 0x80, 123, 16, 45])]),
+            (Gslx680, 64, vec![r(64, 128, &gsl)]),
+            (
+                Tma525,
+                36,
+                vec![Receive(36, vec![17, 0]), Receive(36, tma.into())],
+            ),
+        ] {
+            let (mut wire, _) = model(script.into_iter().chain([Error]));
+            let b = &mut Bus(&mut wire);
+            let got = kind.poll(b, a).await.unwrap();
+            assert_eq!(got.point, Some([123, 45]));
+            assert_eq!(got.home, kind == Gslx680);
+            assert!(kind.poll(b, a).await.is_none());
+            wire.done();
+        }
+        let (mut wire, _) = model([
+            Rx(93, vec![129, 78], vec![129]),
+            Error,
+            w(93, &[129, 78, 0]),
+            r(21, 2, &[1, 0, 40, 3, 132]),
+            r(21, 2, &[1, 0, 190, 3, 132]),
+            w(56, &[0, 0]),
+            r(56, 163, &[0; 6]),
+            w(56, &[164, 0]),
+            Error,
+        ]);
+        let b = &mut Bus(&mut wire);
+        assert!(Gt911.poll(b, 93).await.is_none());
+        assert!(Cst816.poll(b, 21).await.unwrap().home);
+        assert_eq!(Cst816.poll(b, 21).await.unwrap().keys, 32);
+        ft_start(b, 56).await.unwrap();
+        assert!(ft_start(b, 56).await.is_none());
+        wire.done();
+    });
+}
+
+#[test]
+fn suppress_contact_until_lift_and_map_rotated_coordinates() {
+    use crust_drivers::peripherals::touch::*;
+    let g = Geometry {
+        min: [0, 0],
+        max: [799, 479],
+        swap: true,
+        flip: [true, false],
+    };
+    let point = |p| Report {
+        point: Some(p),
+        ..Report::default()
+    };
+    let mut d = Gesture::default();
+    d.sample(&g, point([0, 0]), 10);
+    let e = d.take();
+    assert_eq!(e.start, [1., 0.]);
+    assert_ne!(e.flags & DOWN, 0);
+    // No report (for instance a failed read) is neither a tap nor a lift.
+    assert_eq!(d.take().flags, HELD | CANDIDATE);
+    d.sample(&g, point([0, 0]), 510);
+    assert_ne!(d.take().flags & LONG, 0);
+    d.suppress();
+    d.sample(&g, Report::default(), 520);
+    assert_eq!(d.take().flags, RELEASE);
+    d.sample(&g, point([100, 100]), 600);
+    d.sample(&g, point([110, 200]), 630);
+    d.sample(&g, Report::default(), 660);
+    assert_eq!(d.take().flags, DOWN | RELEASE | SWIPE);
+    d.sample(&g, point([100, 100]), 700);
+    d.sample(&g, Report::default(), 710);
+    assert_eq!(d.take().flags, DOWN | RELEASE | TAP);
+}
+
+#[test]
+fn light_and_motor_controls_preserve_channel_order() {
+    use crust_drivers::peripherals::light::*;
+    // FrontlightManager.cpp:53-81,318-400,538-599,624-678.
+    assert_eq!(pwm(100, 25, &[65535; 101]), [767, 256]);
+    assert_eq!(pwm(1, 100, &[0; 101]), [0, 1]);
+    assert_eq!(motor(false, 255, 255), 0);
+    assert_eq!(motor(true, 128, 127), 64);
+    assert!(!eego_lit(0xbb0408));
+    assert_eq!(blend(&[15; 400], 9., 100), [0, 15, 0, 15]);
+    block_on(async {
+        let (mut wire, mut delay) = model([
+            r(110, 19, &[255]),
+            w(110, &[19, 247]),
+            r(110, 22, &[1]),
+            w(110, &[22, 193]),
+            w(110, &[52, 136, 19]),
+            w(110, &[48, 255, 31]),
+            Error,
+            w(54, &[3, 0]),
+            w(54, &[4, 0]),
+            Error,
+            w(56, &[3, 11]),
+            w(56, &[4, 12]),
+            r(56, 5, &[128]),
+            w(56, &[5, 141]),
+            r(56, 6, &[0]),
+            w(56, &[6, 14]),
+            r(56, 0, &[16]),
+            w(56, &[0, 4]),
+            r(56, 0, &[4]),
+            w(56, &[0, 6]),
+            Error,
+        ]);
+        let b = &mut Bus(&mut wire);
+        paper_setup(b).await.unwrap();
+        paper(b, 100).await.unwrap();
+        assert!(paper(b, 0).await.is_none());
+        eego(b, &mut delay, false, 0, 50, &[0.; 101]).await.unwrap();
+        assert!(
+            eego(b, &mut delay, false, 75, 50, &[0.; 101])
+                .await
+                .is_none()
+        );
+        picco(b, &mut delay, false, Some([11, 12, 13, 14]))
+            .await
+            .unwrap();
+        assert!(picco(b, &mut delay, false, None).await.is_none());
+        wire.done();
+    })
+}
+
+#[test]
+fn paper_mono_power_before_panel_reset() {
+    // PaperMono / PM1 + IOE1 sequence in the SDK power and input managers.
+    block_on(async {
+        let (mut wire, mut delay) = model([
+            r(110, 5, &[1]),
+            r(110, 24, &[0]),
+            w(110, &[5, 0]),
+            r(110, 73, &[128]),
+            w(110, &[73, 1]),
+            r(110, 73, &[1]),
+            r(110, 6, &[16]),
+            w(110, &[6, 0]),
+            r(111, 0, &[0; 2]),
+            w(111, &[35, 0]),
+            w(111, &[27, 0, 0]),
+            w(111, &[29, 0, 0]),
+            r(111, 5, &[0; 2]),
+            w(111, &[5, 0, 0]),
+            r(111, 9, &[0; 2]),
+            w(111, &[9, 1, 0]),
+            r(111, 11, &[0; 2]),
+            w(111, &[11, 0, 0]),
+            r(111, 19, &[0; 2]),
+            w(111, &[19, 0, 0]),
+            r(111, 3, &[0; 2]),
+            w(111, &[3, 180, 57]),
+            r(111, 5, &[0; 2]),
+            w(111, &[5, 0, 32]),
+            Wait(10_000),
+            r(111, 5, &[0, 32]),
+            w(111, &[5, 4, 32]),
+            Error,
+        ]);
+        let b = &mut Bus(&mut wire);
+        assert_eq!(supply::paper(b, &mut delay).await, Some(111));
         assert!(supply::paper(b, &mut delay).await.is_none());
         wire.done();
     })

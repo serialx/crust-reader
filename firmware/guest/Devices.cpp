@@ -19,6 +19,22 @@ struct Frame {
   uint32_t held, power;
 };
 Frame frame;
+#if FREEINK_MCU_S3
+struct Contact {
+  uint32_t flags, held;
+  float start[2], end[2];
+  bool position(unsigned mask, float& x, float& y, bool latest = false) const {
+    if (!(flags & mask)) return false;
+    const auto* p = latest ? end : start;
+    x = p[0];
+    y = p[1];
+    return true;
+  }
+};
+Contact contact;
+extern "C" void board_touch(Contact*, bool);
+extern "C" void board_shared_power(bool);
+#endif
 #ifdef ENABLE_SERIAL_CONTROL
 bool physicalActive;
 #endif
@@ -45,6 +61,9 @@ void HalGPIO::update() {
 }
 XpHalInputPoll HalGPIO::pollRaw() {
   board_sample(&frame, true);
+#if FREEINK_MCU_S3
+  board_touch(&contact, false);
+#endif
 #ifdef ENABLE_SERIAL_CONTROL
   physicalActive = frame.down || frame.pressed || frame.released;
   if (serialInput.down() || serialInput.released()) frame.held = serialInput.heldMs(board_millis());
@@ -83,6 +102,32 @@ bool HalGPIO::isUsbConnected() const { return board_usb(); }
 bool HalGPIO::wasUsbStateChanged() const { return state.usb_changed; }
 bool HalGPIO::isXteinkDevice() const { return FREEINK_MCU_C3 || BoardConfig::isX4Pro() || BoardConfig::isX4Classic(); }
 bool HalGPIO::hasEdgeSideButtons() const { return deviceIsX3() || BoardConfig::isX4Pro(); }
+#if FREEINK_MCU_S3
+bool HalGPIO::hasToggleSwitch() const { return BoardConfig::ACTIVE.input.toggleSwitch >= 0; }
+bool HalGPIO::isToggleSwitchOn() const { return contact.flags & 2048; }
+bool HalGPIO::hasHomeKey() const { return BoardConfig::hasHomeKey(); }
+bool HalGPIO::wasHomeKeyPressed() const { return contact.flags & 64; }
+bool HalGPIO::wasHomeKeyTapped() const { return contact.flags & 128; }
+bool HalGPIO::wasHomeKeyLongPressed() const { return contact.flags & 256; }
+bool HalGPIO::hasTouch() const { return contact.flags & 1024; }
+bool HalGPIO::wasTouchDown(float& x, float& y) const { return contact.position(1, x, y); }
+bool HalGPIO::wasTouchTap(float& x, float& y) const { return contact.position(2, x, y); }
+bool HalGPIO::wasTouchLongPress(float& x, float& y) const { return contact.position(4, x, y); }
+bool HalGPIO::isTouchTapCandidate(float& x, float& y, unsigned long& ms) const {
+  if (!contact.position(512, x, y)) return false;
+  ms = contact.held;
+  return true;
+}
+bool HalGPIO::isTouchHeldAt(float& x, float& y) const { return contact.position(8, x, y, true); }
+bool HalGPIO::wasSwipe(float& x, float& y, float& x2, float& y2) const {
+  return contact.position(16, x, y) && contact.position(16, x2, y2, true);
+}
+bool HalGPIO::wasTouchActivity() const { return contact.flags & 1023; }
+bool HalGPIO::wasTouchReleased() const { return contact.flags & 32; }
+unsigned long HalGPIO::lastTouchHeldMs() const { return contact.held; }
+void HalGPIO::suppressTouchContact() { board_touch(&contact, true); }
+void HalGPIO::setSharedConfirmPowerShortPressEmitsPower(bool enabled) { board_shared_power(enabled); }
+#else
 bool HalGPIO::hasToggleSwitch() const { return false; }
 bool HalGPIO::isToggleSwitchOn() const { return false; }
 bool HalGPIO::hasHomeKey() const { return false; }
@@ -102,11 +147,31 @@ unsigned long HalGPIO::lastTouchHeldMs() const { return 0; }
 void HalGPIO::suppressTouchContact() {}
 void HalGPIO::setSharedConfirmPowerShortPressEmitsPower(bool) {}
 
+#endif
+
 HalFrontlight HalFrontlight::instance;
+#if FREEINK_MCU_C3
 void HalFrontlight::begin(uint8_t, uint8_t, bool) {
   // Neither Xteink board has a frontlight to probe.
   assert(!present());
 }
+#else
+void HalFrontlight::begin(uint8_t brightness, uint8_t warmth, bool on) {
+  available = board_light(0, 0, 0);
+  if (!available) return;
+  xp_hal_light_brightness(&state, brightness);
+  xp_hal_light_on(&state, on);
+  writeOutput(xp_hal_light_output(&state));
+  writeWarmth(xp_hal_percent(warmth));
+}
+void HalFrontlight::setBrightness(uint8_t percent) {
+  if (xp_hal_light_brightness(&state, percent)) writeOutput(state.brightness);
+}
+void HalFrontlight::setWarmth(uint8_t percent) { writeWarmth(xp_hal_percent(percent)); }
+void HalFrontlight::setOn(bool on) {
+  if (xp_hal_light_on(&state, on)) writeOutput(xp_hal_light_output(&state));
+}
+#endif
 
 HalPowerManager::Lock::Lock() {
   const auto ops = powerManager.services();

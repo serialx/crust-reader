@@ -244,22 +244,18 @@ class Routes:
             bound[ROOT] |= dropped
 
         # The chapter title: cache reads, then the recorder inside the text loan.
-        toc = "xp_ffi::app::epub::book_owner::queries::toc"
-        title = SESSION + "with_chapter_title::title"
-        receive, = (n for n in functions if n.startswith("xp_ffi::app::epub::book::with_text::receive::<<" + LIVE))
-        call(toc, "queries.rs:177", {title}, True)
-        require(direct[title] and all(n.startswith("OUTLINED_FUNCTION_") for n in direct[title]), "Changed title loan")
-        self.fixed[title] = {receive}
         device = f"<{LIVE}Device<{LIVE}Unstaged> as {LIVE}recipe::Ports>::"
         facts = one("rustAppResources(", "{lambda(XpAppPopupFacts*)#1}::_FUN(XpAppPopupFacts*)")
         call(device + "actions", "direct.rs:250", {facts}, True)
         lock, unlock = self.locks(direct)
         title_reader = one(device + "title::", ">")
+        require({"xp_ffi::app::epub::book_owner::queries::toc_row", title_reader + "::{closure#0}"}
+                <= direct[title_reader], "Changed toolbar title read or recording")
         model = title_locks(blocks[title_reader], traces[title_reader], lock, unlock)
         self.fixed[title_reader].update(model.values())
         bound[title_reader].update(model)
         graph = {n: direct.get(n, set()) | self.fixed.get(n, set()) for n in {*direct, *self.fixed}}
-        for caller in sorted(reachable(graph, {*SLOTS.values(), receive})):
+        for caller in sorted(reachable(graph, {*SLOTS.values(), title_reader})):
             for pc, _, loc in traces.get(caller, ()):
                 line = loc[0].split(" ")[0]
                 target = next((leaves[field] for end, field in LEAVES.items() if line.endswith(end)), None)

@@ -1,0 +1,6 @@
+{
+  "unit": "READ81-Q6",
+  "counter": "export_tests",
+  "amount": 3,
+  "reason": "The host tests still call xp_ui_koreader_sync, xp_ui_koreader_upload and xp_ui_koreader_save. The activity now calls the Rust policies directly."
+}

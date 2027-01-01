@@ -79,18 +79,10 @@ pub unsafe extern "C" fn xp_epub_test_book_progress(
 
 #[test]
 fn chapter_callbacks_end_borrows_before_owned_href_and_stream_bytes_are_released() {
-    let mut href: Option<Text> = None;
-    {
-        let row = abi::XpEpubSpine {
-            href: app_abi::Text::from_bytes(b"chapter.xhtml"),
-            bytes: 10,
-            toc_index: 0,
-        };
-        assert_eq!(
-            unsafe { receive_href((&mut href as *mut Option<Text>).cast(), &row) },
-            1
-        );
-    }
+    let href = {
+        let row = Text::copy(b"chapter.xhtml").unwrap();
+        copy_href(row.bytes())
+    };
     assert_eq!(href.unwrap().bytes(), b"chapter.xhtml");
     let mut sum = 0;
     {

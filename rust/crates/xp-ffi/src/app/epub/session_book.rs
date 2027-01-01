@@ -414,13 +414,164 @@ pub(super) unsafe fn path_text<'a>(raw: *mut c_void) -> &'a Text {
 // A real book can be queried directly while its owner lends it. The raw
 // session queries below also accept legacy handles, which have a different ABI.
 pub(super) fn reader_spine_count(book: &ReaderBook) -> i32 {
-    // SAFETY: This is a live ReaderBook. The query only reads its cached count.
-    unsafe { queries::spine_count(NonNull::from(book).cast().as_ptr()) }
+    book.spine_count()
 }
 
 pub(super) fn reader_size(book: &ReaderBook) -> u32 {
-    // SAFETY: The query reads the cached count and total through a shared borrow.
-    unsafe { queries::size(NonNull::from(book).cast().as_ptr()) }
+    book.book_size()
+}
+
+pub(super) use queries::Field;
+
+enum Source<'a> {
+    Reader(&'a ReaderBook),
+    #[cfg(feature = "app-test")]
+    Legacy(NonNull<c_void>, &'static LegacyBookServices),
+}
+
+// The session owns the handle throughout a synchronous visit. Only the test
+// factory can wrap it in Loaded. The caller cannot return a borrow of Source.
+fn visit<R>(raw: NonNull<c_void>, use_book: impl FnOnce(Source<'_>) -> R) -> R {
+    #[cfg(feature = "app-test")]
+    // SAFETY: The test factory stores a live Loaded wrapper until session close.
+    let raw = match unsafe { &*raw.cast::<Loaded>().as_ptr() } {
+        Loaded::Reader(book) => *book,
+        Loaded::Legacy {
+            handle, services, ..
+        } => return use_book(Source::Legacy(*handle, services)),
+    };
+    // SAFETY: Only a real session handle reaches here and the visit cannot retain it.
+    let book = unsafe { queries::owner(raw.as_ptr()) };
+    use_book(Source::Reader(book))
+}
+
+pub(super) fn with_book_text<R>(
+    book: NonNull<c_void>,
+    field: Field,
+    use_text: impl FnOnce(&[u8]) -> R,
+) -> Option<R> {
+    visit(book, |source| match source {
+        Source::Reader(reader) => Some(use_text(reader.text(field))),
+        #[cfg(feature = "app-test")]
+        Source::Legacy(handle, services) => {
+            let read = match field {
+                Field::Title => services.book_title,
+                Field::Author => services.book_author,
+                Field::Language => services.book_language,
+                Field::Path => services.book_path,
+            };
+            super::book::with_text(
+                // SAFETY: The test service uses the live sink only during this read.
+                |sink, context| unsafe { read(handle.as_ptr(), sink, context) },
+                // SAFETY: The text loan is consumed before the sink returns.
+                |text| unsafe { text.bytes() }.map(use_text),
+            )
+            .flatten()
+        }
+    })
+}
+
+pub(super) struct Toc<'a> {
+    pub title: Option<&'a [u8]>,
+    pub anchor: Option<&'a [u8]>,
+    pub spine: i32,
+    pub level: i32,
+}
+
+// A failed read skips the visitor. A failed copy enters it and returns false.
+// Both are observable by the chapter and bookmark list caches.
+pub(super) fn with_toc(
+    book: NonNull<c_void>,
+    index: i32,
+    use_row: impl FnOnce(Toc<'_>) -> bool,
+) -> bool {
+    visit(book, |source| match source {
+        Source::Reader(reader) => {
+            let Some(row) = queries::toc_row(reader, index) else {
+                return false;
+            };
+            use_row(Toc {
+                title: Some(row.title.bytes()),
+                anchor: Some(&row.anchor),
+                spine: i32::from(row.spine_index),
+                level: i32::from(row.level),
+            })
+        }
+        #[cfg(feature = "app-test")]
+        Source::Legacy(handle, services) => {
+            unsafe extern "C" fn receive<F: FnOnce(Toc<'_>) -> bool>(
+                context: *mut c_void,
+                row: *const abi::XpEpubToc,
+            ) -> u8 {
+                // SAFETY: The test visitor receives a null or a row lent for this call.
+                let Some(row) = (unsafe { row.as_ref() }) else {
+                    return 0;
+                };
+                // SAFETY: The synchronous call below passes exclusive access to this slot.
+                let visit = unsafe { &mut *context.cast::<Option<F>>() }
+                    .take()
+                    .expect("one TOC row");
+                u8::from(visit(Toc {
+                    // SAFETY: The test row owns its title for this visit.
+                    title: unsafe { row.title.bytes() },
+                    // SAFETY: The anchor loan ends when the visitor returns.
+                    anchor: unsafe { row.anchor.bytes() },
+                    spine: row.spine,
+                    level: row.level,
+                }))
+            }
+            fn legacy<F: FnOnce(Toc<'_>) -> bool>(
+                handle: NonNull<c_void>,
+                services: &LegacyBookServices,
+                index: i32,
+                visit: F,
+            ) -> bool {
+                let mut visit = Some(visit);
+                // SAFETY: The test book calls receive synchronously with the live slot.
+                unsafe {
+                    (services.book_toc)(
+                        handle.as_ptr(),
+                        index,
+                        receive::<F>,
+                        core::ptr::addr_of_mut!(visit).cast(),
+                    ) != 0
+                }
+            }
+            legacy(handle, services, index, use_row)
+        }
+    })
+}
+
+pub(super) fn with_spine_href(book: NonNull<c_void>, index: i32, mut use_href: impl FnMut(&[u8])) {
+    visit(book, |source| match source {
+        Source::Reader(reader) => {
+            if let Some(href) = reader.spine_href(index) {
+                use_href(&href);
+            }
+        }
+        #[cfg(feature = "app-test")]
+        Source::Legacy(handle, services) => {
+            unsafe extern "C" fn receive(context: *mut c_void, row: *const abi::XpEpubSpine) -> u8 {
+                // SAFETY: book_spine receives this exclusive visitor slot below.
+                let visit = unsafe { &mut *context.cast::<&mut dyn FnMut(&[u8])>() };
+                // SAFETY: The test spine sink requires a live row for this call.
+                let href = unsafe { (*row).href };
+                // SAFETY: Its bytes remain borrowed only through the visitor.
+                visit(unsafe { href.bytes() }.unwrap_or_default());
+                1
+            }
+            let mut visit: &mut dyn FnMut(&[u8]) = &mut use_href;
+            // SAFETY: The test handle and visitor stay live for the synchronous read.
+            unsafe {
+                (services.book_spine)(
+                    handle.as_ptr(),
+                    index,
+                    receive,
+                    core::ptr::addr_of_mut!(visit).cast(),
+                )
+            };
+        }
+    });
 }
 
 macro_rules! query {
@@ -452,13 +603,10 @@ query!(progress, book_progress, (spine: i32, fraction: f32) -> Option<f32>, supe
 query!(resolve_href, book_resolve_href, (href: app_abi::Text) -> i32);
 query!(setup_cache, book_setup_cache, () -> ());
 query!(clear_cache, book_clear_cache, () -> ());
-query!(spine, book_spine, (index: i32, sink: abi::XpEpubSpineSink, context: *mut c_void) -> u8);
+#[cfg(feature = "app-test")]
 query!(toc, book_toc, (index: i32, sink: abi::XpEpubTocSink, context: *mut c_void) -> u8);
 query!(path, book_path, (sink: app_abi::TextSink, context: *mut c_void) -> u8);
 query!(cache_path, book_cache_path, (sink: app_abi::TextSink, context: *mut c_void) -> u8);
-query!(title, book_title, (sink: app_abi::TextSink, context: *mut c_void) -> u8);
-query!(author, book_author, (sink: app_abi::TextSink, context: *mut c_void) -> u8);
-query!(language, book_language, (sink: app_abi::TextSink, context: *mut c_void) -> u8);
 
 pub(super) unsafe fn load_clippings(raw: *mut c_void, _leaves: &'static abi::XpEpubLeaves) -> bool {
     #[cfg(feature = "app-test")]

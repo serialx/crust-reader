@@ -1,0 +1,6 @@
+{
+  "unit": "READ81-Q7",
+  "counter": "export_tests",
+  "amount": 1,
+  "reason": "Keep xp_ui_reader_write_progress for the host progress fixtures after the device switched to the borrowed writer."
+}

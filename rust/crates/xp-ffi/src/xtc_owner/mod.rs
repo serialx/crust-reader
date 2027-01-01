@@ -15,7 +15,7 @@ use core::{
 };
 use text::Text;
 use xp_core::{
-    book_io::xtc_reader::{self, Services, State},
+    book_io::xtc_reader::{self, Destination, Diagnostic, FileCommand, Metadata, Services, State},
     xtc::{Entry, Header},
 };
 
@@ -54,79 +54,103 @@ unsafe fn chapters(owner: *mut Owner) -> *mut Chapters {
     ptr::addr_of_mut!((*owner).chapters).cast()
 }
 
-unsafe fn services(owner: *mut Owner) -> Services {
-    unsafe extern "C" fn open(p: *mut c_void) -> bool {
-        let o = p.cast::<Owner>();
-        (leaves(o).open)((*o).context, (*path(o)).data)
+struct BookFile<'a> {
+    owner: &'a Owner,
+    leaves: &'a XpXtcLeaves,
+}
+
+/// # Safety
+/// The initialized owner and its HAL context live through the operation.
+/// A callback may inspect the non-lazy view but cannot start another operation.
+unsafe fn services<'a>(owner: *mut Owner) -> BookFile<'a> {
+    BookFile {
+        // SAFETY: The operation borrows an initialized, immovable Owner.
+        owner: unsafe { &*owner },
+        // SAFETY: Its HAL table stays installed until the operation completes.
+        leaves: unsafe { leaves(owner) },
     }
-    unsafe extern "C" fn is_open(p: *mut c_void) -> bool {
-        let o = p.cast::<Owner>();
-        (leaves(o).is_open)((*o).context)
-    }
-    unsafe extern "C" fn close(p: *mut c_void) {
-        let o = p.cast::<Owner>();
-        (leaves(o).close)((*o).context)
-    }
-    unsafe extern "C" fn read(p: *mut c_void, out: *mut u8, n: usize) -> i32 {
-        let o = p.cast::<Owner>();
-        (leaves(o).read)((*o).context, out, n)
-    }
-    unsafe extern "C" fn seek(p: *mut c_void, at: u64) -> bool {
-        let o = p.cast::<Owner>();
-        (leaves(o).seek)((*o).context, at)
-    }
-    unsafe extern "C" fn size(p: *mut c_void) -> u64 {
-        let o = p.cast::<Owner>();
-        (leaves(o).size)((*o).context)
-    }
-    unsafe extern "C" fn metadata(p: *mut c_void, action: u32, bytes: *const u8, n: usize) {
-        let o = p.cast::<Owner>();
-        match action {
-            0 => {
-                Text::clear(title(o));
-                Text::clear(author(o));
+}
+
+impl Services for BookFile<'_> {
+    fn file(&self, command: FileCommand) -> bool {
+        let context = self.owner.context;
+        match command {
+            FileCommand::Open => {
+                // SAFETY: The owner keeps the path stable until the open call returns.
+                let path = unsafe { (*self.owner.path.get()).data };
+                // SAFETY: The initialized parser owns the context and borrows this path.
+                unsafe { (self.leaves.open)(context, path) }
             }
-            1 => Text::assign(title(o), bytes, n, leaves(o)),
-            2 => Text::assign(author(o), bytes, n, leaves(o)),
-            3 => {
-                Text::shrink(title(o), leaves(o));
-                Text::shrink(author(o), leaves(o));
+            // SAFETY: The parser remains live even when its file is closed.
+            FileCommand::IsOpen => unsafe { (self.leaves.is_open)(context) },
+            FileCommand::Close => {
+                // SAFETY: The parser serializes close with all file operations.
+                unsafe { (self.leaves.close)(context) };
+                true
             }
-            _ => {}
+            // SAFETY: The parser owns the open file and checks the offset in the HAL.
+            FileCommand::Seek(at) => unsafe { (self.leaves.seek)(context, at) },
         }
     }
-    unsafe extern "C" fn chapter(
-        p: *mut c_void,
-        action: u32,
-        count: usize,
-        bytes: *const u8,
-        start: u16,
-        end: u16,
-    ) -> usize {
-        let o = p.cast::<Owner>();
-        match action {
-            0 => Chapters::clear(chapters(o), leaves(o)),
-            1 => Chapters::reserve(chapters(o), count, leaves(o)),
-            2 => Chapters::append(chapters(o), bytes, count, start, end, leaves(o)),
-            _ => {}
+
+    fn size(&self) -> u64 {
+        // SAFETY: The file belongs to this live parser throughout the query.
+        unsafe { (self.leaves.size)(self.owner.context) }
+    }
+
+    fn read_into(&self, out: Destination<'_>) -> i32 {
+        let (data, len) = out.into_parts();
+        // SAFETY: Destination lends len writable bytes for this synchronous read.
+        unsafe { (self.leaves.read)(self.owner.context, data, len) }
+    }
+
+    fn update(&self, change: Metadata<'_>) -> usize {
+        let title = self.owner.title.get();
+        let author = self.owner.author.get();
+        let chapters = self.owner.chapters.get();
+        match change {
+            Metadata::Clear => {
+                // SAFETY: The parser has exclusive access to its initialized title.
+                unsafe { Text::clear(title) };
+                // SAFETY: The author is separate storage owned by this parser.
+                unsafe { Text::clear(author) };
+            }
+            Metadata::Title(bytes) => {
+                // SAFETY: The input stays live while the owner copies into its title.
+                unsafe { Text::assign(title, bytes.as_ptr(), bytes.len(), self.leaves) }
+            }
+            Metadata::Author(bytes) => {
+                // SAFETY: The author buffer is disjoint from the borrowed input.
+                unsafe { Text::assign(author, bytes.as_ptr(), bytes.len(), self.leaves) }
+            }
+            Metadata::Shrink => {
+                // SAFETY: No title view is outstanding when its storage shrinks.
+                unsafe { Text::shrink(title, self.leaves) };
+                // SAFETY: No author view is outstanding when its storage shrinks.
+                unsafe { Text::shrink(author, self.leaves) };
+            }
+            Metadata::ClearChapters => {
+                // SAFETY: The owner has exclusive access to its initialized chapter list.
+                unsafe { Chapters::clear(chapters, self.leaves) }
+            }
+            Metadata::ReserveChapters(count) => {
+                // SAFETY: The parser cleared the list before reserving the new rows.
+                unsafe { Chapters::reserve(chapters, count, self.leaves) }
+            }
+            Metadata::Chapter { name, start, end } => {
+                // SAFETY: The reserved row copies the name before this loan ends.
+                unsafe {
+                    Chapters::append(chapters, name.as_ptr(), name.len(), start, end, self.leaves)
+                }
+            }
         }
-        (*chapters(o)).length
+        // SAFETY: Updating the list leaves its header in place in the owner.
+        unsafe { (*chapters).length }
     }
-    unsafe extern "C" fn diagnostic(p: *mut c_void, event: u32, a: u32, b: u32, c: u32, d: u32) {
-        let o = p.cast::<Owner>();
-        (leaves(o).diagnostic)((*o).context, event, a, b, c, d);
-    }
-    Services {
-        context: owner.cast(),
-        open,
-        is_open,
-        close,
-        read,
-        seek,
-        size,
-        metadata,
-        chapters: chapter,
-        diagnostic: Some(diagnostic),
+
+    fn log(&self, event: Diagnostic, a: u32, b: u32, c: u32) {
+        // SAFETY: The parser context stays live throughout the scalar diagnostic.
+        unsafe { (self.leaves.diagnostic)(self.owner.context, event as u32, a, b, c, 0) }
     }
 }
 

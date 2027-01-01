@@ -1,20 +1,11 @@
-use super::{abi, app_abi, EpubSession};
+#[cfg(feature = "app-test")]
+use super::app_abi;
+use super::{abi, EpubSession};
 use core::{ffi::c_void, ptr::NonNull};
 
-type BookText = unsafe fn(*mut c_void, app_abi::TextSink, *mut c_void) -> u8;
+pub(super) use super::session_book::with_book_text;
 
-// Native text remains borrowed only while its synchronous sink is running.
-pub(super) fn with_book_text<R>(
-    book: NonNull<c_void>,
-    read: BookText,
-    use_text: impl FnOnce(app_abi::Text) -> R,
-) -> Option<R> {
-    with_text(
-        |sink, context| unsafe { read(book.as_ptr(), sink, context) },
-        use_text,
-    )
-}
-
+#[cfg(feature = "app-test")]
 pub(super) fn with_text<R>(
     read: impl FnOnce(app_abi::TextSink, *mut c_void) -> u8,
     use_text: impl FnOnce(app_abi::Text) -> R,

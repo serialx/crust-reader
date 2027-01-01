@@ -84,7 +84,6 @@ JOINED = (
 )
 SYNC = (
     "<xp_ffi::app::epub::manual_sync::ManualSync>::event",
-    "xp_ui_koreader_sync",
 )
 
 SYNC_JOINED = JOINED + SYNC + JOIN_TOAST

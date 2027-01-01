@@ -303,12 +303,12 @@ pub(super) unsafe fn present(
     let Some(book) = parent.book(&access) else {
         return false;
     };
-    let Some(title) =
-        super::super::book::with_book_text(book, super::super::session_book::title, |title| {
-            Text::copy(unsafe { title.bytes() }?).ok()
-        })
-        .flatten()
-    else {
+    let Some(title) = super::super::book::with_book_text(
+        book,
+        super::super::session_book::Field::Title,
+        |title| Text::copy(title).ok(),
+    )
+    .flatten() else {
         return false;
     };
     let Some(progress) = menu_progress(

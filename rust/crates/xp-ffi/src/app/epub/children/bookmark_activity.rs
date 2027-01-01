@@ -2,10 +2,9 @@
 use super::{bookmark_owned::Bookmarks, bookmark_window::Toc, physical::Physical};
 use crate::app::{
     abi,
-    epub::{abi::XpEpubToc, session_book, EpubSession, ResourceAccess},
+    epub::{session_book, EpubSession, ResourceAccess},
     resources::Text,
 };
-use core::ffi::c_void;
 use xp_core::i18n::ids::STR_UNNAMED;
 
 struct GuardedToc<'a, 'b>(&'a ResourceAccess<'b>);
@@ -24,35 +23,15 @@ impl Toc for GuardedToc<'_, '_> {
             let title = unsafe { parent.resources.translate(STR_UNNAMED).bytes() };
             return title.is_some_and(|title| output.assign_parts(&[prefix, title]).is_ok());
         }
-        struct Fill<'a> {
-            prefix: &'a [u8],
-            output: &'a mut Text,
-            called: bool,
-        }
-        unsafe extern "C" fn fill(context: *mut c_void, item: *const XpEpubToc) -> u8 {
-            let target = unsafe { &mut *context.cast::<Fill<'_>>() };
-            target.called = true;
-            let Some(title) = (unsafe { (*item).title.bytes() }) else {
-                return 0;
-            };
-            u8::from(target.output.assign_parts(&[target.prefix, title]).is_ok())
-        }
-        let mut target = Fill {
-            prefix,
-            output,
-            called: false,
-        };
-        let ok = unsafe {
-            session_book::toc(
-                book.as_ptr(),
-                index,
-                fill,
-                (&mut target as *mut Fill<'_>).cast(),
-            ) != 0
-        };
-        if !target.called {
+        let mut called = false;
+        let ok = session_book::with_toc(book, index, |item| {
+            called = true;
+            item.title
+                .is_some_and(|title| output.assign_parts(&[prefix, title]).is_ok())
+        });
+        if !called {
             // Row I/O is not command-capacity failure; cache the omitted subtitle.
-            target.output.clear();
+            output.clear();
             return true;
         }
         ok

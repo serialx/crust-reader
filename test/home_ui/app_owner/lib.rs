@@ -29,6 +29,8 @@ pub mod app;
 mod hal;
 #[path = "../../../rust/crates/xp-ffi/src/sync/protocol.rs"]
 mod protocol;
+#[path = "../../../rust/crates/xp-ffi/src/ui_reader.rs"]
+mod ui_reader;
 mod sync {
     pub(crate) use super::account::{clippings, filename, history_filename};
     pub(crate) use super::protocol;

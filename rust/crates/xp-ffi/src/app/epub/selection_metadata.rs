@@ -1,10 +1,6 @@
 extern crate alloc;
 
-use super::{
-    abi, app_abi,
-    book::{with_book_text, with_text},
-    EpubSession,
-};
+use super::{app_abi, book::with_book_text, EpubSession};
 use alloc::vec::Vec;
 use core::{ffi::c_void, ptr::NonNull};
 
@@ -45,20 +41,11 @@ impl SelectionMetadata {
         })
     }
 
-    fn from_chapter(
-        _owner: &EpubSession,
-        book: NonNull<c_void>,
-        chapter: app_abi::Text,
-    ) -> Option<Self> {
-        // Both getters return immutable book metadata. All three views stay inside
-        // their synchronous sinks; no native pointer survives this call.
-        with_book_text(book, super::session_book::title, |title| {
-            with_book_text(book, super::session_book::author, |author| {
-                Self::copy(
-                    unsafe { chapter.bytes() }?,
-                    unsafe { title.bytes() }?,
-                    unsafe { author.bytes() }?,
-                )
+    fn from_chapter(_owner: &EpubSession, book: NonNull<c_void>, chapter: &[u8]) -> Option<Self> {
+        // Copy all three loans before returning from the row visitor.
+        with_book_text(book, super::session_book::Field::Title, |title| {
+            with_book_text(book, super::session_book::Field::Author, |author| {
+                Self::copy(chapter, title, author)
             })
             .flatten()
         })
@@ -67,32 +54,16 @@ impl SelectionMetadata {
 
     pub(super) fn capture(owner: &EpubSession, book: NonNull<c_void>, toc: i32) -> Option<Self> {
         if toc < 0 {
-            return Self::from_chapter(owner, book, app_abi::Text::from_bytes(&b"\0"[..0]));
+            return Self::from_chapter(owner, book, &[]);
         }
-        struct Sink {
-            sink: app_abi::TextSink,
-            context: *mut c_void,
-        }
-        unsafe extern "C" fn title(context: *mut c_void, row: *const abi::XpEpubToc) -> u8 {
-            let capture = &*context.cast::<Sink>();
-            let Some(row) = row.as_ref() else { return 0 };
-            (capture.sink)(capture.context, row.title)
-        }
-        with_text(
-            |sink, context| {
-                let mut capture = Sink { sink, context };
-                unsafe {
-                    (super::session_book::toc)(
-                        book.as_ptr(),
-                        toc,
-                        title,
-                        (&mut capture as *mut Sink).cast(),
-                    )
-                }
-            },
-            |chapter| Self::from_chapter(owner, book, chapter),
-        )
-        .flatten()
+        let mut result = None;
+        super::session_book::with_toc(book, toc, |row| {
+            result = row
+                .title
+                .and_then(|chapter| Self::from_chapter(owner, book, chapter));
+            true
+        });
+        result
     }
 
     fn part(&self, begin: usize, end: usize) -> app_abi::Text {

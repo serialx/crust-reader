@@ -87,7 +87,7 @@ impl ManualSync {
         unsafe {
             let http = &*(XP_READER_SYNC.http)();
             let token = guard_enter(http.radio, http.diagnostics);
-            xp_ui::koreader::abi::auth((self.screen == Screen::SignUp).into(), &self.services());
+            koreader::auth((self.screen == Screen::SignUp).into(), self);
             guard_exit(token, http.radio, http.diagnostics);
         }
         self.running.set(false);

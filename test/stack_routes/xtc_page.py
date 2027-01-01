@@ -24,7 +24,7 @@ FEED = "xp_xtc_feed"
 LIST = "xp_ffi::app::scene::list::"
 SHOW = LIST + "show"
 ANON = "(anonymous namespace)::"
-SERVICES = "xp_ffi::xtc_owner::services::"
+SERVICES = "<xp_ffi::xtc_owner::BookFile as xp_core::book_io::xtc_reader::Services>::"
 PARSER = "xtc::RustXtcParser::{lambda"
 OPERATIONS = {"band": "xp_xtc_band", "release": "xp_xtc_release", "prepare": "xp_xtc_prepare",
               "releasePixels": "xp_xtc_release_pixels"}
@@ -102,7 +102,8 @@ class Routes:
 
         leaves = {n for n in frames if n.startswith(PARSER)}
         services = {n for n in frames if n.startswith(SERVICES)}
-        require(len(leaves) == 9 and len(services) == 9, f"Review XTC parser services: {leaves | services}")
+        require(len(leaves) == 9 and services == {SERVICES + n for n in ("ensure_open", "close_if_open", "update")},
+                f"Review XTC parser services: {leaves | services}")
         # Home now constructs and releases the parser with distinct direct calls.
         home = "<xp_ffi::app::home_books::Xtc"
         require("xp_home_parser" in direct[home + ">::open"]
@@ -115,9 +116,8 @@ class Routes:
         for caller, calls in traces.items():
             for pc, functions, _ in calls:
                 inner = functions[0]
-                if inner.startswith(("<xp_core::book_io::xtc_reader::Services>::", "xp_core::book_io::xtc_reader::")):
-                    targets = services
-                elif inner.startswith(SERVICES) or caller.startswith((SERVICES, "<xp_ffi::xtc_owner::", "xp_xtc_owner_")):
+                # BookFile calls the parser leaves directly, including inlined reads and seeks.
+                if inner.startswith(SERVICES) or caller.startswith(("<xp_ffi::xtc_owner::", "xp_xtc_owner_")):
                     targets = leaves
                 elif caller == PAGE + "load":
                     targets = {identity}

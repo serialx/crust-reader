@@ -27,9 +27,9 @@ ecf4633072aef10e86ecaac99281195cda20e52ae59eb1653e999fd9cd65474e  rust/crates/xp
 0865039199943c141cd16b854c76b3d8870c1c4735e5818224cf29b4f307625a  src/util/SerialScreenshot.h
 bbaf34678550ded3903bbadb7251db500fb42b93b4a0e1f97421dcc201b7ee39  rust/crates/xp-ffi/src/app/ko_settings.rs
 fe0a5aefde3950c157a56cd0e46688cdaddabf84600707d52676411b9ccb2e1c  rust/crates/xp-ui/src/network/wifi_owner/effects.rs
-b1ada6c19ecea24896e68a0e0e91e230b82ec3927bcdaeb9012b3cbafa537654  rust/crates/xp-ffi/src/app/epub/manual_sync.rs
-71835535b21419e93bc86f16d441a1cbca0cce1beedafb855299ce4ea52ecaef  rust/crates/xp-ffi/src/app/epub/manual_sync/auth.rs
-5ec77f6c3f8f90e75601b4d35926f3a8292b171b21b1b212de8cbb6a24e7ae37  rust/crates/xp-ffi/src/app/epub/manual_sync/paint.rs
+db1a716742052cc3d8a72427d8fdc9e30ee932c87858c9b0f560e23ad6d90daf  rust/crates/xp-ffi/src/app/epub/manual_sync.rs
+da9752d314de95e3103fdc4fcc0187d24251e0453f1b643efc815df3568f8bd3  rust/crates/xp-ffi/src/app/epub/manual_sync/auth.rs
+6b9f6c78fd431014170ee1010e1781008a4584327b8f419f490bfe51854860e7  rust/crates/xp-ffi/src/app/epub/manual_sync/paint.rs
 14944c7c7cc2310f3843e089c184721af02bd775725a07033537743f9d86f054  rust/crates/xp-ui/src/keyboard/owner.rs
 e7483fa06b7cd3da66cc856caa6ea8bdf2ca85cd0a708fd53c89e5f5285254c7  rust/crates/xp-ffi/src/app/network_modes/rows.rs
 654ba8c2430ddda26d207a29680f6864b56948f0ce56dab57dac8df5fa93f3d0  rust/crates/xp-ffi/src/app/viewer/hints.rs
@@ -55,8 +55,8 @@ cb2c310fee09a3c5f44fb22aeaa246137520f917a2afacfff1c69a344d577ebd  rust/crates/xp
 7fe7c0a92e32a26216251b90adbfd25ff27eaba7b289a3e80b3a513ae13c5f00  rust/crates/xp-ffi/src/app/catalog/plugins/binding/screen.rs
 41cb5c116eb17e9ff0c2eb102ca23d2fb78301e125ae7198529af71e43fc2747  src/activities/reader/ReaderSync.cpp
 4a0f7e83c5e4f4a9aed39c33cdf532ba3bb171c25e01402f17fddfee14230a09  src/activities/reader/ReaderSync.h
-acc09259cb0d162bc441d5ec9dd8377c4087084a3ed8f7e3fa07321b90c4b6bf  rust/crates/xp-ui/src/koreader/abi.rs
-f59d941c07970895e8d0f408c68483ef40e1746a9cf4f27c514e9ede6160d884  rust/crates/xp-ui/src/koreader/run.rs
+0003dac5acf2c7898b8e04316a5d6d00d2aba69b8371c3b14aeb583f813fbdce  rust/crates/xp-ui/src/koreader/abi.rs
+b87765f04b28b13d73359bc2b502ab6ed339d9c44fac0f47ea8c2479e71cca74  rust/crates/xp-ui/src/koreader/run.rs
 ccd62784c5cde293766b4dece2a1ae6ec4aa741a73dc92e4160a093bff45c2ff  rust/crates/xp-ffi/src/app/catalog/mod.rs
 0a82f8eab7d7600a9a8f379a75ca8771c25f84e34e162556f61649557826b215  rust/crates/xp-ffi/src/app/catalog/plugins/binding/mod.rs
 39528a505c26f492b0cf31a1313d25caa37a3220c796d08635a73a3924d701bb  rust/crates/xp-ffi/src/app/catalog/plugins.rs
@@ -84,10 +84,10 @@ f21d6f320c19d071c24238adbdae5a646f6fb441443f28a63fc3f280af482c8e  rust/crates/xp
 72aa2f554bcf24236081d86c4a11bf2fe7f88d13d8a0e96c2667404eca69d417  rust/crates/xp-ui/src/home/activity.rs
 88897475024e3b521ba52ffed0ddfd6d6ee6ad0b68b0b6be3a4ebbd21cf290ba  rust/crates/xp-ffi/src/app/epub/children/list.rs
 22a7de21e26df5683f8bf4c727c460bda9c5bae3744a8cf4d2b0e192f387381c  rust/crates/xp-ffi/src/app/epub/children/end.rs
-21b002fdf35ac78358aba9c6f6cf6ba64897c30db5952908a04980bebe4e3849  rust/crates/xp-ffi/src/app/epub/children/menu_underlay.rs
+a68d4201c27732bf85b1dc59072d77bce387c2b1da9da3cd3c61f70ddd242f0f  rust/crates/xp-ffi/src/app/epub/children/menu_underlay.rs
 a9d62d8dadeb3ab325c4e9c0d6e15db242f8508b2a2f1f8aa21c9adb7fbcc708  rust/crates/xp-ffi/include/xp_simple_screen.h
-6cae7a8f24715c9b2e4a315be55afd5ef8bcbb7f7935a480dffe510f03be75ee  rust/crates/xp-ffi/src/app/epub/base.rs
-71fe0c72fd5d7411c9f65c96563d75df0c0aa5ae7863e128287797e1642de0fd  rust/crates/xp-ffi/src/app/epub/loop_owner.rs
+9528390b7c2f397e3410f3061523a48726ab5075bc0aaba7990ff090e8523740  rust/crates/xp-ffi/src/app/epub/base.rs
+6442b5e33ae8d5a80e38719c450b6cd2627db8ebc7292a2ecc88910afb49e984  rust/crates/xp-ffi/src/app/epub/loop_owner.rs
 79119cbc11e2dd73db42ef5c7e20d4369d7fdbb62f0da962d3bec1eb7407f7d1  rust/crates/xp-ffi/src/app/epub/children/percent.rs
 adef556728b83f6328095f4f0eda8faa17856dc413c1c7d1be0f0cc01bfb2f82  rust/crates/xp-ffi/src/app/epub/children/menu_view.rs
 2b21e3596d18a61fe76806a77456dc3cad2cdc811522eab1de01095ce3e6a177  rust/crates/xp-ffi/src/app/epub/children/chapter_view.rs

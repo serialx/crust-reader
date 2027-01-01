@@ -5,7 +5,6 @@ mod session;
 pub mod status;
 pub use session::SessionAccounting;
 mod thresholds;
-use core::ffi::c_void;
 pub use thresholds::{
     BACKGROUND_BUILD_MIN_MAX_ALLOC, BUILD_POPUP_BYTE_THRESHOLD, BUILD_POPUP_DEADLINE_MS,
     BUILD_POPUP_PAGE_THRESHOLD, GO_HOME_MS, PARTIAL_REBUILD_START_MARGIN, RENDER_MIN_FREE_HEAP,
@@ -285,17 +284,16 @@ mod tests {
     }
 }
 
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct ProgressIo {
-    pub context: *mut c_void,
-    pub open_temp: Option<unsafe extern "C" fn(*mut c_void) -> u8>,
-    pub write_temp: Option<unsafe extern "C" fn(*mut c_void, *const u8, u32) -> u32>,
-    pub flush_temp: Option<unsafe extern "C" fn(*mut c_void)>,
-    pub close_temp: Option<unsafe extern "C" fn(*mut c_void)>,
-    pub remove_final: Option<unsafe extern "C" fn(*mut c_void)>,
-    pub rename_temp: Option<unsafe extern "C" fn(*mut c_void) -> u8>,
+pub trait ProgressWriter {
+    fn byte_count(&self) -> u32;
+    fn open_temp(&mut self) -> bool;
+    fn write_temp(&mut self) -> u32;
+    fn flush_temp(&mut self);
+    fn close_temp(&mut self);
+    fn remove_final(&mut self);
+    fn rename_temp(&mut self) -> bool;
 }
+
 #[repr(u8)]
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum ProgressStatus {
@@ -305,35 +303,21 @@ pub enum ProgressStatus {
     RenameFailed,
     Invalid,
 }
-/// # Safety
-/// Callback context and data remain valid for the synchronous call; callbacks
-/// must not reenter this operation or retain the borrowed byte pointer.
-pub unsafe fn write_progress(io: ProgressIo, data: *const u8, len: u32) -> (ProgressStatus, u32) {
-    let (Some(open), Some(write), Some(flush), Some(close), Some(remove), Some(rename)) = (
-        io.open_temp,
-        io.write_temp,
-        io.flush_temp,
-        io.close_temp,
-        io.remove_final,
-        io.rename_temp,
-    ) else {
-        return (ProgressStatus::Invalid, 0);
-    };
-    if len != 0 && data.is_null() {
-        return (ProgressStatus::Invalid, 0);
-    }
-    if open(io.context) == 0 {
+// A short write leaves the temporary file open. The owner logs the failure
+// before dropping the file, without touching the old progress.
+pub fn write_progress(io: &mut impl ProgressWriter) -> (ProgressStatus, u32) {
+    if !io.open_temp() {
         return (ProgressStatus::OpenFailed, 0);
     }
-    let written = write(io.context, data, len);
-    if written != len {
+    let written = io.write_temp();
+    if written != io.byte_count() {
         return (ProgressStatus::ShortWrite, written);
     }
-    flush(io.context);
-    close(io.context);
-    remove(io.context);
+    io.flush_temp();
+    io.close_temp();
+    io.remove_final();
     (
-        if rename(io.context) != 0 {
+        if io.rename_temp() {
             ProgressStatus::Ok
         } else {
             ProgressStatus::RenameFailed
@@ -438,15 +422,6 @@ const _: () = {
     assert!(offset_of!(PageMove, last_page) == 5 && offset_of!(PageMove, reserved) == 6);
     assert!(size_of::<LinkPosition>() == 8 && align_of::<LinkPosition>() == 4);
     assert!(offset_of!(LinkPosition, spine) == 0 && offset_of!(LinkPosition, page) == 4);
-    assert!(size_of::<ProgressIo>() == 7 * size_of::<usize>());
-    assert!(align_of::<ProgressIo>() == align_of::<usize>());
-    assert!(offset_of!(ProgressIo, context) == 0);
-    assert!(offset_of!(ProgressIo, open_temp) == size_of::<usize>());
-    assert!(offset_of!(ProgressIo, write_temp) == 2 * size_of::<usize>());
-    assert!(offset_of!(ProgressIo, flush_temp) == 3 * size_of::<usize>());
-    assert!(offset_of!(ProgressIo, close_temp) == 4 * size_of::<usize>());
-    assert!(offset_of!(ProgressIo, remove_final) == 5 * size_of::<usize>());
-    assert!(offset_of!(ProgressIo, rename_temp) == 6 * size_of::<usize>());
 };
 
 pub mod render;

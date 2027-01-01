@@ -11,6 +11,7 @@ import argparse
 import gzip
 import hashlib
 
+import epub_book
 import platform_names
 import compare_routes
 from current import qualify as qualify_current
@@ -177,6 +178,9 @@ vector_drops = [
     if name.startswith(("core::ptr::drop_glue::<alloc::vec::Vec<", "<alloc::raw_vec::RawVec<"))
     and "<heap_caps_free>" in blocks[name]
 ]
+
+
+proof["reader loans"] = epub_book.loans(spec["routes"], by_name, call_edge)
 
 
 # LLVM function merging keeps one name for identical drop glue. The TOC
@@ -643,6 +647,7 @@ for original, checked, patch in (
         epilogue[-1] = proof["list epilogue"]["link"]["callee"]["name"]
         if proof["teardown"]:
             expected["routes"][route]["segments"].remove(dtor)
+        assert epub_book.loans(expected["routes"], by_name, call_edge) == proof["reader loans"]
         original_routes = json.loads(source.read_text())["routes"]
         for label, row in expected["routes"].items():
             chain = row["segments"]
@@ -778,7 +783,6 @@ for label, drop in proof.get("folded definition drop", {}).items():
 from protection_rebind import rebind_protection
 rebind_protection(spec, by_name, blocks, att, proof, leaves)
 
-import epub_book
 epub_book.rebind(spec["routes"], by_name, leaves, att, blocks)
 
 # The chapter passes its reserved scratch. Other callers enter the same owner with None.
@@ -978,7 +982,7 @@ for name, row in spec["routes"].items():
         if steps[i + 1] == "<alloc::raw_vec::RawVecInner>::try_reserve_exact" and any(
                 c["name"] == reserve for c in by_name[wrapper]["calls"]):
             steps.insert(i + 1, reserve)
-    toc_query = "xp_ffi::app::epub::book_owner::queries::toc"
+    toc_query = "xp_ffi::app::epub::book_owner::queries::toc_row"
     toc_read = "<xp_ffi::app::epub::book_owner::BookCache>::toc"
     if toc_query in steps and toc_read in by_name:
         i = steps.index(toc_query)

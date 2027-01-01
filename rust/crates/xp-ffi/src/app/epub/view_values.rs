@@ -1,10 +1,6 @@
 use super::session_section::Section as ReaderSection;
-use super::{
-    abi, app_abi,
-    book::{with_book_text, with_text},
-    EpubSession, ResourceAccess, Text,
-};
-use core::{ffi::c_void, mem::MaybeUninit};
+use super::{abi, app_abi, book::with_book_text, EpubSession, ResourceAccess, Text};
+use core::mem::MaybeUninit;
 use xp_core::i18n::ids;
 use xp_ui::reader::status::Facts;
 
@@ -216,28 +212,18 @@ impl EpubSession {
                 fallback
             }));
         }
-        struct TitleSink {
-            sink: app_abi::TextSink,
-            context: *mut c_void,
-        }
-        unsafe extern "C" fn title(context: *mut c_void, item: *const abi::XpEpubToc) -> u8 {
-            let call = &*context.cast::<TitleSink>();
-            (call.sink)(call.context, (*item).title)
-        }
-        with_text(
-            |sink, context| {
-                let mut call = TitleSink { sink, context };
-                unsafe {
-                    (super::session_book::toc)(
-                        book.as_ptr(),
-                        index,
-                        title,
-                        (&mut call as *mut TitleSink).cast(),
-                    )
-                }
-            },
-            use_text,
-        )
+        let mut result = None;
+        super::session_book::with_toc(book, index, |row| {
+            let Some(title) = row.title else { return false };
+            let title = if title.is_empty() {
+                app_abi::Text::from_terminated(b"\0")
+            } else {
+                app_abi::Text::from_bytes(title)
+            };
+            result = Some(use_text(title));
+            true
+        });
+        result
     }
 
     pub(super) fn current_chapter_title<R>(
@@ -505,9 +491,16 @@ impl EpubSession {
                     }
                 } else if facts.title_mode == 0 {
                     if let Some(book) = book {
-                        let painted = with_book_text(book, super::session_book::title, |title| {
-                            self.paint_status_title(access, facts, &status, title, draw)
-                        });
+                        let painted =
+                            with_book_text(book, super::session_book::Field::Title, |title| {
+                                self.paint_status_title(
+                                    access,
+                                    facts,
+                                    &status,
+                                    app_abi::Text::from_bytes(title),
+                                    draw,
+                                )
+                            });
                         if prepare && painted.is_none() {
                             return false;
                         }

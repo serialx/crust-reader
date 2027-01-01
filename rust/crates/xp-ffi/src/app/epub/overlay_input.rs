@@ -1,5 +1,4 @@
-use super::{abi, state::Overlay, EpubSession, Text};
-use core::ffi::c_void;
+use super::{state::Overlay, EpubSession, Text};
 use xp_ui::{
     model::{BACK, CONFIRM, DOWN, LEFT, RIGHT, SWIPE_DOWN, SWIPE_UP, UP},
     reader::{
@@ -92,20 +91,15 @@ impl EpubSession {
 
     fn activate_contents_row(&self, index: i32) {
         let Some(book) = self.loop_book() else { return };
-        struct Capture<'a> {
-            owner: &'a EpubSession,
-            delivered: bool,
-        }
-        unsafe extern "C" fn item(context: *mut c_void, row: *const abi::XpEpubToc) -> u8 {
-            let capture = &mut *context.cast::<Capture<'_>>();
-            let Some(row) = row.as_ref() else { return 0 };
-            let owner = capture.owner;
+        let mut delivered = false;
+        super::session_book::with_toc(book, index, |row| {
+            let owner = self;
             let anchor = if row.spine != -1 {
-                let Some(bytes) = row.anchor.bytes() else {
-                    return 0;
+                let Some(bytes) = row.anchor else {
+                    return false;
                 };
                 let Ok(anchor) = Text::copy(bytes) else {
-                    return 0;
+                    return false;
                 };
                 Some(anchor)
             } else {
@@ -114,7 +108,7 @@ impl EpubSession {
             {
                 let access = owner.lock_resources();
                 if owner.model(|state| state.scene_gate.failed) {
-                    return 0;
+                    return false;
                 }
                 if let Some(anchor) = anchor {
                     owner.clear_deferred();
@@ -129,22 +123,10 @@ impl EpubSession {
                 owner.discard_overlay_page(&access);
             }
             owner.request_update();
-            capture.delivered = true;
-            1
-        }
-        let mut capture = Capture {
-            owner: self,
-            delivered: false,
-        };
-        unsafe {
-            (super::session_book::toc)(
-                book.as_ptr(),
-                index,
-                item,
-                (&mut capture as *mut Capture<'_>).cast(),
-            );
-        }
-        if !capture.delivered {
+            delivered = true;
+            true
+        });
+        if !delivered {
             self.request_update();
         }
     }

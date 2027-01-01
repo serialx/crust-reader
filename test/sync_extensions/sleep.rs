@@ -21,7 +21,7 @@ pub(super) unsafe fn mapped(
     );
     if snapshot.metadata {
         if snapshot.extended {
-            book.write_extended(|m| (sink.extended)(m))
+            book.write_extended(|fields| Metadata::lend(fields, |m| (sink.extended)(m)))
         }
         if let Some(path) = exchange::sidecar_path(progress_mapping::span(snapshot.path)) {
             (sink.sidecar)(path.as_ptr().cast(), 2048)

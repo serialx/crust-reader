@@ -36,6 +36,7 @@ pub struct XpEpubSavedProgress {
     pub percentage: f32,
 }
 
+#[cfg(not(crust_shipping))]
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct XpEpubSpine {
@@ -44,6 +45,7 @@ pub struct XpEpubSpine {
     pub toc_index: i16,
 }
 
+#[cfg(not(crust_shipping))]
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct XpEpubToc {
@@ -361,8 +363,10 @@ pub struct XpEpubSessionEvent {
     pub end_progress: u16,
 }
 
+#[cfg(not(crust_shipping))]
 pub type XpEpubSpineSink =
     unsafe extern "C" fn(context: *mut core::ffi::c_void, value: *const XpEpubSpine) -> u8;
+#[cfg(not(crust_shipping))]
 pub type XpEpubTocSink =
     unsafe extern "C" fn(context: *mut core::ffi::c_void, value: *const XpEpubToc) -> u8;
 #[cfg(feature = "app-test")]
@@ -378,6 +382,7 @@ pub type XpEpubRowSource = unsafe extern "C" fn(
     sink_context: *mut core::ffi::c_void,
 ) -> u8;
 
+#[cfg(not(crust_shipping))]
 #[repr(C)]
 pub struct XpEpubBookView {
     pub cache_path: XpAppText,
@@ -386,6 +391,7 @@ pub struct XpEpubBookView {
     pub toc_count: i32,
 }
 
+#[cfg(not(crust_shipping))]
 #[repr(C)]
 pub struct XpEpubBookBorrow {
     pub spine: unsafe extern "C" fn(

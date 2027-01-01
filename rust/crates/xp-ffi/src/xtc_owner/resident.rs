@@ -1,6 +1,6 @@
 extern crate alloc;
 
-use super::{services, state, Owner, XpXtcOwnerStorage};
+use super::{services, state, Destination, Owner, Services, XpXtcOwnerStorage};
 use alloc::{boxed::Box, vec::Vec};
 use core::{ptr, slice};
 use xp_core::{book_io::xtc_reader, glyph::GlyphTarget, xtc};
@@ -70,7 +70,7 @@ pub unsafe extern "C" fn xp_xtc_resident_load(
                 memory_failure = true;
                 return false;
             }
-            if (io.read)(io.context, bytes.as_mut_ptr(), n) != n as i32 {
+            if io.read_into(Destination::spare(&mut bytes.spare_capacity_mut()[..n])) != n as i32 {
                 return false;
             }
             bytes.set_len(n);

@@ -159,10 +159,12 @@ impl EpubSession {
         self.clear_end_options();
         if settings.remove_read_recents != 0 {
             if at_end && !self.model(|state| state.recents_removed) {
-                let removed = with_book_text(book, super::session_book::path, |path| unsafe {
-                    super::stores::remove(self.leaves, path)
-                })
-                .unwrap_or(false);
+                let removed =
+                    // SAFETY: The store reads the owned path synchronously during this visit.
+                    with_book_text(book, super::session_book::Field::Path, |path| unsafe {
+                        super::stores::remove(self.leaves, super::app_abi::Text::from_bytes(path))
+                    })
+                    .unwrap_or(false);
                 self.model(|state| state.recents_removed = removed);
             } else if !at_end && self.model(|state| state.recents_removed) {
                 self.add_recent(book);
@@ -171,8 +173,8 @@ impl EpubSession {
         }
         let move_to_read = at_end
             && settings.move_finished != 0
-            && !with_book_text(book, super::session_book::path, |path| {
-                let inside = is_in_read_folder(unsafe { path.bytes() }.unwrap_or_default());
+            && !with_book_text(book, super::session_book::Field::Path, |path| {
+                let inside = is_in_read_folder(path);
                 #[cfg(feature = "app-test")]
                 if let Some(hooks) = self.loop_hooks {
                     unsafe { (hooks.read_folder)(hooks.context, u8::from(inside)) };

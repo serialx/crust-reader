@@ -238,11 +238,8 @@ def exclusion(chain, mode, target):
                 continue
             if (exit_fn, POPUP_DRAW) in zip(chain, chain[1:]):
                 return "catalog-forgotten"
-        # manual_sync.rs:284-298 passes event 3 from run. abi.rs:67-77
-        # then runs sync directly, bypassing the after_join callback in
-        # run.rs:243-249. Keep the actual Enter and Connected paths.
-        if SYNC_RUN in chain and "xp_ui_koreader_sync" in chain and AFTER_JOIN in chain:
-            return "manual-sync-without-join"
+        # ManualSync::event now invokes the join directly. Its separate
+        # run path has no edge to after_join and needs no exclusion.
     if target == "xp_home_replay":
         # mod.rs:1061-1103,780-804 routes every Home book and menu through
         # replace. xp-ui/app/mod.rs:236-257 exits even suspended parents.

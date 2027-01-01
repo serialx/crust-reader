@@ -1,0 +1,6 @@
+{
+  "unit": "READ81",
+  "counter": "unsafe_blocks",
+  "amount": 18,
+  "reason": "Splitting the Q4 parser and Q6 manual sync operations into individual blocks follows docs/contributing/rust.md lines 230-233. Production unsafe falls from 11139 to 11100 and unsafe_shipping falls from 9763 to 9636."
+}

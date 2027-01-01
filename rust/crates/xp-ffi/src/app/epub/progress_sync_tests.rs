@@ -13,7 +13,7 @@ pub unsafe extern "C" fn xp_test_koreader_sync(
 ) {
     koreader::sync(
         *options,
-        *services,
+        services,
         || unsafe { progress.upload.build(services.context, options) },
         |alternate| {
             (
@@ -41,17 +41,14 @@ pub unsafe extern "C" fn xp_test_koreader_resolve(
     runtime: &'static Runtime,
     leaves: &'static XpEpubLeaves,
 ) -> u32 {
-    unsafe {
-        resolve(
-            progress,
-            context,
-            percentage,
-            alternate != 0,
-            runtime,
-            leaves,
-        )
-        .0
-    }
+    resolve(
+        &LegacyProgress(progress, context),
+        percentage,
+        alternate != 0,
+        runtime,
+        leaves,
+    )
+    .0
 }
 
 #[cfg(feature = "app-test")]

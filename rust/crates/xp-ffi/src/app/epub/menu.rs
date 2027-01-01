@@ -71,10 +71,10 @@ impl EpubSession {
             self.metadata_footnotes(&access) != 0
         };
         let Some(book) = self.loop_book() else { return };
-        with_book_text(book, super::session_book::title, |title| {
+        with_book_text(book, super::session_book::Field::Title, |title| {
             let bookmarks = self.loop_bookmark_count() != 0;
             let args = abi::XpEpubMenuArgs {
-                title,
+                title: super::app_abi::Text::from_bytes(title),
                 display_page: position.display_page(),
                 pages: position.count,
                 percent,

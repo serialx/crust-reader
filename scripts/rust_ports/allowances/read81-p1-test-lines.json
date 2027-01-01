@@ -1,0 +1,6 @@
+{
+  "unit": "READ81-P1",
+  "counter": "test_lines",
+  "amount": 107,
+  "reason": "Only the scripted Loaded::Legacy book arms in session_book.rs and their with_text sink helper in book.rs remain behind app-test after the firmware switched to typed visits."
+}

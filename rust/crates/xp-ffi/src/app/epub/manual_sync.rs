@@ -4,7 +4,7 @@ extern crate alloc;
 use super::{
     abi::{RestartPhase, XpEpubPosition, XpEpubSavedProgress},
     app_abi as abi,
-    book_owner::{document, queries, sync::*},
+    book_owner::{document, queries, ReaderBook},
     progress_native::{input, sync::*},
     section_owner::FramebufferLoan,
     session_book, Text,
@@ -25,7 +25,6 @@ use crate::http_transfer::{
 use core::{
     cell::{Cell, UnsafeCell},
     ffi::{c_char, c_void},
-    mem::MaybeUninit,
     ptr::{self, NonNull},
 };
 use xp_core::{
@@ -33,7 +32,7 @@ use xp_core::{
     sync::mapping::{Position, Rich, Span},
 };
 use xp_ui::{
-    koreader::{Layout, Message, Operation, Phase, Services, State},
+    koreader::{self, Effects, Entry, Layout, Message, Next, Operation, Phase, State},
     model::{self, EffectKind, Input},
     runtime::SceneGate,
     scene::Interaction,
@@ -265,15 +264,17 @@ impl ManualSync {
         }
     }
     fn selected(&self) -> &Pull {
+        self.pull(false)
+    }
+    fn pull(&self, alternate: bool) -> &Pull {
         let io = self.exchange();
-        // SAFETY: selection is fixed from publication through the result draw.
-        // No borrow of the scratch or upload fields crosses onto the renderer.
-        unsafe {
-            if (*io).adopted {
-                &(*io).alternate
-            } else {
-                &(*io).original
-            }
+        // SAFETY: The activity fixes adoption before publishing the result.
+        if alternate || unsafe { (*io).adopted } {
+            // SAFETY: The selected alternate stays immutable through rendering.
+            unsafe { &(*io).alternate }
+        } else {
+            // SAFETY: The original row stays immutable while it is selected.
+            unsafe { &(*io).original }
         }
     }
     fn raw(&self) -> Io {
@@ -281,12 +282,6 @@ impl ManualSync {
     }
     fn tr(&self, key: u16) -> *const c_char {
         unsafe { self.app.resources.translate(key).data.cast() }
-    }
-    fn services(&self) -> Services {
-        Services {
-            context: self.raw(),
-            call: Some(service),
-        }
     }
     pub(in crate::app) fn facts(&self) -> abi::LegacyFacts {
         abi::LegacyFacts {
@@ -300,74 +295,104 @@ impl ManualSync {
             return self.model.with(|m| m.book);
         }
         let cache = session_book::find_cache_path(&self.path, self.app.epub, self.app.resources)?;
-        unsafe {
-            if (self.app.resources.path_exists)(cache.wire()) == 0 {
-                (self.app.epub.path_mkdir)(cache.wire());
-            }
-            let mut view = MaybeUninit::uninit();
-            let book = xp_sync_book_open(self.path.wire(), cache.wire(), view.as_mut_ptr())?;
-            let view = view.assume_init();
-            self.metadata
-                .set([view.title, view.author].map(|text| Span {
-                    data: text.data,
-                    len: text.len,
-                }));
-            self.model.with(|m| m.book = Some(book));
-            Some(book)
+        // SAFETY: The cache path stays live through the synchronous existence check.
+        if unsafe { (self.app.resources.path_exists)(cache.wire()) } == 0 {
+            // SAFETY: The same owned path is valid through directory creation.
+            unsafe { (self.app.epub.path_mkdir)(cache.wire()) };
         }
+        let app = app()?;
+        let mut path = Text::copy(self.path.bytes()).ok()?;
+        let cache = Text::copy(cache.bytes()).ok()?;
+        let book = ReaderBook::load_sync(
+            &mut path,
+            cache,
+            app.resources,
+            app.epub,
+            app.runtime.now_ms,
+        )?;
+        let raw = ReaderBook::into_raw(book);
+        // SAFETY: The cache-only owner keeps these spans live until release_book clears them.
+        let (title, author) = unsafe { raw.cast::<ReaderBook>().as_ref() }.sync_title_author();
+        self.metadata.set([Span::new(title), Span::new(author)]);
+        self.model.with(|m| m.book = Some(raw));
+        Some(raw)
     }
     fn release_book(&self) {
         if let Some(book) = self.model.with(|m| m.book.take()) {
             self.metadata.set([Span::new(b""); 2]);
-            unsafe { xp_sync_book_close(book) }
+            // SAFETY: Taking the only handle and clearing both spans ends every loan.
+            unsafe { ReaderBook::close(book) }
         }
     }
-    fn progress(&self) -> Progress {
-        Progress {
-            upload: Upload {
-                path: Span::new(self.path.bytes()),
-                spine: self.local.spine,
-                page: self.local.page,
-                pages: self.local.pages,
-                paragraph: self.local.paragraph,
-                has_paragraph: self.local.has_paragraph,
-                write,
-                extended,
-                sidecar,
-            },
-            read,
-            select,
-        }
+    // The activity task alone mutates the upload. Keep the selected row
+    // independent of this borrow, even while the result screen is visible.
+    fn with_upload<R>(&self, write: impl FnOnce(&mut Option<Local>, &[u8], &[u8]) -> R) -> R {
+        let io = self.exchange();
+        // SAFETY: The activity task owns the upload slot exclusively during this visit.
+        let local = unsafe { &mut (*io).local };
+        // SAFETY: The document is disjoint from the upload and stable until return.
+        let document = unsafe { &(*io).document }.bytes();
+        // SAFETY: The exchange owns the independent path for the entire visit.
+        let path = unsafe { &(*io).path }.bytes();
+        write(local, document, path)
+    }
+    fn adopt(&self) {
+        // SAFETY: The activity exclusively selects a row before publishing the result.
+        unsafe { &mut *self.exchange() }.adopt()
     }
     #[inline(never)]
     fn run(&self, upload: bool) {
         if self.running.replace(true) {
             return;
         }
-        unsafe {
-            let services = self.services();
-            let http = &*(XP_READER_SYNC.http)();
-            let guard = (!upload).then(|| guard_enter(http.radio, http.diagnostics));
-            let opts = crate::sync::progress(self.pct);
-            let progress = self.progress();
-            if upload {
-                xp_ui_koreader_upload(&opts, &services, &progress.upload)
-            } else {
-                xp_ui_koreader_sync(3, 0, &opts, &services, &progress);
-            }
-            self.release_scratch();
-            if let Some(token) = guard {
-                guard_exit(token, http.radio, http.diagnostics)
-            }
+        // SAFETY: The live sync activity has an installed HTTP provider.
+        let http = unsafe { (XP_READER_SYNC.http)() };
+        // SAFETY: The provider returns the non-null table owned by the app.
+        let http = unsafe { &*http };
+        // SAFETY: Both leaves belong to this HTTP table and outlive the guard.
+        let guard = (!upload).then(|| unsafe { guard_enter(http.radio, http.diagnostics) });
+        let opts = crate::sync::progress(self.pct);
+        let build = || prepare_upload(self, &opts, self.path.bytes(), &self.local);
+        if upload {
+            koreader::upload(self, build);
+        } else {
+            let app = app().expect("active sync child");
+            koreader::sync(
+                opts,
+                self,
+                build,
+                |alternate| {
+                    resolve(
+                        self,
+                        opts.local_percentage,
+                        alternate,
+                        app.runtime,
+                        app.epub,
+                    )
+                },
+                |commit| commit.save(app.epub),
+            );
+        }
+        self.release_scratch();
+        if let Some(token) = guard {
+            // SAFETY: This token came from the matching entry above and is consumed once.
+            unsafe { guard_exit(token, http.radio, http.diagnostics) }
         }
         self.running.set(false);
     }
     #[inline(never)]
-    fn event(&self, event: u8) {
+    fn event(&self, event: Entry) {
         let plugin = self.model.with(|m| m.state.plugin);
-        if unsafe { xp_ui_koreader_sync(event, plugin, ptr::null(), &self.services(), ptr::null()) }
-            == 2
-        {
+        if matches!(
+            koreader::entry(
+                event,
+                plugin != 0,
+                self,
+                crate::app::push_sync_wifi,
+                crate::plugin::drain::after_join
+            ),
+            Next::StartSync
+        ) {
             self.run(false)
         }
     }
@@ -384,13 +409,17 @@ impl ManualSync {
             b"ACT",
             format_args!("Entering activity: KOReaderSync"),
         );
-        self.event(0)
+        self.event(Entry::Enter)
     }
     pub(in crate::app) fn joined(&self, cancelled: bool) {
         if self.screen != Screen::Progress {
             return self.auth_joined(cancelled);
         }
-        self.event(if cancelled { 2 } else { 1 })
+        self.event(if cancelled {
+            Entry::Cancelled
+        } else {
+            Entry::Connected
+        })
     }
     #[inline(never)]
     pub(in crate::app) fn exit(&self) {
@@ -498,141 +527,156 @@ impl ManualSync {
         });
     }
 }
-unsafe extern "C" fn service(raw: Io, op: Operation, a: u32, b: u32) -> u32 {
-    let owner = &*raw.cast::<ManualSync>();
-    let app = owner.app;
+impl Effects for ManualSync {
+    #[inline(never)]
+    fn call(&self, op: Operation, a: u32, b: u32) -> u32 {
+        let owner = self;
+        // The activity task serializes the HAL calls and exchange mutations.
+        let app = owner.app;
 
-    use Operation::*;
-    match op {
-        Initialize => {
-            (XP_READER_SYNC.orient)();
-            if !owner.initialize() {
-                return 0;
+        use Operation::*;
+        match op {
+            Initialize => {
+                // SAFETY: Initialization runs on the activity task with its display attached.
+                unsafe { (XP_READER_SYNC.orient)() };
+                // SAFETY: The activity owns the uninitialized screen before its first paint.
+                if !unsafe { owner.initialize() } {
+                    return 0;
+                }
+                if owner.frozen {
+                    app.request(false);
+                    return 2;
+                }
+                let smart = crate::sync::smart();
+                owner.model.with(|m| m.state.smart = smart);
+                return 1;
             }
-            if owner.frozen {
-                app.request(false);
-                return 2;
+            // SAFETY: The app retains its credential service during this query.
+            HasCredentials => return unsafe { (app.epub.has_sync_credentials)() }.into(),
+            ActivateWifi => {
+                owner.model.with(|m| m.state.wifi_activated = 1);
+                // SAFETY: The active application owns the radio for this status read.
+                return unsafe { (app.epub.wifi_connected)() }.into();
             }
-            let smart = crate::sync::smart();
-            owner.model.with(|m| m.state.smart = smart);
-            return 1;
-        }
-        HasCredentials => return (app.epub.has_sync_credentials)().into(),
-        ActivateWifi => {
-            owner.model.with(|m| m.state.wifi_activated = 1);
-            return (app.epub.wifi_connected)().into();
-        }
-        DisableSleep => (app.epub.sync_disable_sleep)(),
-        PluginProgress => owner.publish(Phase::Syncing as u8, 0, true),
-        Publish => owner.publish(a as u8, b, false),
-        Repaint => {
-            if a == 2 {
-                (app.epub.child_selection_physical.wait_paint)()
-            } else {
-                // The Wi-Fi pop requests an update after delivering the result.
-                // Queue the choice with it so a fast renderer cannot paint twice.
-                app.request(a != 0 && owner.model.with(|m| m.state.phase != Phase::Result as u8))
+            // SAFETY: The activity owns the sleep policy while sync is running.
+            DisableSleep => unsafe { (app.epub.sync_disable_sleep)() },
+            PluginProgress => owner.publish(Phase::Syncing as u8, 0, true),
+            Publish => owner.publish(a as u8, b, false),
+            Repaint => {
+                if a == 2 {
+                    // SAFETY: The activity waits outside the render lock on its own child.
+                    unsafe { (app.epub.child_selection_physical.wait_paint)() }
+                } else {
+                    // The Wi-Fi pop requests an update after delivering the result.
+                    // Queue the choice with it so a fast renderer cannot paint twice.
+                    app.request(
+                        a != 0 && owner.model.with(|m| m.state.phase != Phase::Result as u8),
+                    )
+                }
             }
-        }
-        MarkReturn => owner
-            .model
-            .with(|m| m.state.mark_return((app.runtime.now_ms)())),
-        ReturnReader => owner.return_reader(),
-        HashPrimary | HashAlternate => return owner.hash(matches!(op, HashAlternate)).into(),
-        FetchPrimary => {
-            let io = &mut *owner.exchange();
-            if !crate::sync::clippings() {
-                exchange::extensions(io.path.bytes(), io.document.bytes())
+            // SAFETY: The active runtime clock outlives the model update.
+            MarkReturn => owner
+                .model
+                .with(|m| m.state.mark_return(unsafe { (app.runtime.now_ms)() })),
+            ReturnReader => owner.return_reader(),
+            HashPrimary | HashAlternate => return owner.hash(matches!(op, HashAlternate)).into(),
+            FetchPrimary => {
+                // SAFETY: The activity exclusively fills this exchange before publication.
+                let io = unsafe { &mut *owner.exchange() };
+                if !crate::sync::clippings() {
+                    exchange::extensions(io.path.bytes(), io.document.bytes())
+                }
+                return io.original.fetch(io.document.bytes());
             }
-            return io.original.fetch(io.document.bytes());
+            FetchAlternate => {
+                // SAFETY: The alternate fetch finishes before either result is published.
+                let io = unsafe { &mut *owner.exchange() };
+                let result = io.alternate.fetch(io.other.bytes());
+                io.other = OwnedText::default();
+                return result;
+            }
+            AdoptAlternate => owner.adopt(),
+            LoadBook => return owner.load_book().is_some().into(),
+            ClipSync => return owner.extensions().into(),
+            ReleaseBook => owner.release_book(),
+            UploadSend => {
+                // SAFETY: The live sync activity has an installed HTTP provider.
+                let http = unsafe { (XP_READER_SYNC.http)() };
+                // SAFETY: The provider returns the non-null table owned by the app.
+                let http = unsafe { &*http };
+                // SAFETY: The upload keeps these HTTP leaves alive through guard exit.
+                let token = unsafe { guard_enter(http.radio, http.diagnostics) };
+                // SAFETY: The activity holds the prepared upload through the synchronous send.
+                let result = unsafe { &(*owner.exchange()).local }
+                    .as_ref()
+                    .expect("prepared upload")
+                    .send();
+                // SAFETY: The upload consumes its own token with the same leaves.
+                unsafe { guard_exit(token, http.radio, http.diagnostics) };
+                return result;
+            }
+            // SAFETY: The activity ends radio use after the synchronous request.
+            RadioStop => unsafe { (XP_READER_SYNC.stop)() },
+            AuthRequest => return crate::sync::protocol::login(a != 0),
+            JoinFailed | Diagnostic => {}
         }
-        FetchAlternate => {
-            let io = &mut *owner.exchange();
-            let result = io.alternate.fetch(io.other.bytes());
-            io.other = OwnedText::default();
-            return result;
-        }
-        AdoptAlternate => (*owner.exchange()).adopt(),
-        LoadBook => return owner.load_book().is_some().into(),
-        ClipSync => return owner.extensions().into(),
-        ReleaseBook => owner.release_book(),
-        UploadSend => {
-            let http = &*(XP_READER_SYNC.http)();
-            let token = guard_enter(http.radio, http.diagnostics);
-            let result = (*owner.exchange())
-                .local
-                .as_ref()
-                .expect("prepared upload")
-                .send();
-            guard_exit(token, http.radio, http.diagnostics);
-            return result;
-        }
-        RadioStop => (XP_READER_SYNC.stop)(),
-        AuthRequest => return crate::sync::protocol::login(a != 0),
-        JoinFailed | Diagnostic => {}
-    }
-    0
-}
-// Only the synchronous K2 adapters invoke these with the owner's stable address.
-unsafe extern "C" fn write(raw: Io, rich: *const Rich, filename: *const Span) -> Io {
-    let owner = &*raw.cast::<ManualSync>();
-    owner.release_scratch();
-    let io = &mut *owner.exchange();
-    let local = io.local.insert(Local::default());
-    local.document(io.document.bytes());
-    local.write(owner.xpath.bytes(), owner.pct, rich.as_ref(), false);
-    let Some(name) = filename.as_ref() else {
-        return ptr::null_mut();
-    };
-    let book = owner.load_book();
-    let [title, author] = owner.metadata.get();
-    local.metadata(
-        [
-            exchange::bytes(*name),
-            exchange::bytes(title),
-            exchange::bytes(author),
-        ],
-        false,
-    );
-    book.map_or(ptr::null_mut(), NonNull::as_ptr)
-}
-unsafe extern "C" fn extended(raw: Io, fields: *const Metadata) {
-    if let Some(m) = fields.as_ref() {
-        let io = &mut *(*raw.cast::<ManualSync>()).exchange();
-        if let Some(local) = io.local.as_mut() {
-            local.extended(
-                [
-                    exchange::bytes(m.isbn),
-                    exchange::bytes(m.asin),
-                    exchange::bytes(m.series),
-                ],
-                (m.has_index != 0).then_some(m.index),
-                false,
-            );
-        }
+        0
     }
 }
-unsafe extern "C" fn sidecar(raw: Io) {
-    let io = &mut *(*raw.cast::<ManualSync>()).exchange();
-    if let Some(local) = io.local.as_mut() {
-        local.sidecar(io.path.bytes(), false)
+
+impl UploadTarget for ManualSync {
+    fn write(&self, rich: Option<&Rich>, filename: Option<&[u8]>) -> Option<NonNull<c_void>> {
+        self.release_scratch();
+        self.with_upload(|slot, document, _| {
+            let local = slot.insert(Local::default());
+            local.document(document);
+            local.write(self.xpath.bytes(), self.pct, rich, false);
+            let name = filename?;
+            let book = self.load_book();
+            let [title, author] = self.metadata.get();
+            // SAFETY: The cache-only owner retains the title until ReleaseBook.
+            let title = unsafe { exchange::bytes(title) };
+            // SAFETY: The same owner retains the author through metadata copying.
+            let fields = [name, title, unsafe { exchange::bytes(author) }];
+            local.metadata(fields, false);
+            book
+        })
+    }
+
+    fn extended(&self, fields: Option<Extended<'_>>) {
+        if let Some(m) = fields {
+            self.with_upload(|slot, _, _| {
+                if let Some(local) = slot {
+                    local.extended(m.fields, m.index, false);
+                }
+            });
+        }
+    }
+
+    fn sidecar(&self) {
+        self.with_upload(|slot, _, path| {
+            if let Some(local) = slot {
+                local.sidecar(path, false);
+            }
+        });
     }
 }
-unsafe extern "C" fn read(raw: Io, alternate: u8, out: *mut Records) {
-    let owner = &*raw.cast::<ManualSync>();
-    (*out).book = owner.model.with(|m| m.book.unwrap().as_ptr());
-    (*out).local = owner.local;
-    let io = &*owner.exchange();
-    (*out).primary = Exchange::record(owner.selected());
-    if alternate != 0 {
-        (*out).alternate = Exchange::record(&io.alternate)
+
+impl ProgressSource for ManualSync {
+    fn read(&self, alternate: bool, out: &mut Records) {
+        out.book = self.model.with(|m| m.book.unwrap().as_ptr());
+        out.local = self.local;
+        out.primary = Exchange::record(self.selected());
+        if alternate {
+            out.alternate = Exchange::record(self.pull(true));
+        }
     }
-}
-unsafe extern "C" fn select(raw: Io, _compared: u8, alternate: u8, position: *const Position) {
-    let owner = &*raw.cast::<ManualSync>();
-    owner.remote.set(*position);
-    if alternate != 0 {
-        (*owner.exchange()).adopt()
+
+    fn select(&self, _compared: bool, alternate: bool, position: &Position) {
+        self.remote.set(*position);
+        if alternate {
+            self.adopt();
+        }
     }
 }
 
@@ -702,7 +746,7 @@ unsafe extern "C" fn xp_test_sync_completion(confirm: bool) -> u8 {
         Screen::Progress,
     )
     .unwrap();
-    assert_eq!(service(owner.raw(), Operation::ActivateWifi, 0, 0), 1);
+    assert_eq!(owner.call(Operation::ActivateWifi, 0, 0), 1);
     owner.joined(false);
     if confirm {
         owner.input(Input {

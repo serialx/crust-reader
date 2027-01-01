@@ -1,3 +1,4 @@
+// SAFETY(unsafe_code): Scripted HAL calls borrow one live fixture file and bounded buffers synchronously.
 //! Scripted C3 allocation limits; actual native helper/allocator traces are separate C3 evidence.
 #[path = "../../../rust/crates/xp-ffi/src/xtc_owner/mod.rs"]
 mod xtc_owner;
@@ -56,9 +57,6 @@ unsafe extern "C" fn open(p: *mut c_void, _: *const u8) -> bool {
     f.opened = !f.fail_open;
     f.handle = true;
     f.opened
-}
-unsafe extern "C" fn parent_open(p: *mut c_void) -> bool {
-    open(p, ptr::null())
 }
 unsafe extern "C" fn is_open(p: *mut c_void) -> bool {
     (*p.cast::<File>()).opened
@@ -124,20 +122,44 @@ unsafe extern "C" fn allocate(n: usize, kind: u32) -> *mut u8 {
 unsafe extern "C" fn release(_: *mut u8, _: usize) {
     panic!("no allocated buffer in boundary model")
 }
-unsafe extern "C" fn metadata(_: *mut c_void, _: u32, _: *const u8, _: usize) {}
-unsafe extern "C" fn chapters(
-    _: *mut c_void,
-    action: u32,
-    count: usize,
-    _: *const u8,
-    _: u16,
-    _: u16,
-) -> usize {
-    if action == 1 {
-        required(count, 2)
+struct Script(*mut c_void);
+
+impl parent::Services for Script {
+    fn file(&self, command: parent::FileCommand) -> bool {
+        unsafe {
+            match command {
+                parent::FileCommand::Open => open(self.0, ptr::null()),
+                parent::FileCommand::IsOpen => is_open(self.0),
+                parent::FileCommand::Close => {
+                    close(self.0);
+                    true
+                }
+                parent::FileCommand::Seek(offset) => seek(self.0, offset),
+            }
+        }
     }
-    0
+
+    fn size(&self) -> u64 {
+        unsafe { size(self.0) }
+    }
+
+    fn read_into(&self, out: parent::Destination<'_>) -> i32 {
+        let (bytes, n) = out.into_parts();
+        unsafe { read(self.0, bytes, n) }
+    }
+
+    fn update(&self, change: parent::Metadata<'_>) -> usize {
+        if let parent::Metadata::ReserveChapters(count) = change {
+            required(count, 2)
+        }
+        0
+    }
+
+    fn log(&self, event: parent::Diagnostic, a: u32, b: u32, c: u32) {
+        unsafe { diagnostic(self.0, event as u32, a, b, c, 0) }
+    }
 }
+
 unsafe extern "C" fn stream_allocate(_: *mut c_void, n: usize) -> *mut u8 {
     required(n, 3)
 }
@@ -162,18 +184,7 @@ fn main() {
                 chapters_loaded: Cell::new(false),
                 error: Cell::new(0),
             };
-            let io = parent::Services {
-                context,
-                open: parent_open,
-                is_open,
-                close,
-                read,
-                seek,
-                size,
-                metadata,
-                chapters,
-                diagnostic: Some(diagnostic),
-            };
+            let io = Script(context);
             assert_eq!(parent::open(&state, &io), 0);
             if args[2] == "chapter" {
                 parent::chapters(&state, &io);
@@ -262,7 +273,7 @@ fn file_table_contract() {
         close(p);
         close(p);
         (*p.cast::<File>()).fail_open = false;
-        assert!(parent_open(p));
+        assert!(parent::Services::file(&Script(p), parent::FileCommand::Open));
         assert!(is_open(p));
         assert!(seek(p, 0));
         assert_eq!(read(p, [0u8; 56].as_mut_ptr(), 56), 56);

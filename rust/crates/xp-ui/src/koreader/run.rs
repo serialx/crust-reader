@@ -1,5 +1,6 @@
 #![allow(unsafe_code)]
 use super::{Message, Phase};
+#[cfg(not(any(target_os = "none", crust_shipping)))]
 use core::ffi::c_void;
 #[repr(u32)]
 #[derive(Clone, Copy)]
@@ -27,17 +28,25 @@ pub enum Operation {
     PluginProgress,
     JoinFailed,
 }
+#[cfg(not(any(target_os = "none", crust_shipping)))]
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct Services {
     pub context: *mut c_void,
     pub call: Option<unsafe extern "C" fn(*mut c_void, Operation, u32, u32) -> u32>,
 }
-impl Services {
+#[cfg(not(any(target_os = "none", crust_shipping)))]
+impl Effects for Services {
     fn call(&self, op: Operation, a: u32, b: u32) -> u32 {
         self.call
             .map_or(0, |f| unsafe { f(self.context, op, a, b) })
     }
+}
+
+/// One synchronous activity owns publication, network requests and the book.
+pub trait Effects {
+    fn call(&self, op: Operation, a: u32, b: u32) -> u32;
+
     fn state(&self, phase: Phase, message: Message) {
         self.call(Operation::Publish, phase as u32, message as u32);
     }
@@ -66,12 +75,12 @@ pub struct Options {
     pub reserved: [u8; 2],
 }
 // The activity owner rejects same-activity callback reentry on the activity task.
-fn complete(s: &Services) {
+fn complete(s: &impl Effects) {
     s.state(Phase::Synchronized, Message::None);
     s.call(Operation::MarkReturn, 0, 0);
     s.repaint(1);
 }
-pub fn saved(s: &Services, success: bool) {
+pub fn saved(s: &impl Effects, success: bool) {
     if !success {
         s.state(Phase::Failed, Message::SaveFailed);
         s.repaint(1);
@@ -79,7 +88,7 @@ pub fn saved(s: &Services, success: bool) {
         s.call(Operation::ReturnReader, 0, 0);
     }
 }
-pub fn upload(s: &Services, build: impl FnOnce()) {
+pub fn upload(s: &impl Effects, build: impl FnOnce()) {
     s.state(Phase::Uploading, Message::Upload);
     s.repaint(2);
     build();
@@ -96,7 +105,7 @@ pub fn upload(s: &Services, build: impl FnOnce()) {
 }
 pub fn sync<T>(
     o: Options,
-    s: Services,
+    s: &impl Effects,
     build: impl FnOnce(),
     map: impl FnOnce(bool) -> (u32, T),
     save: impl FnOnce(T) -> bool,
@@ -130,7 +139,7 @@ pub fn sync<T>(
     if result == 6 {
         if o.smart != 0 {
             s.call(Operation::Diagnostic, 0, 0);
-            upload(&s, build);
+            upload(s, build);
         } else {
             s.state(Phase::Missing, Message::None);
             s.repaint(1);
@@ -151,15 +160,15 @@ pub fn sync<T>(
         s.call(Operation::Diagnostic, 1, comparison);
         match comparison {
             0 => {
-                upload(&s, build);
+                upload(s, build);
                 return;
             }
             1 => {
-                complete(&s);
+                complete(s);
                 return;
             }
             2 => {
-                saved(&s, save(remote));
+                saved(s, save(remote));
                 return;
             }
             _ => {
@@ -174,7 +183,7 @@ pub fn sync<T>(
     );
     s.repaint(1);
 }
-pub fn auth(signup: u8, s: Services) {
+pub fn auth(signup: u8, s: &impl Effects) {
     let result = s.call(Operation::AuthRequest, u32::from(signup), 0);
     if result == 0 {
         s.state(Phase::Authenticated, Message::AuthOk);
@@ -191,14 +200,14 @@ pub fn auth(signup: u8, s: Services) {
 }
 
 #[repr(u8)]
-pub(super) enum Entry {
+pub enum Entry {
     Enter,
     Connected,
     Cancelled,
 }
 
 #[repr(u8)]
-pub(super) enum Next {
+pub enum Next {
     Done,
     WaitWifi,
     StartSync,
@@ -207,10 +216,10 @@ pub(super) enum Next {
 // The parent stays published until the app drains the queued transition.
 // A successful join already had its normal outbox pass. Plugin-only sync
 // still requests its own pass after the progress redraw.
-pub(super) fn entry(
+pub fn entry(
     event: Entry,
     plugin: bool,
-    s: Services,
+    s: &impl Effects,
     push_wifi: impl FnOnce(),
     drain: impl FnOnce(),
 ) -> Next {
@@ -246,7 +255,7 @@ pub(super) fn entry(
         s.call(Operation::PluginProgress, 0, 0);
         s.repaint(1);
         drain();
-        complete(&s);
+        complete(s);
         return Next::Done;
     }
     s.state(Phase::Syncing, Message::Hash);

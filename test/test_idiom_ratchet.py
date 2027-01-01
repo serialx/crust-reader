@@ -937,6 +937,85 @@ struct Row { callback: fn(), data: *const u8 }
         self.assertIn("clippy::new: 0 -> 1", result.stderr)
         self.run_tool("compare", "HEAD", "HEAD", "--clippy", self.report, status=2)
 
+    def check_test_lines_card(self, amount, rise):
+        card = self.root / ratchet.budget.ALLOWANCES / "loan.json"
+        card.parent.mkdir(parents=True)
+        if rise:
+            self.source.write_text('unsafe fn f() {}\n#[cfg(feature="app-test")]\nfn draw() {}')
+        card.write_text(json.dumps(dict(reason="legacy sink", unit="P1", counter="test_lines", amount=amount)))
+        self.git("add", str(card))
+        status = int(rise != amount)
+        update = self.run_tool("update", "--clippy", self.report, status=status)
+        self.commit()
+        step = self.run_tool("step", "HEAD^", status=status)
+        if status:
+            for result in (update, step):
+                self.assertIn(f"test_lines: allowance {amount} must match production rise {rise}", result.stderr)
+        else:
+            compared = self.run_tool("compare", "HEAD^", "HEAD", status=1)
+            self.assertIn("test_lines 0 -> 2", compared.stderr)
+
+    def test_test_lines_card_exact(self):
+        self.check_test_lines_card(2, 2)
+
+    def test_test_lines_card_too_large(self):
+        self.check_test_lines_card(3, 2)
+
+    def test_test_lines_card_too_small(self):
+        self.check_test_lines_card(1, 2)
+
+    def test_test_lines_card_without_growth(self):
+        self.check_test_lines_card(1, 0)
+
+    def test_test_lines_card_cannot_admit_unsafe_or_be_split(self):
+        folder = self.root / ratchet.budget.ALLOWANCES
+        folder.mkdir(parents=True)
+        self.source.write_text('unsafe fn f() {}\n#[cfg(feature="app-test")]\nunsafe fn draw() {}')
+        card = dict(reason="legacy sink", unit="P1", counter="test_lines", amount=2)
+        (folder / "loan.json").write_text(json.dumps(card))
+        self.git("add", str(folder))
+        self.assertIn("new unsafe", self.run_tool("update", "--clippy", self.report, status=1).stderr)
+        for name in ("loan", "other"):
+            (folder / (name + ".json")).write_text(json.dumps(dict(card, amount=1)))
+        self.commit()
+        failure = self.run_tool("step", "HEAD^", status=1)
+        self.assertIn("test_lines: expected one allowance", failure.stderr)
+        self.assertIn("new unsafe", failure.stderr)
+
+    def check_blocks_card(self, amount, problem=None, *, host=False, extra="", last="3"):
+        guard = "#[cfg(not(crust_shipping))] " if host else ""
+        self.source.write_text(guard + "unsafe fn f() { unsafe { 1 } } unsafe fn g() {}")
+        self.commit()
+        card = self.root / ratchet.budget.ALLOWANCES / "blocks.json"
+        card.parent.mkdir(parents=True)
+        card.write_text(json.dumps(dict(reason="split", unit="Q4", counter="unsafe_blocks", amount=amount)))
+        self.git("add", str(card))
+        self.source.write_text("fn f() { unsafe { 1 } unsafe { 2 } unsafe { " + last + " } }" + extra)
+        update = self.run_tool("update", "--clippy", self.report, status=int(bool(problem)))
+        self.commit()
+        step = self.run_tool("step", "HEAD^", status=int(bool(problem)))
+        if problem:
+            for result in (update, step):
+                self.assertIn(problem, result.stderr)
+
+    def test_blocks_card_exact(self):
+        self.check_blocks_card(2)
+
+    def test_blocks_card_too_large(self):
+        self.check_blocks_card(3, "unsafe_blocks: allowance 3 must match production rise 2")
+
+    def test_blocks_card_too_small(self):
+        self.check_blocks_card(1, "unsafe_blocks: allowance 1 must match production rise 2")
+
+    def test_blocks_card_unsafe_rises(self):
+        self.check_blocks_card(2, "unsafe_blocks: production unsafe rises", extra=" unsafe fn g() {}")
+
+    def test_blocks_card_shipping_rises(self):
+        self.check_blocks_card(2, "unsafe_blocks: production unsafe_shipping rises", host=True)
+
+    def test_blocks_card_cannot_admit_larger_blocks(self):
+        self.check_blocks_card(2, "largest_block", last="f()")
+
     def test_real_test_lines_replace_shipping_alternative(self):
         self.source.write_text('#[cfg(any(feature="display-uc8253", feature="app-test"))]\nfn draw() {}')
         self.commit()

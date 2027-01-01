@@ -415,10 +415,16 @@ def qualify(spec, functions, blocks, att, work, proof, release_edge=None):
                 first = chain.index("KOReaderSyncActivity::onEnter()") - 1
                 assert chain[first-1].endswith("::enter")
                 prefix = [sync + "enter"]
-            service = "xp_ffi::app::epub::manual_sync::service"
+            service = "<xp_ffi::app::epub::manual_sync::ManualSync as xp_ui::koreader::run::Effects>::call"
             assert f"<{service}>" in blocks[sync + "run"]
-            bind("xp_ui_koreader_sync", service, "rust/crates/xp-ffi/src/app/epub/manual_sync.rs, ManualSync::services")
-            chain[first:end] = [*prefix, sync + "event", sync + "run", "xp_ui_koreader_sync", service]
+            after_join = "<xp_ffi::plugin::drain::after_join>"
+            assert after_join in blocks[sync + "event"] and after_join not in blocks[sync + "run"]
+            chain[first:end] = [*prefix, sync + "event", sync + "run", service]
+        select = "<xp_ffi::app::epub::section_owner::toc::TocQuery>::select"
+        if select in chain:
+            i = chain.index(select) + 1
+            if i < len(chain) and "lambda(XpAppText)#4" in chain[i]:
+                bind(select, chain[i], "rust/crates/xp-ffi/src/app/epub/section_owner/toc.rs:211")
         white = "xp_ffi::app::epub::option_popup::white::present"
         oriented = "xp_ffi::app::epub::option_popup::white::oriented"
         over = "<xp_ffi::app::epub::EpubSession>::present_list_popup"

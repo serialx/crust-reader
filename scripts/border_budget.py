@@ -198,7 +198,7 @@ def replacement_errors(cards, pairs, old, new, after):
                 yield f"{path}: cannot credit replacement when {scope} {key} rises"
 
 
-def evaluate(before, after, base, tip, *, action="check", extra=()):
+def evaluate(before, after, base, tip, *, action="check", extra=(), production_delta=None):
     old, sources = inventory(before)
     new, destinations = inventory(after)
     moves, edits, replacements, additions = compare_sites(sources, destinations, before, after)
@@ -230,6 +230,21 @@ def evaluate(before, after, base, tip, *, action="check", extra=()):
             errors.extend(invalid)
             named = []
     remaining = used.copy()
+    # Derived counters have no individual sites to pair.
+    production_delta = production_delta or {}
+    for key in ("test_lines", "unsafe_blocks"):
+        if key not in remaining:
+            continue
+        amount = remaining.pop(key)
+        rise = max(0, production_delta.get(key, 0))
+        if sum(card["counter"] == key for card in entries) != 1:
+            errors.append(f"{key}: expected one allowance for the production rise")
+        elif amount != rise:
+            errors.append(f"{key}: allowance {amount} must match production rise {rise}")
+        if key == "unsafe_blocks":
+            for guard in ("unsafe", "unsafe_shipping"):
+                if production_delta.get(guard, 0) > 0:
+                    errors.append(f"{key}: production {guard} rises")
     charged = Counter()
     for item in additions:
         key = item["counter"]

@@ -1,5 +1,7 @@
 #![allow(unsafe_code)]
-use super::{run, state, view, Layout, Options, Services, State};
+#[cfg(not(any(target_os = "none", crust_shipping)))]
+use super::{run, Services};
+use super::{state, view, Layout, Options, State};
 use crate::{
     ffi::{Buffer, SceneView},
     model::{Effect, Input, Interest},
@@ -42,6 +44,7 @@ pub unsafe fn update(p: *mut State, i: *const Input) -> Effect {
 }
 /// # Safety
 /// Options and services remain live for the synchronous call and its callbacks.
+#[cfg(not(any(target_os = "none", crust_shipping)))]
 pub unsafe fn sync(
     event: u8,
     plugin: u8,
@@ -67,13 +70,14 @@ pub unsafe fn sync(
         }
         _ => return Next::Done as u8,
     };
-    run::entry(entry, plugin != 0, *s, push_wifi, drain) as u8
+    run::entry(entry, plugin != 0, s, push_wifi, drain) as u8
 }
 /// # Safety
 /// Services remain live for the synchronous call and its callbacks.
+#[cfg(not(any(target_os = "none", crust_shipping)))]
 pub unsafe fn auth(signup: u8, s: *const Services) {
     if let Some(s) = unsafe { s.as_ref() } {
-        run::auth(signup, *s);
+        run::auth(signup, s);
     }
 }
 /// # Safety

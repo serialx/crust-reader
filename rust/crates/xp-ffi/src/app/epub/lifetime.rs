@@ -238,15 +238,8 @@ impl EpubSession {
         self.load_links(access);
         self.load_cached_bookmarks(access);
         if !self.load_clippings(book) {
-            with_book_text(book, super::session_book::path, |path| {
-                self.loop_log_at(
-                    1,
-                    b"CLIP",
-                    &[
-                        b"Failed to load clippings for ",
-                        unsafe { path.bytes() }.unwrap_or_default(),
-                    ],
-                );
+            with_book_text(book, super::session_book::Field::Path, |path| {
+                self.loop_log_at(1, b"CLIP", &[b"Failed to load clippings for ", path]);
             });
         }
         true

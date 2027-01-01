@@ -263,6 +263,7 @@ impl ManualSync {
                 return;
             };
             self.running.set(true);
+            // SAFETY: The model keeps the book open for the result paint.
             let cache = Span::new(unsafe { queries::cache_bytes(book.as_ptr()) });
             let commit = Commit::new(cache, &self.remote.get());
             koreader::saved(self, commit.save(app().expect("active sync child").epub));

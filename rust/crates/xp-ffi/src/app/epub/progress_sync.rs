@@ -159,6 +159,7 @@ struct LegacyUpload<'a>(&'a Upload, *mut c_void);
 impl UploadTarget for LegacyUpload<'_> {
     fn write(&self, rich: Option<&Rich>, filename: Option<&[u8]>) -> Option<NonNull<c_void>> {
         let filename = filename.map(Span::new);
+        // SAFETY: The test writer consumes the borrowed row and filename synchronously.
         NonNull::new(unsafe {
             (self.0.write)(
                 self.1,
@@ -171,12 +172,14 @@ impl UploadTarget for LegacyUpload<'_> {
     }
 
     fn extended(&self, fields: Option<Extended<'_>>) {
+        // SAFETY: The host reads these fields only during the metadata loan.
         Metadata::lend(fields, |fields| unsafe {
             (self.0.extended)(self.1, fields)
         });
     }
 
     fn sidecar(&self) {
+        // SAFETY: The host context is live until the synchronous upload returns.
         unsafe { (self.0.sidecar)(self.1) };
     }
 }
@@ -196,6 +199,7 @@ impl Upload {
             &LegacyUpload(self, context),
             options,
             if options.metadata != 0 {
+                // SAFETY: The upload caller retains the supplied path through preparation.
                 unsafe { progress_mapping::span(self.path) }
             } else {
                 &[]
@@ -323,9 +327,11 @@ struct LegacyProgress<'a>(&'a Progress, *mut c_void);
 #[cfg(not(crust_shipping))]
 impl ProgressSource for LegacyProgress<'_> {
     fn read(&self, alternate: bool, out: &mut Records) {
+        // SAFETY: The test supplies its live context and a disjoint output.
         unsafe { (self.0.read)(self.1, alternate.into(), out) }
     }
     fn select(&self, compared: bool, alternate: bool, remote: &Position) {
+        // SAFETY: The host borrows the selection only during this call.
         unsafe { (self.0.select)(self.1, compared.into(), alternate.into(), remote) }
     }
 }
@@ -344,14 +350,18 @@ pub(in crate::app::epub) fn resolve(
     };
     let loan = FramebufferLoan::new(leaves.framebuffer_lend, leaves.framebuffer_restore);
     // A missing alternate has no strings and is never mapped.
+    // SAFETY: Records contains raw pointers and scalar fields that permit zero.
     let mut rows: Records = unsafe { core::mem::zeroed() };
     progress.read(alternate, &mut rows);
     let raw = NonNull::new(rows.book.cast::<ReaderBook>()).expect("loaded sync book");
+    // SAFETY: The source keeps this non-null book open through save.
     let book = unsafe { raw.as_ref() };
+    // SAFETY: The primary row remains borrowed until select.
     let mut remote = unsafe { book.map_record(&rows.local, &rows.primary) };
     let mut pct = rows.primary.percentage;
     let mut selected = false;
     if alternate {
+        // SAFETY: The source also lends the alternate row until select.
         let other = unsafe { book.map_record(&rows.local, &rows.alternate) };
         if mapping::compare(&remote, pct, &other, rows.alternate.percentage) == 2 {
             remote = other;
@@ -365,6 +375,7 @@ pub(in crate::app::epub) fn resolve(
     (
         mapping::compare(&rows.local, percentage, &remote, pct).into(),
         Commit::new(
+            // SAFETY: The commit uses this cache path before ReleaseBook.
             Span::new(unsafe { super::queries::cache_bytes(rows.book) }),
             &remote,
         ),
@@ -386,6 +397,30 @@ pub unsafe extern "C" fn xp_ui_koreader_sync(
     s: *const Services,
     progress: *const Progress,
 ) -> u8 {
+    let run = |o: &Options, s: &Services| {
+        // SAFETY: The host lends its optional progress descriptor through the call.
+        let Some(progress) = (unsafe { progress.as_ref() }) else {
+            return;
+        };
+        let app = app().expect("active sync child");
+        koreader::sync(
+            *o,
+            s,
+            // SAFETY: The host upload shares the live service context for this run.
+            || unsafe { progress.upload.build(s.context, o) },
+            |alternate| {
+                resolve(
+                    &LegacyProgress(progress, s.context),
+                    o.local_percentage,
+                    alternate,
+                    app.runtime,
+                    app.epub,
+                )
+            },
+            |commit| commit.save(app.epub),
+        );
+    };
+    // SAFETY: The caller lends both descriptors through the synchronous entry.
     unsafe {
         koreader::abi::sync(
             event,
@@ -394,27 +429,7 @@ pub unsafe extern "C" fn xp_ui_koreader_sync(
             s,
             crate::app::push_sync_wifi,
             crate::plugin::drain::after_join,
-            |o, s| {
-                let Some(progress) = progress.as_ref() else {
-                    return;
-                };
-                let app = app().expect("active sync child");
-                koreader::sync(
-                    *o,
-                    s,
-                    || progress.upload.build(s.context, o),
-                    |alternate| {
-                        resolve(
-                            &LegacyProgress(progress, s.context),
-                            o.local_percentage,
-                            alternate,
-                            app.runtime,
-                            app.epub,
-                        )
-                    },
-                    |commit| commit.save(app.epub),
-                );
-            },
+            run,
         )
     }
 }

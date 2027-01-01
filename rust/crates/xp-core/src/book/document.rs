@@ -1,36 +1,35 @@
-//! Package pass sequencing; C++ owns parser/file/string adapter lifetimes.
-use super::residual::Span;
+#![forbid(unsafe_code)]
+//! Package pass sequencing over a borrowed parser and its output fields.
 use crate::book::residual_abi::*;
 use crate::epub::opf;
-use core::ffi::c_void;
-#[repr(C)]
-pub struct Services {
-    pub ctx: *mut c_void,
-    pub call: unsafe extern "C" fn(*mut c_void, u32, usize) -> usize,
-    pub value: unsafe extern "C" fn(*mut c_void, u32) -> Span,
-    pub assign: unsafe extern "C" fn(*mut c_void, u32, Span),
-    pub diagnostic: Option<unsafe extern "C" fn(*mut c_void, u32)>,
+
+pub enum Assignment {
+    Always,
+    Nonempty,
+    GuideImage,
 }
-impl Services {
-    fn call(&self, op: u32, arg: usize) -> usize {
-        unsafe { (self.call)(self.ctx, op, arg) }
-    }
-    #[inline(never)]
-    fn log(&self, event: u32) {
-        if let Some(log) = self.diagnostic {
-            unsafe { log(self.ctx, event) }
-        }
-    }
-    unsafe fn value(&self, field: u32) -> Span {
-        (self.value)(self.ctx, field)
-    }
-    unsafe fn assign(&self, field: u32, value: Span) {
-        (self.assign)(self.ctx, field, value)
+
+impl Assignment {
+    pub fn select(self, bytes: &[u8]) -> Option<&[u8]> {
+        let selected = match self {
+            Self::Always => return Some(bytes),
+            Self::Nonempty => bytes,
+            Self::GuideImage => super::residual::guide_image(bytes),
+        };
+        (!selected.is_empty()).then_some(selected)
     }
 }
-/// # Safety
-/// Services and borrowed values remain live for the call. Callbacks do not retain spans.
-pub unsafe fn container(s: &Services) -> bool {
+
+pub trait Services {
+    fn call(&mut self, op: u32, arg: usize) -> usize;
+    fn log(&mut self, event: u32);
+    fn present(&mut self, field: u32) -> bool;
+    /// Read once and copy the selected slice before the next operation.
+    /// Report selection even if the owner records a failed allocation.
+    fn assign(&mut self, field: u32, selection: Assignment) -> bool;
+}
+
+pub fn container(s: &mut dyn Services) -> bool {
     if s.call(XP_BOOK_DOCUMENT_SIZE, 0) == 0 {
         s.log(XP_BOOK_DOCUMENT_LOG_CONTAINER_SIZE);
         return false;
@@ -42,17 +41,14 @@ pub unsafe fn container(s: &Services) -> bool {
         s.log(XP_BOOK_DOCUMENT_LOG_CONTAINER_READ);
         return false;
     }
-    let value = s.value(XP_BOOK_DOCUMENT_CONTAINER_PATH);
-    if value.len == 0 {
+    if !s.assign(XP_BOOK_DOCUMENT_CONTAINER_PATH, Assignment::Nonempty) {
         s.log(XP_BOOK_DOCUMENT_LOG_CONTAINER_ROOT);
         return false;
     }
-    s.assign(XP_BOOK_DOCUMENT_CONTAINER_PATH, value);
     true
 }
-/// # Safety
-/// Same as container; guide bytes remain valid through GuideRelease.
-pub unsafe fn opf(s: &Services, metadata_only: bool) -> bool {
+/// The owner holds the guide from load through release.
+pub fn opf(s: &mut dyn Services, metadata_only: bool) -> bool {
     if s.call(XP_BOOK_DOCUMENT_FIND, 0) == 0 {
         s.log(XP_BOOK_DOCUMENT_LOG_FIND_OPF);
         return false;
@@ -73,41 +69,33 @@ pub unsafe fn opf(s: &Services, metadata_only: bool) -> bool {
     }
     // Package field numbers are the existing XpPkgField ABI.
     for field in [opf::TITLE, opf::AUTHOR, opf::LANGUAGE] {
-        s.assign(field, s.value(field));
+        s.assign(field, Assignment::Always);
     }
     if metadata_only {
         s.log(XP_BOOK_DOCUMENT_LOG_METADATA_PARSED);
         return true;
     }
-    s.assign(opf::COVER, s.value(opf::COVER));
-    if s.value(opf::COVER).len == 0 && s.value(opf::GUIDE).len != 0 {
+    s.assign(opf::COVER, Assignment::Always);
+    if !s.present(opf::COVER) && s.present(opf::GUIDE) {
         s.log(XP_BOOK_DOCUMENT_LOG_GUIDE_FALLBACK);
         if s.call(XP_BOOK_DOCUMENT_GUIDE_LOAD, 0) != 0 {
-            let html = s.value(XP_BOOK_DOCUMENT_AUXILIARY);
-            let image = super::residual::guide_image(html.bytes());
-            if !image.is_empty() {
-                s.assign(XP_BOOK_DOCUMENT_AUXILIARY, Span::new(image));
+            if s.assign(XP_BOOK_DOCUMENT_AUXILIARY, Assignment::GuideImage) {
                 s.call(XP_BOOK_DOCUMENT_GUIDE_ASSIGN, 0);
                 s.log(XP_BOOK_DOCUMENT_LOG_GUIDE_FOUND);
             }
             s.call(XP_BOOK_DOCUMENT_GUIDE_RELEASE, 0);
         }
     }
-    s.assign(opf::TEXT, s.value(opf::TEXT));
+    s.assign(opf::TEXT, Assignment::Always);
     for field in [opf::NCX, opf::NAV] {
-        let value = s.value(field);
-        if value.len != 0 {
-            s.assign(field, value);
-        }
+        s.assign(field, Assignment::Nonempty);
     }
     s.call(XP_BOOK_DOCUMENT_CSS, 0);
     s.log(XP_BOOK_DOCUMENT_LOG_OPF_PARSED);
     true
 }
-/// # Safety
-/// Services own the selected NCX or nav pass for this call.
-pub unsafe fn toc(s: &Services, nav: bool) -> bool {
-    if s.value(XP_BOOK_DOCUMENT_AUXILIARY).len == 0 {
+pub fn toc(s: &mut dyn Services, nav: bool) -> bool {
+    if !s.present(XP_BOOK_DOCUMENT_AUXILIARY) {
         s.log(if nav {
             XP_BOOK_DOCUMENT_LOG_NO_NAV
         } else {

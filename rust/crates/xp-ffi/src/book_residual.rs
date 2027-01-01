@@ -66,20 +66,70 @@ pub unsafe extern "C" fn xp_book_discover_css(
     policy::discover_css(base.bytes(), path.bytes(), count, ctx, get) as u8
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn xp_book_document(
-    s: *const xp_core::book::document::Services,
-    kind: u32,
-    metadata: u8,
-) -> u8 {
-    let Some(s) = s.as_ref() else { return 0 };
-    (match kind {
-        XP_BOOK_DOCUMENT_CONTAINER => xp_core::book::document::container(s),
-        XP_BOOK_DOCUMENT_NCX => xp_core::book::document::toc(s, false),
-        XP_BOOK_DOCUMENT_NAV => xp_core::book::document::toc(s, true),
-        XP_BOOK_DOCUMENT_OPF => xp_core::book::document::opf(s, metadata != 0),
-        _ => false,
-    }) as u8
+#[cfg(not(crust_shipping))]
+mod legacy_document {
+    use super::*;
+    use xp_core::book::document;
+    #[repr(C)]
+    pub struct Services {
+        pub ctx: *mut c_void,
+        pub call: unsafe extern "C" fn(*mut c_void, u32, usize) -> usize,
+        pub value: unsafe extern "C" fn(*mut c_void, u32) -> Span,
+        pub assign: unsafe extern "C" fn(*mut c_void, u32, Span),
+        pub diagnostic: Option<unsafe extern "C" fn(*mut c_void, u32)>,
+    }
+
+    // Constructed only at the synchronous C entry below.
+    struct Legacy<'a>(&'a Services);
+
+    impl Legacy<'_> {
+        fn value(&mut self, field: u32) -> Span {
+            // SAFETY: The parser or guide remains live during this query.
+            unsafe { (self.0.value)(self.0.ctx, field) }
+        }
+    }
+    impl document::Services for Legacy<'_> {
+        fn call(&mut self, op: u32, arg: usize) -> usize {
+            // SAFETY: The caller lends this context through the document pass.
+            unsafe { (self.0.call)(self.0.ctx, op, arg) }
+        }
+        fn log(&mut self, event: u32) {
+            if let Some(log) = self.0.diagnostic {
+                // SAFETY: The optional sink borrows the same live context.
+                unsafe { log(self.0.ctx, event) };
+            }
+        }
+        fn present(&mut self, field: u32) -> bool {
+            self.value(field).len != 0
+        }
+        fn assign(&mut self, field: u32, selection: document::Assignment) -> bool {
+            let value = self.value(field);
+            // SAFETY: No operation can replace the borrowed bytes before assignment.
+            let Some(bytes) = selection.select(unsafe { value.bytes() }) else {
+                return false;
+            };
+            let selected = if bytes.is_empty() {
+                value
+            } else {
+                Span::new(bytes)
+            };
+            // SAFETY: The receiver copies immediately and never keeps the span.
+            unsafe { (self.0.assign)(self.0.ctx, field, selected) };
+            true
+        }
+    }
+    #[no_mangle]
+    pub unsafe extern "C" fn xp_book_document(s: *const Services, kind: u32, metadata: u8) -> u8 {
+        let Some(s) = s.as_ref() else { return 0 };
+        let s = &mut Legacy(s);
+        (match kind {
+            XP_BOOK_DOCUMENT_CONTAINER => document::container(s),
+            XP_BOOK_DOCUMENT_NCX => document::toc(s, false),
+            XP_BOOK_DOCUMENT_NAV => document::toc(s, true),
+            XP_BOOK_DOCUMENT_OPF => document::opf(s, metadata != 0),
+            _ => false,
+        }) as u8
+    }
 }
 
 #[cfg(not(crust_shipping))]

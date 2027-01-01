@@ -114,26 +114,90 @@ pub unsafe extern "C" fn xp_book_extract(services: *const book::io::Services) ->
     book::io::extract(services) as u8
 }
 #[cfg(not(crust_shipping))]
-#[no_mangle]
-pub unsafe extern "C" fn xp_book_cover(
-    services: *const book::cover::Services,
-    mode: u32,
-    height: i32,
-) -> u8 {
-    let Some(services) = services.as_ref() else {
-        return 0;
-    };
-    book::cover::generate(services, mode, height) as u8
-}
-#[cfg(not(crust_shipping))]
-#[no_mangle]
-pub unsafe extern "C" fn xp_book_gif_extract(
-    services: *const book::cover::GifExtractServices,
-) -> u8 {
-    let Some(services) = services.as_ref() else {
-        return 0;
-    };
-    book::cover::extract_gif(services) as u8
+mod legacy_cover {
+    use core::ffi::c_void;
+    use xp_core::book::{cover, css::Span};
+
+    #[repr(C)]
+    pub struct Services {
+        pub ctx: *mut c_void,
+        pub operation: unsafe extern "C" fn(*mut c_void, u32, u32) -> u8,
+        pub href: unsafe extern "C" fn(*mut c_void) -> Span,
+        pub convert: unsafe extern "C" fn(*mut c_void, u32, u8, i32, i32) -> u8,
+        pub diagnostic: Option<unsafe extern "C" fn(*mut c_void, u32, u32)>,
+    }
+    #[repr(C)]
+    pub struct GifExtractServices {
+        pub ctx: *mut c_void,
+        pub operation: unsafe extern "C" fn(*mut c_void, u32) -> u8,
+        pub diagnostic: Option<unsafe extern "C" fn(*mut c_void, u32)>,
+    }
+
+    // Only the synchronous entries below lend these tables and their contexts.
+    struct Legacy<'a, T>(&'a T);
+    impl Legacy<'_, Services> {
+        fn href_span(&mut self) -> Span {
+            // SAFETY: The source context stays live through both href queries.
+            unsafe { (self.0.href)(self.0.ctx) }
+        }
+    }
+    impl cover::Cover for Legacy<'_, Services> {
+        fn call(&mut self, op: cover::Operation, argument: u32) -> bool {
+            // SAFETY: The caller keeps the context live for each operation.
+            unsafe { (self.0.operation)(self.0.ctx, op as u32, argument) != 0 }
+        }
+        fn log(&mut self, event: cover::Diagnostic, argument: u32) {
+            if let Some(log) = self.0.diagnostic {
+                // SAFETY: The optional sink borrows the same live context.
+                unsafe { log(self.0.ctx, event as u32, argument) };
+            }
+        }
+        fn href_len(&mut self) -> usize {
+            self.href_span().len
+        }
+        fn href(&mut self) -> Option<&[u8]> {
+            let href = self.href_span();
+            if href.data.is_null() || href.len > isize::MAX as usize {
+                return None;
+            }
+            // SAFETY: The returned bytes are readable until the next operation.
+            Some(unsafe { core::slice::from_raw_parts(href.data, href.len) })
+        }
+        fn convert_image(&mut self, kind: u32, thumb: bool, width: i32, height: i32) -> bool {
+            // SAFETY: The caller lends the open files for the conversion.
+            unsafe { (self.0.convert)(self.0.ctx, kind, thumb as u8, width, height) != 0 }
+        }
+    }
+    impl cover::GifExtract for Legacy<'_, GifExtractServices> {
+        fn call(&mut self, operation: cover::GifOperation) -> bool {
+            // SAFETY: The caller lends the extraction context through cleanup.
+            unsafe { (self.0.operation)(self.0.ctx, operation as u32) != 0 }
+        }
+        fn log(&mut self, event: cover::GifDiagnostic) {
+            if let Some(log) = self.0.diagnostic {
+                // SAFETY: The optional sink borrows the same live context.
+                unsafe { log(self.0.ctx, event as u32) };
+            }
+        }
+    }
+    #[no_mangle]
+    pub unsafe extern "C" fn xp_book_cover(
+        services: *const Services,
+        mode: u32,
+        height: i32,
+    ) -> u8 {
+        let Some(services) = services.as_ref() else {
+            return 0;
+        };
+        cover::generate(&mut Legacy(services), mode, height) as u8
+    }
+    #[no_mangle]
+    pub unsafe extern "C" fn xp_book_gif_extract(services: *const GifExtractServices) -> u8 {
+        let Some(services) = services.as_ref() else {
+            return 0;
+        };
+        cover::extract_gif(&mut Legacy(services)) as u8
+    }
 }
 
 #[cfg(feature = "app-test")]

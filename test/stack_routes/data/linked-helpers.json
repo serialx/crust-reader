@@ -733,33 +733,6 @@
     ]
   ],
   [
-    "xp_ffi::app::epub::book_owner::package::document::call",
-    "<xp_ffi::app::epub::book_owner::items::Items>::stream",
-    [
-      [
-        "<xp_ffi::app::epub::book_owner::package::document::Context>::call"
-      ]
-    ]
-  ],
-  [
-    "xp_ffi::app::epub::book_owner::package::document::call",
-    "<xp_ffi::app::epub::book_owner::package::Document>::new",
-    [
-      [
-        "<xp_ffi::app::epub::book_owner::package::document::Context>::call"
-      ]
-    ]
-  ],
-  [
-    "xp_ffi::app::epub::book_owner::package::document::call",
-    "<xp_ffi::app::epub::book_owner::package::document::Context>::run",
-    [
-      [
-        "<xp_ffi::app::epub::book_owner::package::document::Context>::call"
-      ]
-    ]
-  ],
-  [
     "xp_ffi::app::epub::children::percent::report_overflow",
     "core::fmt::write",
     [

@@ -9,10 +9,7 @@ use super::{
 };
 use crate::app::home_books::ThumbnailResult;
 use core::mem::MaybeUninit;
-use xp_core::book::{
-    cover::{self, Operation as O},
-    css::Span,
-};
+use xp_core::book::cover::{self, Cover, Operation as O};
 use xp_core::book_io::txt as text_image;
 
 #[repr(C)]
@@ -127,14 +124,7 @@ impl HomeCover {
             } else if txt::is_text(path.bytes()) {
                 source.text_image(height, thumb)
             } else if source.cached.is_some() || source.prepare() {
-                let services = cover::Services {
-                    ctx: core::ptr::addr_of_mut!(source).cast(),
-                    operation,
-                    href,
-                    convert,
-                    diagnostic: Some(diagnostic),
-                };
-                cover::from_href(&services, thumb, height)
+                cover::from_href(&mut source, thumb, height)
             } else {
                 false
             };
@@ -174,24 +164,21 @@ impl Source<'_> {
         }
     }
 
-    fn href(&self) -> &[u8] {
+    fn cover_path(&self) -> &[u8] {
         self.cached.unwrap_or(&self.metadata.cover)
     }
 
-    fn text_image(&self, height: i32, thumb: bool) -> bool {
+    fn text_image(&mut self, height: i32, thumb: bool) -> bool {
         let path = match self.cached {
             Some([]) => {
-                unsafe {
-                    (XP_SOURCE_COVER.log)(
-                        self.files,
-                        (if thumb {
-                            cover::Diagnostic::EmptyThumb
-                        } else {
-                            cover::Diagnostic::EmptyCover
-                        }) as u32,
-                        0,
-                    )
-                };
+                self.log(
+                    if thumb {
+                        cover::Diagnostic::EmptyThumb
+                    } else {
+                        cover::Diagnostic::EmptyCover
+                    },
+                    0,
+                );
                 return false;
             }
             Some(path) => {
@@ -251,9 +238,7 @@ impl Source<'_> {
     fn parse(&mut self) -> bool {
         let mut archive = Archive::new(self.path, self.resources, self.leaves);
         if !archive.open() {
-            unsafe {
-                (XP_SOURCE_COVER.log)(self.files, cover::Diagnostic::OpenSourceMetadata as u32, 0)
-            };
+            self.log(cover::Diagnostic::OpenSourceMetadata, 0);
             return false;
         }
         let mut missing = false;
@@ -272,26 +257,38 @@ impl Source<'_> {
         }
         if missing {
             self.setup();
-            unsafe { (XP_SOURCE_COVER.operation)(self.files, O::CreateEmpty as u32, 1) };
+            self.file_operation(O::CreateEmpty, 1);
             return false;
         }
         self.metadata = metadata;
         true
     }
 
+    fn file_operation(&self, op: O, arg: u32) -> bool {
+        // SAFETY: generate owns the initialized file context until drop.
+        unsafe { (XP_SOURCE_COVER.operation)(self.files, op as u32, arg) != 0 }
+    }
+
+    fn open_extract(&self) -> bool {
+        // SAFETY: The source path is ready in the live file context.
+        unsafe { (XP_SOURCE_COVER.open_extract)(self.files) }
+    }
+
+    fn close_extract(&self, raster: bool) -> bool {
+        // SAFETY: The file context supports closing even after failed extraction.
+        unsafe { (XP_SOURCE_COVER.close_extract)(self.files, raster) }
+    }
+
     fn extract_raster(&self) -> bool {
-        let io = unsafe { &XP_SOURCE_COVER };
-        unsafe {
-            if !(io.open_extract)(self.files) {
-                return false;
-            }
-            let success = self.stream(false);
-            (io.close_extract)(self.files, true);
-            if !success {
-                (io.operation)(self.files, O::RemoveSource as u32, 0);
-            }
-            success
+        if !self.open_extract() {
+            return false;
         }
+        let success = self.stream(false);
+        self.close_extract(true);
+        if !success {
+            self.file_operation(O::RemoveSource, 0);
+        }
+        success
     }
 
     fn stream(&self, gif: bool) -> bool {
@@ -303,7 +300,7 @@ impl Source<'_> {
         let mut scratch = ChapterScratch::default();
         let streamed = unsafe {
             self.items().stream_reserved(
-                self.href(),
+                self.cover_path(),
                 if gif { 1024 } else { 8192 },
                 false,
                 append,
@@ -318,22 +315,22 @@ impl Source<'_> {
     }
 }
 
-unsafe extern "C" fn gif_operation(raw: Raw, op: u32) -> u8 {
-    use cover::GifOperation as G;
-    let source = &*raw.cast::<Source>();
-    let io = &XP_SOURCE_COVER;
-    match op {
-        x if x == G::Open as u32 => (io.open_extract)(source.files) as u8,
-        x if x == G::Stream as u32 => source.stream(true) as u8,
-        x if x == G::Close as u32 => (io.close_extract)(source.files, false) as u8,
-        x if x == G::Remove as u32 => (io.operation)(source.files, O::RemoveSource as u32, 0),
-        x if x == G::Exists as u32 => (io.operation)(source.files, O::ExistsSource as u32, 0),
-        _ => 0,
+impl cover::GifExtract for Source<'_> {
+    fn call(&mut self, op: cover::GifOperation) -> bool {
+        use cover::GifOperation as G;
+        match op {
+            G::Open => self.open_extract(),
+            G::Stream => self.stream(true),
+            G::Close => self.close_extract(false),
+            G::Remove => self.file_operation(O::RemoveSource, 0),
+            G::Exists => self.file_operation(O::ExistsSource, 0),
+        }
     }
-}
 
-unsafe extern "C" fn gif_log(raw: Raw, event: u32) {
-    (XP_SOURCE_COVER.log_gif)((*raw.cast::<Source>()).files, event);
+    fn log(&mut self, event: cover::GifDiagnostic) {
+        // SAFETY: The source path stays live through the GIF cleanup.
+        unsafe { (XP_SOURCE_COVER.log_gif)(self.files, event as u32) };
+    }
 }
 
 struct SinkState {
@@ -353,34 +350,33 @@ unsafe extern "C" fn append(raw: Raw, data: *const u8, len: usize) -> u8 {
     u8::from(written == len)
 }
 
-unsafe extern "C" fn operation(raw: Raw, op: u32, arg: u32) -> u8 {
-    let source = &*raw.cast::<Source>();
-    match op {
-        x if x == O::IsText as u32 => 0,
-        x if x == O::ExtractRaster as u32 => source.extract_raster() as u8,
-        x if x == O::ExtractGif as u32 => cover::extract_gif(&cover::GifExtractServices {
-            ctx: raw,
-            operation: gif_operation,
-            diagnostic: Some(gif_log),
-        }) as u8,
-        _ => (XP_SOURCE_COVER.operation)(source.files, op, arg),
+impl Cover for Source<'_> {
+    fn call(&mut self, op: O, arg: u32) -> bool {
+        match op {
+            O::IsText => false,
+            O::ExtractRaster => self.extract_raster(),
+            O::ExtractGif => cover::extract_gif(self),
+            _ => self.file_operation(op, arg),
+        }
     }
-}
 
-unsafe extern "C" fn href(raw: Raw) -> Span {
-    let cover = (*raw.cast::<Source>()).href();
-    Span {
-        data: cover.as_ptr(),
-        len: cover.len(),
+    fn href_len(&mut self) -> usize {
+        self.cover_path().len()
     }
-}
 
-unsafe extern "C" fn diagnostic(raw: Raw, event: u32, arg: u32) {
-    (XP_SOURCE_COVER.log)((*raw.cast::<Source>()).files, event, arg);
-}
+    fn href(&mut self) -> Option<&[u8]> {
+        Some(self.cover_path())
+    }
 
-unsafe extern "C" fn convert(raw: Raw, kind: u32, _: u8, width: i32, height: i32) -> u8 {
-    convert_files((*raw.cast::<Source>()).files, kind, width, height) as u8
+    fn log(&mut self, event: cover::Diagnostic, arg: u32) {
+        // SAFETY: The file context and its paths outlive each diagnostic.
+        unsafe { (XP_SOURCE_COVER.log)(self.files, event as u32, arg) };
+    }
+
+    fn convert_image(&mut self, kind: u32, _: bool, width: i32, height: i32) -> bool {
+        // SAFETY: The source and target stay open until conversion returns.
+        unsafe { convert_files(self.files, kind, width, height) }
+    }
 }
 
 struct TextFiles {

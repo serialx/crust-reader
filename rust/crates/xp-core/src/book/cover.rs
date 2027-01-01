@@ -1,5 +1,5 @@
-use super::css::{raster_kind, Span};
-use core::ffi::c_void;
+#![forbid(unsafe_code)]
+use super::css::raster_kind;
 #[repr(u32)]
 pub enum Operation {
     TargetExists = 0,
@@ -65,38 +65,26 @@ pub enum Diagnostic {
     GifRemoveTemp = 23,
     PngCoverFailed = 24,
 }
-#[repr(C)]
-pub struct Services {
-    pub ctx: *mut c_void,
-    pub operation: unsafe extern "C" fn(*mut c_void, u32, u32) -> u8,
-    pub href: unsafe extern "C" fn(*mut c_void) -> Span,
-    pub convert: unsafe extern "C" fn(*mut c_void, u32, u8, i32, i32) -> u8,
-    pub diagnostic: Option<unsafe extern "C" fn(*mut c_void, u32, u32)>,
+pub trait Cover {
+    fn call(&mut self, op: Operation, argument: u32) -> bool;
+    fn log(&mut self, event: Diagnostic, argument: u32);
+    fn href_len(&mut self) -> usize;
+    fn href(&mut self) -> Option<&[u8]>;
+    fn convert_image(&mut self, kind: u32, thumb: bool, width: i32, height: i32) -> bool;
 }
-impl Services {
-    fn call(&self, op: Operation, argument: u32) -> bool {
-        unsafe { (self.operation)(self.ctx, op as u32, argument) != 0 }
-    }
-    fn log(&self, event: Diagnostic, argument: u32) {
-        if let Some(log) = self.diagnostic {
-            unsafe { log(self.ctx, event as u32, argument) };
-        }
-    }
-    fn href(&self) -> Span {
-        unsafe { (self.href)(self.ctx) }
-    }
-    fn convert(&self, kind: u32, thumb: bool, height: i32) -> bool {
+impl dyn Cover + '_ {
+    fn convert(&mut self, kind: u32, thumb: bool, height: i32) -> bool {
         let width = if thumb {
             (height as f64 * 0.6) as i32
         } else {
             0
         };
-        unsafe { (self.convert)(self.ctx, kind, thumb as u8, width, height) != 0 }
+        self.convert_image(kind, thumb, width, height)
     }
 }
 use Diagnostic as D;
 use Operation as O;
-fn remove_gif(s: &Services, target: bool) {
+fn remove_gif(s: &mut dyn Cover, target: bool) {
     let (remove, exists) = if target {
         (O::RemoveTargetTemp, O::ExistsTargetTemp)
     } else {
@@ -106,7 +94,7 @@ fn remove_gif(s: &Services, target: bool) {
         s.log(D::GifRemoveTemp, target as u32);
     }
 }
-fn gif(s: &Services, thumb: bool, height: i32) -> bool {
+fn gif(s: &mut dyn Cover, thumb: bool, height: i32) -> bool {
     s.call(O::PrepareGifTarget, 0);
     if !s.call(O::Lock, 0) {
         s.log(D::GifLock, 0);
@@ -117,7 +105,7 @@ fn gif(s: &Services, thumb: bool, height: i32) -> bool {
     s.call(O::Unlock, 0);
     result
 }
-fn gif_locked(s: &Services, thumb: bool, height: i32) -> bool {
+fn gif_locked(s: &mut dyn Cover, thumb: bool, height: i32) -> bool {
     if s.call(O::TargetExists, 0) {
         return true;
     }
@@ -151,7 +139,7 @@ fn gif_locked(s: &Services, thumb: bool, height: i32) -> bool {
     }
     success
 }
-fn raster(s: &Services, kind: u32, thumb: bool, height: i32) -> bool {
+fn raster(s: &mut dyn Cover, kind: u32, thumb: bool, height: i32) -> bool {
     let (start, failed, end) = match (kind, thumb) {
         (1, false) => (D::JpegCoverStart, D::CoverConvertFailed, D::JpegCoverEnd),
         (2, false) => (D::PngCoverStart, D::PngCoverFailed, D::PngCoverEnd),
@@ -174,23 +162,20 @@ fn raster(s: &Services, kind: u32, thumb: bool, height: i32) -> bool {
     s.log(end, success as u32);
     success
 }
-/// # Safety
-/// The caller has checked the target and prepared the cache. The href and
-/// file callbacks obey the synchronous borrowing contract of [generate].
-pub unsafe fn from_href(s: &Services, thumb: bool, height: i32) -> bool {
-    let href = s.href();
-    if href.len == 0 {
+/// The target has been checked and the cache is ready. Borrow the href
+/// again after the text check, which can change the source.
+pub fn from_href(s: &mut dyn Cover, thumb: bool, height: i32) -> bool {
+    if s.href_len() == 0 {
         s.log(if thumb { D::EmptyThumb } else { D::EmptyCover }, 0);
         return false;
     }
     if s.call(O::IsText, 0) {
         return s.call(O::ConvertText, 0);
     }
-    let href = s.href();
-    if href.data.is_null() || href.len > isize::MAX as usize {
+    let Some(href) = s.href() else {
         return false;
-    }
-    let kind = raster_kind(unsafe { core::slice::from_raw_parts(href.data, href.len) });
+    };
+    let kind = raster_kind(href);
     match kind {
         1 | 2 => raster(s, kind, thumb, height),
         3 => gif(s, thumb, height),
@@ -210,10 +195,7 @@ pub unsafe fn from_href(s: &Services, thumb: bool, height: i32) -> bool {
         }
     }
 }
-/// # Safety
-/// Callbacks and context remain valid through return. href is borrowed and stable
-/// until the next operation; conversion callbacks do not retain any file or buffer.
-pub unsafe fn generate(s: &Services, mode: u32, height: i32) -> bool {
+pub fn generate(s: &mut dyn Cover, mode: u32, height: i32) -> bool {
     if mode > 2 {
         return false;
     }
@@ -245,11 +227,11 @@ pub unsafe fn generate(s: &Services, mode: u32, height: i32) -> bool {
         2 => {
             if s.call(O::IsText, 0) {
                 s.call(O::CompanionCover, 0);
-                if s.href().len == 0 {
+                if s.href_len() == 0 {
                     return false;
                 }
                 s.call(O::SetupCache, 0);
-                return unsafe { from_href(s, true, height) };
+                return from_href(s, true, height);
             }
             if !s.call(O::NewSource, 0) {
                 s.log(D::OomSource, 0);
@@ -271,15 +253,9 @@ pub unsafe fn generate(s: &Services, mode: u32, height: i32) -> bool {
         }
         _ => {}
     }
-    unsafe { from_href(s, mode != 0, height) }
+    from_href(s, mode != 0, height)
 }
 
-#[repr(C)]
-pub struct GifExtractServices {
-    pub ctx: *mut c_void,
-    pub operation: unsafe extern "C" fn(*mut c_void, u32) -> u8,
-    pub diagnostic: Option<unsafe extern "C" fn(*mut c_void, u32)>,
-}
 #[repr(u32)]
 pub enum GifOperation {
     Open,
@@ -289,24 +265,16 @@ pub enum GifOperation {
     Exists,
 }
 #[repr(u32)]
-enum GifDiagnostic {
+pub enum GifDiagnostic {
     Open,
     Stream,
     Remove,
 }
-impl GifExtractServices {
-    fn call(&self, operation: GifOperation) -> bool {
-        unsafe { (self.operation)(self.ctx, operation as u32) != 0 }
-    }
-    fn log(&self, event: GifDiagnostic) {
-        if let Some(log) = self.diagnostic {
-            unsafe { log(self.ctx, event as u32) };
-        }
-    }
+pub trait GifExtract {
+    fn call(&mut self, operation: GifOperation) -> bool;
+    fn log(&mut self, event: GifDiagnostic);
 }
-/// # Safety
-/// Services and ctx must stay valid through the call, with synchronous streaming.
-pub unsafe fn extract_gif(s: &GifExtractServices) -> bool {
+pub fn extract_gif(s: &mut dyn GifExtract) -> bool {
     let mut success = false;
     if !s.call(GifOperation::Open) {
         s.log(GifDiagnostic::Open);

@@ -173,9 +173,19 @@ fn raw_owner_sees_the_drained_writer_and_block_errors() {
         let mut device = card.unmount().await.unwrap();
         assert_eq!(device.num_blocks().await.unwrap(), 512);
         let mut sector = [0; 512];
-        assert!(device.read_block(512, &mut sector).await.is_err());
+        // Only the native slot can signal a bus error. The ordinary
+        // sdmmc-async test disk is infallible and pads past EOF with zero.
         #[cfg(feature = "sdmmc")]
-        assert!(device.write_block(512, &sector).await.is_err());
+        {
+            assert!(device.read_block(512, &mut sector).await.is_err());
+            assert!(device.write_block(512, &sector).await.is_err());
+        }
+        #[cfg(not(feature = "sdmmc"))]
+        {
+            sector.fill(0xff);
+            device.read_block(512, &mut sector).await.unwrap();
+            assert_eq!(sector, [0; 512]);
+        }
         let mut card = Card::mount(device).await.unwrap();
         let file = card.open("/file", 0).await.unwrap();
         assert_eq!(card.read(file, &mut sector).await.unwrap(), 6);

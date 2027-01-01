@@ -41,7 +41,7 @@ reset, crash page, memory error or sleep.
 ## Dependency direction
 
 * [crust-drivers](../firmware/drivers/src/lib.rs) is portable, safe Rust.
-  It depends on embedded-hal, embedded-hal-async, sdmmc-async and alloc.
+  It depends on embedded-hal, embedded-hal-async, sdmmc-async, embassy-sync and alloc.
   Keys take two ADC samples, a physical power contact and a millisecond
   timestamp. Sensors take an async I²C bus. The card takes an async
   `BlockWrite` device. A file handle belongs to that mount until close.
@@ -77,6 +77,7 @@ on TIMG0 timer 0. All priorities below are scheduler priorities.
 | Owner | Priority | Stack in bytes | Work |
 | --- | ---: | ---: | --- |
 | Main Embassy executor | 2 | 65536 | Probe, mount, serve hardware and complete requests |
+| Key scanner | 2 | Shares main | Sample the two ADC ladders and Power every 10 ms, time and queue the edges |
 | Application thread | 1 | 16384 | C++ construction, resource binding, startup and synchronous app frames |
 | Render executor | 1 | 12288 | Await a paint signal, own the scene lock through painting and signal completion |
 

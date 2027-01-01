@@ -174,6 +174,11 @@ def main():
     if args.profile in BOARDS:
         write_wiring(args.profile, OUT)
         flags.append("--no-default-features")
+    if CHIP == "esp32s3":
+        # Limit duplication when LLVM inlines futures into the Xtensa executor.
+        # The release image includes USB, BLE and both network services.
+        flags += ["--config", 'profile.release.codegen-units=1',
+                  "--config", 'target.xtensa-esp32s3-none-elf.rustflags=["-Cllvm-args=-inline-threshold=20"]']
     if args.profile != "default":
         flags += ["--features", args.profile + (",power-trace" if args.power_trace else "")]
     messages = subprocess.check_output([*CARGO, "build", *flags, "-p", "crust-board", "--lib",

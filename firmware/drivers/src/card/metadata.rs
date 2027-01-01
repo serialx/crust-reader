@@ -126,13 +126,22 @@ impl Geometry {
             exfat,
         })
     }
+    pub(super) fn format(&self, fixed_root: bool) -> &'static str {
+        if fixed_root {
+            "FAT16"
+        } else if self.exfat {
+            "exFAT"
+        } else {
+            "FAT32"
+        }
+    }
     pub(super) fn bytes(&self) -> u64 {
         self.bytes_for(self.count)
     }
     fn bytes_for(&self, clusters: u32) -> u64 {
         u64::from(clusters) * u64::from(self.sectors) * 512
     }
-    fn start<E>(&self, cluster: u32) -> Result<u32, E> {
+    pub(super) fn start<E>(&self, cluster: u32) -> Result<u32, E> {
         let i = cluster.wrapping_sub(2);
         if i >= self.count {
             return Err(Error::InvalidCluster);

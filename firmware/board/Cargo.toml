@@ -47,7 +47,7 @@ buffered = ["crust-application/psram", "crust-application/paired-gray", "crust-a
 drive = ["esp32s3", "crust-drivers/drive", "crust-application/usb-msc", "dep:embassy-usb"]
 ssd = ["crust-application/display-ssd1677"]
 onepage = ["esp32c61", "ssd"]
-sticky = ["esp32s3", "ssd"]
+sticky = ["esp32s3", "ssd", "crust-application/display-ssd2677"]
 ws397 = ["drive", "ssd", "sdmmc"]
 x4pro = ["drive", "ssd", "sdmmc", "crust-application/display-uc8179", "crust-application/display-uc8279-x4"]
 x4c = ["drive", "ssd", "sdmmc", "crust-application/display-uc8179", "crust-application/display-uc8279-x4"]
@@ -61,6 +61,7 @@ ble_scan = []
 tls-host = []
 client_probe = []
 client_loopback = ["client_probe"]
+card_check = ["device_control", "crust-drivers/card-check"]
 device_control = ["crust-application/serial-control"]
 ui_oracle = ["crust-application/ui-oracle"]
 
@@ -94,7 +95,7 @@ embassy-time = "=0.5.2"
 static_cell = "2.1"
 critical-section = "1.2"
 portable-atomic = "1"
-crust-application = { path = "../crates/application", features = [
+crust-application = { path = "../crates/application", default-features = false, features = [
     "sd-font-catalog", "complex-shaping",
 ] }
 esp-radio = { version = "=1.0.0-rc.0", features = ["wifi", "ble", "esp-alloc", "unstable"] }

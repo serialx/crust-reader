@@ -23,6 +23,8 @@ xp-shape = { path = "../../../rust/crates/xp-shape", optional = true }
 xp-display = { path = "../../../rust/crates/xp-display", optional = true, default-features = false }
 
 [features]
+# The shared settings and reader always need the SD catalog on the host.
+default = ["sd-font-catalog"]
 notes-test = ["app-test"]
 clipping-test = ["app-test"]
 # Frozen converter ABI for the native image differentials only.

@@ -32,6 +32,7 @@ fn fixture() -> RamCard {
 fn cursors_and_file_errors() {
     block_on(async {
         let mut card = Card::mount(blank()).await.unwrap();
+        assert_eq!(card.format(), "FAT32");
         assert_eq!(card.open("/gone", 0).await, Err(Error::NotFound));
         let file = card.open("/story.txt", CREATE | WRITE).await.unwrap();
         assert_eq!(
@@ -272,6 +273,7 @@ fn fat16_keeps_physical_clusters_and_both_mirrors_across_remount() {
             let mut disk = media(fat16(start));
             let boot = image(&disk)[..(start + 1) * 512].to_vec();
             let mut card = mount(&mut disk).await.unwrap();
+            assert_eq!(card.format(), "FAT16");
             assert_eq!(card.bytes(), (8192 - 97) * 512);
             assert_eq!(card.used().await.unwrap(), 0);
             let bytes = vec![0x42; 512 * 300 + 7];

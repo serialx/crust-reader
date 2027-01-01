@@ -53,14 +53,7 @@ extern "C" fn xp_update_partition() -> u32 {
     FLASH.try_get().map_or(0, |_| update::SLOT_SIZE as u32)
 }
 
-// The SD firmware picker and its flash source belong to the boot adapter.
-unavailable! {
-    xp_update_end_flash(Handle);
-    xp_update_end_probe(Handle);
-    xp_update_probe(Handle,*const u8,*mut u32) -> bool = false;
-    xp_update_validation(Handle,Handle,*const u8,u32);
-    xp_update_write(Handle,Handle,*const u8,ReadOnly,Handle);
-}
+mod card;
 
 #[unsafe(no_mangle)]
 extern "C" fn xp_update_restart() -> ! {

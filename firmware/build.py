@@ -123,7 +123,7 @@ def select(profile):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("profile", choices=["client_probe", "client_loopback", "default", "device_control", "ui_oracle", "ble_scan", *BOARDS], nargs="?", default="default")
+    parser.add_argument("profile", choices=["client_probe", "client_loopback", "default", "device_control", "ui_oracle", "ble_scan", "card_check", *BOARDS], nargs="?", default="default")
     parser.add_argument("--power-trace", action="store_true", help="Count idle wakes in a test image")
     args = parser.parse_args()
     if args.power_trace and args.profile == "default":
@@ -133,11 +133,13 @@ def main():
     os.environ.update(CARGO_HOME=str(SLOTS / "slot-embassy/cargo"), PYTHON=sys.executable,
                       CARGO_BUILD_JOBS="3", RUSTC_BOOTSTRAP="1", PYTHONDONTWRITEBYTECODE="1")
     OUT.mkdir(parents=True, exist_ok=True)
+    # Paths in panic locations and DWARF contribute to the application
+    # digest in the image header. Use one logical source root in both languages.
+    remap = json.dumps([f"--remap-path-prefix={ROOT}=/crust"])
+    flags = ["--offline", "--locked", "--target", TARGET, "--release", "-Zbuild-std=core,alloc",
+             "--config", f"target.{TARGET}.rustflags={remap}", *offline_sources()]
     if args.profile in BOARDS:
         write_wiring(args.profile, OUT)
-    flags = ["--offline", "--locked", "--target", TARGET, "--release", "-Zbuild-std=core,alloc",
-             *offline_sources()]
-    if args.profile in BOARDS:
         flags.append("--no-default-features")
     if args.profile != "default":
         flags += ["--features", args.profile + (",power-trace" if args.power_trace else "")]
@@ -146,7 +148,8 @@ def main():
     keys, = (Path(m["out_dir"]) for m in map(json.loads, messages.splitlines())
              if m["reason"] == "build-script-executed" and "/xp-core/" in m["out_dir"])
     from guest import compile_guest
-    objects = compile_guest(keys, args.profile, PREFIX, ARCH)
+    profile = "device_control" if args.profile == "card_check" else args.profile
+    objects = compile_guest(keys, profile, PREFIX, ARCH)
     link(objects, WORK / "target" / args.profile, flags)
 
 

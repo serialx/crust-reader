@@ -44,8 +44,17 @@ class Segment:
         low, high = bounds
         return low <= self.address and self.address + self.size <= high
 
-    def pages(self):
-        return range(self.address // PAGE, (self.address + self.size + PAGE - 1) // PAGE)
+    def pages(self, base):
+        start = self.address - base
+        return range(start // PAGE, (start + self.size + PAGE - 1) // PAGE)
+
+    def ram_start(self, chip):
+        # esp32s3/include/soc/soc.h:193-198. IRAM above 0x40378000
+        # shares its SRAM with DRAM starting at 0x3fc88000. The low
+        # part of an IRAM segment can straddle that boundary.
+        if chip == "esp32s3" and self.within(RAM[chip][0]):
+            return self.address - (0x40378000 - 0x3FC88000)
+        return self.address
 
 
 def mappings(chip, segments, entry):
@@ -60,13 +69,14 @@ def mappings(chip, segments, entry):
             flash.append(s)
         elif s.address != 0:  # esptool padding
             require(any(s.within(bounds) for bounds in RAM[chip]), "RAM range")
-            require(all(s.address + s.size <= t.address or t.address + t.size <= s.address
-                        for t in ram), "overlapping RAM segments")
-            ram.append(s)
+            start = s.ram_start(chip)
+            require(all(start + s.size <= lo or hi <= start for lo, hi in ram),
+                    "overlapping RAM segments")
+            ram.append((start, start + s.size))
     require(len(flash) == 2 and flash[1].within(IROM), "expected DROM then IROM")
-    # These chips map whole 64 KiB pages. A shared C61 page at different
+    # S3 aliases the two windows. C61 has just one. A shared page at different
     # file offsets loses the end of the first segment on the second mapping.
-    require(set(flash[0].pages()).isdisjoint(flash[1].pages()), "overlapping flash pages")
+    require(set(flash[0].pages(data[0])).isdisjoint(flash[1].pages(IROM[0])), "overlapping flash pages")
     require(any(s.address <= entry < s.address + s.size
                 for s in segments if s.within(IROM) or s.within(RAM[chip][0])),
             "entry outside executable segments")

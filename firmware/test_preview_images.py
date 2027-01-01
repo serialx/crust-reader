@@ -26,6 +26,19 @@ def image():
 
 
 class Images(unittest.TestCase):
+    def test_xtensa_reservations_are_not_loadable(self):
+        desc = Segment(32, 0x3C000020, 256)
+        code = Segment(0x10020, 0x42010020, 256)
+        vectors = Segment(0x10128, 0x40374000, 0x4400)
+        data = Segment(0x14530, 0x3FC88400, 64)
+        mappings("esp32s3", [desc, code, vectors, data], vectors.address)
+        with self.assertRaisesRegex(ValueError, "overlapping RAM"):
+            mappings("esp32s3", [desc, code, vectors, Segment(0x14530, 0x3FC88000, 64)],
+                     vectors.address)
+        with self.assertRaisesRegex(ValueError, "overlapping flash"):
+            mappings("esp32s3", [desc, Segment(0x10020, 0x42000020, 256), vectors],
+                     vectors.address)
+
     def test_disjoint_pages(self):
         # Both segment offsets can satisfy the modulo rule even when
         # a later MMU mapping would replace part of an earlier one.

@@ -98,8 +98,12 @@ def link(objects, image, flags, scripts):
                     *linker], check=True)
     elf = image / "firmware.elf"
     shutil.copyfile(WORK / "target" / TARGET / "release/crust-board", elf)
+    # Xtensa GNU ld includes the NOLOAD MMU and SRAM reservations in
+    # PT_LOAD file ranges. Use actual sections there. Packing the ranges
+    # would overwrite live IRAM through its DRAM alias and remap DROM.
+    packing = [] if CHIP == "esp32s3" else ["--use-segments"]
     subprocess.run([TOOLS / "penv/bin/python3", TOOLS / "packages/tool-esptoolpy/esptool.py",
-                    "--chip", CHIP, "elf2image", "--use-segments", "--elf-sha256-offset", "0xb0",
+                    "--chip", CHIP, "elf2image", *packing, "--elf-sha256-offset", "0xb0",
                     "--flash-mode", "dio", "--flash-size", "16MB",
                     "--flash-freq", "80m", "-o", image / "firmware.bin", elf], check=True)
     if image.name in BOARDS:

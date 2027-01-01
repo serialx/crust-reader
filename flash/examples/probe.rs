@@ -57,7 +57,7 @@ mod c3 {
         let now = Instant::now();
         settings.raise_clock_floor(1_767_344_400).unwrap();
         println!("NVS write us {}", now.elapsed().as_micros());
-        crust_flash::fixture_screen_type(&mut settings.0).unwrap();
+        crust_flash::fixture_screen_type(&mut settings).unwrap();
         assert_eq!(settings.screen_type().unwrap(), Some(3));
         assert_eq!(settings.clock_floor().unwrap(), Some(1_767_344_400));
     }

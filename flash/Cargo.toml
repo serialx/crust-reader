@@ -39,4 +39,5 @@ esp-println = { version = "=0.19.0", default-features = false, features = ["esp3
 opt-level = "s"
 lto = true
 codegen-units = 1
-debug = 2
+# elf2image embeds a hash of the whole ELF, including any build paths in DWARF.
+strip = "debuginfo"

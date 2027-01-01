@@ -7,7 +7,7 @@ use embedded_storage::nor_flash::MultiwriteNorFlash;
 
 /// The only settings exposed to the application. Use an exclusive borrow of
 /// the NVS region for each operation. A flash error never becomes "missing".
-pub struct Settings<F>(pub F);
+pub struct Settings<F>(pub(crate) F);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Vcom {
@@ -28,6 +28,10 @@ impl Vcom {
 }
 
 impl<F: MultiwriteNorFlash> Settings<F> {
+    pub fn new(partition: F) -> Self {
+        Self(partition)
+    }
+
     fn read<const N: usize>(&mut self, ns: &[u8], key: &[u8], kind: u8) -> Result<Option<[u8; N]>> {
         let mut bytes = [0; N];
         match Store::open(&mut self.0)?.get(ns, key, kind, &mut bytes)? {

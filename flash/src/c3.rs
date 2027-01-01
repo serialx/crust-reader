@@ -56,7 +56,7 @@ impl<'a, 'd> ReaderFlash<'a, 'd> {
     }
 
     pub fn settings(&mut self) -> Result<Settings<FlashRegion<'_, 'd>>> {
-        Ok(Settings(
+        Ok(Settings::new(
             self.nvs
                 .as_flash_region(self.flash)
                 .map_err(|_| Error::Layout)?,

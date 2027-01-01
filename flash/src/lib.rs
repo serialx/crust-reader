@@ -18,9 +18,9 @@ pub use nvs::test_entry;
 /// Synthetic OEM record for the emulator's X3 diagnostic at boot.
 #[cfg(feature = "probe")]
 pub fn fixture_screen_type(
-    flash: impl embedded_storage::nor_flash::MultiwriteNorFlash,
+    settings: &mut Settings<impl embedded_storage::nor_flash::MultiwriteNorFlash>,
 ) -> Result<()> {
-    nvs::Store::open(flash)?.set(b"hw_calib", b"screenType", format::U8, &[3])
+    nvs::Store::open(&mut settings.0)?.set(b"hw_calib", b"screenType", format::U8, &[3])
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

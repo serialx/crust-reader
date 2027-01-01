@@ -179,6 +179,23 @@ fn typed_settings_and_vcom_backup() {
 }
 
 #[test]
+fn foreign_item_keeps_all_rows_and_never_becomes_an_application_setting() {
+    let mut flash = blank();
+    let mut store = Store::open(&mut flash).unwrap();
+    store.set(b"vendor", b"opaque", 0x75, &[42; 40]).unwrap();
+    let saved = flash.bytes[96..192].to_vec();
+    Settings::new(&mut flash).cache_device(2).unwrap();
+    assert_eq!(
+        Store::open(&mut flash)
+            .unwrap()
+            .get(b"vendor", b"opaque", U8, &mut [0]),
+        Err(Error::WrongType)
+    );
+    assert_eq!(&flash.bytes[96..192], &saved);
+    assert_eq!(flash.bytes[32], 0xaa);
+}
+
+#[test]
 fn invalid_vcom_history_and_backup_match_the_sdk() {
     for data in [&[1, 2][..], &[4, 3, 2, 1], &[5, 4, 3, 2, 1]] {
         let mut flash = blank();

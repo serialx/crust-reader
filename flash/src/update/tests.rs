@@ -65,6 +65,20 @@ fn write(b: &mut Board, bytes: &[u8]) -> Result<Slot> {
 }
 
 #[test]
+#[ignore = "set FLASH_PRODUCT_BIN to a local C3 application binary"]
+fn published_return() {
+    let mut bytes = std::fs::read(std::env::var_os("FLASH_PRODUCT_BIN").unwrap()).unwrap();
+    let mut b = board();
+    assert_eq!(write(&mut b, &bytes), Ok(Slot::Second));
+    assert_eq!(b.app.bytes[..bytes.len()], bytes);
+    let mut b = board();
+    *bytes.last_mut().unwrap() ^= 1;
+    assert_eq!(write(&mut b, &bytes), Err(Error::Digest));
+    assert_eq!(b.app.bytes[..4], [255; 4]);
+    assert_eq!(Selection::read(&mut b.data, b.running).unwrap().seq(), 1);
+}
+
+#[test]
 fn both_slots_confirm_and_aborted_selectors() {
     let mut b = board();
     let body = image(b"CROSSPOINT-BOARD-V1:x4;", true);

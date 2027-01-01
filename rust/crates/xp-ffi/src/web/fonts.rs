@@ -1,7 +1,7 @@
 //! Font endpoint policy over the existing registry, installer and transfer leaves.
-use super::{
-    config::Asset, Field, Io, Request, Result, Span, Text, Transfer, Transfers, BUFFER_CAPACITY,
-};
+#[cfg(not(crust_shipping))]
+use super::Transfers;
+use super::{config::Asset, Field, Io, Request, Result, Span, Text, Transfer, BUFFER_CAPACITY};
 use core::ffi::{c_char, c_void};
 
 const EMPTY: Span = Span {
@@ -33,6 +33,7 @@ pub(super) struct InstallRequest {
 }
 #[repr(C)]
 pub struct Fonts {
+    #[cfg(not(crust_shipping))]
     pub(super) transfers: *const Transfers,
     #[cfg(feature = "sd-font-catalog")]
     pub(super) registry:
@@ -544,7 +545,7 @@ impl<'s> FontRequest<'_, 's> {
         true
     }
     fn write(&self, state: &mut Upload, mut data: &[u8]) {
-        if unsafe { (self.transfer.t.cancel)(self.r().ptr()) } || !state.valid {
+        if self.transfer.cancel() || !state.valid {
             return;
         }
         self.r().watchdog();
@@ -636,6 +637,7 @@ unsafe fn request<'a, 's>(
     fonts: *const Fonts,
 ) -> Option<FontRequest<'a, 's>> {
     let fonts = unsafe { fonts.as_ref() }?;
+    #[cfg(not(crust_shipping))]
     let t = unsafe { fonts.transfers.as_ref() }?;
     #[cfg(not(crust_shipping))]
     let services = unsafe { t.files.as_ref() }?;
@@ -646,6 +648,7 @@ unsafe fn request<'a, 's>(
                 #[cfg(not(crust_shipping))]
                 services,
             },
+            #[cfg(not(crust_shipping))]
             t,
         },
         fonts,

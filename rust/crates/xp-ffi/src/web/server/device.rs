@@ -149,6 +149,7 @@ pub(super) unsafe fn font_owner(p: *mut c_void) -> *const crate::font_registry::
 }
 fn fonts() -> fonts::Fonts {
     fonts::Fonts {
+        #[cfg(not(crust_shipping))]
         transfers: &transfers::TRANSFERS,
         registry: xp_web_font_registry,
         install,
@@ -208,6 +209,7 @@ unsafe extern "C" fn file_tag(p: *mut c_void, etag: *mut c_char) -> i32 {
 }
 fn plugins() -> plugins::Plugins {
     plugins::Plugins {
+        #[cfg(not(crust_shipping))]
         transfers: &transfers::TRANSFERS,
         #[cfg(not(crust_shipping))]
         scan: oracle::scan,

@@ -1,7 +1,7 @@
 //! Browser plugin routes over the shared transport and existing plugin services.
-use super::{
-    c_bytes, component, config::Asset, Field, Io, Request, Result, Span, Text, Transfer, Transfers,
-};
+#[cfg(not(crust_shipping))]
+use super::Transfers;
+use super::{c_bytes, component, config::Asset, Field, Io, Request, Result, Span, Text, Transfer};
 use core::ffi::{c_char, c_void};
 
 #[cfg(not(crust_shipping))]
@@ -23,6 +23,7 @@ pub struct Upload {
 }
 #[repr(C)]
 pub struct Plugins {
+    #[cfg(not(crust_shipping))]
     pub(super) transfers: *const Transfers,
     #[cfg(not(crust_shipping))]
     pub(super) scan: unsafe extern "C" fn(*mut c_void) -> usize,
@@ -403,6 +404,7 @@ pub unsafe extern "C" fn xp_web_plugins(
     route: u32,
 ) {
     let p = unsafe { &*plugins };
+    #[cfg(not(crust_shipping))]
     let api = unsafe { &*p.transfers };
     let r = PluginRequest {
         t: Transfer {
@@ -411,6 +413,7 @@ pub unsafe extern "C" fn xp_web_plugins(
                 #[cfg(not(crust_shipping))]
                 services: unsafe { &*api.files },
             },
+            #[cfg(not(crust_shipping))]
             t: api,
         },
         p,
@@ -448,6 +451,7 @@ pub unsafe extern "C" fn xp_web_plugin_upload(
     len: usize,
 ) {
     let p = unsafe { &*plugins };
+    #[cfg(not(crust_shipping))]
     let api = unsafe { &*p.transfers };
     let r = PluginRequest {
         t: Transfer {
@@ -456,6 +460,7 @@ pub unsafe extern "C" fn xp_web_plugin_upload(
                 #[cfg(not(crust_shipping))]
                 services: unsafe { &*api.files },
             },
+            #[cfg(not(crust_shipping))]
             t: api,
         },
         p,

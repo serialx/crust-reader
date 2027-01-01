@@ -1,7 +1,7 @@
 [workspace]
 members = ["board", "drivers", "bluetooth", "crates/application"]
-default-members = ["board", "drivers", "bluetooth"]
 exclude = ["shared", "vendor/sdmmc-async"]
+default-members = ["board", "drivers", "bluetooth"]
 resolver = "2"
 
 # SdFat's directory timestamps differ from upstream's clock policy.

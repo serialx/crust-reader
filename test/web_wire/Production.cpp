@@ -42,7 +42,12 @@ void xp_web_sleep_image_changed(const char* p) { sleepImageChanged(p); }
 bool xp_test_cancel() { return host::cancelled; }
 bool xp_test_clip(const uint8_t*, size_t) { return true; }
 void xp_test_dirty() { host::trace.emplace_back("dirty"); }
-const char* xp_test_label(uint16_t id) { return I18N.get(static_cast<StrId>(id)); }
+const char* xp_test_label(uint16_t id) {
+#ifdef XP_WEB_LOOPBACK
+  if (id == XP_MEMORY_LABEL) return tr(STR_MEMORY_ERROR);
+#endif
+  return I18N.get(static_cast<StrId>(id));
+}
 const XpHttpLeaves* xp_test_web_http() {
   static const XpHttpRadioLeaves radio{[](int32_t* mode) {
                                          *mode = 1;
@@ -55,6 +60,7 @@ const XpHttpLeaves* xp_test_web_http() {
   static const XpHttpLeaves leaves{nullptr, nullptr, &radio, nullptr, nullptr};
   return &leaves;
 }
+#ifndef XP_WEB_LOOPBACK
 int hal_web_listen(uint16_t port) { return port; }
 int hal_web_accept(int listener, bool noDelay) {
   if (listener == 80 && pipes[0].closed && nextRequest < requests.size()) {
@@ -120,6 +126,7 @@ int hal_web_close(int fd) {
   if (fd < 4) pipes[fd].closed = true;
   return 0;
 }
+#endif
 bool hal_web_copy_file(int fd, const char* path) {
   auto& b = host::files.at(path)->bytes;
   return hal_web_send(fd, reinterpret_cast<const uint8_t*>(b.data()), b.size(), 0) == static_cast<int>(b.size());
@@ -172,6 +179,9 @@ void xp_settings_folders_delete(void*) {}
 const KOReaderStorage XP_KO_STORAGE{[](void*, uint32_t) { return XpSyncValue{}; }, [](uint32_t, uint8_t, XpSyncSpan) {},
                                     nullptr, nullptr};
 }
+#ifdef XP_WEB_LOOPBACK
+#include "Loopback.inc"
+#else
 static std::string unhex(const std::string& in) {
   if (in == "-") return {};
   auto nibble = [](char ch) { return ch <= '9' ? ch - '0' : ch - 'a' + 10; };
@@ -230,3 +240,4 @@ int main() {
     std::cout << '\n';
   }
 }
+#endif

@@ -83,13 +83,30 @@ void waitPanel(unsigned op, unsigned tag, unsigned polarity = 2) {
     return;
   }
   // The USB and emulator tools both observe these controller milestones.
-  const char* name = tag == XP_DISPLAY_TAG_X3_DRF ? "X3_DRF" :
-                     tag == XP_DISPLAY_TAG_X3_PON ? "X3_PON" :
-                     tag == XP_DISPLAY_TAG_X3_POF ? "X3_POF" :
-                     tag == XP_DISPLAY_TAG_UC8279_X3_DRF ? "8279_DRF" :
-                     tag == XP_DISPLAY_TAG_UC8279_X3_PON ? "8279_PON" :
-                     tag == XP_DISPLAY_TAG_UC8279_X3_POF ? "8279_POF" : nullptr;
-  if (name) LOG_DBG("EPD", "Wait complete:  %s (%u ms)", name, unsigned(board_millis() - start));
+  const char* name;
+  switch (tag) {
+    case XP_DISPLAY_TAG_X3_DRF: name = "X3_DRF"; break;
+    case XP_DISPLAY_TAG_X3_PON: name = "X3_PON"; break;
+    case XP_DISPLAY_TAG_X3_POF: name = "X3_POF"; break;
+    case XP_DISPLAY_TAG_UC8279_X3_DRF: name = "8279_DRF"; break;
+    case XP_DISPLAY_TAG_UC8279_X3_PON: name = "8279_PON"; break;
+    case XP_DISPLAY_TAG_UC8279_X3_POF: name = "8279_POF"; break;
+    case XP_DISPLAY_TAG_UC8279_X4_DRF: name = "8279x4_DRF"; break;
+    case XP_DISPLAY_TAG_UC8179_DRF: name = "8179_DRF"; break;
+    case XP_DISPLAY_TAG_SSD_REFRESH: name = "refresh"; break;
+    default: return;  // Other waits are not readiness milestones.
+  }
+  LOG_DBG("EPD", "Wait complete:  %s (%u ms)", name, unsigned(board_millis() - start));
+}
+void diagnostic(void*, uint32_t event, uint32_t mode, uint32_t ms, uint32_t ctrl, uint32_t sequence,
+                const uint8_t*, uint32_t) {
+#ifdef CROSSPOINT_UI_ORACLE
+  static constexpr const char* names[] = {"FULL", "HALF", "FAST"};
+  if (event == XP_DISPLAY_DIAG_SSD_REFRESH && mode < 3) {
+    LOG_DBG("SSD1677", "%s refresh %ums (ctrl2=0x%x%s)", names[mode], unsigned(ms), unsigned(ctrl),
+            sequence ? ", seq" : "");
+  }
+#endif
 }
 const XpDisplayBus bus{
     XP_DISPLAY_BUS_VERSION, sizeof(XpDisplayBus), nullptr, sendCmd,
@@ -102,7 +119,7 @@ const XpDisplayBus bus{
     [](void*, uint32_t us) { board_panel(9, nullptr, 0, us); },
     [](void*) { return board_millis(); },
     [](void*, uint32_t, uint32_t) -> uint32_t { return 0; },
-    nullptr, plane};
+    diagnostic, plane};
 alignas(XP_DISPLAY_STATE_ALIGN) uint8_t state[FREEINK_DEVICE_PAPERMONO ? size_t(XP_DISPLAY_PAPER_MONO_STATE_BYTES) : size_t(XP_DISPLAY_STATE_BYTES)];
 #if !FREEINK_BAND_ONLY
 #include "Buffered.inc"
@@ -120,6 +137,8 @@ bool residentOp(uint32_t op, uint32_t mode) {
     case XP_DISPLAY_OP_GRAY_LSB:
     case XP_DISPLAY_OP_GRAY_MSB:
     case XP_DISPLAY_OP_GRAY_CLEANUP: return true;
+    case XP_DISPLAY_OP_GRAY_DISPLAY:
+    case XP_DISPLAY_OP_GRAY_CALIBRATE: return BoardConfig::usesUltraChipX4BandPath();
     case XP_DISPLAY_OP_GRAY_BEGIN: return mode <= 1;
     case XP_DISPLAY_OP_DISPLAY_WINDOW: return display.getController() != HalDisplay::Controller::UC8253;
     default: return false;
@@ -140,6 +159,7 @@ uint32_t execute(XpDisplayRequest r) {
 #if FREEINK_BAND_ONLY
   if (source && residentOp(r.operation, r.mode)) {
     r.flags |= XP_DISPLAY_FLAG_RESIDENT_SOURCE;
+    r.data_len = display.getBufferSize();
     status = xp_display_execute_source(state, &bus, &r, source, &result);
   } else
 #endif
@@ -184,10 +204,39 @@ uint16_t HalDisplay::getDisplayWidthBytes() const { return (getDisplayWidth() + 
 uint32_t HalDisplay::getBufferSize() const { return getDisplayWidthBytes() * getDisplayHeight(); }
 void HalDisplay::begin(bool seamless) {
 #if FREEINK_BAND_ONLY
-  const uint32_t kind = getController() == Controller::UC8253 ? XP_DISPLAY_UC8253_X3 :
-                        getController() == Controller::UC8279 ? XP_DISPLAY_UC8279_X3 : XP_DISPLAY_SSD1677;
-  const XpDisplayConfig config{XP_DISPLAY_ABI_VERSION, sizeof(XpDisplayConfig), kind, 0,
-                               getDisplayWidth(), getDisplayHeight(), 0, nullptr, 0};
+  // RustPanelDriver.cpp:94–96, 135–201. xp-display borrows these for the panel lifetime.
+  static constexpr XpDisplayUltraChipConfig uc8179{
+      0x3f, 0x0a, 0x20, 0, {0x25, 0x25, 0x3c, 0x25}, 2, 2, 0x1e, 0x5a, 0x29, 0xa9, 0x29, 0x22,
+      600, 0, 0, 0, 1, 0};
+  static constexpr XpDisplayUltraChipConfig uc8279{
+      0x37, 0x4d, 0x20, 0x0e, {}, 2, 2, 0x1e, 0x5a, 0x97, 0x97, 0xd7, 0,
+      600, 120, 0, 0, 0, 0};
+  XpDisplayConfig config{XP_DISPLAY_ABI_VERSION, sizeof(XpDisplayConfig), 0, BoardConfig::ACTIVE.displayControllerVariant,
+                         getDisplayWidth(), getDisplayHeight(), 0, nullptr, 0};
+  switch (getController()) {
+    case Controller::SSD1677:
+      config.controller = XP_DISPLAY_SSD1677;
+#ifdef CROSSPOINT_UI_ORACLE
+      config.flags |= XP_DISPLAY_SSD1677_DIAGNOSTICS;
+#endif
+      break;
+    case Controller::UC8253: config.controller = XP_DISPLAY_UC8253_X3; break;
+    case Controller::UC8179:
+      config.controller = XP_DISPLAY_UC8179;
+      config.controller_config = &uc8179;
+      config.controller_config_size = sizeof(uc8179);
+      break;
+    case Controller::UC8279:
+      if (BoardConfig::usesUltraChipX4BandPath()) {
+        config.controller = XP_DISPLAY_UC8279_X4;
+        config.controller_config = &uc8279;
+        config.controller_config_size = sizeof(uc8279);
+      } else {
+        config.controller = XP_DISPLAY_UC8279_X3;
+      }
+      break;
+    default: abort();  // No other BoardConfig controllers belong to the C3 image.
+  }
   if (xp_display_init_v2(state, sizeof(state), &config, nullptr) != XP_DISPLAY_OK) abort();
   run(XP_DISPLAY_OP_BEGIN);
 #else
@@ -260,12 +309,12 @@ const char* Panel::getControllerName() const {
 #if !FREEINK_BAND_ONLY
   if (packedPanel) return "SSD2677";
   if (BoardConfig::isEegoA4()) return "UC8279C";
-  if (display.getController() == HalDisplay::Controller::UC8179) return "UC8179";
 #endif
+  if (display.getController() == HalDisplay::Controller::UC8179) return "UC8179";
   if (display.getController() == HalDisplay::Controller::UC8279) return "UC8279";
   return BoardConfig::ACTIVE.board == BoardConfig::Board::XteinkX3 ? "UC8253" : "SSD1677";
 }
-const char* Panel::getPanelName() const { return getControllerName(); }
+const char* Panel::getPanelName() const { return nullptr; }
 void Panel::setReaderRefresh(bool enabled) {
   if (BoardConfig::ACTIVE.board == BoardConfig::Board::XteinkX4) run(XP_DISPLAY_OP_READER_REFRESH, 0, false, enabled);
 }
@@ -317,6 +366,11 @@ void Panel::imageGrayLevels(uint8_t* levels) const {
     levels[2] = 199;
   }
 #endif
+  if (BoardConfig::usesUltraChipX4BandPath()) {
+    const bool first = display.getController() == HalDisplay::Controller::UC8179;
+    levels[1] = first ? 60 : 43;
+    levels[2] = first ? 179 : 125;
+  }
 }
 void HalDisplay::deepSleep() { finish(); run(XP_DISPLAY_OP_SLEEP); }
 void Panel::controllerIdle() { finish(); run(XP_DISPLAY_OP_IDLE); }
@@ -340,10 +394,14 @@ void HalDisplay::displayBufferAsync(RefreshMode mode) {
   if (!supportsAsyncRefresh()) return displayBuffer(mode);
   finish();
   resync(mode);
+#if !FREEINK_BAND_ONLY
   if (dirty && mode == FAST_REFRESH) mode = HALF_REFRESH;
+#endif
   console.printf("[EPD] displayBuffer mode=%u off=0\n", unsigned(mode));
   pending = run(XP_DISPLAY_OP_DISPLAY_START, mode) & XP_DISPLAY_RESULT_ASYNC;
+#if !FREEINK_BAND_ONLY
   dirty = false;
+#endif
 }
 void HalDisplay::waitRefreshComplete() { finish(); }
 bool HalDisplay::supportsAsyncRefresh() const {
@@ -351,12 +409,20 @@ bool HalDisplay::supportsAsyncRefresh() const {
 }
 void HalDisplay::displayWindow(uint16_t x, uint16_t y, uint16_t w, uint16_t h, bool off) {
   finish();
+#if FREEINK_BAND_ONLY
+  const bool window = supportsProgressWindow();
+#else
+  // HalDisplay.cpp:91-98. The Pro and Classic can hold the rest of the
+  // image on UC8179 or limit the scan on UC8279.
+  const bool window = getController() == Controller::UC8279 || BoardConfig::isEegoA4() ||
+                      (getController() == Controller::UC8179 && (BoardConfig::isX4Pro() || BoardConfig::isX4Classic()));
+#endif
+  if (dirty || !window) return displayBuffer(FAST_REFRESH, off);
   console.printf("[EPD] displayWindow %u,%u %ux%u\n", x, y, w, h);
   execute({sizeof(XpDisplayRequest), XP_DISPLAY_OP_DISPLAY_WINDOW, 0, unsigned(off), 0, x, y, w, h});
 }
 HalDisplay::GrayscaleCapabilities HalDisplay::grayscaleCapabilities(GrayscaleMode mode) const {
-  // Neither Xteink panel can overlay gray masks in inverted mode. In
-  // particular a quick wake must not follow the saved B/W plane with gray.
+  // Neither Xteink controller can overlay gray on an inverted base.
   if (inverted) return {};
   const auto bits = xp_display_capabilities(state, uint32_t(mode));
   return {bits & XP_DISPLAY_CAP_ABSOLUTE ? GrayscaleEncoding::AbsolutePlanes :
@@ -374,23 +440,24 @@ void HalDisplay::preconditionGrayscale(uint16_t x, uint16_t y, uint16_t w, uint1
   execute({sizeof(XpDisplayRequest), XP_DISPLAY_OP_GRAY_PRECONDITION, 0, 0, 0, x, y, w, h});
 }
 void HalDisplay::displayGrayscaleBase(RefreshMode mode, bool off) {
-  // Reader text also uses this overload when the overlay is unavailable.
-  // The controller needs the ordinary B/W waveform in that case.
-  if (inverted || dirty) return displayBuffer(mode, off);
+  if (inverted || dirty) {
+    displayBuffer(mode, off);
+    return;
+  }
   finish();
   resync(mode);
   run(XP_DISPLAY_OP_GRAY_BASE, mode, off);
 }
 bool HalDisplay::displayGrayscaleBase(GrayscaleMode mode, RefreshMode fallback, bool off) {
-  if (!grayscaleCapabilities(mode).supported()) return false;
+  const auto caps = grayscaleCapabilities(mode);
+  if (!caps.supported()) return false;
   finish();
   resync(fallback, 0);
-  if (dirty && fallback == FAST_REFRESH &&
-      (mode == GrayscaleMode::Overlay || grayscaleCapabilities(mode).base == GrayscaleBase::Separate)) {
-    fallback = HALF_REFRESH;
+  if (dirty && (mode == GrayscaleMode::Overlay || caps.base == GrayscaleBase::Separate)) {
+    if (fallback == FAST_REFRESH) fallback = HALF_REFRESH;
+    dirty = false;
   }
   run(XP_DISPLAY_OP_GRAY_BEGIN, uint32_t(mode), off, fallback);
-  dirty = false;
   return true;
 }
 #if !FREEINK_BAND_ONLY
@@ -407,21 +474,36 @@ void HalDisplay::cleanupGrayscaleBuffers(const uint8_t* bytes) {
            0, 0, 0, 0, bytes, bytes ? getBufferSize() : 0});
 }
 #else
-void HalDisplay::copyGrayscaleLsbBuffers(const uint8_t*) { run(XP_DISPLAY_OP_GRAY_LSB); }
-void HalDisplay::copyGrayscaleMsbBuffers(const uint8_t*) { run(XP_DISPLAY_OP_GRAY_MSB); }
+void HalDisplay::copyGrayscaleLsbBuffers(const uint8_t*) {
+  if (inverted) return;
+  finish();
+  run(XP_DISPLAY_OP_GRAY_LSB);
+}
+void HalDisplay::copyGrayscaleMsbBuffers(const uint8_t*) {
+  if (inverted) return;
+  finish();
+  run(XP_DISPLAY_OP_GRAY_MSB);
+}
 void HalDisplay::cleanupGrayscaleBuffers(const uint8_t* pixels) {
   // Dismissing the toolbar replays the pending page to both planes. Keep
   // the band source installed through cleanup, before releasing its owner.
   if (baseline && !inverted && !pixels && getController() == Controller::UC8253) {
     return finish(nullptr, true);
   }
+  if (inverted) return;
   finish();
   run(XP_DISPLAY_OP_GRAY_CLEANUP);
 }
 #endif
-void HalDisplay::displayGrayBuffer(bool off) { run(XP_DISPLAY_OP_GRAY_DISPLAY, 0, off); }
+void HalDisplay::displayGrayBuffer(bool off) {
+  console.printf("%s", "[EPD] displayGrayBuffer\n");
+  if (inverted) return;
+  finish();
+  run(XP_DISPLAY_OP_GRAY_DISPLAY, 0, off);
+}
 void HalDisplay::writeGrayscalePlaneStrip(bool lsb, const uint8_t* data, uint16_t y, uint16_t rows) {
   if (inverted) return;
+  finish();
   execute({sizeof(XpDisplayRequest), XP_DISPLAY_OP_GRAY_STRIP, unsigned(!lsb), 0, 0,
            0, y, getDisplayWidth(), rows, data, uint32_t(getDisplayWidthBytes()) * rows});
 }

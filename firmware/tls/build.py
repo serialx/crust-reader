@@ -59,7 +59,7 @@ def library(name, sources, flags):
 
 def build():
     archive = OUT / "libwolfssl.a"
-    inputs = [HERE / "build.py", HERE / "port.h", HERE / "client.c", ROOT / "platformio.ini",
+    inputs = [HERE / "build.py", HERE / "port.h", HERE / "client.c", HERE / "pair.c", ROOT / "platformio.ini",
               ROOT / "scripts/patch_wolfssl.py", ROOT / "freeink-sdk/libs/network/SecureNet/src/SecureClient.cpp",
               LIB / "library.properties", *SRC.rglob("*.h"), *SRC.rglob("*.c")]
     if archive.exists() and all(p.stat().st_mtime_ns <= archive.stat().st_mtime_ns for p in inputs):
@@ -92,7 +92,7 @@ def build():
              "memory pkcs12 pwdbased random rc2 rsa sha sha256 sp_c32 tfm wc_encrypt wc_port wolfmath")
     sources = [SRC / "src" / f"{unit}.c" for unit in tls.split()]
     sources += [SRC / "wolfcrypt/src" / f"{unit}.c" for unit in crypt.split()]
-    library("wolfssl", [HERE / "client.c", patch.internal, *sources], flags)
+    library("wolfssl", [HERE / "client.c", HERE / "pair.c", patch.internal, *sources], flags)
 
 
 if __name__ == "__main__":

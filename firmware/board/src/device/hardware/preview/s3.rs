@@ -707,9 +707,9 @@ impl Devices {
         #[cfg(feature = "papermono")]
         {
             let v = bus.read::<8>(supply::PM, 0x20).await?;
-            Some(crust_drivers::power::divider_percent(
+            Some(crust_drivers::power::divider_percent(Some(
                 u16::from_le_bytes([v[2], v[3]]) / 2,
-            ))
+            )))
         }
         #[cfg(not(any(feature = "papermono", feature = "picco")))]
         {
@@ -733,9 +733,9 @@ impl Devices {
             #[cfg(feature = "eego_a4")]
             if pct.is_none() {
                 let mv = self.adc.read_oneshot(self.cell.as_mut()?).await.ok()?;
-                return Some(crust_drivers::power::divider_percent(
+                return Some(crust_drivers::power::divider_percent(Some(
                     (u32::from(mv) * 1559 / 2000) as u16,
-                ));
+                )));
             }
             pct
         }

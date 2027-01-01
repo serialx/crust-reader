@@ -8,7 +8,7 @@
 
 extern "C" int64_t board_clock_floor(int64_t, bool ram);
 extern "C" {
-void board_ntp_start(bool);
+void board_ntp_start(bool rtc, bool restart);
 bool board_ntp_done();
 bool board_ntp_dirty();
 bool board_set_calendar(const XpHalCalendar*,uint8_t);
@@ -33,9 +33,9 @@ const XpHalTimeServices* readerServices() {
 }
 void init() { xp_hal_time_init(readerServices()); }
 void adopt(int64_t epoch) { xp_hal_time_adopt(readerServices(), epoch); }
-void startSync() { board_ntp_start(false); }
+void startSync() { board_ntp_start(false, false); }
 XpHalSyncServices readerStartSync() {
-  startSync();
+  board_ntp_start(false, true);
   return {board_ntp_done, board_millis, board_delay};
 }
 bool syncNow(uint32_t timeout) {
@@ -48,7 +48,7 @@ extern "C" void guest_clock_note() {
 }
 bool HalClock::syncFromNTP() {
   const XpHalClockSyncServices s{
-      this, [](void*) { return board_connected(); }, [](void*) { board_ntp_start(true); },
+      this, [](void*) { return board_connected(); }, [](void*) { board_ntp_start(true, true); },
       board_ntp_done, board_delay,
       [](void* raw, XpHalCalendar* out) {
         const time_t now = board_wall_time();
@@ -68,10 +68,7 @@ bool HalClock::syncFromNTP() {
   return xp_hal_clock_sync(&state, &s);
 }
 const std::string& OtaUpdater::getLatestVersion() const { return latestVersion; }
-bool prepareSilentRestartToHome() { return false; }
-bool prepareSilentRestartToSettings() { return false; }
-bool prepareSilentRestartToReader() { return false; }
-void finishSilentRestart() { board_restart(); }
+void finishSilentRestart() { board_delay(50); board_restart(); }
 
 extern "C" uint32_t board_font(uint32_t, uint32_t, const void*, uint32_t);
 namespace FlashBlobCache::backend {
@@ -90,7 +87,6 @@ void unmap(uint32_t handle) { board_font(5, handle, nullptr, 0); }
 }
 
 extern "C" {
-
 uint32_t xp_net_largest() { return heap_caps_get_largest_free_block(0); }
 void xp_mode_scroll(const char* format, int32_t delta, uint16_t count) { LOG_DBG("RUI", format, int(delta), count); }
 void xp_mode_scene_error(const char* format) { LOG_ERR("RUI", format, "NetworkModeSelection"); }

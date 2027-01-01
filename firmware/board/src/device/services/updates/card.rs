@@ -55,7 +55,7 @@ impl Read for hardware::CardReader {
     async fn read(&mut self, bytes: &mut [u8]) -> Result<usize, Self::Error> {
         let count = self.receive(bytes).ok_or(ErrorKind::Other)?;
         if count > 0 {
-            protection::progress();
+            protection::frame_completed();
         }
         Ok(count)
     }

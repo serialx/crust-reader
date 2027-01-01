@@ -1321,6 +1321,13 @@ logs that the page behind the picture is unavailable.
 
 ## The esp-hal firmware (in development)
 
+On the X3 the [Wi-Fi client](esp-hal.md#wi-fi-client) uses a different
+radio driver and TCP stack. Connecting and scanning can take a different
+amount of time. An HTTPS service can see differences in the TLS handshake.
+The reader still accepts TLS 1.2 and 1.3. As before, it does not verify the
+server certificate. Saved networks and sign-in values stay in their
+existing files.
+
 The [new platform](decisions/07-platform.md) has a different idle state.
 When no task has work, the processor waits for an interrupt. It skips the
 10 MHz clock step. Battery life needs a check in daily use. This does not
@@ -1343,6 +1350,20 @@ confirms it earlier. If the reader restarts before confirmation, the
 bootloader returns to the previous working image. After confirmation you
 can still install the earlier release from the SD card. Both directions
 keep saved settings. See [updates and return](flash-updates.md).
+
+The X4 uses the same keys, battery scale and sleep choices as the release.
+We still need to compare the three panels on real readers. In particular,
+check gray pictures, page turns, the battery indicator and the first page
+after wake. See [Check an X4 by hand](esp-hal.md#check-an-x4-by-hand).
+
+In the X4 emulator, the delete confirmation in Files can refresh twice.
+The final picture is the same.
+
+File Transfer and Calibre use the [new network stack](esp-hal.md#attachments).
+The pages, QR codes and [button actions](#back-and-the-power-button-on-the-server-pages)
+are unchanged. Connection times and transfer speeds can differ. A browser
+can also show different values for signal strength, free memory and uptime.
+The reader still [requires a content length](#chunked-request-bodies) for uploads.
 
 A damaged FAT card can have two files with the same long name in one
 folder. Both firmwares open the first matching file. In our test with

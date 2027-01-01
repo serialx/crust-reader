@@ -94,7 +94,7 @@ impl Devices {
         Timer::after_millis(5).await;
         let sample = self.adc.read_oneshot(pin).await;
         self.charge.set_high();
-        sample.ok().map(crust_drivers::power::divider_percent)
+        Some(crust_drivers::power::divider_percent(sample.ok()))
     }
     pub async fn usb(&mut self) -> bool {
         self.usb.is_low()

@@ -257,6 +257,8 @@ pub async fn serve(mut b: Board, spawner: embassy_executor::Spawner) {
             super::super::protection::stored();
         }
     }
+    super::super::bluetooth::init();
+    spawner.spawn(super::super::bluetooth::serve().unwrap());
     super::super::protection::arm(b.watchdog);
     super::super::start_guest(storage.is_some());
     loop {
@@ -288,7 +290,6 @@ pub async fn serve(mut b: Board, spawner: embassy_executor::Spawner) {
                 None => ERROR,
             },
             CONFIRM_START => (stored.is_some() && updates::confirm()) as u64,
-            32 => 0,
             33 => pad.lock().await.battery().await.map_or(ERROR, u64::from),
             #[cfg(feature = "esp32s3")]
             34 if r.slot == 1 => {

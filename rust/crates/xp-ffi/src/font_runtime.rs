@@ -587,7 +587,7 @@ mod presentation {
                 // five-argument implementation under a separate name.
                 type P = *mut u32;
                 extern "C" {
-                    #[cfg_attr(crust_board_panic, link_name = "board_compare_exchange_4")]
+                    #[cfg_attr(crust_board, link_name = "board_compare_exchange_4")]
                     fn __atomic_compare_exchange_4(p: P, e: P, v: u32, s: i32, f: i32) -> bool;
                 }
                 let mut expected = old;

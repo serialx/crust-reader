@@ -1,5 +1,5 @@
 //! TIMG1 can reset a hung executor, application, or painter. Feed from a
-//! completed frame or an advancing firmware stream, never a timer.
+//! completed application frame, never from the clock interrupt.
 use crust_drivers::restart::{Cause, Record};
 use esp_hal::{
     peripherals::TIMG1,

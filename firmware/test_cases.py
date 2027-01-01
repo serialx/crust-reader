@@ -9,6 +9,13 @@ import cases
 
 
 class CaseTests(unittest.TestCase):
+    def test_x4_software_reset_is_not_a_refresh(self):
+        self.assertEqual(cases.refresh_command("x4-o0-d0-xtc-gray"), 0x20)
+        self.assertEqual(cases.refresh_command("x4-o0-d1-panel-uc8179-images"), 0x12)
+        self.assertEqual(cases.refresh_command("x3-o0-d0-home-theme-2"), 0x12)
+        with self.assertRaises(ValueError):
+            cases.reference("x4-../outside")
+
     def test_reject_unknown_or_empty_capture(self):
         with self.assertRaises(ValueError):
             cases.reference("../outside")

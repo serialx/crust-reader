@@ -39,6 +39,8 @@ enum Request {
     Scan,
     Join(StationConfig),
     Power(PowerSaveMode),
+    Rssi,
+    Name(usize),
     Socket(socket::Operation),
 }
 
@@ -89,9 +91,38 @@ pub(crate) fn network() -> Network {
     STATE.with(|s| *s)
 }
 
+// A relay can be writing back to the browser while the outbound worker
+// owns a TCP connection. Use the same exclusion as client calls, but a
+// separate signal so the server remains reachable during that exchange.
+pub(crate) fn server_call(start: impl FnOnce()) -> i32 {
+    let g = gate();
+    assert!(g.owner.take(None));
+    let value = if network().mode.is_some() {
+        start();
+        assert!(g.done.take(None));
+        g.result.with(|r| r.map_or(-1, |n| n as i32))
+    } else {
+        -1
+    };
+    g.owner.give();
+    value
+}
+
+pub(crate) fn server_reply(value: i32) {
+    reply(Ok(value as usize));
+}
+
+pub(crate) fn rssi() -> i32 {
+    call(Request::Rssi).map_or(0, |n| n as i32)
+}
+
+pub(crate) fn station_name(out: &mut [u8; 33]) {
+    out.fill(0);
+    let _ = call(Request::Name(out.as_mut_ptr().expose_provenance()));
+}
+
 /// NETS calls this from a synchronous guest thread. The AP address and
 /// credentials are selected by the application, never by the radio driver.
-#[allow(dead_code)]
 pub(crate) fn access_point(config: AccessPointConfig, net: StaticConfigV4) -> Result<()> {
     call(Request::AccessPoint(config, net)).map(|_| ())
 }
@@ -150,11 +181,12 @@ async fn run(
     controller: ControllerConfig,
     config: embassy_net::Config,
 ) -> Result<Request> {
-    // DHCP and DNS plus ten simultaneous service sockets, allocated only
-    // while the radio is active. The runner borrows the entire allocation.
+    // A DHCP lease and the resolver keep two slots. Time sync can overlap
+    // an outbound fetch or relay while the server owns all its listeners.
+    const SOCKETS: usize = 2 + 1 + 1 + services::server::SOCKETS;
     let mut resources = Vec::new();
     resources.try_reserve_exact(1).map_err(|_| Error::Memory)?;
-    resources.push(StackResources::<12>::new());
+    resources.push(StackResources::<SOCKETS>::new());
     let mut wifi = WifiController::new(device, controller).map_err(error)?;
     let driver = match mode {
         Mode::Station => Interface::station(),
@@ -183,6 +215,7 @@ async fn run(
         Either3::Third(r) => r,
         _ => unreachable!("runner and listeners must run until cancelled"),
     };
+    time_service::stop();
     drop(runner);
     if wifi.is_connected() {
         let _ = with_timeout(Duration::from_secs(2), wifi.disconnect_async()).await;
@@ -222,6 +255,22 @@ async fn commands(wifi: &mut WifiController<'_>, stack: Stack<'_>, mode: Mode) -
                 reply(Ok(0));
             }
             Request::Power(ps) => reply(wifi.set_power_saving(ps).map(|_| 0).map_err(error)),
+            Request::Rssi => reply(wifi.rssi().map(|n| n as usize).map_err(error)),
+            Request::Name(out) => {
+                reply(
+                    wifi.ap_info()
+                        .map(|info| {
+                            let name = info.ssid.as_bytes();
+                            let dst = core::ptr::with_exposed_provenance_mut(out);
+                            // SAFETY: station_name lends 33 bytes until reply. A station SSID fits 32.
+                            unsafe {
+                                core::ptr::copy_nonoverlapping(name.as_ptr(), dst, name.len())
+                            };
+                            name.len()
+                        })
+                        .map_err(error),
+                );
+            }
             Request::Scan => {
                 SCAN.with(|s| *s = Scan::Pending);
                 reply(Ok(0));
@@ -373,7 +422,7 @@ enum Scan {
 static SCAN: Mutex<Scan> = Mutex::new(Scan::Failed);
 
 #[unsafe(no_mangle)]
-extern "C" fn board_station() -> bool {
+pub(crate) extern "C" fn board_station() -> bool {
     call(Request::Station).is_ok()
 }
 #[unsafe(no_mangle)]
@@ -447,6 +496,13 @@ unsafe extern "C" fn board_join(name: *const c_char, key: *const c_char, auth: u
     } else {
         &[]
     };
+    // The product leaves the station disconnected if a WPA passphrase
+    // cannot form a station configuration. The application then displays
+    // its own timed failure (wifi-t2), even when no such AP was found.
+    if !key.is_empty() && key.len() < 8 {
+        disconnected();
+        return;
+    }
     if !station(name, key).is_some_and(|sta| call(Request::Join(sta)).is_ok()) {
         STATE.with(|s| s.link = Link::Failed);
     }
@@ -480,6 +536,6 @@ pub(crate) extern "C" fn board_disconnect(off: bool) {
     });
 }
 #[unsafe(no_mangle)]
-extern "C" fn board_wifi_awake() {
+pub(crate) extern "C" fn board_wifi_awake() {
     let _ = call(Request::Power(PowerSaveMode::None));
 }

@@ -1,4 +1,4 @@
-use super::*;
+use super::Handle;
 use crust_board::c3::{FLASH, FlashPort};
 use crust_flash::{Settings, c3::ReaderFlash, update};
 use esp_bootloader_esp_idf::partitions::{FlashRegion, FlashStorage, PARTITION_TABLE_MAX_LEN};

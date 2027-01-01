@@ -107,11 +107,12 @@ impl Verify {
 
 /// X4 GPIO0 sees half the cell voltage. Use the SDK's midpoints and feed
 /// the resulting notches to the application's existing ten-sample filter.
-pub fn divider_percent(millivolts: u16) -> u16 {
+/// The checked ADC path reports 0% on failure (BatteryMonitor.cpp:822,1158).
+pub fn divider_percent(millivolts: Option<u16>) -> u16 {
     const CELL: [u16; 11] = [
         3450, 3680, 3740, 3770, 3790, 3820, 3870, 3920, 3980, 4060, 4200,
     ];
-    let cell = millivolts.saturating_mul(2);
+    let cell = millivolts.unwrap_or(0).saturating_mul(2);
     10 * CELL
         .windows(2)
         .take_while(|p| cell >= (p[0] + p[1]) / 2)
@@ -188,14 +189,15 @@ mod tests {
 
     #[test]
     fn divider_boundaries_and_missing_voltage() {
-        assert_eq!(divider_percent(0), 0);
+        assert_eq!(divider_percent(None), 0);
+        assert_eq!(divider_percent(Some(0)), 0);
         for (i, mv) in [1783, 1855, 1878, 1890, 1903, 1923, 1948, 1975, 2010, 2065]
             .into_iter()
             .enumerate()
         {
-            assert_eq!(divider_percent(mv - 1), i as u16 * 10);
-            assert_eq!(divider_percent(mv), (i as u16 + 1) * 10);
+            assert_eq!(divider_percent(Some(mv - 1)), i as u16 * 10);
+            assert_eq!(divider_percent(Some(mv)), (i as u16 + 1) * 10);
         }
-        assert_eq!(divider_percent(u16::MAX), 100);
+        assert_eq!(divider_percent(Some(u16::MAX)), 100);
     }
 }

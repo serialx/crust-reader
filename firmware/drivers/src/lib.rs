@@ -19,3 +19,4 @@ pub mod native_sd;
 
 #[cfg(feature = "drive")]
 pub mod drive;
+pub mod x4;

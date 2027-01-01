@@ -7,12 +7,18 @@ mod console;
 mod font;
 mod hardware;
 mod heap;
-#[cfg(any(feature = "ui_oracle", feature = "device_control"))]
+#[cfg(any(
+    feature = "ui_oracle",
+    feature = "device_control",
+    feature = "client_probe"
+))]
 mod marks;
 #[cfg(feature = "esp32c3")]
 mod power;
 #[cfg(feature = "power-trace")]
 mod power_trace;
+#[cfg(feature = "esp32c3")]
+mod probe;
 mod protection;
 mod radio;
 mod services;
@@ -70,7 +76,11 @@ static PAINT: Signal<CriticalSectionRawMutex, ()> = Signal::new();
 fn main() -> ! {
     let peripherals = esp_hal::init(esp_hal::Config::default().with_cpu_clock(CpuClock::max()));
     heap::init();
-    #[cfg(any(feature = "ui_oracle", feature = "device_control"))]
+    #[cfg(any(
+        feature = "ui_oracle",
+        feature = "device_control",
+        feature = "client_probe"
+    ))]
     {
         unsafe extern "C" {
             static _stack_end: u8;
@@ -103,8 +113,6 @@ fn main() -> ! {
             spawner.spawn(bluetooth::probe::scan().unwrap());
             return;
         }
-        bluetooth::init();
-        spawner.spawn(bluetooth::serve().unwrap());
         spawner.spawn(radio::serve().unwrap());
         spawner.spawn(services::release::writer().unwrap());
         spawner.spawn(hardware::serve(io, spawner).unwrap());
@@ -119,21 +127,29 @@ fn start_guest(mounted: bool) {
     #[cfg(feature = "esp32c3")]
     static APP: ConstStaticCell<Stack<16384>> = ConstStaticCell::new(Stack::new());
     let stack = APP.take();
-    #[cfg(any(feature = "ui_oracle", feature = "device_control"))]
+    #[cfg(any(
+        feature = "ui_oracle",
+        feature = "device_control",
+        feature = "client_probe"
+    ))]
     let bottom = core::ptr::from_mut(stack).addr();
     ThreadSpawner::from_static(stack)
         .with_name("application")
         .with_priority(1)
         .spawn(move || {
-            #[cfg(feature = "power-trace")]
-            let entry = 0;
-            #[cfg(feature = "power-trace")]
-            power_trace::start(0, &entry);
-            #[cfg(any(feature = "ui_oracle", feature = "device_control"))]
+            #[cfg(any(
+                feature = "ui_oracle",
+                feature = "device_control",
+                feature = "client_probe"
+            ))]
             // SAFETY: bottom is the address of the Stack passed to this spawner.
             unsafe {
                 marks::APP.start(bottom)
             };
+            #[cfg(feature = "power-trace")]
+            let entry = 0;
+            #[cfg(feature = "power-trace")]
+            power_trace::start(0, &entry);
             constructors();
             // As on the product, the serial port opens after static initialization.
             SERIAL_OPEN.store(true, Ordering::Release);
@@ -198,21 +214,29 @@ fn start_render() {
     static RENDER: ConstStaticCell<Stack<12288>> = ConstStaticCell::new(Stack::new());
     static EXECUTOR: StaticCell<Executor> = StaticCell::new();
     let stack = RENDER.take();
-    #[cfg(any(feature = "ui_oracle", feature = "device_control"))]
+    #[cfg(any(
+        feature = "ui_oracle",
+        feature = "device_control",
+        feature = "client_probe"
+    ))]
     let bottom = core::ptr::from_mut(stack).addr();
     ThreadSpawner::from_static(stack)
         .with_name("render")
         .with_priority(1)
         .spawn(move || {
-            #[cfg(feature = "power-trace")]
-            let entry = 0;
-            #[cfg(feature = "power-trace")]
-            power_trace::start(1, &entry);
-            #[cfg(any(feature = "ui_oracle", feature = "device_control"))]
+            #[cfg(any(
+                feature = "ui_oracle",
+                feature = "device_control",
+                feature = "client_probe"
+            ))]
             // SAFETY: bottom is the address of the Stack passed to this spawner.
             unsafe {
                 marks::RENDER.start(bottom)
             };
+            #[cfg(feature = "power-trace")]
+            let entry = 0;
+            #[cfg(feature = "power-trace")]
+            power_trace::start(1, &entry);
             EXECUTOR
                 .init_with(Executor::new)
                 .run(|spawner| spawner.spawn(render().unwrap()))
@@ -241,7 +265,11 @@ async fn render() {
         sync::complete(ticket);
         protection::painting(false);
         heap::log();
-        #[cfg(any(feature = "ui_oracle", feature = "device_control"))]
+        #[cfg(any(
+            feature = "ui_oracle",
+            feature = "device_control",
+            feature = "client_probe"
+        ))]
         marks::log();
     }
 }

@@ -59,6 +59,7 @@ sdmmc = ["dep:sdio", "crust-drivers/sdmmc"]
 power-trace = []
 ble_scan = []
 tls-host = []
+nearby = ["esp-radio/esp-now"]
 client_probe = []
 client_loopback = ["client_probe"]
 card_check = ["device_control", "crust-drivers/card-check"]
@@ -66,6 +67,8 @@ device_control = ["crust-application/serial-control"]
 ui_oracle = ["crust-application/ui-oracle"]
 
 [dependencies]
+crust-drivers = { path = "../drivers" }
+sha1 = { version = "0.10.7", default-features = false }
 embassy-futures = "0.1.2"
 aes-gcm = { version = "0.10.3", default-features = false, features = ["aes"] }
 cbc = { version = "0.1.2", default-features = false }
@@ -76,7 +79,6 @@ embedded-hal-async = "1"
 
 [target.'cfg(target_os = "none")'.dependencies]
 crust-flash = { path = "../shared/flash", features = ["adapter"] }
-crust-drivers = { path = "../drivers" }
 allocator-api2 = { version = "0.3.1", default-features = false, features = ["alloc"] }
 crust-bluetooth = { path = "../bluetooth" }
 base64 = { version = "=0.13.1", default-features = false }
@@ -98,7 +100,7 @@ crust-application = { path = "../crates/application", default-features = false, 
     "sd-font-catalog", "complex-shaping",
 ] }
 esp-radio = { version = "=1.0.0-rc.0", features = ["wifi", "ble", "esp-alloc", "unstable"] }
-embassy-net = { version = "=0.9.1", features = ["tcp", "udp", "dhcpv4-hostname", "dns", "medium-ethernet"] }
+embassy-net = { version = "=0.9.1", features = ["tcp", "udp", "multicast", "dhcpv4-hostname", "dns", "medium-ethernet"] }
 sdio = { version = "=0.5.4", optional = true }
 embassy-usb = { version = "=0.7.0", default-features = false, features = ["device"], optional = true }
 
@@ -107,3 +109,6 @@ embassy-usb = { version = "=0.7.0", default-features = false, features = ["devic
 name = "transfer"
 path = "tests/transfer.rs"
 edition = "2021"
+
+[target.'cfg(not(target_os = "none"))'.dev-dependencies]
+critical-section = { version = "1.2", features = ["std"] }

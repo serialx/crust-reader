@@ -396,6 +396,7 @@ dependencies = [
  "esp-sync",
  "portable-atomic",
  "sdio",
+ "sha1",
  "sha2 0.10.9",
  "static_cell",
 ]

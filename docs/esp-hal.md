@@ -19,15 +19,15 @@ python3.13 firmware/build.py default
 python3.13 firmware/build.py ui_oracle
 python3.13 firmware/build.py device_control
 (cd firmware && CARGO_HOME="$HOME/pio-slots/slot-embassy/cargo" rustup run 1.101.0 cargo test --workspace --locked --offline)
-python3.13 -m unittest discover -s firmware
+PYTHONPATH="$HOME/pio-slots/crust-offline-kit/pylib:rust/crates/crust-sim:scripts" python3.13 -m unittest discover -s firmware
 python3.13 firmware/cases.py --out /tmp/crust/found-home x3-o0-d0-home-theme-2
 python3.13 firmware/card_cases.py --product /tmp/crust/keep/base-join81/device_control --out /tmp/crust/found-card-cases
 ```
 
-Use `default` for the regular build and `device_control` for USB control. Build
-outputs go to `firmware/target/<profile>`. For a list, use `--list FILE`
-with one case per line. Use a fresh output directory. Each child takes one
-of slots 1 to 4, with a maximum of two children. It runs the product
+Use `device_control` for the product's USB commands and screenshots.
+The build outputs go to `firmware/target/<profile>`. For a list, use `--list FILE`
+with one `x3-…` or `x4-…` case per line. Use a fresh output directory.
+Each child takes one of slots 1 to 4, with a maximum of two children. It runs the product
 steps, compares every screenshot and the card inventory with step 81 and
 records panel counts. The Mac checker runs `fsck_msdos -n` on a sparse
 copy of each FAT32 partition. A failed capture or missing reference fails the case.
@@ -179,7 +179,7 @@ the actual display, power draw and radio, card and USB signalling remain
   It depends on embedded-hal, embedded-hal-async, sdmmc-async, embassy-sync and alloc.
   Keys take two ADC samples, a physical power contact and a millisecond
   timestamp. Sensors take an async I²C bus. The X3's
-  [gauge profile](../firmware/drivers/src/sensors/capacity.rs) advances
+  [gauge profile](../firmware/drivers/src/capacity.rs) advances
   one step per available frame and leaves custom capacities unchanged. The card takes an async
   `BlockWrite` device. A file handle belongs to that mount until close.
   A directory cursor belongs to its handle. A replacement is one request.
@@ -201,7 +201,9 @@ the actual display, power draw and radio, card and USB signalling remain
   same xp-ffi source, headers and build script as an rlib. The source
   links keep the two builds on one app, one platform table and the same
   xp-display controller programs. Only the board build supplies the panic
-  handler. Cargo builds the portable dependencies from the existing
+  handler. The `crust_board` build flag connects the SD picker to the
+  [flash stream](../firmware/board/src/device/services/updates/card.rs).
+  The product keeps its own update callbacks. Cargo builds the portable dependencies from the existing
   [Rust workspace](../rust/Cargo.toml).
 * [crust-board](../firmware/board/src/lib.rs) owns platform bindings. Its
   library contains portable ports and the book cipher service. Its C3
@@ -239,7 +241,7 @@ never wait for their own paint.
 [The hardware task](../firmware/board/src/device/hardware.rs) owns SPI2
 (clock 8, input 7, output 10), the panel (select 21, data 4, reset 5,
 busy 6), card select 12 and the shared X3 card rail or X4 latch 13.
-I²C0 uses SDA 20 and SCL 0. It serves the gauge, RTC and motion sensor.
+On X3, I²C0 uses SDA 20 and SCL 0 for the gauge, RTC and motion sensor.
 ADC1 samples GPIO1 and GPIO2. GPIO3 is the power contact. Probe results
 and the stored override select the shared X3/X4 image at runtime.
 BoardConfig supplies the guest's geometry. Read the controller's current
@@ -302,6 +304,112 @@ interval in seconds. Scans, application frames and delays are work
 counts. Exclude intervals containing input, painting or boot when
 measuring idle.
 
+## X3 and X4 selection
+
+The [hardware task](../firmware/board/src/device/hardware.rs) drives GPIO13
+high before opening flash. On an X4 this holds the battery latch after the
+user releases Power. Both boards keep the pin high during card operations.
+See `BoardConfig.h` lines 942–980 and `HalPowerManager.cpp` lines 103–111.
+
+Use the first matching row. The two settings are unsigned bytes in the
+`cphw` namespace. A saved choice skips the bus test. It still runs the
+panel test for that board.
+
+| Input | Board | Write to `dev_det` | Product source |
+| --- | --- | --- | --- |
+| `dev_ovr` is 1 or 2 | 1 selects X4, 2 selects X3 | None | [gpio.rs](../rust/crates/xp-ffi/src/hal/gpio.rs) 18–28 |
+| Otherwise `dev_det` is 1 or 2 | 1 selects X4, 2 selects X3 | None | `gpio.rs` 21–28 |
+| Both probe scores are at least 2 | X3 | 2 | `XteinkDetect.cpp` 680–692, `gpio.rs` 29–43 |
+| Both scores are zero | X4 | 1 | Same |
+| Any other pair | X4 for this boot | None | Same |
+
+Each [probe](../firmware/drivers/src/sensors.rs) scores one point for
+each row below. It uses 400 kHz I²C with a 6 ms transaction timeout,
+releases both pins and waits 2 ms between passes. A failed read scores
+nothing for that chip. Addresses and register numbers are hexadecimal.
+
+| Chip | Required reply | Product source |
+| --- | --- | --- |
+| BQ27220 at 55 | Register 2C is 0–100 and 08 is 2500–5000 mV, both little-endian | `XteinkDetect.cpp` 628–650 |
+| DS3231 at 68 | Register 00, ignoring bit 7, has BCD seconds from 00 to 59 | 652–658 |
+| QMI8658 at 6B or 6A | Register 00 is 05 at either address | 660–665 |
+
+### X4 panel selection
+
+Before SPI2 starts, the [probe](../firmware/board/src/device/probe.rs)
+switches GPIO10 from output to input with a pull-up for each reply.
+It reads status (71) and five version bytes (70) twice. Each pass holds
+reset high for 2 ms, low for 1 ms, then high for 30 ms. The gap is 2 ms.
+The second low pulse lasts 50 ms if the first pass has a stock ID or a
+signature. A signature requires non-uniform version bytes and an idle
+status (bit 0 set and status other than FF). A stock ID starts with 00 00
+followed by one of the IDs in the first two rows. All numbers below are hex.
+
+| Input, in order | Controller | Product source in `XteinkDetect.cpp` |
+| --- | --- | --- |
+| Identical versions with stock ID 01 or 40, any status | UC8179 | 120–136, 286–304, 529–551 |
+| Identical versions with stock ID 02, 03, 41, 42, 67, 68 or 69, any status | UC8279 | Same |
+| Identical versions and two signatures | UC8279 for a third byte in the second row, UC8179 otherwise | 107–136, 286–304, 529–551 |
+| Two all-FF versions, first status idle, positive MTP test | UC8179, variant FF | 317–358, 529–551 |
+| Any other reply, including disagreement or a floating bus | SSD1677 | 280–366, 527–531 |
+
+The [decision code](../firmware/drivers/src/x4.rs) reads MTP (A2) on a
+match or a first idle status. Skip the dummy byte. A5 in the first byte
+passes. Otherwise a non-uniform 48-byte block must repeat exactly. Keep
+the third version byte for UltraChip. The C3 X4 does not use the X4
+Classic's screen type setting. X3 uses its own version test, with 66
+selecting UC8279 and all other values selecting UC8253.
+
+### X4 display and power
+
+The [guest](../firmware/guest/Panel.cpp) passes the 800 × 480 profile,
+controller and variant to the same xp-display programs as the product.
+The panel runs at 16 MHz. Each row occupies 100 bytes. The panel and card
+share the bus, so finish a transfer before switching the chip select.
+
+| Program | Refresh and gray levels | Last sleep command and data |
+| --- | --- | --- |
+| [SSD1677](../rust/crates/xp-display/src/ssd1677.rs) | Active-high BUSY, update command 20, levels 0/85/170/255 | 10 03 |
+| [UC8179](../rust/crates/xp-display/src/ultrachip/x4.rs) | Active-low BUSY, refresh 12, reversed rows, levels 0/60/179/255 | 07 A5 |
+| [UC8279](../rust/crates/xp-display/src/ultrachip/x4.rs) | Active-low BUSY, refresh 12, gate offset 120, levels 0/43/125/255 | 07 A5 |
+
+On X4, GPIO20 high means USB power. The calibrated GPIO0 reading is
+half the cell voltage. The [divider conversion](../firmware/drivers/src/power.rs)
+rounds at the midpoints of the product's 10% steps. A failed sample
+gives 0%. See `BatteryMonitor.cpp` lines 822, 1005–1009 and 1137–1169.
+Only X3 starts the clock chip and offers a motion sensor. Both boards
+use the [key scanner](../firmware/drivers/src/keys.rs) on GPIO1 and GPIO2
+and the active-low Power contact on GPIO3.
+
+The [shared sleep path](../firmware/guest/include/Sleep.h) finishes the
+screen and file work. The [power driver](../firmware/board/src/device/power.rs)
+holds GPIO13 low and panel reset high. It waits for Power release before
+arming a low level on GPIO3 for wake. On battery the latch can cut power.
+The next Power press then starts the reader from a cold boot.
+
+### Check an X4 by hand
+
+Use a public test book with text and gray pictures. Compare with the
+same board running 2.1.0-crust.11, with the same settings. Repeat these
+ten steps on each panel. The table gives the checks that vary by panel.
+
+1. Start on battery and release Power. The reader stays on and reaches Home.
+2. Open Files, move in both directions and go back. Each front key performs its assigned action once.
+3. Open a book and turn pages both ways with the side keys. The page changes once per tap.
+4. Force a full refresh. The whole page becomes clear, including both edges.
+5. Turn several text pages. Fast updates leave the same text and margins as the release.
+6. Open a gray picture and turn to the next one. Check shades and orientation against the table.
+7. Repeat with inversion enabled, then restore the setting. Light and dark switch and return without lost rows.
+8. Connect and disconnect USB. The USB indication follows the cable and the battery reading stays plausible.
+9. Let the reader time out on battery. The selected sleep image remains. Hold Power to resume at the saved page.
+10. With USB connected, request sleep and release Power. The reader stays asleep until the next Power press and resumes without an extra page turn.
+
+| Panel | What to inspect in steps 4–7 and 9–10 |
+| --- | --- |
+| SSD1677 | Check gray polarity against the physical release. Its emulator can swap light and dark. The sleep image should remain stable. |
+| UC8179 | Check the first and last rows, picture orientation and gray steps. Check for old text after wake. |
+| UC8279 | Check both margins, the progress bar and gray steps. Check for a clipped or shifted first page after wake. |
+
 ## Recovery
 
 TIMG1's [watchdog](../firmware/board/src/device/protection.rs) resets the
@@ -314,6 +422,48 @@ card replacement and routes the launch to the shared crash page. Keep the
 record if storage fails. The in-memory boot cause remains available for the
 page after the card write. A `ui_oracle` debugger may set `CRUST_FAULT`
 to 1 for a stalled frame or 2 for a panic.
+
+## Wi-Fi client
+
+The [Wi-Fi activity](../rust/crates/xp-ffi/src/app/wifi) still owns the
+keyboard, selection, forgetting a network and the saved entries on the
+card. The [station task](../firmware/board/src/device/radio.rs) gives the
+application a connected result after association and a DHCP lease. It
+starts the DHCP client when the link comes up. A disconnect can keep the
+controller for another scan. A power-off request drops the network runner,
+socket buffers and controller before the next radio user can start.
+
+[HTTP](../firmware/board/src/http.rs) runs over the same stream interface
+in the host tests and on the C3. The application makes one outbound call at
+a time. Its [transfer owner](../rust/crates/xp-ffi/src/http_transfer/transfer.rs)
+selects headers and credentials, resolves redirects, retries and resumes a
+partial file. The [socket task](../firmware/board/src/device/radio/socket.rs)
+runs DNS and TCP. It borrows a caller buffer until the operation completes
+or times out. The connection closes when the request ends. The board also
+has separate adapters for [sync](../firmware/board/src/device/services/sync_client.rs)
+and [plugins](../firmware/board/src/device/services/plugin.rs).
+
+[TLS sessions](../firmware/board/src/tls.rs) use the product's wolfSSL
+source from the offline kit. The [port](../firmware/tls/client.c) supplies
+I/O and allocation callbacks. The first connection offers TLS 1.3 and
+1.2 with SNI. A failed handshake gets one fresh connection limited to
+TLS 1.2. As in the product, the client does **not** verify the server
+certificate. The port uses one session at a time. It needs no Arduino
+networking code. To run the loopback peers, from `firmware` run
+`cargo test --offline --locked -p crust-board --features tls-host`.
+
+[Time sync](../firmware/board/src/device/radio/time_service.rs) uses
+`pool.ntp.org`. Foreground clock setup also tries `time.nist.gov`. A
+sample updates the system clock. The application records the trusted time
+floor through [the flash store](../firmware/board/src/clock_floor.rs).
+Foreground setup also sets the X3 clock chip.
+
+A [release download](../firmware/board/src/device/services/release.rs)
+lends each body block to the same [installer](../flash/src/update/mod.rs)
+as an update from the card. A short write stops the download. Only the
+final selection operation sends the installer an end of stream. Dropping
+an unfinished job instead signals an error, so a partial download cannot
+select an update slot.
 
 ## Adding a service
 
@@ -347,14 +497,44 @@ after DHCP. The radio task holds the WIFI loan, controller, socket pool and
 network runner through the last socket. The application thread can block
 on a network reply while the main executor serves hardware and TCP.
 
-**NETS** selects a hotspot with `device::radio::access_point(config, net)`
-or uses the joined station. Run the listeners in
-[`services::server::serve(stack, mode)`](../firmware/board/src/device/services/server.rs).
-The stack has twelve slots including DNS and DHCP. Stop work and drain
-pending guest calls before changing modes. Keep all sockets in the borrowed
-future. A mode change drops the future, runner, controller and pool before
-releasing the radio. `device::radio::network()` returns an address snapshot.
-The radio owns `xp_web_address`.
+**NETS** uses the joined station or starts the hotspot with
+[`device::radio::access_point`](../firmware/board/src/device/radio.rs).
+The radio task owns the controller and all fifteen socket slots. Two
+are for the station's DNS and DHCP clients. The server can use seven TCP
+sockets and four UDP sockets. Time sync and a simultaneous outbound
+request use the two remaining slots.
+A mode change drops the listeners, runner and stack before releasing
+the radio. Only a snapshot of the current address leaves the owner.
+
+The [server loop](../firmware/board/src/device/services/server/runner.rs)
+borrows the stack and allocates the socket buffers on first use. It
+returns them when the last listener closes. In hotspot mode it gives out
+leases and answers captive DNS queries. In either mode it can answer
+queries for the reader's mDNS name. The loop checks the UDP ports at
+10 ms intervals. This keeps an empty UDP receive from repeatedly waking
+the network runner on the same executor.
+
+The [socket boundary](../firmware/board/src/device/services/server/socket.rs)
+lends a buffer to one operation at a time. The caller waits until the
+radio task has finished using it. The [shared session](../rust/crates/xp-core/src/web_wire/session.rs)
+still owns the HTTP parser, WebDAV, Calibre discovery and WebSocket
+clients. The application still selects the page and draws the QR code.
+A software restart consumes a [one-use route](../firmware/board/src/device/services/client.rs)
+in RTC RAM on entry to Join Network or return to Home.
+
+[Fetch](../firmware/board/src/server/fetch.rs) and the browser relay use
+the station's outbound connection. The [pairing adapter](../firmware/board/src/pairing.rs)
+uses the TLS build's wolfCrypt library for the existing browser key
+formats. The optional [NearbyTransfer transport](../firmware/board/src/server/nearby.rs)
+uses a separate, unassociated station with the `nearby` feature. It
+does not run a background service or add a menu item.
+
+On the Mac, build the server fixture with
+`python3.13 firmware/loopback/build.py /tmp/crust-server` and run
+`python3.13 firmware/loopback/clients.py /tmp/crust-server` from the
+repository root. The [clients](../firmware/loopback/clients.py) use
+loopback sockets and public in-memory files. The [UDP tests](../firmware/board/tests/names.rs)
+exercise the same packet handlers as the board.
 
 **BLE** uses [one central and one GATT client](../firmware/bluetooth/src/host.rs).
 The [hardware executor](../firmware/board/src/device/bluetooth.rs)
@@ -397,8 +577,7 @@ can release the X4 latch. Keep it high through ordinary card operations.
 **BOARDS** adds board pin constructors, probes and controller choices in
 the hardware module. Supply an async block device for SDMMC instead of
 the SPI transport and give USB exclusive use only after storage drains.
-Keep one mounted volume and one owner of each bus. The current test
-target is the X3.
+Keep one mounted volume and one owner of each bus. The shared C3 image targets the X3 and X4.
 
 **FLASH** binds the peripheral once in `prepare`. The
 [update bindings](../firmware/board/src/device/services/updates.rs)

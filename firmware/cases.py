@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run X3 cases against step 81 without using the product's IDF heap walker."""
+"""Run X3 and X4 capture.py cases against step 81 without using the product's IDF heap walker."""
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import redirect_stdout
@@ -29,12 +29,17 @@ def photos(folder):
 
 
 def reference(name):
-    if not re.fullmatch("x3-[a-zA-Z0-9_-]+", name):
-        raise ValueError("expected an X3 case name")
+    if not re.fullmatch("x[34]-[a-zA-Z0-9_-]+", name):
+        raise ValueError("expected an X3 or X4 capture.py case name")
     case = STORE / name / name
     if not (case / "wire").is_file():
         raise ValueError(f"no stored recording for {name}")
     return case
+
+
+def refresh_command(name):
+    # Only the default X4 panel is SSD1677. 0x12 is its software reset.
+    return 0x20 if name.startswith("x4-") and "-panel-uc" not in name else 0x12
 
 
 def compare(base, case):
@@ -48,8 +53,8 @@ def compare(base, case):
 
     before = photos(base)
     after = photos(case)
-    old, _, a = guard_pair.wire(base / "wire")
-    new, _, b = guard_pair.wire(case / "wire")
+    old, _, a = guard_pair.wire(base / "wire", refresh_command(case.name))
+    new, _, b = guard_pair.wire(case / "wire", refresh_command(case.name))
     left, screenshots = record(base)
     right, current = record(case)
     return dict(name=case.name, pictures=len(before),

@@ -69,6 +69,8 @@ def build():
 
     flags = ["-Os", "-ffunction-sections", "-fdata-sections", *(() if HOST else ("-msmall-data-limit=0",)),
              "-I", settings, "-I", SRC, "-include", HERE / "port.h"]
+    if not HOST:
+        flags.append(f"-fdebug-prefix-map={Path(PREFIX).parent.parent.resolve()}=/crust-toolchain")
     for line in (ROOT / "platformio.ini").read_text().splitlines():
         if line.strip().startswith(("-DWOLFSSL_", "-DNO_WOLFSSL_", "-DFREEINK_WOLFSSL_",
                                     "-DHAVE_", "-DWC_RC2", "-DFREEINK_NET_WOLFSSL",

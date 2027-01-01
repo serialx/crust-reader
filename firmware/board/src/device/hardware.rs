@@ -395,6 +395,11 @@ pub async fn serve(mut b: Board, spawner: embassy_executor::Spawner) {
             CONFIRM_START => (settings_ready && updates::confirm()) as u64,
             32 => x3 as u64,
             33 if x3 => b.sensors.gauge(r.slot as u8).await.map_or(ERROR, u64::from),
+            34 if x3 && r.slot == 1 => {
+                // SAFETY: board_set_calendar lends this initialized value until reply.
+                let date = unsafe { *(r.ptr as *const Calendar) };
+                b.sensors.set_calendar(date, r.arg as u8).await as u64
+            }
             34 if x3 => {
                 if let Some(date) = b.sensors.calendar().await {
                     // SAFETY: board_calendar lends a unique Calendar until reply.
@@ -532,4 +537,9 @@ extern "C" fn xp_secret_close(_handle: u32) {}
 #[unsafe(no_mangle)]
 extern "C" fn board_clock_floor(seconds: i64, ram: bool) -> i64 {
     call(38, usize::from(ram), 0, 0, seconds as u64) as i64
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn board_set_calendar(t: &Calendar, weekday: u8) -> bool {
+    call(34, 1, core::ptr::from_ref(t).addr(), 0, u64::from(weekday)) == 1
 }

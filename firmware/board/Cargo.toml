@@ -10,6 +10,7 @@ device_control = ["crust-application/serial-control"]
 ui_oracle = ["crust-application/ui-oracle"]
 
 [dependencies]
+embassy-futures = "0.1.2"
 aes-gcm = { version = "0.10.3", default-features = false, features = ["aes"] }
 cbc = { version = "0.1.2", default-features = false }
 sha2 = { version = "0.10.9", default-features = false }
@@ -39,5 +40,4 @@ crust-application = { path = "../crates/application", features = [
     "sd-font-catalog", "complex-shaping",
 ] }
 esp-radio = { version = "=1.0.0-rc.0", features = ["esp32c3", "wifi", "esp-alloc", "unstable"] }
-embassy-futures = "0.1.2"
 embassy-net = { version = "=0.9.1", features = ["tcp", "udp", "dhcpv4-hostname", "dns", "medium-ethernet"] }

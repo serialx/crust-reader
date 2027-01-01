@@ -6,6 +6,7 @@ pub use crust_application::xp_abi_version;
 pub mod clock_floor;
 pub mod content;
 pub mod http;
+pub mod ntp;
 pub mod ports;
 pub mod radio;
 #[cfg(any(target_os = "none", feature = "tls-host"))]

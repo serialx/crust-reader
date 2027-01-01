@@ -7,6 +7,13 @@
 #include "SilentRestart.h"
 
 extern "C" int64_t board_clock_floor(int64_t, bool ram);
+extern "C" {
+void board_ntp_start(bool);
+bool board_ntp_done();
+bool board_ntp_dirty();
+int64_t board_ntp_now();
+bool board_set_calendar(const XpHalCalendar*,uint8_t);
+}
 namespace trustedtime {
 namespace {
 int64_t epoch;
@@ -15,9 +22,11 @@ uint32_t acquired;
 const XpHalTimeServices* readerServices() {
   static constexpr XpHalTimeServices table{
       []() -> int64_t {
+        if (auto t = board_ntp_now()) return t;
+        if (epoch) return epoch + (board_millis() - acquired) / 1000;
         time_t t;
         if (halClock.utcNow(t)) return t;
-        return epoch ? epoch + (board_millis() - acquired) / 1000 : 0;
+        return 0;
       },
       [] { return board_clock_floor(0, false); },
       [](int64_t t) { board_clock_floor(t, false); },
@@ -25,7 +34,34 @@ const XpHalTimeServices* readerServices() {
       [](int64_t t) { epoch = t; acquired = board_millis(); }};
   return &table;
 }
-XpHalSyncServices readerStartSync() { return {[] { return false; }, board_millis, board_delay}; }
+void startSync() { board_ntp_start(false); }
+XpHalSyncServices readerStartSync() {
+  startSync();
+  return {board_ntp_done, board_millis, board_delay};
+}
+bool syncNow(uint32_t timeout) {
+  const auto clock = readerStartSync();
+  return xp_hal_time_sync(readerServices(), &clock, timeout);
+}
+}
+extern "C" void guest_clock_note() {
+  if (board_ntp_dirty()) xp_hal_time_note(trustedtime::readerServices());
+}
+bool HalClock::syncFromNTP() {
+  const XpHalClockSyncServices s{
+      this, [](void*) { return board_connected(); }, [](void*) { board_ntp_start(true); },
+      board_ntp_done, board_delay,
+      [](void* raw, XpHalCalendar* out) {
+        const time_t now = board_ntp_now();
+        struct tm utc{};
+        if (!gmtime_r(&now, &utc)) return false;
+        *out = {uint16_t(utc.tm_year + 1900), uint8_t(utc.tm_mon + 1), uint8_t(utc.tm_mday),
+                uint8_t(utc.tm_hour), uint8_t(utc.tm_min), uint8_t(utc.tm_sec)};
+        static_cast<HalClock*>(raw)->lastReadMs = board_millis();
+        return board_set_calendar(out, utc.tm_wday);
+      },
+      [](void*) {}, nullptr};
+  return xp_hal_clock_sync(&state, &s);
 }
 const std::string& OtaUpdater::getLatestVersion() const { return latestVersion; }
 bool prepareSilentRestartToHome() { return false; }

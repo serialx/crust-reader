@@ -28,6 +28,7 @@ use esp_sync::NonReentrantMutex as Mutex;
 
 use super::{services, sync};
 mod socket;
+mod time_service;
 pub(crate) use socket::Tcp;
 
 enum Request {
@@ -177,7 +178,10 @@ async fn run(
     reply(Ok(0));
     let next = match select3(
         runner.run(),
-        services::server::serve(stack, mode),
+        select(
+            services::server::serve(stack, mode),
+            time_service::run(stack),
+        ),
         commands(&mut wifi, stack, mode),
     )
     .await

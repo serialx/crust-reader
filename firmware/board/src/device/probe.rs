@@ -1,6 +1,6 @@
 //! The X4 controller answers on MOSI, before either SPI client starts.
 use crust_drivers::x4::{self, Controller};
-use embassy_time::Delay;
+use embassy_time::{Delay, Duration, Timer, with_timeout};
 use esp_hal::{
     Async,
     delay::Delay as Pulse,
@@ -20,8 +20,7 @@ pub(super) struct BusPins {
 }
 
 impl BusPins {
-    pub async fn detect(&mut self, panel: &mut Panel) -> Controller {
-        panel.dc.set_low();
+    fn probe<'a>(&'a mut self, panel: &'a mut Panel) -> Probe<'a> {
         let mut probe = Probe {
             panel,
             clock: Output::new(self.clock.reborrow(), Level::Low, OutputConfig::default()),
@@ -29,7 +28,28 @@ impl BusPins {
             pulse: Pulse::new(),
         };
         probe.data.apply_output_config(&OutputConfig::default());
-        x4::identify(&mut probe, &mut Delay).await
+        probe
+    }
+
+    pub async fn detect_x3(&mut self, panel: &mut Panel) -> bool {
+        let mut probe = self.probe(panel);
+        probe.data.set_output_enable(true);
+        probe.panel.reset.set_high();
+        Timer::after_millis(10).await;
+        probe.panel.reset.set_low();
+        Timer::after_millis(50).await;
+        probe.panel.reset.set_high();
+        Timer::after_millis(50).await;
+        let _ = with_timeout(Duration::from_millis(300), probe.panel.busy.wait_for_high()).await;
+        probe.panel.cs.set_low();
+        let alternate = crust_drivers::panel::uc8279(&mut probe, Pulse::new());
+        probe.panel.cs.set_high();
+        alternate
+    }
+
+    pub async fn detect(&mut self, panel: &mut Panel) -> Controller {
+        panel.dc.set_low();
+        x4::identify(&mut self.probe(panel), &mut Delay).await
     }
 
     pub fn start(self) -> Spi<'static, Async> {
@@ -93,5 +113,24 @@ impl x4::Probe for Probe<'_> {
         }
         self.panel.cs.set_high();
         self.data.apply_input_config(&InputConfig::default());
+    }
+}
+
+impl crust_drivers::panel::VersionBus for Probe<'_> {
+    fn clock(&mut self, high: bool) {
+        self.clock.set_level(Level::from(high));
+    }
+    fn data(&mut self, high: bool) {
+        self.data.set_level(Level::from(high));
+    }
+    fn command(&mut self, active: bool) {
+        self.panel.dc.set_level(Level::from(!active));
+    }
+    fn read(&self) -> bool {
+        self.data.is_high()
+    }
+    fn release(&mut self) {
+        self.data.set_output_enable(false);
+        self.data.set_input_enable(true);
     }
 }

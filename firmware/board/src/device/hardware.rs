@@ -1,6 +1,7 @@
 //! The C3's two clients share SPI2. A single Embassy task owns the bus,
 //! pins and open files. Reply before the calling thread releases its borrow.
 use crate::device::{
+    font,
     power::{Battery, Contacts},
     probe::BusPins,
     sync,
@@ -37,7 +38,7 @@ pub(super) struct Panel {
     pub(super) cs: Output<'static>,
     pub(super) dc: Output<'static>,
     pub(super) reset: Output<'static>,
-    busy: Input<'static>,
+    pub(super) busy: Input<'static>,
 }
 pub struct Board {
     flash: esp_hal::flash::Flash<'static, esp_hal::Blocking>,
@@ -251,6 +252,7 @@ extern "C" fn board_power_pressed() -> bool {
 #[derive(Clone, Copy)]
 enum Model {
     X3,
+    X3Uc8279,
     Ssd1677,
     Uc8179,
     Uc8279,
@@ -370,7 +372,7 @@ impl Panel {
                         Timer::after_millis(1).await;
                         self.busy.wait_for_high().await;
                     }
-                    Model::X3 => {
+                    Model::X3 | Model::X3Uc8279 => {
                         if r.op == 47 {
                             let _ =
                                 with_timeout(Duration::from_millis(1000), self.busy.wait_for_low())
@@ -426,18 +428,6 @@ pub async fn serve(mut b: Board, spawner: embassy_executor::Spawner) {
         detected.unwrap_or(sensors::Board::X4)
     };
     let x3 = board == sensors::Board::X3;
-    let (model, variant) = if x3 {
-        (Model::X3, 0)
-    } else {
-        let controller = b.spi.detect(&mut b.panel).await;
-        esp_println::println!("X4 panel {:?}", controller);
-        match controller {
-            Controller::Ssd1677 => (Model::Ssd1677, 0),
-            Controller::Uc8179(id) => (Model::Uc8179, id),
-            Controller::Uc8279(id) => (Model::Uc8279, id),
-        }
-    };
-    IDENTITY.get_or_init(|| Identity { model, variant });
     esp_println::println!("Board {:?}", board);
     let mut adc = AdcConfig::new();
     let front = adc.enable_pin(b.front, Attenuation::_11dB);
@@ -487,6 +477,26 @@ pub async fn serve(mut b: Board, spawner: embassy_executor::Spawner) {
     let pad: &'static Pad = PAD.init(Mutex::new(contacts));
     spawner.spawn(scan_keys(pad, keys).unwrap());
     spawner.spawn(super::console::receive(b.usb).unwrap());
+    let (model, variant) = if x3 {
+        (
+            if b.spi.detect_x3(&mut b.panel).await {
+                Model::X3Uc8279
+            } else {
+                Model::X3
+            },
+            0,
+        )
+    } else {
+        let controller = b.spi.detect(&mut b.panel).await;
+        esp_println::println!("X4 panel {:?}", controller);
+        match controller {
+            Controller::Ssd1677 => (Model::Ssd1677, 0),
+            Controller::Uc8179(id) => (Model::Uc8179, id),
+            Controller::Uc8279(id) => (Model::Uc8279, id),
+        }
+    };
+    IDENTITY.get_or_init(|| Identity { model, variant });
+    let mut slots = crust_drivers::font::Slots::default();
     let mut imu = None;
     let mut capacity = crust_drivers::capacity::Capacity::default();
     let bus = Mutex::<CriticalSectionRawMutex, _>::new(b.spi.start());
@@ -541,29 +551,7 @@ pub async fn serve(mut b: Board, spawner: embassy_executor::Spawner) {
                 }
             }
             34 => 0,
-            35 => settings.is_some() as u64,
-            36 => match settings.as_mut().and_then(|s| s.device_secret().ok()) {
-                Some(Some(bytes)) => {
-                    r.output().copy_from_slice(&bytes);
-                    0
-                }
-                Some(None) => 1,
-                None => 2,
-            },
-            37 => settings
-                .as_mut()
-                .is_some_and(|s| s.provision(r.input().try_into().unwrap()).is_ok())
-                as u64,
-            38 => {
-                if let Some(nvs) = settings.as_mut() {
-                    if r.arg > 0 && nvs.raise_clock_floor(r.arg as i64).is_err() {
-                        esp_println::println!("Clock floor write failed");
-                    }
-                    nvs.clock_floor().ok().flatten().unwrap_or(0) as u64
-                } else {
-                    0
-                }
-            }
+            35..=38 => settings_request(&mut r, nvs(&mut b.flash)),
             39 if x3 => {
                 let Battery::Gauge(sensors) = &mut battery else {
                     unreachable!()
@@ -590,6 +578,21 @@ pub async fn serve(mut b: Board, spawner: embassy_executor::Spawner) {
                 u64::from(ok)
             }
             39 => 0,
+            40..=49 => b.panel.operation(r, &mut *bus.lock().await).await,
+            50..=54 => match font::region(&mut b.flash) {
+                Some(mut region) => {
+                    let offset = r.slot as u32;
+                    match r.op {
+                        50 => region.capacity() as u64,
+                        51 => u64::from(slots.read(&mut region, offset, r.output())),
+                        52 => u64::from(slots.erase(&mut region, offset, r.len as u32)),
+                        53 => u64::from(slots.write(&mut region, offset, r.input())),
+                        _ => u64::from(font::map(&mut slots, offset, r.len as u32)),
+                    }
+                }
+                None => 0,
+            },
+            55 => u64::from(font::unmap(&mut slots, r.slot as u32)),
             60 => battery.usb().await as u64,
             61 => (boot.cause == Wake::Power) as u64,
             62 if boot.start(r.slot != 0, r.arg != 0) != Start::Park => {
@@ -629,7 +632,6 @@ pub async fn serve(mut b: Board, spawner: embassy_executor::Spawner) {
                     .await
                 }
             }
-            40.. => b.panel.operation(r, &mut *bus.lock().await).await,
             _ => ERROR,
         };
         let gate = GATE.try_get().unwrap();
@@ -710,4 +712,38 @@ extern "C" fn xp_secret_close(_handle: u32) {}
 #[unsafe(no_mangle)]
 extern "C" fn board_clock_floor(raise: i64) -> i64 {
     call(38, 0, 0, 0, raise as u64) as i64
+}
+
+fn settings_request(r: &mut Request, mut settings: Option<Nvs<'_>>) -> u64 {
+    match r.op {
+        35 => settings.is_some() as u64,
+        36 => match settings.as_mut().and_then(|s| s.device_secret().ok()) {
+            Some(Some(bytes)) => {
+                r.output().copy_from_slice(&bytes);
+                0
+            }
+            Some(None) => 1,
+            None => 2,
+        },
+        37 => settings
+            .as_mut()
+            .is_some_and(|s| s.provision(r.input().try_into().unwrap()).is_ok())
+            as u64,
+        38 => {
+            if let Some(nvs) = settings.as_mut() {
+                if r.arg > 0 && nvs.raise_clock_floor(r.arg as i64).is_err() {
+                    esp_println::println!("Clock floor write failed");
+                }
+                nvs.clock_floor().ok().flatten().unwrap_or(0) as u64
+            } else {
+                0
+            }
+        }
+        _ => ERROR,
+    }
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn board_font(op: u32, offset: u32, address: usize, length: u32) -> u32 {
+    call(op + 50, offset as usize, address, length as usize, 0) as u32
 }

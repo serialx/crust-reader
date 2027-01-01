@@ -1,6 +1,6 @@
 use crust_drivers::{
     card::{CREATE, Card, EXCLUSIVE, WRITE},
-    sd::{Error, testing::RamCard},
+    sd::{BlockDevice, BlockWrite, Error, testing::RamCard},
 };
 use embassy_futures::block_on;
 
@@ -76,5 +76,30 @@ fn replace_recovers_a_backup_and_preserves_siblings() {
         assert_eq!(card.read(file, &mut out).await.unwrap(), 6);
         assert_eq!(&out, b"second");
         assert!(card.exists("/books/catalog").await);
+    });
+}
+
+#[test]
+fn cache_identity_preserves_dos_time_and_first_cluster() {
+    block_on(async {
+        let mut dev = blank();
+        let mut root = [0; 512];
+        dev.read_block(48, &mut root).await.unwrap();
+        root[..11].copy_from_slice(b"PRIOR   TXT");
+        root[11] = 0x20;
+        root[32] = 0xe5;
+        root[64..75].copy_from_slice(b"STORY   TXT");
+        root[75] = 0x20;
+        root[86..90].copy_from_slice(&0x58212810u32.to_le_bytes());
+        root[90] = 3;
+        root[92] = 1;
+        dev.write_block(48, &root).await.unwrap();
+        let mut card = Card::mount(dev).await.unwrap();
+        assert_eq!(card.bytes(), 464 * 512);
+        assert_eq!(card.used().await.unwrap(), 512);
+        let file = card.open("/STORY.TXT", 0).await.unwrap();
+        assert_eq!(card.metadata(file).await.unwrap(), (3, 0x58212810));
+        card.close(file).await.unwrap();
+        assert_eq!(card.metadata(file).await, Err(Error::InvalidOperation));
     });
 }

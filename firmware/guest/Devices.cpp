@@ -1,5 +1,6 @@
 #include <HalClock.h>
 #include <HalGPIO.h>
+#include <HalFrontlight.h>
 #include <HalPowerManager.h>
 #include <HalSystem.h>
 #include <HalTiltSensor.h>
@@ -18,6 +19,9 @@ struct Frame {
   uint32_t held, power;
 };
 Frame frame;
+#ifdef ENABLE_SERIAL_CONTROL
+bool physicalActive;
+#endif
 void event(void*, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t) {}
 }
 extern "C" uint32_t board_sample(Frame*, bool);
@@ -37,12 +41,18 @@ void HalGPIO::update() {
 XpHalInputPoll HalGPIO::pollRaw() {
   board_sample(&frame, true);
 #ifdef ENABLE_SERIAL_CONTROL
+  physicalActive = frame.down || frame.pressed || frame.released;
+  if (serialInput.down() || serialInput.released()) frame.held = serialInput.heldMs(board_millis());
+  if ((serialInput.down() | serialInput.released()) & (1 << BTN_POWER)) frame.power = frame.held;
   frame.down |= serialInput.down();
   frame.pressed |= serialInput.pressed();
   frame.released |= serialInput.released();
 #endif
   return {&state, 0, isUsbConnected()};
 }
+#ifdef ENABLE_SERIAL_CONTROL
+bool HalGPIO::physicalInputActive() const { return physicalActive; }
+#endif
 XpHalRawInput HalGPIO::rawInputSample() {
   if (board_power_pressed()) return {1, 0, 0, 0};
   Frame discard;
@@ -83,10 +93,40 @@ unsigned long HalGPIO::lastTouchHeldMs() const { return 0; }
 void HalGPIO::suppressTouchContact() {}
 void HalGPIO::setSharedConfirmPowerShortPressEmitsPower(bool) {}
 
+HalFrontlight HalFrontlight::instance;
+void HalFrontlight::begin(uint8_t, uint8_t, bool) {
+  // Neither Xteink board has a frontlight to probe.
+  assert(!present());
+}
+
+HalPowerManager::Lock::Lock() {
+  const auto ops = powerManager.services();
+  valid = xp_hal_power_lock(&powerManager.state, &ops);
+}
+HalPowerManager::Lock::~Lock() {
+  const auto ops = powerManager.services();
+  xp_hal_power_unlock(&powerManager.state, &ops, valid);
+}
+void HalPowerManager::begin() {
+  static BoardLock idle;
+  modeMutex = board_lock_init(&idle);
+  state.normal_freq = 160;
+}
 XpHalPowerServices HalPowerManager::services() {
-  return {nullptr, [](void*, XpHalPowerOp op, int32_t) -> int32_t {
-    return op == XP_HAL_POWER_WIFI ? board_wifi_active() : 1;
-  }, event, 0};
+  // The app tracks idle transitions even when both frequencies are the
+  // same. esp-rtos waits for interrupts between deadlines.
+  return {modeMutex, [](void* raw, XpHalPowerOp op, int32_t requested) -> int32_t {
+    auto* lock = static_cast<BoardLock*>(raw);
+    switch (op) {
+      case XP_HAL_POWER_WIFI: return board_wifi_active();
+      case XP_HAL_POWER_LOCK: return board_lock_take(lock, UINT32_MAX);
+      case XP_HAL_POWER_UNLOCK: board_lock_give(lock); return 0;
+      case XP_HAL_POWER_FREQUENCY: return requested == 160;
+    }
+    return 0;
+  }, [](void*, uint32_t transition, uint32_t, uint32_t, uint32_t, uint32_t) {
+    if (transition == 0) LOG_DBG("PWR", "Going to low-power mode (WFI)");
+  }, state.normal_freq};
 }
 XpHalBattery* HalPowerManager::batteryContext(XpHalBatteryServices& s, bool& gauge) const {
   gauge = gpio.deviceIsX3();
@@ -143,9 +183,18 @@ bool HalClock::formatTime(char* buf, size_t n, bool use12, bool cachedOnly) cons
   struct tm t;
   return n >= (use12 ? 9u : 6u) && localTime(t, cachedOnly) && xp_hal_clock_format(buf, n, use12, t.tm_hour, t.tm_min);
 }
+extern "C" bool board_imu(uint32_t, float*);
 XpHalTiltServices HalTiltSensor::services() {
-  return {nullptr, [](void*, XpHalImuOp) { return false; },
-          [](void*, float*, float*) { return false; }, board_millis, event};
+  return {nullptr, [](void*, XpHalImuOp op) {
+            float unused[2];
+            return board_imu(op, unused);
+          }, [](void*, float* x, float* y) {
+            float xy[2];
+            if (!board_imu(4, xy)) return false;
+            *x = xy[0];
+            *y = xy[1];
+            return true;
+          }, board_millis, event};
 }
 void HalTiltSensor::begin() {
   const auto s = services();

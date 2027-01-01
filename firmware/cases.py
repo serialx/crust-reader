@@ -37,6 +37,11 @@ def reference(name):
     return case
 
 
+def refresh_command(name):
+    # Only the default X4 panel is SSD1677. 0x12 is its software reset.
+    return 0x20 if name.startswith("x4-") and "-panel-uc" not in name else 0x12
+
+
 def compare(base, case):
     import guard_pair
     import stored_card
@@ -48,8 +53,8 @@ def compare(base, case):
 
     before = photos(base)
     after = photos(case)
-    old, _, a = guard_pair.wire(base / "wire")
-    new, _, b = guard_pair.wire(case / "wire")
+    old, _, a = guard_pair.wire(base / "wire", refresh_command(case.name))
+    new, _, b = guard_pair.wire(case / "wire", refresh_command(case.name))
     left, screenshots = record(base)
     right, current = record(case)
     return dict(name=case.name, pictures=len(before),

@@ -139,7 +139,9 @@ impl Services for BookFile<'_> {
             }
             Metadata::Chapter { name, start, end } => {
                 // SAFETY: The reserved row copies the name before this loan ends.
-                unsafe { Chapters::append(chapters, name.as_ptr(), name.len(), start, end, self.leaves) }
+                unsafe {
+                    Chapters::append(chapters, name.as_ptr(), name.len(), start, end, self.leaves)
+                }
             }
         }
         // SAFETY: Updating the list leaves its header in place in the owner.

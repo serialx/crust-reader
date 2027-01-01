@@ -42,6 +42,10 @@ unused area above each guard on entry and reports the minimum untouched
 bytes for each stack. Tasks sharing the main executor share its mark.
 A null field means the build or log did not provide a measurement.
 
+The build sets `SOURCE_DATE_EPOCH=0` for the boot descriptor, maps source
+paths to `/crust` and takes its inputs from the pinned SDK and the lock
+file. An exported source tree needs no Git history.
+
 Hardware work needs a scheduled session under the common device lock.
 The separate `card_check` profile is destructive to a prepared test file
 during the check. Use it only for bring-up in a supervised session. It

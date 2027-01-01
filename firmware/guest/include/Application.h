@@ -3,16 +3,23 @@
 namespace {
 bool retainScreen, recovery;
 uint8_t networkBoot;
-constexpr uint8_t Join = 2, SuppressPower = 4, LightOn = 8;
+enum class WifiExit : uint8_t { Home = 1, Join = 2, Reader = 16, Settings = 32 };
+constexpr uint8_t SuppressPower = 4, LightOn = 8;
+bool returningTo(WifiExit page) { return networkBoot & static_cast<uint8_t>(page); }
 }
 extern "C" uint8_t board_network_boot();
-extern "C" void board_network_arm(bool, bool, bool);
+extern "C" void board_network_arm(uint8_t, bool, bool);
 
-bool prepareNetworkRestart(bool join) {
+static bool prepareNetworkRestart(WifiExit target) {
   if (sleepInProgress) return false;
-  board_network_arm(join, mappedInputManager.suppressPowerAfterRestart(), Frontlight.isOn());
+  board_network_arm(static_cast<uint8_t>(target), mappedInputManager.suppressPowerAfterRestart(), Frontlight.isOn());
   return true;
 }
+
+bool prepareSilentRestartToHome() { return prepareNetworkRestart(WifiExit::Home); }
+extern "C" bool xp_prepare_join_network() { return prepareNetworkRestart(WifiExit::Join); }
+bool prepareSilentRestartToSettings() { return prepareNetworkRestart(WifiExit::Settings); }
+bool prepareSilentRestartToReader() { return prepareNetworkRestart(WifiExit::Reader); }
 
 extern "C" void guest_bind(bool mounted) {
   networkBoot = board_network_boot();
@@ -65,7 +72,11 @@ extern "C" void guest_launch(bool mounted, bool crash) {
     xp_app_sd_recovery();
   } else if (crash) {
     activityManager.goToCrashReport();
-  } else if (networkBoot & Join) {
+  } else if (returningTo(WifiExit::Reader) && !APP_STATE.openEpubPath.empty()) {
+    activityManager.goToReader(APP_STATE.openEpubPath);
+  } else if (returningTo(WifiExit::Settings)) {
+    activityManager.goToSettings(SettingsSection::Network);
+  } else if (returningTo(WifiExit::Join)) {
     activityManager.goToJoinNetwork();
   } else if (networkBoot) {
     activityManager.goHome();

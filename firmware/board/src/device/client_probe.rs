@@ -125,6 +125,7 @@ pub(super) fn run(mounted: bool) -> ! {
         }
     }
     radio::board_disconnect(true);
+    super::marks::log();
     esp_println::println!("NETC done={} free={}", ok, esp_alloc::HEAP.free());
     loop {
         protection::frame_completed();

@@ -495,6 +495,13 @@ unsafe extern "C" fn board_join(name: *const c_char, key: *const c_char, auth: u
     } else {
         &[]
     };
+    // The product leaves the station disconnected if a WPA passphrase
+    // cannot form a station configuration. The application then displays
+    // its own timed failure (wifi-t2), even when no such AP was found.
+    if !key.is_empty() && key.len() < 8 {
+        disconnected();
+        return;
+    }
     if !station(name, key).is_some_and(|sta| call(Request::Join(sta)).is_ok()) {
         STATE.with(|s| s.link = Link::Failed);
     }

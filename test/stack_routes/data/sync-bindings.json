@@ -109,20 +109,20 @@
   },
   {
     "caller": "<xp_ffi::web::server::Context>::route",
-    "callee": "xp_web_files",
+    "callee": "<xp_ffi::web::Request>::files",
     "kind": "direct",
     "source": "rust/crates/xp-ffi/src/web/server/routes.rs",
     "mechanism": "Matched HTTP action calls the corresponding file operation."
   },
   {
-    "caller": "xp_web_files",
+    "caller": "<xp_ffi::web::Request>::files",
     "callee": "<xp_ffi::web::Request>::move_file",
     "kind": "direct",
     "source": "rust/crates/xp-ffi/src/web/server/routes.rs",
     "mechanism": "Matched HTTP action calls the corresponding file operation."
   },
   {
-    "caller": "xp_web_files",
+    "caller": "<xp_ffi::web::Request>::files",
     "callee": "<xp_ffi::web::Request>::delete_item",
     "kind": "direct",
     "source": "rust/crates/xp-ffi/src/web/server/routes.rs",

@@ -63,7 +63,7 @@ impl Fetch {
 }
 
 unsafe extern "C" fn configure(ctx: *mut c_void, http: *mut c_void, same_origin: bool) {
-    let t = unsafe { &*ctx.cast::<Transfer<'_>>() };
+    let t = unsafe { &*ctx.cast::<Transfer<'_, '_>>() };
     unsafe { (t.s.configure)(t.ctx, http, c"CrossPoint".as_ptr(), 60000, same_origin) };
 }
 static SINK: Sink = Sink {

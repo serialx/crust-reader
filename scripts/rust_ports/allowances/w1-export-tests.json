@@ -1,0 +1,6 @@
+{
+  "unit": "W1",
+  "counter": "export_tests",
+  "amount": 1,
+  "reason": "The C++ wire tests keep the xp_web_files entry while the device enters the routes through a safe method."
+}

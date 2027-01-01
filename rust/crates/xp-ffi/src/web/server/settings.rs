@@ -149,6 +149,7 @@ impl Context<'_> {
             self.physical = ptr::from_mut(rows).cast();
         }
         let config = config::Config {
+            #[cfg(not(crust_shipping))]
             files: &FILES,
             count,
             setting,
@@ -162,7 +163,7 @@ impl Context<'_> {
             #[cfg(not(crust_shipping))]
             diagnostic: xp_web_config_log,
         };
-        config::xp_web_config(self.ptr(), &config, route);
+        config::xp_web_config(self.entry(), &config, route);
         if rows.is_some() {
             self.physical = ptr::null_mut();
         }

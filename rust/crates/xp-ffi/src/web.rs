@@ -79,6 +79,7 @@ impl Span {
         }
     }
 }
+#[cfg(not(crust_shipping))]
 #[repr(C)]
 pub struct Services {
     argument: unsafe extern "C" fn(*mut c_void, *const c_char) -> Span,
@@ -93,7 +94,6 @@ pub struct Services {
     watchdog: unsafe extern "C" fn(*mut c_void),
     yield_task: unsafe extern "C" fn(*mut c_void),
     flags: unsafe extern "C" fn(*mut c_void) -> u32,
-    #[cfg(not(crust_shipping))]
     diagnostic: unsafe extern "C" fn(*mut c_void, u32, Span, Span),
     memory_error: unsafe extern "C" fn(*mut c_void) -> *const c_char,
 }
@@ -218,60 +218,60 @@ pub(crate) enum Event {
     MoveDone,
     MoveFailed,
     Oom,
+    // Only the host page entry emits these. The logger also names them.
+    #[cfg_attr(crust_shipping, allow(dead_code))]
     RootPage,
+    #[cfg_attr(crust_shipping, allow(dead_code))]
     JszipPage,
 }
-struct Request<'a> {
-    ctx: *mut c_void,
-    services: &'a Services,
+// Other endpoint descriptors still have callbacks. On device their context
+// travels with the exclusive session loan, even across those entry points.
+#[cfg(crust_shipping)]
+use server::Loan as Entry;
+#[cfg(not(crust_shipping))]
+type Entry<'a, 's> = *mut c_void;
+
+#[cfg(crust_shipping)]
+#[derive(Clone, Copy)]
+struct Request<'a, 's> {
+    ctx: Entry<'a, 's>,
 }
-impl Request<'_> {
+
+// Host callbacks own the context. Only the table has a Rust lifetime.
+#[cfg(not(crust_shipping))]
+type Request<'a, 's> = HostRequest<'s>;
+#[cfg(not(crust_shipping))]
+#[derive(Clone, Copy)]
+struct HostRequest<'s> {
+    ctx: *mut c_void,
+    services: &'s Services,
+}
+
+// The frozen host ABI copies or consumes each loan synchronously.
+#[cfg(not(crust_shipping))]
+impl Request<'_, '_> {
+    fn ptr(&self) -> *mut c_void {
+        self.ctx
+    }
+    fn argument(&self, key: &core::ffi::CStr) -> Span {
+        // SAFETY: the host lends the argument until release or the next lookup.
+        unsafe { (self.services.argument)(self.ctx, key.as_ptr()) }
+    }
+    fn release_argument(&self) {
+        // SAFETY: a null key releases the host's last argument.
+        unsafe { (self.services.argument)(self.ctx, core::ptr::null()) };
+    }
+    fn buffer(&self, allocate: bool) -> *mut u8 {
+        // SAFETY: the host owns the buffer until the matching release.
+        unsafe { (self.services.buffer)(self.ctx, allocate) }
+    }
     fn memory_error(&self) -> &[u8] {
         unsafe { core::ffi::CStr::from_ptr((self.services.memory_error)(self.ctx)).to_bytes() }
-    }
-    fn arg(&self, key: &'static core::ffi::CStr) -> Result<Option<Text>> {
-        // SAFETY: the live request looks up a terminated key synchronously.
-        let value = unsafe { (self.services.argument)(self.ctx, key.as_ptr()) };
-        if value.data.is_null() {
-            Ok(None)
-        } else {
-            // SAFETY: copy this argument before releasing it or looking up another.
-            let text = Text::new(unsafe { value.bytes() });
-            // SAFETY: the copy holds no loan, even when allocation failed.
-            unsafe {
-                (self.services.argument)(self.ctx, core::ptr::null());
-            }
-            text.map(Some)
-        }
-    }
-    fn arg_or(&self, key: &'static core::ffi::CStr, fallback: &[u8]) -> Result<Text> {
-        match self.arg(key)? {
-            Some(text) => Ok(text),
-            None => Text::new(fallback),
-        }
     }
     fn io(&self, op: Io, slot: u32, path: *const c_char, data: *mut u8, len: usize) -> usize {
         unsafe { (self.services.io)(self.ctx, op, slot, path, data, len) }
     }
-    #[inline(never)]
-    fn file(&self, op: Io, slot: u32) -> usize {
-        self.io(op, slot, core::ptr::null(), core::ptr::null_mut(), 0)
-    }
-    #[inline(never)]
-    fn fs(&self, op: Io, slot: u32, path: &Text) -> usize {
-        self.io(op, slot, path.ptr(), core::ptr::null_mut(), 0)
-    }
-    // Callers provide a NUL-terminated loan for the shared sensitive-path leaf.
-    fn plugin_path(&self, path: &[u8]) -> bool {
-        (unsafe { xp_plugin_path_candidate(path.as_ptr(), path.len()) })
-            && !unsafe { (self.services.sensitive)(self.ctx, path.as_ptr().cast()) }
-    }
-    #[inline(never)]
-    fn send(&self, status: u16, body: &[u8]) {
-        self.response(status, c"text/plain", Some(body))
-    }
-    // Preserve the difference between a null body and an empty byte slice
-    // for the native server. The callback never keeps either loan.
+    // Preserve the difference between a null body and an empty byte slice.
     fn response(&self, status: u16, mime: &'static core::ffi::CStr, body: Option<&[u8]>) {
         let data = body.map_or(
             Span {
@@ -284,35 +284,17 @@ impl Request<'_> {
         // The MIME string is terminated and the body lives through the call.
         unsafe { (self.services.send)(self.ctx, status, mime.as_ptr(), data) }
     }
-    #[inline(never)]
-    fn header(&self, key: &'static core::ffi::CStr, value: &[u8]) {
+    fn add_header(&self, key: &'static core::ffi::CStr, value: &[u8]) {
         // SAFETY: the active response copies the terminated key and value now.
         unsafe { (self.services.header)(self.ctx, key.as_ptr(), Span::new(value)) }
     }
-    #[inline(never)]
-    fn event(&self, event: Event, a: &[u8], b: &[u8]) {
-        #[cfg(crust_shipping)]
-        {
-            crate::net_log::file(event, a, b);
-        }
-        #[cfg(not(crust_shipping))]
-        unsafe {
-            (self.services.diagnostic)(self.ctx, event as u32, Span::new(a), Span::new(b))
-        }
+    fn protected_path(&self, path: &[u8]) -> bool {
+        // SAFETY: Text and the plugin paths lend a trailing NUL.
+        unsafe { (self.services.sensitive)(self.ctx, path.as_ptr().cast()) }
     }
-    fn sensitive(&self, text: &Text) -> bool {
-        unsafe { (self.services.sensitive)(self.ctx, text.ptr()) }
-    }
-    #[inline(never)]
-    fn book(&self, operation: u32, a: &Text, b: Option<&Text>) -> bool {
-        unsafe {
-            (self.services.book)(
-                self.ctx,
-                operation,
-                a.ptr(),
-                b.map_or(core::ptr::null(), Text::ptr),
-            )
-        }
+    fn book_paths(&self, op: u32, path: *const c_char, target: *const c_char) -> bool {
+        // SAFETY: the path loans are terminated and live for this operation.
+        unsafe { (self.services.book)(self.ctx, op, path, target) }
     }
     fn length(&self, n: usize) {
         // SAFETY: the live response records the count without reading any data.
@@ -332,8 +314,66 @@ impl Request<'_> {
     fn flags(&self) -> u32 {
         unsafe { (self.services.flags)(self.ctx) }
     }
+}
+impl Request<'_, '_> {
+    fn arg(&self, key: &'static core::ffi::CStr) -> Result<Option<Text>> {
+        let value = self.argument(key);
+        if value.data.is_null() {
+            Ok(None)
+        } else {
+            // SAFETY: copy this argument before releasing it or looking up another.
+            let text = Text::new(unsafe { value.bytes() });
+            self.release_argument();
+            text.map(Some)
+        }
+    }
+    fn arg_or(&self, key: &'static core::ffi::CStr, fallback: &[u8]) -> Result<Text> {
+        match self.arg(key)? {
+            Some(text) => Ok(text),
+            None => Text::new(fallback),
+        }
+    }
+    #[inline(never)]
+    fn file(&self, op: Io, slot: u32) -> usize {
+        self.io(op, slot, core::ptr::null(), core::ptr::null_mut(), 0)
+    }
+    #[inline(never)]
+    fn fs(&self, op: Io, slot: u32, path: &Text) -> usize {
+        self.io(op, slot, path.ptr(), core::ptr::null_mut(), 0)
+    }
+    // Callers provide a NUL-terminated loan for the shared sensitive-path leaf.
+    fn plugin_path(&self, path: &[u8]) -> bool {
+        (unsafe { xp_plugin_path_candidate(path.as_ptr(), path.len()) })
+            && !self.protected_path(path)
+    }
+    #[inline(never)]
+    fn send(&self, status: u16, body: &[u8]) {
+        self.response(status, c"text/plain", Some(body))
+    }
+    #[inline(never)]
+    fn header(&self, key: &'static core::ffi::CStr, value: &[u8]) {
+        self.add_header(key, value)
+    }
+    #[inline(never)]
+    fn event(&self, event: Event, a: &[u8], b: &[u8]) {
+        #[cfg(crust_shipping)]
+        {
+            crate::net_log::file(event, a, b);
+        }
+        #[cfg(not(crust_shipping))]
+        unsafe {
+            (self.services.diagnostic)(self.ctx, event as u32, Span::new(a), Span::new(b))
+        }
+    }
+    fn sensitive(&self, text: &Text) -> bool {
+        self.protected_path(text.bytes())
+    }
+    #[inline(never)]
+    fn book(&self, operation: u32, a: &Text, b: Option<&Text>) -> bool {
+        self.book_paths(operation, a.ptr(), b.map_or(core::ptr::null(), Text::ptr))
+    }
     fn stream(&self) {
-        let buffer = unsafe { (self.services.buffer)(self.ctx, true) };
+        let buffer = self.buffer(true);
         if buffer.is_null() {
             self.event(Event::StreamOom, b"", b"");
             return;
@@ -359,18 +399,14 @@ impl Request<'_> {
                 );
                 if n == 0 {
                     self.file(Io::ClientClear, 0);
-                    unsafe {
-                        (self.services.buffer)(self.ctx, false);
-                    }
+                    self.buffer(false);
                     return;
                 }
                 sent = sent.saturating_add(n);
             }
         }
         self.file(Io::ClientClear, 0);
-        unsafe {
-            (self.services.buffer)(self.ctx, false);
-        }
+        self.buffer(false);
     }
     fn download(&self) -> Result<()> {
         let Some(path) = self.arg(c"path")? else {
@@ -766,12 +802,12 @@ fn upload_component(name: &[u8]) -> bool {
         && !name.ends_with(b" ")
         && !name.ends_with(b".")
 }
-struct Output<'a> {
+struct Output<'a, 's> {
     data: &'a mut [u8],
-    stream: Option<&'a Request<'a>>,
+    stream: Option<&'a Request<'a, 's>>,
     len: usize,
 }
-impl<'a> Output<'a> {
+impl<'a, 's> Output<'a, 's> {
     fn new(data: &'a mut [u8]) -> Self {
         Self {
             data,
@@ -779,7 +815,7 @@ impl<'a> Output<'a> {
             stream: None,
         }
     }
-    fn streaming(data: &'a mut [u8], request: &'a Request<'a>) -> Self {
+    fn streaming(data: &'a mut [u8], request: &'a Request<'a, 's>) -> Self {
         Self {
             data,
             len: 0,
@@ -833,6 +869,7 @@ impl<'a> Output<'a> {
         });
     }
 }
+#[cfg(not(crust_shipping))]
 /// # Safety
 /// The descriptor and context must remain valid and exclusively owned for the call.
 #[unsafe(no_mangle)]
@@ -840,23 +877,26 @@ pub unsafe extern "C" fn xp_web_files(ctx: *mut c_void, services: *const Service
     let Some(services) = (unsafe { services.as_ref() }) else {
         return;
     };
-    let request = Request { ctx, services };
-    let result = match route {
-        0 => request.download(),
-        1 => request.mkdir(),
-        2 => request.move_file(true),
-        3 => request.move_file(false),
-        4 => request.delete(),
-        5 => request.list(),
-        6 => request.not_found(),
-        _ => return,
-    };
-    if result.is_err() {
-        request.event(Event::Oom, b"", b"");
-        request.send(503, request.memory_error());
+    Request { ctx, services }.files(route);
+}
+impl Request<'_, '_> {
+    fn files(&self, route: u32) {
+        let result = match route {
+            0 => self.download(),
+            1 => self.mkdir(),
+            2 => self.move_file(true),
+            3 => self.move_file(false),
+            4 => self.delete(),
+            5 => self.list(),
+            6 => self.not_found(),
+            _ => return,
+        };
+        if result.is_err() {
+            self.event(Event::Oom, b"", b"");
+            self.send(503, self.memory_error());
+        }
     }
 }
-
 #[repr(C)]
 #[derive(Default)]
 pub struct Upload {
@@ -883,6 +923,7 @@ pub struct WsUpload {
 }
 #[repr(C)]
 pub struct Transfers {
+    #[cfg(not(crust_shipping))]
     files: *const Services,
     get: unsafe extern "C" fn(*mut c_void, u32) -> Span,
     set: unsafe extern "C" fn(*mut c_void, u32, Span),
@@ -937,19 +978,19 @@ pub(crate) enum TransferEvent {
     WsRemoved,
     WsRemoveFailed,
 }
-struct Transfer<'a> {
-    r: Request<'a>,
+struct Transfer<'a, 's> {
+    r: Request<'a, 's>,
     t: &'a Transfers,
 }
-impl Transfer<'_> {
+impl Transfer<'_, '_> {
     #[inline(never)]
     fn get(&self, field: Field) -> &[u8] {
-        unsafe { (self.t.get)(self.r.ctx, field as u32).bytes() }
+        unsafe { (self.t.get)(self.r.ptr(), field as u32).bytes() }
     }
     #[inline(never)]
     fn set(&self, field: Field, value: &[u8]) {
         unsafe {
-            (self.t.set)(self.r.ctx, field as u32, Span::new(value));
+            (self.t.set)(self.r.ptr(), field as u32, Span::new(value));
         }
     }
     // The descriptor is shared with the frozen host oracles. Its setter
@@ -959,7 +1000,7 @@ impl Transfer<'_> {
         (self.get(field) == value).then_some(()).ok_or(())
     }
     fn time(&self) -> u32 {
-        unsafe { (self.t.time)(self.r.ctx) }
+        unsafe { (self.t.time)(self.r.ptr()) }
     }
     #[inline(never)]
     fn diagnostic(&self, event: TransferEvent, x: &[u8], y: &[u8], a: usize, b: usize, c: usize) {
@@ -970,7 +1011,7 @@ impl Transfer<'_> {
         #[cfg(not(crust_shipping))]
         unsafe {
             (self.t.diagnostic)(
-                self.r.ctx,
+                self.r.ptr(),
                 event as u32,
                 Span::new(x),
                 Span::new(y),
@@ -986,16 +1027,14 @@ impl Transfer<'_> {
         Ok(path)
     }
     fn free_buffer(&self, state: &mut Upload) {
-        unsafe {
-            (self.r.services.buffer)(self.r.ctx, false);
-        }
+        self.r.buffer(false);
         state.buffer = core::ptr::null_mut();
     }
     fn remove_upload(&self, ws: bool) -> (Span, bool) {
         let path = if !ws && !self.get(Field::UploadStage).is_empty() {
-            unsafe { (self.t.get)(self.r.ctx, Field::UploadStage as u32) }
+            unsafe { (self.t.get)(self.r.ptr(), Field::UploadStage as u32) }
         } else {
-            unsafe { (self.t.joined_path)(self.r.ctx, ws) }
+            unsafe { (self.t.joined_path)(self.r.ptr(), ws) }
         };
         let removed = !path.data.is_null()
             && self
@@ -1103,10 +1142,9 @@ impl Transfer<'_> {
                 }
                 self.r.watchdog();
                 if self.r.fs(Io::Exists, 0, &path) != 0 {
-                    let value =
-                        unsafe { (self.r.services.argument)(self.r.ctx, c"overwrite".as_ptr()) };
+                    let value = self.r.argument(c"overwrite");
                     let overwrite = matches!(c_bytes(unsafe { value.bytes() }), b"1" | b"true");
-                    unsafe { (self.r.services.argument)(self.r.ctx, core::ptr::null()) };
+                    self.r.release_argument();
                     let directory = overwrite && self.r.fs(Io::IsDirectoryPath, 1, &path) != 0;
                     if !overwrite || directory {
                         let mut error = Text::new(if directory {
@@ -1126,7 +1164,7 @@ impl Transfer<'_> {
                         return Err(());
                     }
                 }
-                state.buffer = unsafe { (self.r.services.buffer)(self.r.ctx, true) };
+                state.buffer = self.r.buffer(true);
                 if state.buffer.is_null() {
                     self.set(Field::UploadError, self.r.memory_error());
                     self.diagnostic(TransferEvent::UploadOom, b"", b"", 0, 0, 0);
@@ -1157,7 +1195,7 @@ impl Transfer<'_> {
                 self.diagnostic(TransferEvent::UploadCreated, path.bytes(), b"", 0, 0, 0);
             }
             1 => {
-                if unsafe { (self.t.cancel)(self.r.ctx) } {
+                if unsafe { (self.t.cancel)(self.r.ptr()) } {
                     return Ok(());
                 }
                 if self.r.file(Io::IsOpen, 0) == 0 || !self.get(Field::UploadError).is_empty() {
@@ -1220,7 +1258,7 @@ impl Transfer<'_> {
                             self.remove_upload(false);
                             return Err(());
                         };
-                        let part = unsafe { (self.t.get)(self.r.ctx, Field::UploadStage as u32) };
+                        let part = unsafe { (self.t.get)(self.r.ptr(), Field::UploadStage as u32) };
                         if part.len != 0 {
                             self.r.watchdog();
                             if self.r.io(
@@ -1298,7 +1336,7 @@ impl Transfer<'_> {
     }
     #[inline(never)]
     fn ws_send(&self, state: &mut WsUpload, client: u8, bytes: &[u8]) {
-        if unsafe { (self.t.ws_send)(self.r.ctx, client, Span::new(bytes)) } {
+        if unsafe { (self.t.ws_send)(self.r.ptr(), client, Span::new(bytes)) } {
             self.ws_disconnected(state, client);
         }
     }
@@ -1496,7 +1534,7 @@ impl Transfer<'_> {
 /// The state and buffers must be exclusive and callbacks must preserve the descriptor loan.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn xp_web_upload(
-    ctx: *mut c_void,
+    ctx: Entry<'_, '_>,
     transfers: *const Transfers,
     state: *mut Upload,
     status: u32,
@@ -1507,11 +1545,16 @@ pub unsafe extern "C" fn xp_web_upload(
     let (Some(t), Some(state)) = (unsafe { transfers.as_ref() }, unsafe { state.as_mut() }) else {
         return;
     };
+    #[cfg(not(crust_shipping))]
     let Some(services) = (unsafe { t.files.as_ref() }) else {
         return;
     };
     let transfer = Transfer {
-        r: Request { ctx, services },
+        r: Request {
+            ctx,
+            #[cfg(not(crust_shipping))]
+            services,
+        },
         t,
     };
     if transfer
@@ -1542,7 +1585,7 @@ pub unsafe extern "C" fn xp_web_upload(
 /// The state and payload must remain valid and exclusive throughout this synchronous call.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn xp_web_ws(
-    ctx: *mut c_void,
+    ctx: Entry<'_, '_>,
     transfers: *const Transfers,
     state: *mut WsUpload,
     client: u8,
@@ -1553,11 +1596,16 @@ pub unsafe extern "C" fn xp_web_ws(
     let (Some(t), Some(state)) = (unsafe { transfers.as_ref() }, unsafe { state.as_mut() }) else {
         return;
     };
+    #[cfg(not(crust_shipping))]
     let Some(services) = (unsafe { t.files.as_ref() }) else {
         return;
     };
     let transfer = Transfer {
-        r: Request { ctx, services },
+        r: Request {
+            ctx,
+            #[cfg(not(crust_shipping))]
+            services,
+        },
         t,
     };
     let was_active = state.active;
@@ -1569,7 +1617,7 @@ pub unsafe extern "C" fn xp_web_ws(
             transfer.abort_ws(state, status == 4);
         }
         transfer.r.event(Event::Oom, b"", b"");
-        if status != 4 && unsafe { (transfer.t.ws_memory_error)(transfer.r.ctx, client) } {
+        if status != 4 && unsafe { (transfer.t.ws_memory_error)(transfer.r.ptr(), client) } {
             transfer.ws_disconnected(state, client);
         }
     }
@@ -1598,6 +1646,7 @@ fn component(bytes: &[u8]) -> bool {
         && !visible.windows(2).any(|p| p == b"..")
 }
 
+#[cfg(not(crust_shipping))]
 /// # Safety
 /// The selected immutable asset and transport descriptor are valid for the call.
 #[unsafe(no_mangle)]

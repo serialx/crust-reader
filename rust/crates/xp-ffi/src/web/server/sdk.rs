@@ -57,6 +57,7 @@ unsafe extern "C" fn release(p: *mut c_void, arguments: bool) {
     c.scratch = Vec::new();
 }
 const RPC: rpc::Rpc = rpc::Rpc {
+    #[cfg(not(crust_shipping))]
     files: &FILES,
     send: send_json,
     release,
@@ -254,7 +255,7 @@ impl Context<'_> {
         if self.physical.is_null() {
             return Err(());
         }
-        rpc::relay(self.ptr(), &RPC, &RELAY);
+        rpc::relay(self.entry(), &RPC, &RELAY);
         xp_web_tls_delete(self.physical);
         self.physical = ptr::null_mut();
         Ok(())
@@ -264,13 +265,13 @@ impl Context<'_> {
         if self.physical.is_null() {
             return Err(());
         }
-        fetch::fetch(self.ptr(), &RPC, &FETCH);
+        fetch::fetch(self.entry(), &RPC, &FETCH);
         xp_web_tls_delete(self.physical);
         self.physical = ptr::null_mut();
         Ok(())
     }
     pub(super) unsafe fn crypto(&mut self) -> Result<()> {
         // The request and the SDK owner stay live across the synchronous handler.
-        rpc::crypto(self.ptr(), &RPC)
+        rpc::crypto(self.entry(), &RPC)
     }
 }

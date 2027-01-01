@@ -1,5 +1,7 @@
 //! Web settings and credential policy. Wi-Fi reads and mutations stay in Rust.
-use super::{Output, Request, Services, Span};
+#[cfg(not(crust_shipping))]
+use super::Services;
+use super::{Output, Request, Span};
 use crate::json::Value;
 use crate::settings::wifi as networks;
 use core::ffi::{c_char, c_void};
@@ -83,6 +85,7 @@ pub(crate) enum FontChoicesStage {
 }
 #[repr(C)]
 pub struct Config {
+    #[cfg(not(crust_shipping))]
     pub(super) files: *const Services,
     #[cfg(feature = "sd-font-catalog")]
     pub(super) count: unsafe extern "C" fn(
@@ -112,7 +115,7 @@ pub struct Asset {
     pub(super) etag: Span,
     pub(super) content_type: *const c_char,
 }
-impl Request<'_> {
+impl Request<'_, '_> {
     pub(super) fn page(&self, page: &Asset) {
         if unsafe { core::ffi::CStr::from_ptr(page.content_type) } == c"text/html" {
             self.header(
@@ -124,13 +127,13 @@ impl Request<'_> {
                 },
             );
         }
-        let etag = unsafe { (page.request_header)(self.ctx, c"If-None-Match".as_ptr()) };
+        let etag = unsafe { (page.request_header)(self.ptr(), c"If-None-Match".as_ptr()) };
         // Arduino String == const char* compares through the first NUL.
         let cached = unsafe {
             etag.bytes().split(|&byte| byte == 0).next()
                 == page.etag.bytes().split(|&byte| byte == 0).next()
         };
-        unsafe { (self.services.argument)(self.ctx, core::ptr::null()) };
+        self.release_argument();
         if !cached {
             self.header(c"Content-Encoding", b"gzip");
         }
@@ -140,7 +143,7 @@ impl Request<'_> {
             self.response(304, c"text/html", None);
         } else {
             // SAFETY: the page descriptor lends its asset through this callback.
-            unsafe { (page.send_asset)(self.ctx, page.asset, page.content_type) };
+            unsafe { (page.send_asset)(self.ptr(), page.asset, page.content_type) };
         }
     }
 }
@@ -159,11 +162,11 @@ pub(crate) enum Event {
     WifiAdded,
     WifiDeleted,
 }
-struct ConfigRequest<'a> {
-    r: Request<'a>,
+struct ConfigRequest<'a, 's> {
+    r: Request<'a, 's>,
     c: &'a Config,
 }
-impl Output<'_> {
+impl Output<'_, '_> {
     fn boolean(&mut self, value: bool) {
         self.add(if value { b"true" } else { b"false" });
     }
@@ -178,7 +181,7 @@ impl Output<'_> {
         self.quoted(unsafe { value.bytes() });
     }
 }
-impl ConfigRequest<'_> {
+impl ConfigRequest<'_, '_> {
     fn event(&self, event: Event, count: usize, text: Span) {
         #[cfg(crust_shipping)]
         {
@@ -187,11 +190,11 @@ impl ConfigRequest<'_> {
         }
         #[cfg(not(crust_shipping))]
         unsafe {
-            (self.c.diagnostic)(self.r.ctx, event as u32, count, text);
+            (self.c.diagnostic)(self.r.ptr(), event as u32, count, text);
         }
     }
     fn parse(&self) -> Option<Value<'_>> {
-        let body = unsafe { (self.r.services.argument)(self.r.ctx, c"plain".as_ptr()) };
+        let body = self.r.argument(c"plain");
         if body.data.is_null() {
             self.r.send(400, b"Missing JSON body");
             return None;
@@ -220,14 +223,14 @@ impl ConfigRequest<'_> {
             use crate::font_sd::catalog::ChoiceView;
             let mut choices = ChoiceView::EMPTY;
             if route <= 1 {
-                (self.c.count)(self.r.ctx, route, FontChoicesStage::Borrow, &mut choices);
+                (self.c.count)(self.r.ptr(), route, FontChoicesStage::Borrow, &mut choices);
                 choices.prepare();
             }
-            (self.c.count)(self.r.ctx, route, FontChoicesStage::Copy, &mut choices)
+            (self.c.count)(self.r.ptr(), route, FontChoicesStage::Copy, &mut choices)
         }
         #[cfg(not(feature = "sd-font-catalog"))]
         unsafe {
-            (self.c.count)(self.r.ctx, route)
+            (self.c.count)(self.r.ptr(), route)
         }
     }
     /// The rows of the settings page. None when memory was refused: the answer is
@@ -250,7 +253,7 @@ impl ConfigRequest<'_> {
         self.r.chunk(b"");
         self.event(event, count, EMPTY);
     }
-    fn item(&self, out: &Output<'_>, comma: bool) {
+    fn item(&self, out: &Output<'_, '_>, comma: bool) {
         if comma {
             self.r.chunk(b",");
         }
@@ -275,7 +278,7 @@ impl ConfigRequest<'_> {
         for index in 0..count {
             let mut s = Setting::EMPTY;
             unsafe {
-                (self.c.setting)(self.r.ctx, index, true, &mut s);
+                (self.c.setting)(self.r.ptr(), index, true, &mut s);
             }
             if s.key.data.is_null() || s.hidden || s.kind > 3 {
                 continue;
@@ -321,7 +324,7 @@ impl ConfigRequest<'_> {
                         if option != 0 {
                             out.add(b",");
                         }
-                        let value = unsafe { (self.c.option)(self.r.ctx, index, option) };
+                        let value = unsafe { (self.c.option)(self.r.ptr(), index, option) };
                         out.quoted(unsafe { value.bytes() });
                     }
                     out.add(b"]");
@@ -353,7 +356,7 @@ impl ConfigRequest<'_> {
         for index in 0..count {
             let mut s = Setting::EMPTY;
             unsafe {
-                (self.c.setting)(self.r.ctx, index, false, &mut s);
+                (self.c.setting)(self.r.ptr(), index, false, &mut s);
             }
             if s.hidden || s.key.data.is_null() || s.string_capacity == 0 {
                 continue;
@@ -381,7 +384,7 @@ impl ConfigRequest<'_> {
         for index in 0..count {
             let mut s = Setting::EMPTY;
             unsafe {
-                (self.c.setting)(self.r.ctx, index, false, &mut s);
+                (self.c.setting)(self.r.ptr(), index, false, &mut s);
             }
             if s.key.data.is_null() || s.hidden || s.kind > 3 {
                 continue;
@@ -407,12 +410,12 @@ impl ConfigRequest<'_> {
                 } else {
                     super::alloc::borrow::Cow::Borrowed(&[][..])
                 };
-                (self.c.set_setting)(self.r.ctx, index, number, Span::new(&text));
+                (self.c.set_setting)(self.r.ptr(), index, number, Span::new(&text));
             }
             applied += 1;
         }
         unsafe {
-            (self.c.save_settings)(self.r.ctx);
+            (self.c.save_settings)(self.r.ptr());
         }
         self.event(Event::Applied, applied, EMPTY);
         let mut bytes = [0u8; 64];
@@ -451,7 +454,7 @@ impl ConfigRequest<'_> {
                 out.boolean(value.last_connected);
             } else {
                 let mut value = Opds::EMPTY;
-                if !unsafe { (self.c.opds)(self.r.ctx, index, &mut value) } {
+                if !unsafe { (self.c.opds)(self.r.ptr(), index, &mut value) } {
                     continue;
                 }
                 out.field(b",\"name\":", value.name);
@@ -513,7 +516,7 @@ impl ConfigRequest<'_> {
                 return;
             }
             unsafe {
-                (self.c.opds)(self.r.ctx, index as usize, &mut old);
+                (self.c.opds)(self.r.ptr(), index as usize, &mut old);
             }
             if root.member(b"password").kind != Kind::String {
                 value.password = old.password;
@@ -552,7 +555,7 @@ impl ConfigRequest<'_> {
         } else if index.is_some() {
             value.headers = old.headers;
         }
-        if !unsafe { (self.c.put_opds)(self.r.ctx, index.unwrap_or(-1), &value) } {
+        if !unsafe { (self.c.put_opds)(self.r.ptr(), index.unwrap_or(-1), &value) } {
             self.r.send(400, b"Cannot add server (limit reached)");
             return;
         }
@@ -641,7 +644,7 @@ impl ConfigRequest<'_> {
                 return;
             }
             unsafe {
-                (self.c.remove_opds)(self.r.ctx, index as usize);
+                (self.c.remove_opds)(self.r.ptr(), index as usize);
             }
             self.event(Event::OpdsDeleted, index as usize, EMPTY);
         }
@@ -655,15 +658,24 @@ impl ConfigRequest<'_> {
 /// # Safety
 /// The context, descriptors, and callback loans must remain valid for the call.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn xp_web_config(ctx: *mut c_void, config: *const Config, route: u32) {
+pub unsafe extern "C" fn xp_web_config(
+    ctx: super::Entry<'_, '_>,
+    config: *const Config,
+    route: u32,
+) {
     let Some(c) = (unsafe { config.as_ref() }) else {
         return;
     };
+    #[cfg(not(crust_shipping))]
     let Some(services) = (unsafe { c.files.as_ref() }) else {
         return;
     };
     let request = ConfigRequest {
-        r: Request { ctx, services },
+        r: Request {
+            ctx,
+            #[cfg(not(crust_shipping))]
+            services,
+        },
         c,
     };
     match route {

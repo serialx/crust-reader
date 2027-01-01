@@ -89,9 +89,10 @@ def rebind(work, spec, functions, blocks, att):
     )
     bind(ENTER, OWNER + "enter", "app/transfer.rs, Transfer::enter", 16)
     bind(LOOP, OWNER + "input", "app/transfer.rs, Transfer::input", 20)
-    book = SERVER + "book"
-    proof["files"] = table(image, blocks, functions, DISPATCH, {7: book})
-    bind("<xp_ffi::web::Request>::book", book, "web/server/mod.rs, FILES.book")
+    book = "<xp_ffi::web::Request>::book_paths"
+    assert f"<{book}>" in blocks["<xp_ffi::web::Request>::book"]
+    assert f"<{SERVER}storage::book>" in blocks[book]
+    proof["files"] = dict(direct=book, target=SERVER + "storage::book")
     dav = SERVER + "dav::operation"
     assert "<" + dav + ">" in blocks[CONTEXT + "dav_services"]
     bind("xp_dav_handle", dav, "web/server/dav.rs, Context::dav_services")
@@ -119,7 +120,7 @@ def rebind(work, spec, functions, blocks, att):
                 transport("http_pump"),
                 transport("request"),
                 DISPATCH,
-                "xp_dav_handle" if is_dav else "xp_web_files",
+                "xp_dav_handle" if is_dav else "<xp_ffi::web::Request>::files",
             ]
             if "xp_clippings_p17_p18_delete_for_path" in chain:
                 end = chain.index("xp_clippings_p17_p18_delete_for_path")
@@ -199,7 +200,6 @@ def qualify(work, routes, functions, blocks, edge, *, gh_release=False):
     client = "<" + http + " as " + SERVER + "Client>::"
     channel = "<" + SERVER + "Channel" + output
     relay = "xp_ffi::web::rpc::relay"
-    file_io = SERVER + "io"
     proof = {"routes": {}, "tables": {}}
     bindings = {}
 
@@ -295,20 +295,16 @@ def qualify(work, routes, functions, blocks, edge, *, gh_release=False):
             7: client + "resume",
         },
     )
-    proof["tables"]["files"] = table(image, blocks, functions, DISPATCH, {5: file_io})
     proof["tables"]["transfer"] = table(
         image,
         blocks,
         functions,
         CONTEXT + "upload",
-        {5: methods + "cancel", 6: methods + "send_ws"},
+        {4: methods + "cancel", 5: methods + "send_ws"},
     )
-    indirect("xp_web_upload", methods + "cancel", "transfer", 5)
+    indirect("xp_web_upload", methods + "cancel", "transfer", 4)
     transfer = "<xp_ffi::web::Transfer>::"
-    indirect(transfer + "ws_send", methods + "send_ws", "transfer", 6)
-    file = "<xp_ffi::web::Request>::file"
-    for caller in (file, transfer + "remove_upload"):
-        indirect(caller, file_io, "files", 5)
+    indirect(transfer + "ws_send", methods + "send_ws", "transfer", 5)
     for idx, method in [(6, "suspend"), (7, "resume")]:
         indirect(sdk + "suspend", client + method, "http", idx)
     push = "xp_ffi::web::rpc::relay_push"
@@ -357,7 +353,6 @@ def qualify(work, routes, functions, blocks, edge, *, gh_release=False):
     abort = [
         transfer + "abort_ws",
         transfer + "remove_upload",
-        file_io,
         CONTEXT + "file",
         "xp_web_sd_remove",
     ]
@@ -376,8 +371,6 @@ def qualify(work, routes, functions, blocks, edge, *, gh_release=False):
     proof["tables"]["sd"] = dict(addresses=[hex(base + 8)], slots={3: write_bytes})
     indirect("xp_web_sd_write", write_bytes, "sd", 3)
     write_path = [
-        file,
-        file_io,
         CONTEXT + "file",
         "xp_web_sd_write",
         write_bytes,

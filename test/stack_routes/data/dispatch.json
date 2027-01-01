@@ -851,12 +851,6 @@
       "xp_ffi::app::epub::book_owner::queries::image_stream"
     ]
   },
-  "<xp_ffi::web::Request>::book": {
-    "source": "rust/crates/xp-ffi/src/web/server/mod.rs:309",
-    "targets": [
-      "xp_ffi::web::server::book"
-    ]
-  },
   "<xp_gif::Codes>::refill": {
     "source": "rust/crates/xp-core/src/gif/decoder/lib.rs:254",
     "targets": [

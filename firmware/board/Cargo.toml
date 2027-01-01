@@ -19,6 +19,7 @@ embedded-hal-async = "1"
 
 [target.'cfg(target_os = "none")'.dependencies]
 crust-flash = { path = "../../flash" }
+crust-bluetooth = { path = "../bluetooth" }
 base64 = { version = "=0.13.1", default-features = false }
 esp-hal = { version = "=1.3.0", features = ["esp32c3", "unstable"] }
 esp-rtos = { version = "=0.5.0", features = ["esp32c3", "embassy", "esp-radio", "esp-alloc"] }
@@ -37,6 +38,6 @@ crust-application = { path = "../crates/application", features = [
     "display-uc8279-x3", "display-uc8279-x4", "ssd1677-resident",
     "sd-font-catalog", "complex-shaping",
 ] }
-esp-radio = { version = "=1.0.0-rc.0", features = ["esp32c3", "wifi", "esp-alloc", "unstable"] }
+esp-radio = { version = "=1.0.0-rc.0", features = ["esp32c3", "wifi", "ble", "esp-alloc", "unstable"] }
 embassy-futures = "0.1.2"
 embassy-net = { version = "=0.9.1", features = ["tcp", "udp", "dhcpv4-hostname", "dns", "medium-ethernet"] }

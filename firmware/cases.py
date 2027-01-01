@@ -60,10 +60,6 @@ def compare(base, case):
 
 
 def board_steps(steps):
-    # This final wake/sleep action only releases Arduino's held-Power
-    # breakpoint after taking the SD error picture. Stop at the same mark.
-    if 'shot:sd-error' in steps and steps[-2:] == ['hmp:cont', 'wait-log:Entering deep sleep']:
-        return steps[:-2]
     # SD transfer time can exceed the idle window while decoding large
     # pictures and enumerating dictionaries. Observe the actual completion,
     # without changing key edges or dropping pictures from the contract.
@@ -72,6 +68,8 @@ def board_steps(steps):
         "shot:dictionary-order": ["wait-log:Settings bands=", "wait-quiet:1"],
         "shot:image-large-gray": ["wait-log:Entering activity: BmpViewer", "wait-quiet:3"],
         "shot:image-large-mono": ["wait:12", "wait-quiet:2"],
+        "shot:sleep-daily-home-2-before": ["wait-quiet:3"],
+        "shot:sleep-daily-home-3-before": ["wait-quiet:3"],
     }
     return [part for step in steps for part in (*waits.get(step, ()), step)]
 

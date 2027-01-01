@@ -63,8 +63,7 @@ fn endpoint() -> ([u8; 4], u16) {
                 let port = u16::from_be_bytes([h, l]);
                 if &input[..4] == b"NETC"
                     && core::net::Ipv4Addr::from(ip).is_private()
-                    && port >= 1024
-                    && port < u16::MAX
+                    && (1024..u16::MAX).contains(&port)
                 {
                     return (ip, port);
                 }

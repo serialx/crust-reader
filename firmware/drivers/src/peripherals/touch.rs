@@ -64,7 +64,7 @@ impl Controller {
                 }
                 let x = u16::from_be_bytes([xh & 15, xl]);
                 let y = u16::from_be_bytes([yh & 15, yl]);
-                if self == Self::Cst816 && y >= 700 {
+                if self == Self::Cst816 && y >= 800 {
                     if (860..=940).contains(&y) && x < 480 {
                         if x < 160 {
                             report.home = true;
@@ -79,17 +79,29 @@ impl Controller {
             // InputManager.cpp:2124-2189. Separate the off-glass Home code.
             Self::Gslx680 => {
                 let raw = b.read::<24>(a, 128).await?;
-                for point in raw[4..].as_chunks::<4>().0.iter().take(raw[0] as usize) {
-                    let (x, y) = (le(&point[2..]) & 4095, le(point) & 4095);
-                    if [x, y] == [0x3a0, 32] {
-                        report.home = true;
+                let points = raw[4..]
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .take(raw[0] as usize)
+                    .map(|point| (le(&point[2..]) & 4095, le(point) & 4095));
+                let home = points.clone().any(|p| p == (0x3a0, 32));
+                for (x, y) in points {
+                    if x >= 920 || (x == 0 && y == 0) || (home && x < 64) {
                         continue;
                     }
-                    if x > 779 || y > 553 {
-                        continue;
-                    }
+                    // InputManager.cpp:2117-2122,2164-2231. Convert portrait
+                    // calibration to the native axes before profile trimming.
+                    let native_x = (920 - u32::from(x)) * 767 / 920;
+                    let native_y = 551 - u32::from(y.min(680)) * 551 / 680;
                     report.multi |= report.point.is_some();
-                    report.point.get_or_insert([x, y]);
+                    report
+                        .point
+                        .get_or_insert([native_x as u16, native_y as u16]);
+                }
+                report.home = home && report.point.is_none();
+                if raw[0] != 0 && !home && report.point.is_none() {
+                    return None;
                 }
             }
             // InputManager.cpp:2490-2545.
@@ -104,18 +116,34 @@ impl Controller {
                     return None;
                 }
                 let mut ids = 0u32;
+                let mut points = [[0u16; 2]; 4];
                 for c in buf[7..].as_chunks::<10>().0.iter().take(count) {
                     if (c[1] >> 5) & 3 == 3 {
                         continue;
                     }
                     let bit = 1 << (c[1] & 31);
                     let p = [le(&c[2..]), le(&c[4..])];
-                    if ids & bit != 0 || p[0] > 479 || p[1] > 799 {
+                    if ids & bit != 0 || p[0] > 480 || p[1] > 800 {
                         return None;
                     }
+                    points[ids.count_ones() as usize] = [480 - p[0], 800 - p[1]];
                     ids |= bit;
-                    report.multi |= report.point.is_some();
-                    report.point.get_or_insert(p);
+                }
+                let live = ids.count_ones();
+                report.multi = live > 1;
+                report.point = (live > 0).then_some(points[0]);
+                // InputManager.cpp:2546-2555. A distant edge echo on the
+                // same row is a single contact at the inner point.
+                if live == 2 {
+                    let [a, b, ..] = points;
+                    let edge = |x| !(32..=448).contains(&x);
+                    if a[1].abs_diff(b[1]) < 30
+                        && a[0].abs_diff(b[0]) > 150
+                        && edge(a[0]) != edge(b[0])
+                    {
+                        report.point = Some(if edge(a[0]) { b } else { a });
+                        report.multi = false;
+                    }
                 }
             }
         }
@@ -147,8 +175,9 @@ async fn tma_read(b: &mut Bus<'_, impl I2c>, a: u8, buf: &mut [u8; 128]) -> Opti
 async fn wait_irq(
     pin: &mut impl embedded_hal::digital::InputPin,
     d: &mut impl DelayNs,
+    timeout: u32,
 ) -> Option<()> {
-    for _ in 0..500 {
+    for _ in 0..timeout {
         if pin.is_low().ok()? {
             return Some(());
         }
@@ -161,9 +190,15 @@ pub async fn tma_start(
     d: &mut impl DelayNs,
     pin: &mut impl embedded_hal::digital::InputPin,
     a: u8,
-) -> Option<()> {
+    now: impl Fn() -> u32,
+) -> Option<u8> {
+    // InputManager.cpp:2356-2374. Drain reset reports before requesting
+    // the mode, and retry if the descriptor read has no answer.
     let mut buf = [0; 128];
-    if pin.is_low().ok()? {
+    for _ in 0..4 {
+        if pin.is_high().ok()? {
+            break;
+        }
         d.delay_ms(100).await;
         tma_read(b, a, &mut buf).await;
     }
@@ -173,7 +208,9 @@ pub async fn tma_start(
             d.delay_ms(120).await;
             continue;
         }
-        if wait_irq(pin, d).await.is_some() && tma_read(b, a, &mut buf).await? >= 3 {
+        if wait_irq(pin, d, 500).await.is_some()
+            && tma_read(b, a, &mut buf).await.is_some_and(|n| n >= 3)
+        {
             mode = buf[2];
             if mode != 0 {
                 break;
@@ -195,22 +232,48 @@ pub async fn tma_start(
             }
         }
         cmd[10..12].copy_from_slice(&crc.to_le_bytes());
-        b.write(a, &cmd).await?;
-        wait_irq(pin, d).await?;
-        tma_read(b, a, &mut buf).await?;
+        b.write(a, &cmd).await;
+        if wait_irq(pin, d, 500).await.is_some() {
+            tma_read(b, a, &mut buf).await;
+        }
     } else if mode != 0xf7 {
         return None;
     }
-    b.write(a, &[5, 0, 0, 8]).await?;
-    wait_irq(pin, d).await?;
-    if tma_read(b, a, &mut buf).await? < 5 || buf[2] != 0xf0 || buf[3] & 3 != 0 || buf[4] & 15 != 8
-    {
-        return None;
+    // InputManager.cpp:2390-2439. A contact may precede the wake
+    // response. A missed acknowledgement does not disable single touch.
+    if b.write(a, &[5, 0, 0, 8]).await.is_some() {
+        let start = now();
+        while wait_irq(pin, d, 500u32.saturating_sub(now().wrapping_sub(start)))
+            .await
+            .is_some()
+        {
+            if tma_read(b, a, &mut buf).await.is_some_and(|n| n >= 5)
+                && buf[2] == 0xf0
+                && buf[3] & 3 == 0
+                && buf[4] & 15 == 8
+            {
+                break;
+            }
+            d.delay_ms(1).await;
+        }
     }
-    b.write(a, &[4, 0, 5, 0, 0x2f, 0, 2]).await?;
-    wait_irq(pin, d).await?;
-    tma_read(b, a, &mut buf).await?;
-    Some(())
+    if b.write(a, &[4, 0, 5, 0, 0x2f, 0, 2]).await.is_some() {
+        let start = now();
+        for _ in 0..8 {
+            let remaining = 500u32.saturating_sub(now().wrapping_sub(start));
+            if wait_irq(pin, d, remaining).await.is_none() {
+                break;
+            }
+            if tma_read(b, a, &mut buf).await.is_some_and(|n| n >= 51)
+                && buf[2] == 0x1f
+                && buf[4] & 127 == 2
+                && (1..=31).contains(&buf[50])
+            {
+                return Some(buf[50]);
+            }
+        }
+    }
+    Some(1)
 }
 
 async fn clear(b: &mut Bus<'_, impl I2c>, d: &mut impl DelayNs, a: u8) -> Option<()> {
@@ -271,12 +334,14 @@ pub async fn gsl_start(
     }
     b.write(a, &[224, 0]).await?;
     d.delay_ms(10).await;
-    for _ in 0..2 {
+    for attempt in 0..2 {
         clear(b, d, a).await?;
         b.write(a, &[224, 0]).await?;
         d.delay_ms(10).await;
-        d.delay_ms(30).await;
-        if b.read::<4>(a, 176).await? == [90; 4] {
+        if attempt == 0 {
+            d.delay_ms(30).await;
+        }
+        if b.read::<4>(a, 176).await == Some([90; 4]) {
             return Some(());
         }
     }
@@ -336,6 +401,9 @@ pub struct Gesture {
     home_long: bool,
     blocked: bool,
     drag: bool,
+    moved: bool,
+    last_ms: u32,
+    keys: u8,
     long: bool,
     events: Events,
 }
@@ -349,16 +417,99 @@ impl Gesture {
         self.events.flags &= HELD | CANDIDATE;
         e
     }
+    // InputManager.cpp:1522-1529,1766-1797,1864-1877,2446-2489.
+    // Poll an active CST contact through IRQ-high, but leave a resting
+    // TMA finger down until lift or the controller's three-second timeout.
+    pub async fn scan(
+        &mut self,
+        source: (Controller, u8),
+        b: &mut Bus<'_, impl I2c>,
+        delay: &mut impl DelayNs,
+        mut irq: Option<&mut impl embedded_hal::digital::InputPin>,
+        g: &Geometry,
+        now: u32,
+    ) -> u8 {
+        let (kind, addr) = source;
+        let active = self.start.is_some() || self.home.is_some() || self.keys != 0;
+        let mut ready = || {
+            irq.as_deref_mut()
+                .is_none_or(|p| p.is_low().unwrap_or(false))
+        };
+        let age = now.wrapping_sub(self.last_ms);
+        if kind == Controller::Tma525 {
+            if ready() {
+                let mut confirm = None;
+                for n in 0..16 {
+                    if n > 0 && !ready() {
+                        if let Some(left @ 1..=2) = confirm {
+                            confirm = Some(left - 1);
+                            delay.delay_ms(1).await;
+                            continue;
+                        }
+                        break;
+                    }
+                    if let Some(r) = kind.poll(b, addr).await {
+                        if r.point.is_some() {
+                            confirm = None;
+                            self.sample(g, r, now);
+                        } else {
+                            confirm.get_or_insert(2);
+                        }
+                    }
+                }
+                if confirm.is_some() {
+                    self.sample(g, Report::default(), now);
+                }
+            } else if active && age >= 3000 {
+                self.sample(g, Report::default(), now);
+            }
+        } else if active || !matches!(kind, Controller::Cst816 | Controller::Ft5x06) || ready() {
+            if let Some(r) = kind.poll(b, addr).await {
+                if kind == Controller::Gslx680 {
+                    if r.home && self.start.is_some() {
+                        return self.keys;
+                    }
+                    if r.point.is_some() {
+                        self.home = None;
+                    }
+                }
+                if kind == Controller::Cst816 && (r.keys != 0 || r.home) && self.start.is_some() {
+                    self.suppress();
+                }
+                self.sample(g, r, now);
+            } else if active
+                && ((kind == Controller::Cst816 && age >= 100)
+                    || (kind == Controller::Ft5x06 && age > 100))
+            {
+                self.sample(g, Report::default(), now);
+            }
+        }
+        self.tick(now);
+        self.keys
+    }
+
+    fn tick(&mut self, now: u32) {
+        if let Some((_, t)) = self.start {
+            self.events.held = now.wrapping_sub(t);
+            if !self.blocked && !self.drag && !self.long && self.events.held >= 500 {
+                self.long = true;
+                self.events.flags |= LONG;
+            }
+        }
+        if self.home.is_some_and(|t| now.wrapping_sub(t) >= 700) && !self.home_long {
+            self.home_long = true;
+            self.events.flags |= HOME_LONG;
+        }
+    }
+
     pub fn sample(&mut self, g: &Geometry, r: Report, now: u32) {
+        self.last_ms = now;
+        self.keys = r.keys;
         match (self.home, r.home) {
             (None, true) => {
                 self.home = Some(now);
                 self.home_long = false;
                 self.events.flags |= HOME;
-            }
-            (Some(t), true) if !self.home_long && now.wrapping_sub(t) >= 700 => {
-                self.home_long = true;
-                self.events.flags |= HOME_LONG;
             }
             (Some(_), false) => {
                 self.home = None;
@@ -375,6 +526,7 @@ impl Gesture {
                 self.blocked = false;
                 self.long = false;
                 self.drag = false;
+                self.moved = false;
                 self.events.start = g.normalize(p);
                 self.events.flags |= DOWN;
                 (p, now)
@@ -383,30 +535,32 @@ impl Gesture {
             self.events.end = g.normalize(p);
             self.events.held = now.wrapping_sub(t);
             self.blocked |= r.multi;
-            self.drag |= start[0].abs_diff(p[0]).max(start[1].abs_diff(p[1])) > 28;
+            if r.multi {
+                self.events.flags &= !(DOWN | LONG);
+            }
+            let distance = start[0].abs_diff(p[0]).max(start[1].abs_diff(p[1]));
+            self.drag |= distance > 28;
+            self.moved |= distance >= 60;
             if !self.blocked {
                 self.events.flags |= HELD;
                 if !self.drag {
                     self.events.flags |= CANDIDATE;
-                    if !self.long && self.events.held >= 500 {
-                        self.long = true;
-                        self.events.flags |= LONG;
-                    }
                 }
             }
         } else if let Some((start, t)) = self.start.take() {
             self.events.held = now.wrapping_sub(t);
             self.events.flags |= RELEASE;
-            if !self.blocked && !self.long {
+            if !self.blocked {
                 let delta = start[0]
                     .abs_diff(self.last[0])
                     .max(start[1].abs_diff(self.last[1]));
-                if delta < 60 {
+                if !self.moved {
                     self.events.flags |= TAP;
-                } else if self.events.held <= 700 {
+                } else if delta >= 60 && self.events.held <= 700 {
                     self.events.flags |= SWIPE;
                 }
             }
         }
+        self.tick(now);
     }
 }

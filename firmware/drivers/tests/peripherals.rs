@@ -356,8 +356,13 @@ fn five_digitizers_read_acknowledge_and_fail_closed() {
             let (mut wire, _) = model(script.into_iter().chain([Error]));
             let b = &mut Bus(&mut wire);
             let got = kind.poll(b, a).await.unwrap();
-            assert_eq!(got.point, Some([123, 45]));
-            assert_eq!(got.home, kind == Gslx680);
+            let native = match kind {
+                Gslx680 => [664, 515],
+                Tma525 => [357, 755],
+                _ => [123, 45],
+            };
+            assert_eq!(got.point, Some(native));
+            assert!(!got.home);
             assert!(kind.poll(b, a).await.is_none());
             wire.done();
         }
@@ -559,4 +564,256 @@ fn usb_charging_hold_ends_on_disconnect_or_read_failure() {
     }
     assert_eq!(supply::charge_state(Some(0x10)), 0);
     assert_eq!(supply::charge_state(None), 0);
+}
+
+struct Irq(VecDeque<bool>);
+impl embedded_hal::digital::ErrorType for Irq {
+    type Error = core::convert::Infallible;
+}
+impl embedded_hal::digital::InputPin for Irq {
+    fn is_high(&mut self) -> Result<bool, Self::Error> {
+        Ok(!self.is_low()?)
+    }
+    fn is_low(&mut self) -> Result<bool, Self::Error> {
+        Ok(self.0.pop_front().expect("unexpected interrupt check"))
+    }
+}
+
+#[test]
+fn picco_bootloader_then_wake_drains_unrelated_reports() {
+    use crust_drivers::peripherals::touch::tma_start;
+    block_on(async {
+        // InputManager.cpp:2298-2313,2356-2439. Two queued reports at
+        // reset, an empty length and a contact before the wake reply.
+        let mut info = vec![0; 51];
+        info[0] = 51;
+        info[2] = 31;
+        info[4] = 2;
+        info[50] = 4;
+        let (mut bus, mut delay) = model([
+            Wait(100_000),
+            Receive(36, vec![0, 0]),
+            Wait(100_000),
+            Receive(36, vec![2, 0]),
+            Receive(36, vec![2, 0]),
+            w(36, &[1, 0]),
+            Receive(36, vec![3, 0]),
+            Receive(36, vec![3, 0, 255]),
+            // CCITT-FALSE of 01 3B 00 00 is C720.
+            w(36, &[4, 0, 11, 0, 64, 0, 1, 59, 0, 0, 32, 199, 23]),
+            Receive(36, vec![0, 0]),
+            w(36, &[5, 0, 0, 8]),
+            Receive(36, vec![7, 0]),
+            Receive(36, vec![7, 0, 1, 0, 0, 0, 0]),
+            Wait(1_000),
+            Receive(36, vec![5, 0]),
+            Receive(36, vec![5, 0, 240, 0, 8]),
+            w(36, &[4, 0, 5, 0, 47, 0, 2]),
+            Receive(36, vec![51, 0]),
+            Receive(36, info),
+        ]);
+        let mut pin = Irq([true, true, false, true, true, true, true, true].into());
+        assert_eq!(
+            tma_start(&mut Bus(&mut bus), &mut delay, &mut pin, 36, || 0).await,
+            Some(4)
+        );
+        bus.done();
+        assert!(pin.0.is_empty());
+        let (mut bus, mut delay) = model([
+            Error,
+            Wait(120_000),
+            Error,
+            Wait(120_000),
+            Error,
+            Wait(120_000),
+        ]);
+        let mut pin = Irq([false].into());
+        assert!(
+            tma_start(&mut Bus(&mut bus), &mut delay, &mut pin, 36, || 0)
+                .await
+                .is_none()
+        );
+        bus.done();
+
+        let (mut bus, mut delay) = model([
+            w(36, &[1, 0]),
+            Receive(36, vec![3, 0]),
+            Receive(36, vec![3, 0, 247]),
+            Error,
+            Error,
+        ]);
+        let mut pin = Irq([false, true].into());
+        assert_eq!(
+            tma_start(&mut Bus(&mut bus), &mut delay, &mut pin, 36, || 0).await,
+            Some(1)
+        );
+        bus.done();
+    })
+}
+
+#[test]
+fn a4_page_burst_and_status_retry() {
+    use crust_drivers::peripherals::touch::{Controller, gsl_start};
+    block_on(async {
+        // InputManager.cpp:1966-1988,2046-2104. Two adjacent words
+        // make one write. The gap and new page each end a burst.
+        let a = 64;
+        let reset = || {
+            [
+                w(a, &[224, 136]),
+                Wait(20_000),
+                w(a, &[128, 3]),
+                Wait(5_000),
+                w(a, &[228, 4]),
+                Wait(5_000),
+                w(a, &[224, 0]),
+                Wait(20_000),
+            ]
+        };
+        let clear = || {
+            [
+                w(a, &[224, 136]),
+                Wait(20_000),
+                w(a, &[228, 4]),
+                Wait(10_000),
+                w(a, &[188, 0, 0, 0, 0]),
+                Wait(10_000),
+            ]
+        };
+        let mut ops = vec![
+            r(a, 240, &[0]),
+            Wait(2_000),
+            w(a, &[240, 18]),
+            Wait(2_000),
+            r(a, 240, &[18]),
+        ];
+        ops.extend(reset());
+        ops.extend(clear());
+        ops.extend(clear());
+        ops.extend(reset());
+        ops.extend(clear());
+        ops.extend([
+            w(a, &[240, 9]),
+            w(a, &[0, 1, 2, 3, 4, 5, 6, 7, 8]),
+            w(a, &[16, 10, 9, 8, 7]),
+            w(a, &[240, 10]),
+            w(a, &[224, 0]),
+            Wait(10_000),
+        ]);
+        ops.extend(clear());
+        ops.extend([w(a, &[224, 0]), Wait(10_000), Wait(30_000), Error]);
+        ops.extend(clear());
+        ops.extend([w(a, &[224, 0]), Wait(10_000), r(a, 176, &[90; 4])]);
+        let fw = [
+            240, 9, 0, 0, 0, 0, 1, 2, 3, 4, 4, 5, 6, 7, 8, 16, 10, 9, 8, 7, 240, 10, 0, 0, 0,
+        ];
+        let (mut wire, mut delay) = model(ops);
+        gsl_start(&mut Bus(&mut wire), &mut delay, a, &fw)
+            .await
+            .unwrap();
+        wire.done();
+        let (mut wire, mut delay) =
+            model([Error, Wait(2_000), w(a, &[240, 18]), Wait(2_000), Error]);
+        assert!(
+            gsl_start(&mut Bus(&mut wire), &mut delay, a, &fw)
+                .await
+                .is_none()
+        );
+        wire.done();
+
+        // InputManager.cpp:2164-2232. The second record decides whether
+        // a near-edge first point belongs to a real touch or to Home.
+        let mut key = [0; 24];
+        key[..12].copy_from_slice(&[2, 0, 0, 0, 15, 0, 51, 0, 32, 0, 160, 3]);
+        let mut edge = key;
+        edge[0] = 1;
+        let (mut wire, _) = model([r(a, 128, &key), r(a, 128, &edge)]);
+        let ctrl = Controller::Gslx680;
+        let first = ctrl.poll(&mut Bus(&mut wire), a).await.unwrap();
+        assert!(first.home && first.point.is_none());
+        assert_eq!(
+            ctrl.poll(&mut Bus(&mut wire), a).await.unwrap().point,
+            Some([724, 539])
+        );
+        wire.done();
+    })
+}
+
+#[test]
+fn quiet_contact_and_interrupted_picco_lift() {
+    use crust_drivers::peripherals::touch::*;
+    block_on(async {
+        // InputManager.cpp:2446-2489,2546-2555. Drop the edge echo and
+        // ignore the first lift if the finger returns on a confirm read.
+        let mut frame = vec![27, 0, 1, 0, 0, 2, 0];
+        frame.extend([
+            0, 1, 1, 0, 58, 0, 0, 0, 0, 0, 0, 2, 198, 0, 60, 0, 0, 0, 0, 0,
+        ]);
+        let mut ops = vec![
+            Receive(36, vec![27, 0]),
+            Receive(36, frame.clone()),
+            Receive(36, vec![7, 0]),
+            Receive(36, vec![7, 0, 1, 0, 0, 0, 0]),
+            Wait(1_000),
+            Receive(36, vec![27, 0]),
+            Receive(36, frame),
+        ];
+        ops.extend([
+            Receive(36, vec![7, 0]),
+            Receive(36, vec![7, 0, 1, 0, 0, 0, 0]),
+            Wait(1_000),
+            Wait(1_000),
+        ]);
+        let (mut bus, mut delay) = model(ops);
+        let mut pin = Irq([
+            true, true, false, true, false, false, true, false, false, false,
+        ]
+        .into());
+        let mut d = Gesture::default();
+        let g = Geometry {
+            min: [0, 0],
+            max: [799, 479],
+            swap: true,
+            flip: [false, true],
+        };
+        for (now, flags) in [
+            (0, DOWN | HELD | CANDIDATE),
+            (500, LONG | HELD | CANDIDATE),
+            (501, RELEASE | TAP),
+        ] {
+            d.scan(
+                (Controller::Tma525, 36),
+                &mut Bus(&mut bus),
+                &mut delay,
+                Some(&mut pin),
+                &g,
+                now,
+            )
+            .await;
+            let event = d.take();
+            assert_eq!(event.flags, flags);
+            assert_eq!(event.start, [740. / 799., 197. / 479.]);
+        }
+        bus.done();
+        assert!(pin.0.is_empty());
+        // InputManager.cpp:1766-1798. Keep polling the active cover key
+        // without IRQ. An unresponsive controller cannot latch Next.
+        let (mut bus, mut delay) = model([r(21, 2, &[1, 0, 240, 3, 132]), Error, Error]);
+        let mut pin = Irq([true].into());
+        for (now, keys) in [(600, 32), (699, 32), (700, 0)] {
+            assert_eq!(
+                d.scan(
+                    (Controller::Cst816, 21),
+                    &mut Bus(&mut bus),
+                    &mut delay,
+                    Some(&mut pin),
+                    &g,
+                    now
+                )
+                .await,
+                keys
+            );
+        }
+        bus.done();
+    })
 }

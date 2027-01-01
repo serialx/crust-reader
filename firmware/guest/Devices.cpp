@@ -122,7 +122,10 @@ bool HalGPIO::isTouchHeldAt(float& x, float& y) const { return contact.position(
 bool HalGPIO::wasSwipe(float& x, float& y, float& x2, float& y2) const {
   return contact.position(16, x, y) && contact.position(16, x2, y2, true);
 }
-bool HalGPIO::wasTouchActivity() const { return contact.flags & 1023; }
+bool HalGPIO::wasTouchActivity() const {
+  // InputManager.cpp:903-910. Holding still does not restart the idle timer.
+  return (contact.flags & (1 | 32)) || (!(contact.flags & 8) && (contact.flags & (64 | 128 | 256)));
+}
 bool HalGPIO::wasTouchReleased() const { return contact.flags & 32; }
 unsigned long HalGPIO::lastTouchHeldMs() const { return contact.held; }
 void HalGPIO::suppressTouchContact() { board_touch(&contact, true); }

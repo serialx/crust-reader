@@ -414,7 +414,10 @@ impl Devices {
                 Timer::after_millis(10).await;
                 rst.set_high();
                 Timer::after_millis(50).await;
-                touch::tma_start(b, &mut Delay, self.irq.as_mut()?, addr).await?;
+                touch::tma_start(b, &mut Delay, self.irq.as_mut()?, addr, || {
+                    super::super::super::millis()
+                })
+                .await?;
             }
         }
         Some(kind)
@@ -423,26 +426,27 @@ impl Devices {
         let Some(kind) = self.kind else {
             return;
         };
-        if matches!(kind, Controller::Cst816 | Controller::Tma525)
-            && self.irq.as_ref().is_some_and(|pin| pin.is_high())
-        {
-            return;
-        }
         #[cfg(feature = "sticky")]
         let b = &mut Registers(&mut self.digitizer);
         #[cfg(not(feature = "sticky"))]
         let b = &mut Registers(&mut self.bus);
-        let Some(r) = kind.poll(b, self.touch_address).await else {
-            return;
-        };
         let g = Geometry {
             min: [fact!("touch.rawMinX"), fact!("touch.rawMinY")],
             max: [fact!("touch.rawMaxX"), fact!("touch.rawMaxY")],
             swap: fact!("touch.swapXY") != 0,
             flip: [fact!("touch.flipX") != 0, fact!("touch.flipY") != 0],
         };
-        self.virtual_keys = r.keys;
-        self.gesture.sample(&g, r, super::super::super::millis());
+        self.virtual_keys = self
+            .gesture
+            .scan(
+                (kind, self.touch_address),
+                b,
+                &mut Delay,
+                self.irq.as_mut(),
+                &g,
+                super::super::super::millis(),
+            )
+            .await;
     }
     pub fn read_touch(&mut self, r: &Request) -> u64 {
         if r.slot == 1 {

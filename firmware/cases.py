@@ -3,6 +3,7 @@
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import redirect_stdout
+from functools import partial
 import hashlib
 import json
 import os
@@ -58,11 +59,26 @@ def compare(base, case):
                 records=[len(old), len(new)], refreshes=[a, b], wire_match=old == new)
 
 
+def board_steps(steps):
+    # This final wake/sleep action only releases Arduino's held-Power
+    # breakpoint after taking the SD error picture. Stop at the same mark.
+    if 'shot:sd-error' in steps and steps[-2:] == ['hmp:cont', 'wait-log:Entering deep sleep']:
+        return steps[:-2]
+    return steps
+
+
 def worker(out, name):
     # Scope the process hook and the harness's theme selection to this child.
     sys.path.insert(0, str(SCREENS))
     import core_set
     import receipts
+    import capture
+    import contracts
+    import fault
+
+    ordinary = capture.steps_for
+    capture.steps_for = contracts.steps_for = lambda *args: board_steps(ordinary(*args))
+    fault.run_with_breakpoint = partial(fault.run_with_breakpoint, esp_hal=True)
 
     base = reference(name)
     case = out / name

@@ -96,6 +96,8 @@ Use the profile printed on the [owner checklist](preview-boards.md).
 Each command writes only the application, ELF and map in
 `firmware/target/<profile>/`. An installed reader keeps its bootloader,
 partitions and NVS. Picco keeps the recovery image in its factory slot.
+The [flash store](../flash/src/settings.rs) uses all twelve NVS sectors
+on Picco through the `picco-nvs` feature. The others keep five sectors.
 A profile is part of the update identity. Two S3 boards can have the
 same chip ID and different electrical connections.
 
@@ -113,7 +115,9 @@ python3.13 firmware/build.py onepage
 
 [The build](../firmware/build.py) selects one chip feature. The eight
 ESP32-S3 profiles use `esp-1.100`, `xtensa-esp32s3-none-elf` and Xtensa
-GCC 14.2 for the guest. OnePage uses Rust 1.101.0 and
+GCC 14.2 for the guest. They use one Rust code generation unit and an
+LLVM inlining threshold of 20 to fit the complete image in the release
+budget. OnePage uses Rust 1.101.0 and
 `riscv32imac-unknown-none-elf` for the ESP32-C61. The S3 linker keeps
 Xtensa literal pools near their instructions and retains GCC constructors.
 The C61 maps flash code and read-only data in one address range. Its
@@ -136,11 +140,14 @@ gets the physical sectors after the filesystem closes the volume.
 [The allocator](../firmware/board/src/device/heap.rs) adds the detected
 external RAM to the heap, nominally 8 MiB octal on S3 and 2 MiB quad on
 C61. After startup the HAL makes 64 KiB of bootloader RAM available to
-the internal heap on both chips. Explicit internal and DMA allocations
+the internal heap on both chips. The build reserves three allocator
+regions for the main heap, reclaimed RAM and PSRAM. A compile-time check in
+`heap.rs` rejects a build with fewer regions. Explicit internal and DMA allocations
 stay in internal RAM. General allocations over 16 KiB and requests that
 would leave under 64 KiB of internal heap prefer external RAM.
-The frame survives a split
-refresh. The [display guest](../firmware/guest/Buffered.inc) selects
+
+The frame survives a split refresh.
+The [display guest](../firmware/guest/Buffered.inc) selects
 the existing Rust controller and its product waveform data. Calibrated
 panels read and save voltage history through [FLASH](../flash/src/settings.rs).
 
@@ -165,10 +172,12 @@ python3.13 firmware/check_panels.py "$HOST"
 PYTHONPATH="$HOME/pio-slots/crust-offline-kit/pylib" python3.13 firmware/check_images.py --published "$PUBLISHED" --out "$RESULTS"
 (cd flash && FLASH_PREVIEW_DIR="$PWD/../firmware/target" CARGO_HOME="$HOME/pio-slots/slot-embassy/cargo" rustup run 1.101.0 cargo test --release --locked --offline preview_images -- --ignored)
 (cd firmware && CARGO_HOME="$HOME/pio-slots/slot-embassy/cargo" rustup run 1.101.0 cargo test --locked --offline -p crust-drivers --features sdmmc,drive,card-check)
+(cd flash && CARGO_HOME="$HOME/pio-slots/slot-embassy/cargo" rustup run 1.101.0 cargo test --locked --offline --features picco-nvs)
 ```
 
 [The pin check](../firmware/check_boards.py) compiles the pinned SDK
-aggregates with the profile flags. [The panel check](../firmware/check_panels.py)
+aggregates with the profile flags. It also changes every field separately
+to check that each difference is detected. [The panel check](../firmware/check_panels.py)
 compares command and data transactions, payloads and wait requests at
 begin, full refresh, fast refresh and sleep for each selected controller.
 Probe bytes have [a separate test](../firmware/drivers/tests/panel_id.rs).

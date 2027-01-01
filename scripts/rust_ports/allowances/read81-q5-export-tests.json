@@ -1,0 +1,6 @@
+{
+  "unit": "READ81-Q5",
+  "counter": "export_tests",
+  "amount": 2,
+  "reason": "Only the scripted host book uses xp_sync_book_open and xp_sync_book_close after manual sync began borrowing the reader book directly."
+}

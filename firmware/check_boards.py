@@ -49,9 +49,12 @@ def reference():
         for name, board in BOARDS.items():
             section = ini.split(f"[env:{name}]\n")[1].split("\n[")[0]
             flags = board.guest_flags()
-            assert f"board_build.mcu = {board.chip}" in section, name
-            assert re.findall(r"-DFREEINK_DEVICE_\w+=1", section) == [flags[1]], name
-            assert ("-DFREEINK_CAP_USB_MSC=1" in section) == ("-DFREEINK_CAP_USB_MSC=1" in flags), name
+            if re.findall(r"^board_build\.mcu\s*=\s*(\w+)", section, re.M) != [board.chip]:
+                raise ValueError(f"{name}: chip differs")
+            if re.findall(r"-DFREEINK_DEVICE_\w+=1", section) != [flags[1]]:
+                raise ValueError(f"{name}: device flag differs")
+            if ("-DFREEINK_CAP_USB_MSC=1" in section) != ("-DFREEINK_CAP_USB_MSC=1" in flags):
+                raise ValueError(f"{name}: USB drive capability differs")
             subprocess.run(["clang++", "-std=c++20", "-Wno-pragma-once-outside-header",
                             "-I", HEADERS, *flags, "-x", "c++", "-", "-o", binary],
                            input=source, text=True, check=True)
@@ -81,10 +84,10 @@ if __name__ == "__main__":
         compare(expected, actual)
         for name, board in actual.items():
             print(name, len(board), "fields match")
-            bad = dict(actual)
-            bad[name] = board | {"display.rst": -2}
-            try:
-                compare(expected, bad)
-            except ValueError:
-                continue
-            raise AssertionError(f"accepted a changed reset pin on {name}")
+            for field, value in board.items():
+                changed = actual | {name: board | {field: value + 1}}
+                try:
+                    compare(expected, changed)
+                except ValueError:
+                    continue
+                raise AssertionError(f"accepted a change to {name}.{field}")

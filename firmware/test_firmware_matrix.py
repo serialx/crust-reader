@@ -125,6 +125,10 @@ class MatrixTests(unittest.TestCase):
                 ("sync/x3-o0-d0-sleep", "on", ""),
                 ("sync/x3-o0-d0-binary", "on", ""),
                 ("sync/x3-o0-d0-device-ahead", "on", ""),
+                ("sync/x3-o0-d0-pull", "on", ""),
+                ("sync/x3-o0-d0-push", "on", ""),
+                ("sync/x3-o0-d0-notes", "on", ""),
+                ("sync/x3-o0-d0-first", "on", ""),
                 ("service/x3-o0-d0-catalog", "off", ""),
             ):
                 path.write_text("ready\npress:confirm\npress:confirm\nshot:open\n")
@@ -134,19 +138,23 @@ class MatrixTests(unittest.TestCase):
                 self.assertEqual(path.read_text(), "wait-log:Home bands=\n" + wait +
                                  "press:confirm\npress:confirm\nshot:open\n")
 
-    def test_automatic_sync_waits_for_the_reopened_reader(self):
+    def test_sync_waits_after_the_last_choice_that_reopens_the_reader(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             path = root / "steps"
-            for action in ("server-ahead", "device-ahead", "first"):
-                path.write_text("wait-log:Get progress response\nwait-quiet:2\nshot:end\nmark:end\n")
+            for action in ("server-ahead", "device-ahead", "first", "pull", "push", "notes"):
+                steps = matrix_replay.sync_lane.steps(action)
+                path.write_text("\n".join(steps) + "\n")
                 cmd = ["cli", "run", ".", "--script", path, "--sleep", "off", "--qemu-arg=-plugin"]
                 matrix_replay.adapt(cmd, {}, root, "Home", "sync/x3-o0-d0-" + action)
-                waits = [] if action == "first" else [
-                    "wait-log:Entering activity: EpubReader", "wait-log:Going to low-power mode",
+                self.assertEqual(cmd[cmd.index("--sleep") + 1], "off")
+                waits = [] if action == "notes" else [
+                    "wait-log:Entering activity: EpubReader",
+                    "wait-log:Rendered page in",
+                    "wait-log:Going to low-power mode",
                 ]
                 self.assertEqual(path.read_text().splitlines(), [
-                    "wait-log:Get progress response", *waits, "wait-quiet:2", "shot:end", "mark:end",
+                    "wait-log:Home bands=", *steps[1:-3], *waits, "wait-quiet:2", "shot:end", "mark:end",
                 ])
 
     def test_checked_sleep_seconds_use_the_sync_lane_bounds(self):

@@ -123,11 +123,11 @@ request for the clock cases. It injects the recorded popup after freezing
 the sleep background for the two `sl3-exit` cases. Use the regular oracle
 for all other cases. Both images run the application code of the same commit.
 
-OPDS cancellation, the service reader and the sleep, binary-ID and
-device-ahead sync checks enable the emulator's idle pacing. Otherwise
-the guest can exhaust a 15-second request timeout while a local server
-answers. Automatic sync waits for the reopened reader to finish restoring
-the page before taking the final picture. The service reader waits ten
+OPDS cancellation, the service reader and all sync cases that start
+Wi-Fi enable the emulator's idle pacing. Otherwise the guest can exhaust
+a 15-second request timeout while a local server answers. When sync
+reopens a book, the runner waits for the reader to open, draw a page and
+return to idle before the final picture. The service reader waits ten
 seconds at Home so that the first cached clock sample expires before opening the book.
 The [sync lane](../test/ui_screens/sync_lane.py) checks the session times
 on the card against the upload and accepts 15 or 16 seconds for that walk.

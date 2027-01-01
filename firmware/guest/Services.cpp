@@ -63,10 +63,12 @@ bool HalClock::syncFromNTP() {
   return xp_hal_clock_sync(&state, &s);
 }
 const std::string& OtaUpdater::getLatestVersion() const { return latestVersion; }
-bool prepareSilentRestartToHome() { return false; }
+bool prepareNetworkRestart(bool join);
+bool prepareSilentRestartToHome() { return prepareNetworkRestart(false); }
+extern "C" bool xp_prepare_join_network() { return prepareNetworkRestart(true); }
 bool prepareSilentRestartToSettings() { return false; }
 bool prepareSilentRestartToReader() { return false; }
-void finishSilentRestart() { board_restart(); }
+void finishSilentRestart() { board_delay(50); board_restart(); }
 
 extern "C" uint32_t board_font(uint32_t, uint32_t, const void*, uint32_t);
 namespace FlashBlobCache::backend {

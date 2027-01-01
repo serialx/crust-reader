@@ -2,8 +2,20 @@
 // C++ resources must be live before binding the application's one platform table.
 namespace {
 bool retainScreen, recovery;
+uint8_t networkBoot;
+constexpr uint8_t Join = 2, SuppressPower = 4, LightOn = 8;
 }
+extern "C" uint8_t board_network_boot();
+extern "C" void board_network_arm(bool, bool, bool);
+
+bool prepareNetworkRestart(bool join) {
+  if (sleepInProgress) return false;
+  board_network_arm(join, mappedInputManager.suppressPowerAfterRestart(), Frontlight.isOn());
+  return true;
+}
+
 extern "C" void guest_bind(bool mounted) {
+  networkBoot = board_network_boot();
   gpio.begin();
   powerManager.begin();
   halClock.begin();
@@ -26,14 +38,14 @@ extern "C" void guest_bind(bool mounted) {
     if (halClock.utcNow(rtc)) trustedtime::adopt(rtc);
     trustedtime::init();
     bleturner::begin(pageturner::host, SETTINGS.ble);
-    retainScreen = board_retain(SETTINGS.shortPwrBtn == CrossPointSettings::SHORT_PWRBTN::SLEEP,
+    retainScreen = !networkBoot && board_retain(SETTINGS.shortPwrBtn == CrossPointSettings::SHORT_PWRBTN::SLEEP,
                                 APP_STATE.showBootScreen);
-    Frontlight.begin(SETTINGS.frontlightBrightness, SETTINGS.frontlightWarmth, false);
+    Frontlight.begin(SETTINGS.frontlightBrightness, SETTINGS.frontlightWarmth, (networkBoot & LightOn) != 0);
     if (!Frontlight.present() && SETTINGS.doublePwrBtn == CrossPointSettings::PWR_FRONTLIGHT) {
       SETTINGS.doublePwrBtn = CrossPointSettings::IGNORE;
     }
   }
-  setupDisplayAndFonts(retainScreen);
+  setupDisplayAndFonts(retainScreen || networkBoot);
 }
 
 extern "C" void guest_launch(bool mounted, bool crash) {
@@ -46,13 +58,17 @@ extern "C" void guest_launch(bool mounted, bool crash) {
     APP_STATE.showBootScreen = true;
     APP_STATE.saveToFile();
     cleanHome = !Storage.exists(SLEEP_FRAME_FILE) || !loadSleepFrameBuffer();
-  } else {
+  } else if (!networkBoot) {
     activityManager.goToBoot();
   }
   if (recovery) {
     xp_app_sd_recovery();
   } else if (crash) {
     activityManager.goToCrashReport();
+  } else if (networkBoot & Join) {
+    activityManager.goToJoinNetwork();
+  } else if (networkBoot) {
+    activityManager.goHome();
   } else if (APP_STATE.openEpubPath.empty() || !APP_STATE.lastSleepFromReader ||
              mappedInputManager.isPressed(MappedInputManager::Button::Back) || APP_STATE.readerActivityLoadCount) {
     activityManager.goHome(HomeMenuItem::NONE, cleanHome);
@@ -63,10 +79,18 @@ extern "C" void guest_launch(bool mounted, bool crash) {
     APP_STATE.saveToFile();
     activityManager.goToReader(std::move(path), retainScreen && !cleanHome && gpio.deviceIsX3());
   }
+  if (networkBoot) {
+    // Consume a held key after the first real paint, as in src/main.cpp.
+    activityManager.requestUpdateAndWait();
+    gpio.update();
+    board_delay(10);
+    gpio.update();
+  }
+  const bool suppress = !networkBoot || (networkBoot & SuppressPower);
   const bool held = mappedInputManager.isPowerHeld();
-  mappedInputManager.setPowerSuppressed(held);
+  mappedInputManager.setPowerSuppressed(held && suppress);
   XpAppEvent input{.kind = XP_APP_BOOT_INPUT_STATE};
-  input.value.boot_input = {board_millis() + 2000, 1, static_cast<uint8_t>(held)};
+  input.value.boot_input = {board_millis() + (networkBoot ? 0u : 2000u), static_cast<uint8_t>(suppress), static_cast<uint8_t>(held)};
   xp_app_event(&input);
 #ifdef CROSSPOINT_UI_ORACLE
   uiOracleEnter(renderer, mappedInputManager);

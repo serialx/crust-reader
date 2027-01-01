@@ -329,14 +329,22 @@ impl<D: BlockWrite> Card<D> {
     }
     /// Finish every writer, even if an earlier flush failed. No new file
     /// operation can enter once the hardware task takes the card for sleep.
-    pub async fn shutdown(mut self) -> Result<(), D::Error> {
+    pub async fn shutdown(self) -> Result<(), D::Error> {
+        self.unmount().await.map(drop)
+    }
+
+    /// Raw access is possible only after the last file and the volume
+    /// have synced. Consuming self also invalidates every open cursor.
+    pub async fn unmount(mut self) -> Result<D, D::Error> {
         let mut result = Ok(());
         for id in 1..=self.slots.len() {
             if self.slots[id - 1].is_some() {
                 result = result.and(self.close(id).await);
             }
         }
-        result.and(self.volume.sync().await)
+        result.and(self.volume.sync().await)?;
+        drop(self.volume);
+        self.media.release().ok_or(Error::InvalidOperation)
     }
     pub async fn remove(&mut self, path: &str, dir: bool) -> Result<(), D::Error> {
         if dir {

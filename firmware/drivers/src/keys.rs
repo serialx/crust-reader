@@ -48,7 +48,10 @@ impl Keys {
     }
 
     pub fn sample(&mut self, raw: Sample, now: u32) -> Frame {
-        let buttons = raw.buttons();
+        self.buttons(raw.buttons(), now)
+    }
+
+    pub fn buttons(&mut self, buttons: u8, now: u32) -> Frame {
         if buttons != self.candidate {
             self.changed = now;
             self.candidate = buttons;
@@ -236,4 +239,32 @@ mod tests {
         assert_eq!((released.released, released.power_ms), (64, 13));
         assert_eq!(keys.sample(idle, 20).released, 0);
     }
+}
+
+/// Calibrated mV on GPIO4, SDK InputManager.cpp:62-71, 219-236.
+/// No key lies in a gap between windows, including a missing ADC reading.
+pub fn onepage(mv: Option<u16>) -> u8 {
+    match mv {
+        Some(2400..=2800) => 1,
+        Some(1780..=2140) => 4,
+        Some(1140..=1500) => 8,
+        Some(0..=250) => 2,
+        _ => 0,
+    }
+}
+
+#[test]
+fn onepage_ladder_rejects_gaps_and_failed_reads() {
+    for (lo, hi, button) in [
+        (0u16, 250, 2),
+        (1140, 1500, 8),
+        (1780, 2140, 4),
+        (2400, 2800, 1),
+    ] {
+        assert_eq!(onepage(Some(lo)), button);
+        assert_eq!(onepage(Some(hi)), button);
+        assert_eq!(onepage(lo.checked_sub(1)), 0);
+        assert_eq!(onepage(Some(hi + 1)), 0);
+    }
+    assert_eq!(onepage(None), 0);
 }

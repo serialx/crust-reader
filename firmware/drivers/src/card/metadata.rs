@@ -12,6 +12,10 @@ impl<D> Media<D> {
     pub(super) fn new(d: D) -> Self {
         Self(Rc::new(Mutex::new(d)))
     }
+    pub(super) fn release(self) -> Option<D> {
+        Rc::try_unwrap(self.0).ok().map(Mutex::into_inner)
+    }
+
     pub(super) fn reader(&self) -> Self {
         Self(Rc::clone(&self.0))
     }

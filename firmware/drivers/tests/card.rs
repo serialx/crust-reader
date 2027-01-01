@@ -6,7 +6,7 @@ use embassy_futures::block_on;
 
 // A small superfloppy with two FATs, an empty root, one sector per cluster
 // and no optional FSInfo sector. Data sectors start at sector 48.
-fn blank() -> RamCard {
+fn fixture() -> RamCard {
     let mut disk = vec![0; 512 * 512];
     disk[..3].copy_from_slice(&[0xeb, 0x58, 0x90]);
     disk[11..17].copy_from_slice(&[0, 2, 1, 32, 0, 2]);
@@ -101,5 +101,58 @@ fn cache_identity_preserves_dos_time_and_first_cluster() {
         assert_eq!(card.metadata(file).await.unwrap(), (3, 0x58212810));
         card.close(file).await.unwrap();
         assert_eq!(card.metadata(file).await, Err(Error::InvalidOperation));
+    });
+}
+
+#[cfg(not(feature = "sdmmc"))]
+fn blank() -> RamCard {
+    fixture()
+}
+
+#[cfg(feature = "sdmmc")]
+fn blank() -> crust_drivers::native_sd::Slot<Model> {
+    crust_drivers::native_sd::Slot(Model(fixture()))
+}
+
+#[cfg(feature = "sdmmc")]
+struct Model(RamCard);
+
+#[cfg(feature = "sdmmc")]
+impl block_device_driver::BlockDevice<512> for Model {
+    type Error = ();
+    type Align = aligned::A4;
+    async fn size(&mut self) -> Result<u64, Self::Error> {
+        Ok(self.0.image().len() as u64)
+    }
+    async fn read(&mut self, lba: u32, data: &mut [aligned::Aligned<Self::Align, [u8;512]>]) -> Result<(), Self::Error> {
+        if lba >= 512 { return Err(()) }
+        assert_eq!(data.len(), 1);
+        assert_eq!(data.as_ptr().addr() % 4, 0);
+        self.0.read_block(lba, &mut data[0]).await.map_err(|_| ())
+    }
+    async fn write(&mut self, lba: u32, data: &[aligned::Aligned<Self::Align, [u8;512]>]) -> Result<(), Self::Error> {
+        if lba >= 512 { return Err(()) }
+        assert_eq!(data.len(), 1);
+        assert_eq!(data.as_ptr().addr() % 4, 0);
+        self.0.write_block(lba, &data[0]).await.map_err(|_| ())
+    }
+}
+
+#[test]
+fn raw_owner_sees_the_drained_writer_and_block_errors() {
+    block_on(async {
+        let mut card = Card::mount(blank()).await.unwrap();
+        let file = card.open("/file", CREATE | WRITE).await.unwrap();
+        card.write(file,b"writer").await.unwrap();
+        let mut device = card.unmount().await.unwrap();
+        assert_eq!(device.num_blocks().await.unwrap(),512);
+        let mut sector = [0;512];
+        assert!(device.read_block(512,&mut sector).await.is_err());
+        #[cfg(feature = "sdmmc")]
+        assert!(device.write_block(512,&sector).await.is_err());
+        let mut card = Card::mount(device).await.unwrap();
+        let file = card.open("/file",0).await.unwrap();
+        assert_eq!(card.read(file,&mut sector).await.unwrap(),6);
+        assert_eq!(&sector[..6], b"writer");
     });
 }

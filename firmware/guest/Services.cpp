@@ -33,13 +33,20 @@ bool prepareSilentRestartToSettings() { return false; }
 bool prepareSilentRestartToReader() { return false; }
 void finishSilentRestart() { board_restart(); }
 
+extern "C" uint32_t board_font(uint32_t, uint32_t, const void*, uint32_t);
 namespace FlashBlobCache::backend {
-bool open(uint32_t*) { return false; }
-bool read(uint32_t, void*, uint32_t) { return false; }
-bool erase(uint32_t, uint32_t) { return false; }
-bool write(uint32_t, const void*, uint32_t) { return false; }
-const uint8_t* map(uint32_t, uint32_t, uint32_t*) { return nullptr; }
-void unmap(uint32_t) {}
+bool open(uint32_t* size) {
+  *size = board_font(0, 0, nullptr, 0);
+  return *size != 0;
+}
+bool read(uint32_t offset, void* data, uint32_t n) { return board_font(1, offset, data, n); }
+bool erase(uint32_t offset, uint32_t n) { return board_font(2, offset, nullptr, n); }
+bool write(uint32_t offset, const void* data, uint32_t n) { return board_font(3, offset, data, n); }
+const uint8_t* map(uint32_t offset, uint32_t n, uint32_t* handle) {
+  *handle = board_font(4, offset, nullptr, n);
+  return reinterpret_cast<const uint8_t*>(*handle);
+}
+void unmap(uint32_t handle) { board_font(5, handle, nullptr, 0); }
 }
 
 extern "C" {

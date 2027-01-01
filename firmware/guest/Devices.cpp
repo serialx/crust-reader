@@ -27,13 +27,15 @@ void event(void*, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t) {}
 extern "C" uint32_t board_sample(Frame*, bool);
 extern "C" int32_t board_battery();
 extern "C" bool board_usb();
-extern "C" bool board_x3();
+extern "C" uint8_t board_model();
 extern "C" bool board_calendar(XpHalCalendar*);
 
 void HalGPIO::begin() {
 #if FREEINK_MCU_C3
-  _deviceType = board_x3() ? DeviceType::X3 : DeviceType::X4;
-  BoardConfig::ACTIVE = deviceIsX3() ? BoardConfig::XTEINK_X3 : BoardConfig::XTEINK_X4;
+  const auto model = board_model();
+  _deviceType = model ? DeviceType::X3 : DeviceType::X4;
+  BoardConfig::ACTIVE = model == 2 ? BoardConfig::XTEINK_X3_UC8279 :
+                        model == 1 ? BoardConfig::XTEINK_X3 : BoardConfig::XTEINK_X4;
 #endif
   update();
 }
@@ -161,7 +163,6 @@ bool HalPowerManager::readBatteryPercentage(uint16_t& out) const {
 bool HalPowerManager::cachedGaugePercentage(uint16_t& out) const {
   return gpio.deviceIsX3() && xp_hal_power_cached_gauge(&batteryState, board_millis(), &out);
 }
-extern "C" uint8_t board_capacity() { return 0; }
 
 void HalClock::begin() { state.available = gpio.deviceIsX3(); }
 XpHalClock* HalClock::readContext(XpHalClockServices& s) const {
@@ -216,7 +217,8 @@ void HalTiltSensor::begin() {
   const auto s = services();
   xp_hal_tilt_begin(&state, &s);
 }
-const char* HalSystem::panicReason() { return ""; }
+extern "C" const char* board_panic_reason();
+const char* HalSystem::panicReason() { return board_panic_reason(); }
 
 bool HalTiltSensor::deepSleep() {
   const auto s = services();

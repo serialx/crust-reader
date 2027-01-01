@@ -179,7 +179,7 @@ pub async fn serve(mut b: Board, spawner: embassy_executor::Spawner) {
     let pad: &'static Pad = PAD.init(Mutex::new(b.devices));
     spawner.spawn(scan(pad).unwrap());
     let bus = Bus::new(b.spi);
-    let mut settings = nvs(&mut b.flash);
+    let mut slots = crust_drivers::font::Slots::default();
     #[cfg(feature = "sdmmc")]
     let mut storage = b.native.mount(pad).await;
     #[cfg(feature = "eego_a4")]
@@ -222,8 +222,22 @@ pub async fn serve(mut b: Board, spawner: embassy_executor::Spawner) {
             },
             32 => 0,
             33 => pad.lock().await.battery().await.map_or(ERROR, u64::from),
-            35..=38 => r.settings(&mut settings),
+            35..=38 => settings_request(&mut r, nvs(&mut b.flash)),
             40..=49 => b.panel.operation(r, &mut *bus.lock().await).await,
+            50..=54 => match font::region(&mut b.flash) {
+                Some(mut region) => {
+                    let offset = r.slot as u32;
+                    match r.op {
+                        50 => region.capacity() as u64,
+                        51 => u64::from(slots.read(&mut region, offset, r.output())),
+                        52 => u64::from(slots.erase(&mut region, offset, r.len as u32)),
+                        53 => u64::from(slots.write(&mut region, offset, r.input())),
+                        _ => u64::from(font::map(&mut slots, offset, r.len as u32)),
+                    }
+                }
+                None => 0,
+            },
+            55 => u64::from(font::unmap(&mut slots, r.slot as u32)),
             60 => pad.lock().await.usb().await as u64,
             61 => (boot.cause == Wake::Power) as u64,
             62 if boot.start(r.slot != 0, r.arg != 0) != Start::Park => {

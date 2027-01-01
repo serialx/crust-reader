@@ -113,7 +113,10 @@ def select(profile):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("profile", choices=["default", "device_control", "ui_oracle", *BOARDS], nargs="?", default="default")
+    parser.add_argument("--power-trace", action="store_true", help="Count idle wakes in a test image")
     args = parser.parse_args()
+    if args.power_trace and args.profile == "default":
+        parser.error("--power-trace needs a test profile")
     os.chdir(WORK)
     select(args.profile)
     os.environ.update(CARGO_HOME=str(SLOTS / "slot-embassy/cargo"), PYTHON=sys.executable,
@@ -126,7 +129,7 @@ def main():
     if args.profile in BOARDS:
         flags.append("--no-default-features")
     if args.profile != "default":
-        flags += ["--features", args.profile]
+        flags += ["--features", args.profile + (",power-trace" if args.power_trace else "")]
     messages = subprocess.check_output([*CARGO, "build", *flags, "-p", "crust-board", "--lib",
                                         "--message-format=json-render-diagnostics"], text=True)
     keys, = (Path(m["out_dir"]) for m in map(json.loads, messages.splitlines())

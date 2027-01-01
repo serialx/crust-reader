@@ -167,7 +167,7 @@ def boot_session(cmd, case, process, debug, log, steps, x4):
 
 
 def run_with_breakpoint(cmd, build, case, stdout, stderr, gdb, fault, *,
-                        env=None, grid=False, denied=(), after=None, endpoint=None, boot_heap=False):
+                        env=None, grid=False, denied=(), after=None, endpoint=None, boot_heap=False, esp_hal=False):
     """denied names C functions or mangled symbols that return false from this breakpoint on.
 
     A restart of the guest reads the program from flash again and drops them. after=(file, text, count)
@@ -190,7 +190,8 @@ def run_with_breakpoint(cmd, build, case, stdout, stderr, gdb, fault, *,
         elif fault == 'sd-error':
             # Stop before the first loop handles held Power.
             script = case / 'sd-error.gdb'
-            commands = '''hbreak src/main.cpp:loop()
+            first_frame = '*guest_frame' if esp_hal else 'src/main.cpp:loop()'
+            commands = f'''hbreak {first_frame}
 commands
 silent
 disconnect
@@ -336,8 +337,10 @@ quit"""
             # The panic decision precedes settings load. With grid injection
             # leave the guest stopped after returning, then run to reload.
             finish = '' if grid else 'detach\nquit'
-            commands = f'''hbreak HalSystem::isRebootFromPanic()
-ignore 1 1
+            # Arduino checks the cause once before the routing decision.
+            # The board's query runs once after binding the resources.
+            target = '*crust_boot_crash' if esp_hal else 'HalSystem::isRebootFromPanic()\nignore 1 1'
+            commands = f'''hbreak {target}
 commands
 silent
 set $a0 = 1

@@ -1,10 +1,14 @@
 mod codec;
 mod console;
+mod font;
 mod hardware;
 mod heap;
 #[cfg(feature = "esp32c3")]
 mod power;
 mod radio;
+#[cfg(feature = "power-trace")]
+mod power_trace;
+mod protection;
 mod services;
 mod sync;
 
@@ -44,7 +48,10 @@ fn main() -> ! {
     #[cfg(feature = "buffered")]
     esp_println::println!("Crust ABI {}", crust_board::xp_abi_version());
     let (io, timer) = hardware::prepare(peripherals);
+    #[cfg(not(feature = "power-trace"))]
     esp_rtos::start(TimerGroup::new(timer).timer0);
+    #[cfg(feature = "power-trace")]
+    esp_rtos::start_with_idle_hook(TimerGroup::new(timer).timer0, power_trace::idle);
     CurrentThreadHandle::get().set_priority(2);
     sync::init();
     static EXECUTOR: StaticCell<Executor> = StaticCell::new();
@@ -65,6 +72,10 @@ fn start_guest(mounted: bool) {
         .with_name("application")
         .with_priority(1)
         .spawn(move || {
+            #[cfg(feature = "power-trace")]
+            let entry = 0;
+            #[cfg(feature = "power-trace")]
+            power_trace::start(0, &entry);
             constructors();
             esp_println::println!("Guest initialized");
             // SAFETY: C++ objects are initialized and this thread owns app startup.
@@ -72,10 +83,17 @@ fn start_guest(mounted: bool) {
             esp_println::println!("Application bound");
             start_render();
             // SAFETY: the platform table is now bound and the renderer is ready.
-            unsafe { guest_launch(mounted, false) };
+            unsafe { guest_launch(mounted, protection::crust_boot_crash()) };
+            #[cfg(feature = "power-trace")]
+            let mut start = 0;
             loop {
+                #[cfg(feature = "power-trace")]
+                power_trace::frame(&mut start);
                 // SAFETY: only this thread enters the shared application loop.
                 unsafe { guest_frame() };
+                #[cfg(feature = "ui_oracle")]
+                protection::exercise();
+                protection::frame_completed();
             }
         })
         .detach();
@@ -99,6 +117,10 @@ fn start_render() {
         .with_name("render")
         .with_priority(1)
         .spawn(|| {
+            #[cfg(feature = "power-trace")]
+            let entry = 0;
+            #[cfg(feature = "power-trace")]
+            power_trace::start(1, &entry);
             EXECUTOR
                 .init_with(Executor::new)
                 .run(|spawner| spawner.spawn(render().unwrap()))
@@ -111,6 +133,7 @@ async fn render() {
     loop {
         PAINT.wait().await;
         let ticket = sync::pending();
+        protection::painting(true);
         loop {
             // SAFETY: exclusive render entry. The adapter takes the application
             // render lock before borrowing a scene or drawing anything.
@@ -120,6 +143,7 @@ async fn render() {
             Timer::after_millis(1).await;
         }
         sync::complete(ticket);
+        protection::painting(false);
         heap::log();
     }
 }
@@ -138,6 +162,8 @@ extern "C" fn board_millis() -> u32 {
 }
 #[unsafe(no_mangle)]
 extern "C" fn delay(ms: u32) {
+    #[cfg(feature = "power-trace")]
+    power_trace::delay();
     CurrentThreadHandle::get().delay(Duration::from_millis(ms as u64));
 }
 #[unsafe(no_mangle)]
@@ -190,12 +216,19 @@ extern "C" fn abort() -> ! {
 }
 #[cfg(target_arch = "riscv32")]
 extern "C" fn abort_at(caller: usize) -> ! {
+    protection::remember(crust_drivers::restart::Record {
+        cause: crust_drivers::restart::Cause::Abort,
+        location: caller as u32,
+        line: 0,
+    });
     esp_println::println!("Crust abort at {caller:08x}");
     board_restart()
 }
 
 #[panic_handler]
 fn panic(info: &core::panic::PanicInfo<'_>) -> ! {
+    let (file, line) = info.location().map_or(("", 0), |at| (at.file(), at.line()));
+    protection::remember(crust_drivers::restart::Record::panic(file, line));
     if let Some(location) = info.location() {
         esp_println::println!("Crust panic at {}:{}", location.file(), location.line());
     }

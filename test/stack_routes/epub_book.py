@@ -113,7 +113,7 @@ def rebind(routes, functions, leaves, attestations, blocks):
         mechanism=f"XpEpubLeaves.file_read at offset {offset}, {site[0].strip()}"))
 
 
-def loans(routes, functions, edge):
+def loans(routes, functions, edge, *, gh_release):
     """Keep the work on each side of the former synchronous row visitors."""
     ep = "xp_ffi::app::epub::"
     session = f"<{ep}EpubSession>::"
@@ -128,8 +128,15 @@ def loans(routes, functions, edge):
             i = chain.index(book + "queries::spine")
             assert chain[i-1] == session + "book_loading_log"
             assert chain[i+1:i+3] == [session + "book_loading_log::receive", session + "book_format_log"]
-            chain[i:i+2] = [session + "book_log_formatted"]
-            path = chain[i-1:i+2]
+            if gh_release:
+                # book_render.rs:212–224 still reads the href. release_proof.logs
+                # verifies the two model reads and removes only the debug suffix.
+                assert session + "book_log_formatted" not in functions
+                del chain[i:i+2]
+                path = [chain[i-1], f"<{book}ReaderBook>::spine_href"]
+            else:
+                chain[i:i+2] = [session + "book_log_formatted"]
+                path = chain[i-1:i+2]
         elif query in chain:
             i = chain.index(query)
             caller, target = chain[i-1], chain[i+1]
@@ -156,7 +163,13 @@ def loans(routes, functions, edge):
             else:
                 chain[i] = query + "_row"
                 if target == log + "formatted":
-                    chain[i+1:i+1] = [log + part for part in ("message", "with_bytes") if log + part in functions]
+                    if gh_release:
+                        # queries.rs:169–181 logs at level 0. The level 1
+                        # diagnostics survive in BookCache::toc (cache.rs:393).
+                        assert not any(c["name"].startswith(log) for c in functions[chain[i]]["calls"])
+                        chain.insert(i+1, f"<{book}BookCache>::toc")
+                    else:
+                        chain[i+1:i+1] = [log + part for part in ("message", "with_bytes") if log + part in functions]
                     path = chain[i:chain.index(target)+1]
                 elif target == f"<{book}cache::Cursor>::string":
                     chain.insert(i+1, f"<{book}BookCache>::toc")

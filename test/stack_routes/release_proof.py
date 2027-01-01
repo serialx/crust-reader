@@ -147,11 +147,16 @@ ERROR = "<xp_ffi::app::clippings::Store<xp_ffi::app::clippings_native::Native, 1
 
 
 def loading_lock(body, calls, call_edge):
-    # book_render.rs:213 still reads the model. These are Runtime.model_lock
-    # and model_unlock (epub/mod.rs:295–304, ActivityManager.cpp:67–68).
-    assert [c["name"] for c in calls] == ["indirect", "indirect"]
+    # book_render.rs:213–217 reads the model before and inside the href visit.
+    # Runtime.model_lock and model_unlock use slots 116 and 120 (epub/mod.rs:295–304).
+    assert [c["name"] for c in calls] == [
+        SESSION + "book", "indirect", "indirect",
+        "<xp_ffi::app::epub::book_owner::ReaderBook>::spine_href", "indirect", "indirect",
+        "core::option::unwrap_failed",
+    ]
     sites = re.findall(r"lw\s+a0,(\d+)\(a0\)\n(\w+):[^\n]*jalr\s+a0\b", body)
-    assert sites == [("116", calls[0]["pc"]), ("120", calls[1]["pc"])]
+    assert sites == [("116", calls[1]["pc"]), ("120", calls[2]["pc"]),
+                     ("116", calls[4]["pc"]), ("120", calls[5]["pc"])]
     bindings = [call_edge(platform_names.MODEL_LOCK, "vPortEnterCritical"),
                 call_edge(platform_names.MODEL_UNLOCK, "vPortExitCritical")]
     assert all(e["caller_frame"] == 0 and e["callee"]["frame"] == 16 for e in bindings)
@@ -174,7 +179,7 @@ def logs(spec, functions, blocks, call_edge):
     # at level 1. Verify each surviving owner and the absence of the debug
     # dispatch, and retain all labels and the removed suffixes as evidence.
     debug = {
-        SESSION + "book_format_log": {SESSION + "book_loading_log::receive": (16, None)},
+        SESSION + "book_format_log": {SESSION + "book_loading_log": (32, None)},
         CHILD + "activity_log": {
             CHILD + "enter": (48, SESSION + "lock_resources"),
             CHILD + "exit": (368, SESSION + "check_resources"),

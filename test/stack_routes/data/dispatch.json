@@ -774,7 +774,7 @@
     ]
   },
   "<xp_ffi::app::epub::section_owner::toc::TocQuery>::select": {
-    "source": "rust/crates/xp-ffi/src/app/epub/section_owner/toc.rs:208",
+    "source": "rust/crates/xp-ffi/src/app/epub/section_owner/toc.rs:211",
     "targets": [
       "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(XpAppText)#4}::_FUN(XpAppText)"
     ]

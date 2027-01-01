@@ -12,22 +12,27 @@ use xp_core::book::{self, residual, residual_abi::*};
 /// The raw pointer must refer to the real book for the full shared borrow.
 /// Session fixtures use a different handle and must resolve it first.
 pub(in crate::app::epub) unsafe fn owner<'a>(raw: *mut c_void) -> &'a ReaderBook {
+    // SAFETY: The owner contract keeps this real book live for the borrow.
     unsafe { &*raw.cast::<ReaderBook>() }
 }
 
 pub(crate) unsafe fn spine_count(raw: *mut c_void) -> i32 {
+    // SAFETY: The caller lends its open book for this count.
     unsafe { owner(raw) }.spine_count()
 }
 pub(crate) unsafe fn toc_count(raw: *mut c_void) -> i32 {
     i32::from(unsafe { owner(raw) }.cache.toc_count)
 }
 pub(crate) unsafe fn size(raw: *mut c_void) -> u32 {
+    // SAFETY: The open book owns the cache for the duration of this query.
     unsafe { owner(raw) }.book_size()
 }
 pub(crate) unsafe fn cumulative_size(raw: *mut c_void, index: i32) -> Option<u32> {
+    // SAFETY: The caller retains the cache owner through the size lookup.
     unsafe { owner(raw) }.cumulative_size(index)
 }
 pub(crate) unsafe extern "C" fn spine_for_size(raw: *mut c_void, size: u32) -> i32 {
+    // SAFETY: The host view is queried before its paired close.
     unsafe { owner(raw) }.spine_for_size(size)
 }
 pub(crate) unsafe fn progress(raw: *mut c_void, index: i32, fraction: f32) -> Option<f32> {
@@ -195,6 +200,7 @@ pub(crate) unsafe extern "C" fn toc(
     sink: abi::XpEpubTocSink,
     context: *mut c_void,
 ) -> u8 {
+    // SAFETY: The host owns this book until the row visitor returns.
     let book = unsafe { owner(raw) };
     let Some(row) = toc_row(book, index) else {
         return 0;
@@ -371,6 +377,7 @@ pub(crate) unsafe extern "C" fn item_size(
     let Some(href) = (unsafe { href.bytes() }) else {
         return 0;
     };
+    // SAFETY: The caller keeps the archive open through the lookup.
     let Some(size) = unsafe { owner(raw) }.item_size(href) else {
         return 0;
     };

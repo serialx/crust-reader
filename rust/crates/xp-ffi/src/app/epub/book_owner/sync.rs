@@ -8,6 +8,7 @@ mod legacy {
     use core::{ffi::c_void, ptr::NonNull};
 
     unsafe extern "C" fn cumulative(raw: *mut c_void, index: i32) -> u32 {
+        // SAFETY: The host queries its original handle before close.
         unsafe { queries::cumulative_size(raw, index) }.unwrap_or(0)
     }
 
@@ -37,11 +38,15 @@ mod legacy {
         now: unsafe extern "C" fn() -> u32,
     ) -> Option<NonNull<c_void>> {
         let out = NonNull::new(out)?;
+        // SAFETY: The caller lends the path until this copy completes.
         let mut path = Text::copy(unsafe { path.bytes() }?).ok()?;
+        // SAFETY: The caller lends the cache path until this copy completes.
         let cache = Text::copy(unsafe { cache.bytes() }?).ok()?;
         let book = ReaderBook::load_sync(&mut path, cache, resources, leaves, now)?;
         let raw = ReaderBook::into_raw(book);
+        // SAFETY: This pointer came from into_raw above and has not escaped.
         let book = unsafe { raw.cast::<ReaderBook>().as_ref() };
+        // SAFETY: The host provides a disjoint output slot and keeps the book alive.
         unsafe {
             out.as_ptr().write(SyncBookView {
                 view: XpEpubBookView {
@@ -68,6 +73,7 @@ mod legacy {
         out: *mut SyncBookView,
     ) -> Option<NonNull<c_void>> {
         let app = crate::app::app()?;
+        // SAFETY: The caller lends the paths and output, and the app owns the leaves.
         unsafe {
             open(
                 path,
@@ -84,6 +90,7 @@ mod legacy {
     /// Only the original owner may close, once, after all queries and renders finish.
     #[no_mangle]
     pub unsafe extern "C" fn xp_sync_book_close(raw: NonNull<c_void>) {
+        // SAFETY: The host returns its sole owner after all view loans end.
         unsafe { ReaderBook::close(raw) };
     }
 
@@ -99,11 +106,13 @@ mod legacy {
         extern "C" fn now() -> u32 {
             panic!("sync must never index a book")
         }
+        // SAFETY: The test supplies a writable output and live paths and leaves.
         let owner = unsafe { open(path, cache, out, resources, leaves, now) }?;
         // After the cache-only open, TXT streaming samples the clock for diagnostics.
         extern "C" fn stream_time() -> u32 {
             0
         }
+        // SAFETY: The test has not yet received the book or started a query.
         unsafe { (*owner.cast::<ReaderBook>().as_ptr()).now = stream_time };
         Some(owner)
     }

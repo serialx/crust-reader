@@ -296,10 +296,10 @@ impl ManualSync {
             return self.model.with(|m| m.book);
         }
         let cache = session_book::find_cache_path(&self.path, self.app.epub, self.app.resources)?;
-        unsafe {
-            if (self.app.resources.path_exists)(cache.wire()) == 0 {
-                (self.app.epub.path_mkdir)(cache.wire());
-            }
+        // SAFETY: The cache path stays live through the synchronous existence check.
+        if unsafe { (self.app.resources.path_exists)(cache.wire()) } == 0 {
+            // SAFETY: The same owned path is valid through directory creation.
+            unsafe { (self.app.epub.path_mkdir)(cache.wire()) };
         }
         let app = app()?;
         let mut path = Text::copy(self.path.bytes()).ok()?;
@@ -321,6 +321,7 @@ impl ManualSync {
     fn release_book(&self) {
         if let Some(book) = self.model.with(|m| m.book.take()) {
             self.metadata.set([Span::new(b""); 2]);
+            // SAFETY: Taking the only handle and clearing both spans ends every loan.
             unsafe { ReaderBook::close(book) }
         }
     }

@@ -97,6 +97,7 @@ unsafe fn consider(
         if target.hash != hash {
             continue;
         }
+        // SAFETY: The section retains the real book during anchor matching.
         let Some(matches) =
             queries::toc_row(unsafe { queries::owner(query.book.as_ptr()) }, target.index)
                 .map(|row| row.anchor == text)
@@ -196,6 +197,7 @@ impl TocQuery<'_> {
             failed: false,
         };
         for index in first.max(0)..unsafe { queries::toc_count(book.as_ptr()) } {
+            // SAFETY: The section owns this real book throughout selection.
             let Some(row) = queries::toc_row(unsafe { queries::owner(book.as_ptr()) }, index)
             else {
                 return -1;
@@ -204,6 +206,7 @@ impl TocQuery<'_> {
             let hash = if row.anchor.is_empty() {
                 None
             } else {
+                // SAFETY: The nonempty anchor belongs to row until the hash call returns.
                 Some(unsafe {
                     (leaves.native_path_hash)(abi::Text::from_bytes(&row.anchor)) as usize
                 })
@@ -221,6 +224,7 @@ impl TocQuery<'_> {
             };
             targets.push(Target { hash, index });
             if targets.len() == 64 {
+                // SAFETY: The live section and disk outlast this synchronous batch.
                 unsafe { resolve(self, &targets, &mut selection, &mut disk) };
                 if selection.failed {
                     return -1;

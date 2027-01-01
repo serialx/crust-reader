@@ -424,7 +424,7 @@ def qualify(spec, functions, blocks, att, work, proof, release_edge=None):
         if select in chain:
             i = chain.index(select) + 1
             if i < len(chain) and "lambda(XpAppText)#4" in chain[i]:
-                bind(select, chain[i], "rust/crates/xp-ffi/src/app/epub/section_owner/toc.rs:208")
+                bind(select, chain[i], "rust/crates/xp-ffi/src/app/epub/section_owner/toc.rs:211")
         white = "xp_ffi::app::epub::option_popup::white::present"
         oriented = "xp_ffi::app::epub::option_popup::white::oriented"
         over = "<xp_ffi::app::epub::EpubSession>::present_list_popup"

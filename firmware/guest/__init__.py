@@ -27,7 +27,7 @@ src/util/NothrowAllocation.cpp src/util/ButtonNavigator.cpp src/util/StringUtils
 src/sync/SyncEngine.cpp src/vocabulary/VocabularyStore.cpp src/util/Dict*.cpp
 src/util/PluginEventIo.cpp src/activities/network/NetworkModeAssets.cpp
 src/network/WebPages.cpp src/network/WebPhysical.cpp src/network/TransferRadio.cpp
-lib/Memory/*.cpp lib/Epub/Epub.cpp lib/Epub/BookKey.cpp lib/Epub/ProtectionHal.cpp src/sync/BookmarkSync.cpp
+lib/HttpHeader/HttpText.cpp lib/Memory/*.cpp lib/Epub/Epub.cpp lib/Epub/BookKey.cpp lib/Epub/ProtectionHal.cpp src/sync/BookmarkSync.cpp
 src/activities/plugins/PluginPhysical.cpp lib/*ToBmpConverter/*.cpp lib/ImageOps/src/*.cpp
 lib/miniz/src/InflateStream.cpp lib/GfxRenderer/*.cpp lib/EpdFont/*.cpp lib/LibraryIndex/*.cpp
 lib/hal/WebStorage.cpp lib/hal/SdFontPhysical.cpp lib/Epub/Epub/**/*.cpp

@@ -4,7 +4,9 @@
 pub use crust_application::xp_abi_version;
 
 pub mod content;
+pub mod http;
 pub mod ports;
+pub mod radio;
 pub mod server;
 
 #[cfg(target_os = "none")]

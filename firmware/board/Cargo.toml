@@ -38,3 +38,6 @@ crust-application = { path = "../crates/application", features = [
     "display-uc8279-x3", "display-uc8279-x4", "ssd1677-resident",
     "sd-font-catalog", "complex-shaping",
 ] }
+esp-radio = { version = "=1.0.0-rc.0", features = ["esp32c3", "wifi", "esp-alloc", "unstable"] }
+embassy-futures = "0.1.2"
+embassy-net = { version = "=0.9.1", features = ["tcp", "udp", "dhcpv4-hostname", "dns", "medium-ethernet"] }

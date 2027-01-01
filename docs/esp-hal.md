@@ -138,8 +138,12 @@ The [replay adapter](../firmware/matrix_replay.py) uses the store's rules
 for time-dependent names, event IDs and service data. It checks the actual
 thumbnail reference before normalizing its time. A worker runs the product
 on a clone of the resulting card through its first activity after Boot and
-checks the persistence log. The separate card walk above checks individual
-books, page positions, working files and damaged directory entries.
+checks the persistence log. The two `opds-legacy` cases deliberately put a
+nonempty directory at the temporary file path. The runner requires the
+recorded migration failure, unchanged server file and blocker, and the
+same two errors when the product boots again. Any other persistence error
+fails readback. The separate card walk above checks individual books,
+page positions, working files and damaged directory entries.
 
 ## Dependency direction
 

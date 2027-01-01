@@ -43,7 +43,35 @@ def panel(before, after, board):
     return dict(product=a, refreshes=b, empty=(len(old) - len(ref)) - (len(new) - len(now)), panel=ref == now)
 
 
-def check_card(run, cli, board, product):
+def persistence_errors(log):
+    tag = "[ERR] [PERSIST]"
+    return [line.partition(tag)[2].strip() for line in log.splitlines() if tag in line]
+
+
+def expected_readback(run, name):
+    if not name.endswith("-opds-legacy"):
+        return []
+
+    # This fixture blocks the format migration by putting a nonempty
+    # directory at the temporary file path. The product retries on boot.
+    source = "/.crosspoint/opds.json"
+    reference = cases.reference(name)
+    recorded = (reference / "run/log.txt").read_text(errors="replace")
+    boot = persistence_errors(recorded.partition("Entering activity: Boot")[0])
+    if boot != [f"Failed to write {source}", f"Failed to resave {source} after format update"]:
+        raise ValueError("unexpected recorded OPDS migration")
+    if persistence_errors((run / "log.txt").read_text(errors="replace")) != persistence_errors(recorded):
+        raise ValueError("OPDS migration differs from the recording")
+    for folder in (reference, run.parent):
+        entries = json.loads((folder.parent / "manifest.json").read_bytes())["runs"]
+        entry, = (row for row in entries if row["name"] == name)
+        for path in (source, source + ".tmp/keep.txt"):
+            if entry["seed"][path] != entry["card_files"][path]:
+                raise ValueError("blocked OPDS migration changed the card")
+    return boot
+
+
+def check_card(run, cli, name, product):
     image = run / "card.img"
     status = card_check.check(image)
     text = status.stdout + status.stderr
@@ -62,7 +90,7 @@ def check_card(run, cli, board, product):
                 "run",
                 product,
                 "--machine",
-                board[:2],
+                name[:2],
                 "--qemu",
                 Path(cli["qemu"]).parent,
                 "--sleep",
@@ -82,7 +110,9 @@ def check_card(run, cli, board, product):
             timeout=90,
         )
         log = (dest / "log.txt").read_text(errors="replace")
-        if "[ERR] [PERSIST]" in log or not re.search(r"Entering activity: (?!Boot)\w+", log):
+        if persistence_errors(log) != expected_readback(run, name):
+            raise ValueError("product persistence errors differ on readback")
+        if not re.search(r"Entering activity: (?!Boot)\w+", log):
             raise ValueError("product could not reopen card")
 
 

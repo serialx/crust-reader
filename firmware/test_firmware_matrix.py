@@ -1,4 +1,5 @@
 """Regression checks for the join's recording and card comparisons."""
+import json
 from pathlib import Path
 import subprocess
 from types import SimpleNamespace
@@ -48,6 +49,49 @@ class MatrixTests(unittest.TestCase):
             check.return_value = subprocess.CompletedProcess([], 0, "", "Warning: Found orphan\n")
             with self.assertRaises(ValueError):
                 matrix.check_card(Path(tmp), {}, "x3", None)
+
+    def test_blocked_migration_requires_the_recorded_failure_and_unchanged_files(self):
+        name = "x3-o0-d0-opds-legacy"
+        path = "/.crosspoint/opds.json"
+        write = f"[ERR] [PERSIST] Failed to write {path}\n"
+        save = f"[ERR] [PERSIST] Failed to resave {path} after format update\n"
+        boot = write + save + "Entering activity: Boot\nEntering activity: Home\n"
+        seed = {path: "original", path + ".tmp/keep.txt": "blocker"}
+        entry = dict(name=name, seed=seed, card_files=seed.copy())
+        with (tempfile.TemporaryDirectory() as tmp,
+              patch.object(matrix.card_check, "check", return_value=subprocess.CompletedProcess([], 0, "", "")),
+              patch.object(matrix.subprocess, "run")):
+            root = Path(tmp)
+            for side in ("before", "after"):
+                run = root / side / name / "run"
+                run.mkdir(parents=True)
+                (run / "log.txt").write_text(boot + save)
+                (root / side / "manifest.json").write_text(json.dumps(dict(runs=[entry])))
+            (run / "read-back").mkdir()
+            log = run / "read-back/log.txt"
+            log.write_text(boot)
+
+            def check(case=name):
+                matrix.check_card(run, {"cli": "cli", "qemu": "qemu"}, case, "product")
+
+            with patch.object(matrix.cases, "reference", return_value=root / "before" / name):
+                check()
+                with self.assertRaises(ValueError):
+                    check("x3-o0-d0-opds")
+                for changed in (boot + save, boot.replace(write, ""), boot.replace(path, "/other")):
+                    log.write_text(changed)
+                    with self.assertRaises(ValueError):
+                        check()
+                log.write_text(boot)
+                (run / "log.txt").write_text(boot)
+                with self.assertRaises(ValueError):
+                    check()
+                (run / "log.txt").write_text(boot + save)
+                for filename in seed:
+                    entry["card_files"] = {**seed, filename: "changed"}
+                    (root / "after/manifest.json").write_text(json.dumps(dict(runs=[entry])))
+                    with self.assertRaises(ValueError):
+                        check()
 
     def test_step_adapter_preserves_keys_photos_and_heap_markers(self):
         with tempfile.TemporaryDirectory() as tmp:

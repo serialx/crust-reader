@@ -59,7 +59,12 @@ bool HalClock::syncFromNTP() {
         static_cast<HalClock*>(raw)->lastReadMs = board_millis();
         return board_set_calendar(out, utc.tm_wday);
       },
-      [](void*) {}, nullptr};
+      [](void*) {},
+      [](void*, uint32_t event, uint32_t, uint32_t, uint32_t, uint32_t) {
+        if (event == 1) LOG_INF("CLOCK", "Starting NTP sync");
+        if (event == 2) LOG_INF("CLOCK", "RTC set to network time");
+        if (event == 3) LOG_INF("CLOCK", "NTP sync timed out");
+      }};
   return xp_hal_clock_sync(&state, &s);
 }
 const std::string& OtaUpdater::getLatestVersion() const { return latestVersion; }

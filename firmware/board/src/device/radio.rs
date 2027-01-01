@@ -231,7 +231,11 @@ async fn commands(wifi: &mut WifiController<'_>, stack: Stack<'_>, mode: Mode) -
                 )
                 .await;
                 let done = match found {
-                    Ok(Ok(rows)) => Scan::Ready(rows),
+                    Ok(Ok(rows)) => {
+                        #[cfg(feature = "ui_oracle")]
+                        let rows = oracle_scan(rows);
+                        Scan::Ready(rows)
+                    }
                     Ok(Err(WifiError::OutOfMemory)) => {
                         services::memory_error();
                         Scan::Failed
@@ -340,6 +344,25 @@ async fn join(wifi: &mut WifiController<'_>, stack: Stack<'_>, sta: StationConfi
         esp_println::println!("NETC DHCP timeout link={}", stack.is_link_up());
         Link::Failed
     }
+}
+
+// The emulator adds random jitter to every reported signal. The reference
+// harness restores the three nominal values here before the UI sorts them.
+// Only the test image has this breakpoint. The fixture never changes order,
+// names, authentication or which rows the driver returned.
+#[cfg(feature = "ui_oracle")]
+fn oracle_scan(mut rows: Vec<AccessPointInfo>) -> Vec<AccessPointInfo> {
+    for row in &mut rows {
+        let name = row.ssid.as_bytes();
+        board_scan_sample(name.as_ptr(), name.len(), &mut row.signal_strength);
+    }
+    rows
+}
+#[cfg(feature = "ui_oracle")]
+#[inline(never)]
+#[unsafe(no_mangle)]
+extern "C" fn board_scan_sample(name: *const u8, len: usize, signal: &mut i8) {
+    core::hint::black_box((name, len, signal));
 }
 
 enum Scan {

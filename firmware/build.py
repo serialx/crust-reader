@@ -105,7 +105,6 @@ def select(profile):
     global TARGET, PREFIX, ARCH, OUT, CHIP
     if profile not in BOARDS:
         return
-    os.environ["SOURCE_DATE_EPOCH"] = "0"
     CHIP = BOARDS[profile].chip
     OUT = OUT / profile
     os.environ["CRUST_NATIVE"] = str(OUT)

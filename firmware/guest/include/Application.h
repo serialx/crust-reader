@@ -116,7 +116,13 @@ extern "C" void guest_frame() {
   SerialControl::beginFrame();
 #endif
   activityManager.loop();
-  if (board_network_oom()) activityManager.goToFullScreenMessage(tr(STR_MEMORY_ERROR));
+  if (board_network_oom()) {
+    // Leaving an update or catalog with the station active requests a silent
+    // reboot. Return the radio heap before replacing that screen, or the
+    // reboot consumes the error message before its first paint.
+    if (board_wifi_active()) board_disconnect(true);
+    activityManager.goToFullScreenMessage(tr(STR_MEMORY_ERROR));
+  }
 #ifdef ENABLE_SERIAL_CONTROL
   SerialControl::endFrame();
 #endif

@@ -60,11 +60,13 @@ def compare(base, case):
 
 
 def board_steps(steps):
-    # This final wake/sleep action only releases Arduino's held-Power
-    # breakpoint after taking the SD error picture. Stop at the same mark.
-    if 'shot:sd-error' in steps and steps[-2:] == ['hmp:cont', 'wait-log:Entering deep sleep']:
-        return steps[:-2]
-    return steps
+    # Decoding the daily covers can leave the progress popup on screen
+    # for longer than the normal one-second quiet window.
+    waits = {
+        "shot:sleep-daily-home-2-before": ["wait-quiet:3"],
+        "shot:sleep-daily-home-3-before": ["wait-quiet:3"],
+    }
+    return [part for step in steps for part in (*waits.get(step, ()), step)]
 
 
 def worker(out, name, build):

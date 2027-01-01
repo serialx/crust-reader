@@ -332,3 +332,31 @@ fn idf_interchange() {
         Some(vec![128])
     );
 }
+
+#[test]
+fn keyboard_table_preserves_other_hosts_on_interrupted_replacement() {
+    let mut flash = blank();
+    let mut db = Store::open(&mut flash).unwrap();
+    db.set(b"nimble_bond", b"peer_sec_1", INDEX, &[1; 64])
+        .unwrap();
+    db.set(b"freeink-hid", b"peers", INDEX, &[2; 64]).unwrap();
+    let mut settings = Settings(&mut flash);
+    assert_eq!(settings.keyboard_bonds::<361>(), Ok(None));
+    settings.save_keyboard_bonds(&[3; 361]).unwrap();
+    assert_eq!(settings.keyboard_bonds::<32>(), Err(Error::Length));
+    cut_each(
+        &flash,
+        |f| Settings(f).save_keyboard_bonds(&[4; 361]),
+        |f| {
+            let current = Settings(&mut *f).keyboard_bonds::<361>().unwrap().unwrap();
+            assert!(current == [3; 361] || current == [4; 361]);
+            let mut db = Store::open(f).unwrap();
+            let mut bytes = [0; 64];
+            db.get(b"nimble_bond", b"peer_sec_1", INDEX, &mut bytes)
+                .unwrap();
+            assert_eq!(bytes, [1; 64]);
+            db.get(b"freeink-hid", b"peers", INDEX, &mut bytes).unwrap();
+            assert_eq!(bytes, [2; 64]);
+        },
+    );
+}

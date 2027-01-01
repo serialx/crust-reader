@@ -79,7 +79,7 @@ impl Controller {
             // InputManager.cpp:2124-2189. Separate the off-glass Home code.
             Self::Gslx680 => {
                 let raw = b.read::<24>(a, 128).await?;
-                for point in raw[4..].chunks_exact(4).take(raw[0] as usize) {
+                for point in raw[4..].as_chunks::<4>().0.iter().take(raw[0] as usize) {
                     let (x, y) = (le(&point[2..]) & 4095, le(point) & 4095);
                     if [x, y] == [0x3a0, 32] {
                         report.home = true;
@@ -104,7 +104,7 @@ impl Controller {
                     return None;
                 }
                 let mut ids = 0u32;
-                for c in buf[7..].chunks_exact(10).take(count) {
+                for c in buf[7..].as_chunks::<10>().0.iter().take(count) {
                     if (c[1] >> 5) & 3 == 3 {
                         continue;
                     }
@@ -250,7 +250,7 @@ pub async fn gsl_start(
             clear(b, d, a).await?;
         }
     }
-    let mut words = program.chunks_exact(5).peekable();
+    let mut words = program.as_chunks::<5>().0.iter().peekable();
     let mut bytes = [0; 65];
     while let Some(word) = words.next() {
         if word[0] == 0xf0 {

@@ -152,19 +152,26 @@ async fn boot(devices: &mut Devices) -> Boot {
     };
     let mut keys = Keys::default();
     let start = super::super::millis();
-    let frame = loop {
+    let first = devices.sample().await;
+    let verify = crust_drivers::power::Verify::new(start, first & 64 != 0);
+    let (keys, verified) = loop {
         let raw = devices.sample().await;
         let now = super::super::millis();
         let frame = keys.buttons(raw, now);
-        if now.wrapping_sub(start) >= 8 && (cause != Wake::Power || raw & 64 == 0 || now >= 500) {
-            break frame;
+        if now.wrapping_sub(start) >= 10 && !keys.pending() {
+            if cause != Wake::Power {
+                break (frame, false);
+            }
+            if let crust_drivers::power::Check::Done(held) = verify.contact(raw & 64 != 0, now) {
+                break (frame, held);
+            }
         }
         Timer::after_millis(5).await;
     };
     Boot {
         cause,
-        verified: frame.down & 64 != 0,
-        keys: frame,
+        verified,
+        keys,
     }
 }
 

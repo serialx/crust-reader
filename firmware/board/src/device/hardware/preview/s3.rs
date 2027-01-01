@@ -1,5 +1,12 @@
 //! Fixed S3 wiring. Shared functions (GPIO0 and GPIO4) have one owner.
 use super::*;
+#[cfg(any(
+    feature = "x4pro",
+    feature = "x4c",
+    feature = "sticky",
+    feature = "picco"
+))]
+mod probe;
 use crust_drivers::peripherals::touch::{self, Controller, Geometry, Gesture};
 use esp_hal::gpio::Flex;
 #[cfg(any(feature = "x4pro", feature = "metalio_eink4"))]
@@ -234,19 +241,38 @@ pub(super) fn connect(p: Peripherals) -> (Board, TIMG0<'static>) {
         #[cfg(feature = "sticky")]
         digitizer,
     };
-    let panel = Panel {
+    #[allow(unused_mut)]
+    let mut panel = Panel {
         cs: drive(pin!(p, "display.cs"), true),
         dc: drive(pin!(p, "display.dc"), true),
         reset: rail(optional_pin!(p, "display.rst"), true),
-        busy: Input::new(pin!(p, "display.busy"), Default::default()),
+        busy: Input::new(
+            pin!(p, "display.busy"),
+            InputConfig::default().with_pull(if cfg!(any(feature = "sticky", feature = "picco")) {
+                Pull::Up
+            } else {
+                Pull::None
+            }),
+        ),
     };
+    #[allow(unused_mut)]
+    let mut clock = pin!(p, "display.sclk");
+    #[allow(unused_mut)]
+    let mut data = pin!(p, "display.mosi");
+    #[cfg(any(
+        feature = "x4pro",
+        feature = "x4c",
+        feature = "sticky",
+        feature = "picco"
+    ))]
+    probe::identify(&mut panel, clock.reborrow().into(), data.reborrow().into());
     let spi = Spi::new(
         p.SPI2,
         Config::default().with_frequency(Rate::from_hz(PANEL_HZ)),
     )
     .unwrap()
-    .with_sck(pin!(p, "display.sclk"))
-    .with_mosi(pin!(p, "display.mosi"));
+    .with_sck(clock)
+    .with_mosi(data);
     #[cfg(feature = "sticky")]
     let spi = spi.with_miso(pin!(p, "sd.miso"));
     #[cfg(feature = "eego_a4")]

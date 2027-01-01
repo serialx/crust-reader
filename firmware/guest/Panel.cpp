@@ -31,6 +31,11 @@ void sendPair(void* p, uint8_t cmd, const uint8_t* data, uint16_t n) {
 }
 void resetLevel(void*, uint8_t high) { board_panel(5, nullptr, 0, high); }
 void reset(void* p, uint16_t extra) {
+#if FREEINK_DEVICE_ONEPAGE
+  // RESET also supplies the mounted card. EpdBus.cpp:241-251.
+  resetLevel(p, 1);
+  return;
+#endif
   resetLevel(p, 1); board_delay(10);
   resetLevel(p, 0); board_delay(10);
   resetLevel(p, 1); board_delay(10 + extra);
@@ -51,9 +56,26 @@ uint32_t plane(void* p, uint8_t cmd, const uint8_t* bytes, uint32_t n, uint16_t 
   endTx(p);
   return XP_DISPLAY_OK;
 }
+#if !FREEINK_BAND_ONLY
+extern bool packedPanel;
+#endif
 void waitPanel(unsigned op, unsigned tag, unsigned polarity = 2) {
   const auto start = board_millis();
-  if (!board_panel(op, nullptr, 0, 30000u | (polarity == 0 ? 1u << 31 : 0u))) {
+#if FREEINK_BAND_ONLY
+  const auto argument = 30000u;
+#else
+  if (op == 8) {
+    const auto controller = display.getController();
+    if (controller == HalDisplay::Controller::UC8179 || controller == HalDisplay::Controller::UC8279)
+      polarity = 3;
+    else if (packedPanel || BoardConfig::isEegoA4())
+      polarity = BoardConfig::isSticky() ? 4 : 1;
+    else
+      polarity = 0;
+  }
+  const auto argument = polarity | (tag << 8);
+#endif
+  if (!board_panel(op, nullptr, 0, argument)) {
     LOG_ERR("EPD", "Panel wait timed out (tag %u)", tag);
     return;
   }
@@ -225,9 +247,14 @@ void HalDisplay::copyGrayscaleBuffers(const uint8_t* lsb, const uint8_t* msb) {
   copyGrayscaleLsbBuffers(lsb);
   copyGrayscaleMsbBuffers(msb);
 }
-extern "C" bool board_probe_panel() { return false; }
+extern "C" bool board_probe_panel() { return identifyPanel(); }
 #endif
 const char* Panel::getControllerName() const {
+#if !FREEINK_BAND_ONLY
+  if (packedPanel) return "SSD2677";
+  if (BoardConfig::isEegoA4()) return "UC8279C";
+  if (display.getController() == HalDisplay::Controller::UC8179) return "UC8179";
+#endif
   if (display.getController() == HalDisplay::Controller::UC8279) return "UC8279";
   return BoardConfig::ACTIVE.board == BoardConfig::Board::XteinkX3 ? "UC8253" : "SSD1677";
 }
@@ -239,6 +266,16 @@ void Panel::setOverlayFullTone(bool enabled) { run(XP_DISPLAY_OP_OVERLAY_FULL_TO
 void Panel::refreshVcom() { run(XP_DISPLAY_OP_REFRESH_VCOM); }
 void Panel::imageGrayLevels(uint8_t* levels) const {
   for (int i = 0; i < 4; ++i) levels[i] = i * 85;
+#if !FREEINK_BAND_ONLY
+  if (BoardConfig::isX4Pro() && display.getController() == HalDisplay::Controller::SSD1677) {
+    levels[1] = 89;
+    levels[2] = 204;
+  }
+  if (BoardConfig::isPicco() && packedPanel) {
+    levels[1] = 92;
+    levels[2] = 199;
+  }
+#endif
 }
 void HalDisplay::deepSleep() { finish(); run(XP_DISPLAY_OP_SLEEP); }
 void Panel::controllerIdle() { finish(); run(XP_DISPLAY_OP_IDLE); }

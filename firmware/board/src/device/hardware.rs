@@ -495,14 +495,45 @@ impl Panel {
                 .reset
                 .set_level(if r.arg == 0 { Level::Low } else { Level::High }),
             46 => return self.busy.is_high() as u64,
+            #[cfg(feature = "buffered")]
+            47 | 48 => {
+                let plan = crust_drivers::panel::ready::Plan::new(
+                    r.op == 48,
+                    r.arg as u8,
+                    (r.arg >> 8) as u8,
+                );
+                let wait = async {
+                    if plan.settle > 0 {
+                        Timer::after_millis(u64::from(plan.settle)).await;
+                    }
+                    if plan.assertion > 0 {
+                        let working = async {
+                            if plan.active_high {
+                                self.busy.wait_for_high().await;
+                            } else {
+                                self.busy.wait_for_low().await;
+                            }
+                        };
+                        if with_timeout(Duration::from_millis(u64::from(plan.assertion)), working)
+                            .await
+                            .is_err()
+                        {
+                            return;
+                        }
+                    }
+                    if plan.active_high {
+                        self.busy.wait_for_low().await;
+                    } else {
+                        self.busy.wait_for_high().await;
+                    }
+                };
+                return with_timeout(Duration::from_millis(u64::from(plan.timeout)), wait)
+                    .await
+                    .is_ok() as u64;
+            }
+            #[cfg(feature = "esp32c3")]
             47 | 48 => {
                 let timeout = Duration::from_millis(r.arg);
-                #[cfg(feature = "buffered")]
-                if r.op == 47 && r.slot != 0 {
-                    return with_timeout(timeout, self.busy.wait_for_low())
-                        .await
-                        .is_ok() as u64;
-                }
                 if r.op == 47 {
                     let _ =
                         with_timeout(Duration::from_millis(1000), self.busy.wait_for_low()).await;

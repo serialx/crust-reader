@@ -206,7 +206,7 @@ impl Motion {
             delay.delay_us(500).await;
             bus.write(a, &[0x59, 0]).await?;
             let mut packet = [0x5e; 65];
-            for (n, part) in blob.chunks_exact(64).enumerate() {
+            for (n, part) in blob.as_chunks::<64>().0.iter().enumerate() {
                 bus.write(a, &[0x5b, 0, (n * 2) as u8]).await?;
                 packet[1..].copy_from_slice(part);
                 bus.write(a, &packet).await?;

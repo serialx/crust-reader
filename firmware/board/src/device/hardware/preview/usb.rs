@@ -83,6 +83,8 @@ async fn commands(pad: &Pad, panel: &mut Panel, bus: &Bus) {
         let r = QUEUE.receive().await;
         let result = match r.op {
             33 => pad.lock().await.battery().await.map_or(ERROR, u64::from),
+            #[cfg(feature = "papermono")]
+            45 => pad.lock().await.panel_reset(r.arg != 0).await.is_some() as u64,
             40..=49 => panel.operation(r, &mut *bus.lock().await).await,
             50..=52 => input(pad, r).await,
             60 => pad.lock().await.usb().await as u64,

@@ -51,7 +51,7 @@ pub async fn cw2017(
 
 async fn resident(b: &mut Bus<'_, impl I2c>, addr: u8) -> Option<[u8; 64]> {
     let mut image = [0; 64];
-    for (i, part) in image.chunks_exact_mut(8).enumerate() {
+    for (i, part) in image.as_chunks_mut::<8>().0.iter_mut().enumerate() {
         part.copy_from_slice(&b.read::<8>(addr, 16 + i as u8 * 8).await?);
     }
     Some(image)

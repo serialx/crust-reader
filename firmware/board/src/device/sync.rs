@@ -221,3 +221,15 @@ macro_rules! guest_compare {
 }
 guest_compare!(__wrap___atomic_compare_exchange_1, u8);
 guest_compare!(board_compare_exchange_4, u32);
+
+// Wi-Fi binary calls the POSIX entry points. Yield its task to esp-rtos.
+#[unsafe(no_mangle)]
+extern "C" fn usleep(us: u32) -> i32 {
+    esp_radio_rtos_driver::usleep(us);
+    0
+}
+#[unsafe(no_mangle)]
+extern "C" fn sleep(seconds: u32) -> u32 {
+    super::delay(seconds.saturating_mul(1000));
+    0
+}

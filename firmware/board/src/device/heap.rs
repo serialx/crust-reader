@@ -23,6 +23,9 @@ pub fn init() {
     let region = unsafe { HeapRegion::new(start, len, MemoryCapability::Internal.into()) };
     // SAFETY: no other region is registered in the linker-reserved gap.
     unsafe { HEAP.add_region(region) };
+    // The installed C3 bootloader has handed dram2_seg back to the app.
+    // It is separate from the first region across the main executor stack.
+    esp_alloc::heap_allocator!(#[esp_hal::ram(reclaimed)] size: 66_320);
     MIN_FREE.with(|min| *min = HEAP.free());
 }
 
@@ -213,4 +216,29 @@ extern "C" fn heap_caps_get_minimum_free_size(caps: u32) -> usize {
         return 0;
     }
     MIN_FREE.with(|min| *min)
+}
+
+// esp-radio's compat/malloc.rs ABI. Every heap region on C3 is internal.
+// Radio objects can be freed by either spelling, so keep one prefix layout.
+#[unsafe(no_mangle)]
+extern "C" fn malloc_internal(size: usize) -> *mut u8 {
+    malloc(size)
+}
+#[unsafe(no_mangle)]
+extern "C" fn calloc_internal(n: u32, size: usize) -> *mut u8 {
+    calloc(n as usize, size)
+}
+#[unsafe(no_mangle)]
+unsafe extern "C" fn free_internal(data: *mut u8) {
+    // SAFETY: identical ownership and allocator to free.
+    unsafe { free(data) }
+}
+#[unsafe(no_mangle)]
+unsafe extern "C" fn realloc_internal(data: *mut u8, n: usize) -> *mut u8 {
+    // SAFETY: the caller transfers the allocation exactly as for realloc.
+    unsafe { realloc(data, n) }
+}
+#[unsafe(no_mangle)]
+extern "C" fn get_free_internal_heap_size() -> usize {
+    HEAP.free()
 }

@@ -8,6 +8,14 @@ use crust_board::http::{
     Buffer, Connect, Error, Facts, Request, Response, Result, Sink, Stream, Url,
 };
 
+static FAILED: esp_sync::NonReentrantMutex<bool> = esp_sync::NonReentrantMutex::new(false);
+pub(super) fn memory_error() {
+    FAILED.with(|pending| *pending = true);
+}
+#[unsafe(no_mangle)]
+extern "C" fn board_network_oom() -> bool {
+    FAILED.with(core::mem::take)
+}
 impl Span {
     pub(super) fn from(bytes: &[u8]) -> Self {
         Self {
@@ -102,6 +110,9 @@ pub(super) struct Client {
 impl Client {
     pub(super) fn check(&mut self, result: Result<()>) -> bool {
         if let Err(e) = result {
+            if e == Error::Memory {
+                memory_error();
+            }
             self.error.get_or_insert(e);
         }
         self.error.is_none()
@@ -139,7 +150,9 @@ pub(super) fn allocate<T>(value: T) -> *mut T {
     assert!(layout.size() > 0);
     // SAFETY: nonempty layout, one matching Box::from_raw by the owner.
     let raw = unsafe { alloc(layout) }.cast::<T>();
-    if !raw.is_null() {
+    if raw.is_null() {
+        memory_error();
+    } else {
         // SAFETY: new allocation is aligned for T and still uninitialized.
         unsafe { raw.write(value) };
     }

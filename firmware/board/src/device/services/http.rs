@@ -8,6 +8,14 @@ use crust_board::http::{
     Buffer, Connect, Error, Facts, Request, Response, Result, Sink, Stream, Url,
 };
 
+static FAILED: esp_sync::NonReentrantMutex<bool> = esp_sync::NonReentrantMutex::new(false);
+pub(in crate::device) fn memory_error() {
+    FAILED.with(|pending| *pending = true);
+}
+#[unsafe(no_mangle)]
+extern "C" fn board_network_oom() -> bool {
+    FAILED.with(core::mem::take)
+}
 impl Span {
     pub(super) fn from(bytes: &[u8]) -> Self {
         Self {
@@ -32,14 +40,59 @@ impl Stream for Tcp {
         Tcp::write(self, b)
     }
 }
+pub(super) enum Connection {
+    Plain(Tcp),
+    Secure(crust_board::tls::Session<Tcp>),
+}
+impl Stream for Connection {
+    fn read(&mut self, b: &mut [u8]) -> Result<usize> {
+        match self {
+            Self::Plain(s) => s.read(b),
+            Self::Secure(s) => s.read(b),
+        }
+    }
+    fn write(&mut self, b: &[u8]) -> Result<usize> {
+        match self {
+            Self::Plain(s) => s.write(b),
+            Self::Secure(s) => s.write(b),
+        }
+    }
+}
+
 pub(super) struct Board;
 impl Connect for Board {
-    type Connection = Tcp;
-    fn connect(&mut self, origin: Url<'_>, timeout: u32) -> Result<Tcp> {
-        if origin.tls {
-            return Err(Error::Network);
+    type Connection = Connection;
+    fn connect(&mut self, origin: Url<'_>, timeout: u32) -> Result<Connection> {
+        use crate::device::heap;
+        let connect = || Tcp::connect(origin.host, origin.port, timeout);
+        let mut tcp = connect()?;
+        if !origin.tls {
+            return Ok(Connection::Plain(tcp));
         }
-        Tcp::connect(origin.host, origin.port, timeout)
+        // Only a failed handshake gets a second connection. A DNS/TCP
+        // failure returns directly, matching SecureClient::connect.
+        for fallback in [false, true] {
+            let start = embassy_time::Instant::now();
+            let free = heap::start_handshake();
+            let session = crust_board::tls::Session::open(tcp, origin.host, fallback);
+            let low = heap::end_handshake();
+            esp_println::println!(
+                "TLS ok={} fallback={} us={} before={} low={} after={}",
+                session.is_ok(),
+                fallback,
+                start.elapsed().as_micros(),
+                free,
+                low,
+                esp_alloc::HEAP.free()
+            );
+            match session {
+                Ok(tls) => return Ok(Connection::Secure(tls)),
+                Err(Error::Memory) => return Err(Error::Memory),
+                Err(e) if fallback => return Err(e),
+                Err(_) => tcp = connect()?,
+            }
+        }
+        unreachable!()
     }
     fn millis(&self) -> u32 {
         crate::device::millis()
@@ -57,6 +110,9 @@ pub(super) struct Client {
 impl Client {
     pub(super) fn check(&mut self, result: Result<()>) -> bool {
         if let Err(e) = result {
+            if e == Error::Memory {
+                memory_error();
+            }
             self.error.get_or_insert(e);
         }
         self.error.is_none()
@@ -70,18 +126,23 @@ impl Client {
         if user.is_empty() {
             return Ok(());
         }
-        let mut text = Buffer::default();
-        text.append(user)?;
-        text.append(b":")?;
-        text.append(pass)?;
-        let mut encoded = Vec::new();
-        let size = text.bytes().len().div_ceil(3) * 4 + 6;
-        encoded.try_reserve_exact(size).map_err(|_| Error::Memory)?;
-        encoded.extend_from_slice(b"Basic ");
-        encoded.resize(size, 0);
-        base64::encode_config_slice(text.bytes(), base64::STANDARD, &mut encoded[6..]);
-        self.request.headers.field(b"Authorization", &encoded)
+        self.request
+            .headers
+            .field(b"Authorization", &basic(user, pass)?)
     }
+}
+pub(super) fn basic(user: &[u8], pass: &[u8]) -> Result<Vec<u8>> {
+    let mut text = Buffer::default();
+    text.append(user)?;
+    text.append(b":")?;
+    text.append(pass)?;
+    let mut encoded = Vec::new();
+    let size = text.bytes().len().div_ceil(3) * 4 + 6;
+    encoded.try_reserve_exact(size).map_err(|_| Error::Memory)?;
+    encoded.extend_from_slice(b"Basic ");
+    encoded.resize(size, 0);
+    base64::encode_config_slice(text.bytes(), base64::STANDARD, &mut encoded[6..]);
+    Ok(encoded)
 }
 
 pub(super) fn allocate<T>(value: T) -> *mut T {
@@ -89,7 +150,9 @@ pub(super) fn allocate<T>(value: T) -> *mut T {
     assert!(layout.size() > 0);
     // SAFETY: nonempty layout, one matching Box::from_raw by the owner.
     let raw = unsafe { alloc(layout) }.cast::<T>();
-    if !raw.is_null() {
+    if raw.is_null() {
+        memory_error();
+    } else {
         // SAFETY: new allocation is aligned for T and still uninitialized.
         unsafe { raw.write(value) };
     }
@@ -167,7 +230,9 @@ impl Sink for Consumer<'_> {
             (self.callbacks.chunk)(self.callbacks.context, Span::from(data), &response.facts);
         // SAFETY: the callback returned and no longer borrows these fields.
         unsafe { (*self.raw).active = ptr::null() };
-        if keep { Ok(()) } else { Err(Error::Aborted) }
+        // A rejected chunk is a short write. Only the caller's explicit
+        // cancellation flag maps to Facts::aborted.
+        if keep { Ok(()) } else { Err(Error::Storage) }
     }
 }
 #[unsafe(no_mangle)]
@@ -186,9 +251,9 @@ unsafe extern "C" fn board_http_send(
     let body = unsafe { body.bytes() };
     let mut response = Response::default();
     let mut sink = Consumer { raw, callbacks };
-    // SAFETY: acquire retains this slot until release. The request field
-    // stays read-only through every header and chunk callback.
-    let request = unsafe { &(*raw).request };
+    // SAFETY: the client belongs to this transfer. Move the request out
+    // so a nested response-header lookup may borrow the slot exclusively.
+    let request = unsafe { core::mem::take(&mut (*raw).request) };
     // SAFETY: no configuration changes while the request is in progress.
     let failure = unsafe { (*raw).error };
     let result = if let Some(e) = failure {
@@ -199,9 +264,10 @@ unsafe extern "C" fn board_http_send(
     *output = response.facts;
     // SAFETY: the final callback has returned the exclusive client loan.
     let client = unsafe { &mut *raw };
+    client.request = request;
     client.response = response;
     client.check(result);
-    if output.status == 0 || output.aborted {
+    if output.status == 0 {
         -1
     } else {
         output.status
@@ -224,7 +290,7 @@ unsafe extern "C" fn board_http_get(
             Span::from(client.combined.bytes())
         }
         Err(e) => {
-            client.error = Some(e);
+            client.check(Err(e));
             Span::default()
         }
     }

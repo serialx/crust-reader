@@ -1,7 +1,27 @@
-use std::{env, fs};
+use std::{env, fs, path::PathBuf, process::Command};
 
 fn main() {
-    if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("none") {
+    let chip = env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("none");
+    if chip || cfg!(feature = "tls-host") {
+        for input in [
+            "../tls",
+            "../../scripts/patch_wolfssl.py",
+            "../../platformio.ini",
+            "../../freeink-sdk/libs/network/SecureNet/src/SecureClient.cpp",
+        ] {
+            println!("cargo:rerun-if-changed={input}");
+        }
+        let out = PathBuf::from(env::var_os("OUT_DIR").unwrap()).join("tls");
+        let mut build = Command::new("python3.13");
+        build.arg("../tls/build.py").arg(&out).arg("../..");
+        if !chip {
+            build.arg("--host");
+        }
+        assert!(build.status().expect("compile transport").success());
+        println!("cargo:rustc-link-search=native={}", out.display());
+        println!("cargo:rustc-link-lib=static=wolfssl");
+    }
+    if !chip {
         return;
     }
     println!("cargo:rerun-if-env-changed=CRUST_NATIVE");

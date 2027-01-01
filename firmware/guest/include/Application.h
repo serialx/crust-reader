@@ -7,7 +7,6 @@ extern "C" void guest_bind(bool mounted) {
   gpio.begin();
   powerManager.begin();
   halClock.begin();
-  xp_hal_time_init(trustedtime::readerServices());
   halTiltSensor.begin();
   if (mounted) {
     recovery = board_button_wake() && mappedInputManager.isPressed(MappedInputManager::Button::Up);
@@ -74,11 +73,15 @@ extern "C" void guest_launch(bool mounted, bool crash) {
 #endif
 }
 
+extern "C" bool board_network_oom();
+extern "C" void guest_clock_note();
 extern "C" void guest_frame() {
+  guest_clock_note();
 #ifdef ENABLE_SERIAL_CONTROL
   SerialControl::beginFrame();
 #endif
   activityManager.loop();
+  if (board_network_oom()) activityManager.goToFullScreenMessage(tr(STR_MEMORY_ERROR));
 #ifdef ENABLE_SERIAL_CONTROL
   SerialControl::endFrame();
 #endif

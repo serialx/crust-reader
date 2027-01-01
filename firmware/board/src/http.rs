@@ -246,11 +246,51 @@ impl Request {
         if sink.aborted() {
             return Err(Error::Aborted);
         }
+        let input = self.transmit(io, method, body)?;
+        self.receive(io, input, method, sink, response)
+    }
+
+    fn transmit<C: Connect>(
+        &self,
+        io: &mut C,
+        method: &str,
+        body: &[u8],
+    ) -> Result<Input<C::Connection>> {
         let mut input = Input::new(io.connect(Url::parse(self.url.bytes())?, self.timeout)?)?;
         input
             .stream
             .write_all(self.head(method, body.len())?.bytes())?;
         input.stream.write_all(body)?;
+        Ok(input)
+    }
+
+    /// Clipping and extension sync reuse the request buffer for the answer.
+    /// Complete the upload before lending any of those bytes to the sink.
+    pub fn in_place(
+        &self,
+        io: &mut impl Connect,
+        method: &str,
+        buffer: &mut [u8],
+        used: usize,
+        reply: &mut Response,
+    ) -> Result<usize> {
+        *reply = Response::default();
+        let body = buffer.get(..used).ok_or(Error::Invalid)?;
+        let input = self.transmit(io, method, body)?;
+        let mut target = Window { buffer, written: 0 };
+        let result = self.receive(io, input, method, &mut target, reply);
+        reply.facts.complete = result.is_ok();
+        result.map(|()| target.written)
+    }
+
+    fn receive<C: Connect>(
+        &self,
+        io: &C,
+        mut input: Input<C::Connection>,
+        method: &str,
+        sink: &mut impl Sink,
+        response: &mut Response,
+    ) -> Result<()> {
         let start = io.millis();
         let mut total = 0;
         let mut line = Buffer::default();
@@ -418,5 +458,25 @@ impl<S: Stream> Input<S> {
             }
         }
         Ok(())
+    }
+}
+
+struct Window<'a> {
+    buffer: &'a mut [u8],
+    written: usize,
+}
+impl Sink for Window<'_> {
+    fn chunk(&mut self, chunk: &[u8], _: &Response) -> Result<()> {
+        if chunk.len() >= self.buffer.len() - self.written {
+            return Err(Error::Storage);
+        }
+        self.buffer[self.written..][..chunk.len()].copy_from_slice(chunk);
+        self.written += chunk.len();
+        Ok(())
+    }
+}
+impl Sink for Buffer {
+    fn chunk(&mut self, chunk: &[u8], _: &Response) -> Result<()> {
+        self.append(chunk)
     }
 }

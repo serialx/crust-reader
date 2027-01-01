@@ -120,7 +120,7 @@ def select(profile):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("profile", choices=["default", "device_control", "ui_oracle", "ble_scan", *BOARDS], nargs="?", default="default")
+    parser.add_argument("profile", choices=["client_probe", "client_loopback", "default", "device_control", "ui_oracle", "ble_scan", *BOARDS], nargs="?", default="default")
     parser.add_argument("--power-trace", action="store_true", help="Count idle wakes in a test image")
     args = parser.parse_args()
     if args.power_trace and args.profile == "default":

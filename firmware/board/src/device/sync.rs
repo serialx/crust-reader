@@ -197,17 +197,6 @@ extern "C" fn board_signal(slot: &mut Option<Handle>) {
     *slot = Some(binary().leak());
 }
 
-#[cfg(feature = "device_control")]
-#[unsafe(no_mangle)]
-extern "C" fn board_requested() -> u32 {
-    pending()
-}
-#[cfg(feature = "device_control")]
-#[unsafe(no_mangle)]
-extern "C" fn board_completed() -> u32 {
-    edit(|s| s.completed)
-}
-
 macro_rules! guest_compare {
     ($name:ident, $width:ty) => {
         #[unsafe(no_mangle)]
@@ -246,4 +235,15 @@ extern "C" fn usleep(us: u32) -> i32 {
 extern "C" fn sleep(seconds: u32) -> u32 {
     super::delay(seconds.saturating_mul(1000));
     0
+}
+
+#[cfg(feature = "device_control")]
+#[unsafe(no_mangle)]
+extern "C" fn board_requested() -> u32 {
+    pending()
+}
+#[cfg(feature = "device_control")]
+#[unsafe(no_mangle)]
+extern "C" fn board_completed() -> u32 {
+    edit(|s| s.completed)
 }

@@ -1,42 +1,16 @@
 //! Real TCP peers exercise the same header parser and body sink as the board.
-use crust_board::http::{Connect, Error, Request, Response, Result, Sink, Stream, Url};
+use crust_board::http::{Error, Request, Response, Result, Sink, Url};
 use std::{
-    io::{ErrorKind, Read, Write},
-    net::{TcpListener, TcpStream},
+    io::{Read, Write},
+    net::TcpListener,
     thread,
     time::{Duration, Instant},
 };
 
-struct Local(Instant);
-struct Socket(TcpStream);
-fn io(e: std::io::Error) -> Error {
-    match e.kind() {
-        ErrorKind::WouldBlock | ErrorKind::TimedOut => Error::Timeout,
-        _ => Error::Network,
-    }
-}
-impl Stream for Socket {
-    fn read(&mut self, b: &mut [u8]) -> Result<usize> {
-        self.0.read(b).map_err(io)
-    }
-    fn write(&mut self, b: &[u8]) -> Result<usize> {
-        self.0.write(&b[..b.len().min(7)]).map_err(io)
-    }
-}
-impl Connect for Local {
-    type Connection = Socket;
-    fn connect(&mut self, url: Url<'_>, ms: u32) -> Result<Socket> {
-        assert_eq!(url.host, "localhost");
-        assert!(!url.tls);
-        let peer = TcpStream::connect((std::net::Ipv4Addr::LOCALHOST, url.port)).map_err(io)?;
-        peer.set_read_timeout(Some(Duration::from_millis(ms.into())))
-            .unwrap();
-        Ok(Socket(peer))
-    }
-    fn millis(&self) -> u32 {
-        self.0.elapsed().as_millis() as u32
-    }
-}
+mod support;
+use support::Local;
+#[cfg(feature = "tls-host")]
+use {crust_board::http::Stream, std::net::TcpStream, support::Socket};
 #[derive(Default)]
 struct File {
     data: Vec<u8>,
@@ -125,4 +99,40 @@ fn sink_failure_is_not_a_successful_short_transfer() {
     }
     assert!(Url::parse(b"http://localhost:99999/").is_err());
     assert!(Url::parse(b"https://localhost:443/").unwrap().tls);
+}
+
+#[cfg(feature = "tls-host")]
+#[test]
+fn negotiate_product_versions_and_reject_invalid_peer() {
+    use crust_board::tls::Session;
+    use std::{
+        io::{BufRead, BufReader},
+        process::{Command, Stdio},
+    };
+    let mut server = Command::new("python3.13")
+        .arg("tests/peer.py")
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut output = BufReader::new(server.stdout.take().unwrap());
+    let mut line = String::new();
+    output.read_line(&mut line).unwrap();
+    let port: u16 = line.trim().parse().unwrap();
+    let connect = || {
+        let peer = TcpStream::connect((std::net::Ipv4Addr::LOCALHOST, port)).unwrap();
+        peer.set_read_timeout(Some(Duration::from_secs(4))).unwrap();
+        Socket(peer)
+    };
+    for fallback in [false, false, true] {
+        let mut tls = Session::open(connect(), "localhost", fallback).unwrap();
+        tls.write_all(b"GET /fixture HTTP/1.0\r\n\r\n").unwrap();
+        let mut reply = [0u8; 64];
+        let n = tls.read(&mut reply).unwrap();
+        assert_eq!(
+            &reply[..n],
+            b"HTTP/1.0 200 OK\r\nContent-Length: 4\r\n\r\nbook"
+        );
+    }
+    assert!(Session::open(connect(), "localhost", false).is_err());
+    assert!(server.wait().unwrap().success());
 }

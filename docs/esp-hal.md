@@ -130,6 +130,7 @@ fresh output folder.
 python3.13 firmware/check_boards.py
 python3.13 firmware/check_panels.py "$HOST"
 python3.13 firmware/check_images.py --published "$PUBLISHED" --out "$RESULTS"
+(cd flash && FLASH_PREVIEW_DIR="$PWD/../firmware/target" CARGO_HOME="$HOME/pio-slots/slot-embassy/cargo" rustup run 1.101.0 cargo test --release --locked --offline preview_images -- --ignored)
 (cd firmware && CARGO_HOME="$HOME/pio-slots/slot-embassy/cargo" rustup run 1.101.0 cargo test --locked --offline -p crust-drivers --features sdmmc,drive,card-check)
 ```
 
@@ -140,7 +141,12 @@ begin, full refresh, fast refresh and sleep for each selected controller.
 Probe bytes have [a separate test](../firmware/drivers/tests/panel_id.rs).
 [The image check](../firmware/check_images.py) reads both files with
 esptool and verifies the header, application identity, page mappings,
-load addresses, entry point, size and integrity fields. A real boot,
+load addresses, entry point, size and integrity fields.
+[The installer test](../flash/src/update/tests.rs) checks board and chip
+identity and writes the inactive application slot in a flash model. On
+Picco, which keeps a factory recovery slot, it only validates the image.
+Use an absolute path to the published files for `FLASH_PREVIEW_DIR` to
+check the return images as well. A real boot,
 the actual display, power draw and radio, card and USB signalling remain
 [owner checks](preview-boards.md).
 

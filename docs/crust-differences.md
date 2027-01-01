@@ -1359,6 +1359,24 @@ Open a book and press a page key. On later visits the reader reconnects
 to the selected remote. A remote that remembers only one reader may need
 pairing again when you switch back.
 
+### Preview readers
+
+The [nine preview profiles](esp-hal.md#preview-boards) use the installed
+bootloader and settings. Keep the image for the exact board. The S3
+models with USB file transfer give the card and USB pins to the drive
+until disconnect. The serial console is unavailable during that time.
+Sticky and OnePage have serial only.
+
+On Picco the charging screen stays visible while the cable is connected.
+Between checks the processor waits for an interrupt. The Arduino image
+uses light sleep here. The difference in current has not been measured.
+
+No preview image has run on a reader or in the emulator. The Mac
+comparisons check image structure, wiring and modelled bus traffic.
+See the [ten checks for each reader](preview-boards.md) for the expected
+hardware results. The earlier user reports for X4 Pro and MetalIO
+in [Devices](../README.md#devices) concern the Arduino firmware.
+
 ## Known gaps
 
 - On the JPEG page we tested, Crust showed the page 911 ms earlier than
@@ -1454,17 +1472,3 @@ pairing again when you switch back.
   including in inverted mode.
 - Sleep, wake, rotation and battery behaviour still need hardware checks
   after the update to the CrossPoint 2.1.0 code. Other boards are previews.
-
-### Preview readers
-
-The [nine preview profiles](esp-hal.md#preview-boards) use the installed
-bootloader and settings. Keep the image for the exact board. The S3
-models with USB file transfer give the card and USB pins to the drive
-until disconnect. The serial console is unavailable during that time.
-Sticky and OnePage have serial only.
-
-No preview image has run on a reader or in the emulator. The Mac
-comparisons check image structure, wiring and modelled bus traffic.
-See the [ten checks for each reader](preview-boards.md) for the expected
-hardware results. The earlier user reports for X4 Pro and MetalIO
-in [Devices](../README.md#devices) concern the Arduino firmware.

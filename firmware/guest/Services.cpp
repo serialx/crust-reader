@@ -6,25 +6,27 @@
 #include "network/OtaUpdater.h"
 #include "SilentRestart.h"
 
-extern "C" int64_t board_clock_floor(int64_t);
-namespace trustedtime {
-namespace {
-int64_t epoch;
-uint32_t acquired;
+extern "C" int64_t board_clock_floor(int64_t, bool ram);
+extern "C" int64_t board_wall_time();
+extern "C" void board_set_wall_time(int64_t);
+extern "C" time_t time(time_t* out) {
+  const time_t now = board_wall_time();
+  if (out) *out = now;
+  return now;
 }
+
+namespace trustedtime {
 const XpHalTimeServices* readerServices() {
   static constexpr XpHalTimeServices table{
-      []() -> int64_t {
-        time_t t;
-        if (halClock.utcNow(t)) return t;
-        return epoch ? epoch + (board_millis() - acquired) / 1000 : 0;
-      },
-      [] { return board_clock_floor(0); },
-      [](int64_t t) { board_clock_floor(t); },
-      [](int64_t t) { return board_clock_floor(t); },
-      [](int64_t t) { epoch = t; acquired = board_millis(); }};
+      board_wall_time,
+      [] { return board_clock_floor(0, false); },
+      [](int64_t t) { board_clock_floor(t, false); },
+      [](int64_t t) { return board_clock_floor(t, true); },
+      board_set_wall_time};
   return &table;
 }
+void init() { xp_hal_time_init(readerServices()); }
+void adopt(int64_t epoch) { xp_hal_time_adopt(readerServices(), epoch); }
 XpHalSyncServices readerStartSync() { return {[] { return false; }, board_millis, board_delay}; }
 }
 const std::string& OtaUpdater::getLatestVersion() const { return latestVersion; }
@@ -33,13 +35,20 @@ bool prepareSilentRestartToSettings() { return false; }
 bool prepareSilentRestartToReader() { return false; }
 void finishSilentRestart() { board_restart(); }
 
+extern "C" uint32_t board_font(uint32_t, uint32_t, const void*, uint32_t);
 namespace FlashBlobCache::backend {
-bool open(uint32_t*) { return false; }
-bool read(uint32_t, void*, uint32_t) { return false; }
-bool erase(uint32_t, uint32_t) { return false; }
-bool write(uint32_t, const void*, uint32_t) { return false; }
-const uint8_t* map(uint32_t, uint32_t, uint32_t*) { return nullptr; }
-void unmap(uint32_t) {}
+bool open(uint32_t* size) {
+  *size = board_font(0, 0, nullptr, 0);
+  return *size != 0;
+}
+bool read(uint32_t offset, void* data, uint32_t n) { return board_font(1, offset, data, n); }
+bool erase(uint32_t offset, uint32_t n) { return board_font(2, offset, nullptr, n); }
+bool write(uint32_t offset, const void* data, uint32_t n) { return board_font(3, offset, data, n); }
+const uint8_t* map(uint32_t offset, uint32_t n, uint32_t* handle) {
+  *handle = board_font(4, offset, nullptr, n);
+  return reinterpret_cast<const uint8_t*>(*handle);
+}
+void unmap(uint32_t handle) { board_font(5, handle, nullptr, 0); }
 }
 
 extern "C" {
@@ -49,7 +58,7 @@ uint32_t xp_net_largest() { return heap_caps_get_largest_free_block(0); }
 void xp_mode_scroll(const char* format, int32_t delta, uint16_t count) { LOG_DBG("RUI", format, int(delta), count); }
 void xp_mode_scene_error(const char* format) { LOG_ERR("RUI", format, "NetworkModeSelection"); }
 bool xp_opds_ensure(const char* path) { return Storage.ensureDirectoryExists(path); }
-bool xp_opds_open(void* slot, const char* path) { return Storage.openFileForRead("OPDS", path, *new(slot) HalFile); }
+bool xp_opds_open(void* slot, const char* path) { return Storage.openFileForRead("OPDS", path, *static_cast<HalFile*>(slot)); }
 bool xp_opds_clear_directory(const char* path) { return Storage.removeDir(path); }
 }
 void board_md5_hex(const uint8_t* data, size_t n, char* out) {

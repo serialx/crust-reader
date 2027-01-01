@@ -3,6 +3,7 @@
 #[cfg(target_os = "none")]
 pub use crust_application::xp_abi_version;
 
+pub mod clock_floor;
 pub mod content;
 pub mod http;
 pub mod ports;

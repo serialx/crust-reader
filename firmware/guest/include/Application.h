@@ -18,6 +18,9 @@ extern "C" void guest_bind(bool mounted) {
     UITheme::getInstance().reload();
     ButtonNavigator::setMappedInputManager(mappedInputManager);
     xp_plugin_refresh(SETTINGS.pluginsEnabled);
+    time_t rtc;
+    if (halClock.utcNow(rtc)) trustedtime::adopt(rtc);
+    trustedtime::init();
     bleturner::begin(pageturner::host, SETTINGS.ble);
     Frontlight.begin(SETTINGS.frontlightBrightness, SETTINGS.frontlightWarmth, false);
     if (!Frontlight.present() && SETTINGS.doublePwrBtn == CrossPointSettings::PWR_FRONTLIGHT) {

@@ -359,6 +359,7 @@ dependencies = [
  "esp-radio-rtos-driver",
  "esp-rtos",
  "esp-sync",
+ "portable-atomic",
  "sha2 0.10.9",
  "static_cell",
 ]
@@ -371,6 +372,7 @@ dependencies = [
  "embassy-sync 0.8.0",
  "embedded-hal 1.0.0",
  "embedded-hal-async",
+ "embedded-storage",
  "sdmmc-async",
 ]
 

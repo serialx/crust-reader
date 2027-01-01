@@ -1,6 +1,9 @@
 //! The executor owns the controller, link and flash. Guest threads can
 //! inspect short snapshots, signal a change, or sleep waiting for shutdown.
-use super::{hardware::Nvs, millis};
+use super::{
+    hardware::{Flash, nvs},
+    millis,
+};
 use allocator_api2::boxed::Box;
 use core::cell::RefCell;
 use crust_bluetooth::{
@@ -53,20 +56,17 @@ fn edit<R>(f: impl FnOnce(&mut State) -> R) -> R {
     STATE.try_get().unwrap().with(f)
 }
 
-struct Keyboard<'a, 'f>(&'a RefCell<Option<Nvs<'f>>>);
-impl Keyboard<'_, '_> {
+struct Keyboard<'a>(&'a RefCell<Flash>);
+impl Keyboard<'_> {
     fn load(&self) -> Option<Bonds> {
-        match self.0.borrow_mut().as_mut()?.keyboard_bonds().ok()? {
+        match nvs(&mut self.0.borrow_mut())?.keyboard_bonds().ok()? {
             Some(image) => Bonds::decode(&image),
             None => Some(Bonds::default()),
         }
     }
     fn commit(&self, bonds: Bonds) -> bool {
-        let ok = self
-            .0
-            .borrow_mut()
-            .as_mut()
-            .is_some_and(|s| s.save_keyboard_bonds(&bonds.encode()).is_ok());
+        let ok = nvs(&mut self.0.borrow_mut())
+            .is_some_and(|mut s| s.save_keyboard_bonds(&bonds.encode()).is_ok());
         if ok {
             edit(|s| s.bonds = bonds);
         }
@@ -87,7 +87,7 @@ impl Keyboard<'_, '_> {
     }
 }
 
-impl Port for Keyboard<'_, '_> {
+impl Port for Keyboard<'_> {
     fn ready(&self, _address: Address) {
         edit(|s| {
             if s.phase == Phase::Starting {
@@ -163,8 +163,8 @@ async fn session(port: &impl Port) -> Result<(), Failure> {
     }
 }
 
-pub(super) async fn serve(settings: &RefCell<Option<Nvs<'_>>>) {
-    let keyboard = Keyboard(settings);
+pub(super) async fn serve(flash: &RefCell<Flash>) {
+    let keyboard = Keyboard(flash);
     loop {
         START.wait().await;
         let result = async {

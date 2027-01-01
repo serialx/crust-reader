@@ -76,19 +76,20 @@ fn start_guest(mounted: bool, mut watchdog: protection::Guard) {
             unsafe { guest_bind(mounted) };
             esp_println::println!("Application bound");
             start_render();
-            // SAFETY: the platform table is now bound and the renderer is ready.
-            unsafe { guest_launch(mounted, protection::crust_boot_crash()) };
-            let mut first = mounted;
+            let crash = protection::crust_boot_crash();
+            // SAFETY: the table is bound and the render executor is running.
+            unsafe { guest_launch(mounted, crash) };
+            let mut first = mounted && !crash;
             loop {
                 // SAFETY: only this thread enters the shared application loop.
                 unsafe { guest_frame() };
-                #[cfg(feature = "ui_oracle")]
-                protection::exercise();
-                watchdog.frame_completed();
                 if first {
                     hardware::confirm_start();
                     first = false;
                 }
+                #[cfg(feature = "ui_oracle")]
+                protection::exercise();
+                watchdog.frame_completed();
             }
         })
         .detach();

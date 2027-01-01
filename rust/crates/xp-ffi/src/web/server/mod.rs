@@ -393,7 +393,6 @@ unsafe extern "C" fn send_asset(p: *mut c_void, data: Span, mime: *const c_char)
 unsafe extern "C" fn send_json(p: *mut c_void, code: u16, body: *const c_char) {
     context(p).send(code, b"application/json", CStr::from_ptr(body).to_bytes())
 }
-#[cfg(crust_shipping)]
 pub(super) fn ticks() -> u32 {
     // SAFETY: the loop task reads the monotonic clock synchronously.
     unsafe { xp_web_ticks() }

@@ -15,10 +15,11 @@ unsafe extern "C" {
     #[cfg(crust_shipping)]
     fn xp_web_manifest(slot: *mut c_void, path: *const c_char, limit: usize) -> Span;
     static XP_WEB_PAGES: [Compressed; 12];
-    fn xp_web_version() -> Span;
-    fn xp_web_family() -> Span;
-    fn xp_web_capabilities() -> Span;
-    fn xp_web_board() -> Span;
+    // SAFETY: WebPhysical returns views of static firmware strings.
+    safe fn xp_web_version() -> Span;
+    safe fn xp_web_family() -> Span;
+    safe fn xp_web_capabilities() -> Span;
+    safe fn xp_web_board() -> Span;
     // SAFETY: WebPhysical returns the constant plugin API version.
     safe fn xp_web_api() -> i32;
     fn xp_web_rssi() -> i32;
@@ -65,44 +66,72 @@ pub(super) fn asset(id: Page) -> config::Asset {
     }
 }
 
-unsafe extern "C" fn read(p: *mut c_void, field: status::Text, ap: bool) -> Span {
-    use status::Text::*;
-    match field {
-        Version => xp_web_version(),
-        Family => xp_web_family(),
-        Capabilities => xp_web_capabilities(),
-        Plugin => context(p).argument(c"plugin"),
-        Device => xp_web_board(),
-        Ip => {
-            let bytes = &mut context(p).ip;
-            let n = crate::web::address(ap, bytes);
-            Span::new(&bytes[..n])
+impl Context<'_> {
+    fn status_read(&mut self, field: status::Text, ap: bool) -> Span {
+        use status::Text::*;
+        match field {
+            Version => xp_web_version(),
+            Family => xp_web_family(),
+            Capabilities => xp_web_capabilities(),
+            Plugin => self.argument(c"plugin"),
+            Device => xp_web_board(),
+            Ip => {
+                let bytes = &mut self.ip;
+                let n = crate::web::address(ap, bytes);
+                Span::new(&bytes[..n])
+            }
         }
     }
 }
-unsafe extern "C" fn number(_: *mut c_void, field: status::Number) -> i32 {
+#[cfg(crust_shipping)]
+impl Request<'_, '_> {
+    pub(in crate::web) fn status_read(&self, field: status::Text, ap: bool) -> Span {
+        self.visit(|c| c.status_read(field, ap))
+    }
+    pub(in crate::web) fn status_serial(&self, out: &mut [u8; 32]) -> bool {
+        // SAFETY: WebPhysical writes at most 256 bits synchronously.
+        unsafe { xp_web_serial(self.ptr(), out.as_mut_ptr()) }
+    }
+}
+pub(in crate::web) fn status_number(field: status::Number) -> i32 {
     use status::Number::*;
     match field {
         Api => xp_web_api(),
-        Rssi => xp_web_rssi(),
+        // SAFETY: the session owns the active radio on the loop task.
+        Rssi => unsafe { xp_web_rssi() },
         Heap => xp_web_heap(),
-        Time => xp_web_ticks() as i32,
+        Time => ticks() as i32,
         EmbeddedFonts => xp_web_vectors() as i32,
     }
 }
-unsafe extern "C" fn hash(_: *mut c_void, plugin: Span, out: *mut u8) -> bool {
+pub(in crate::web) fn status_hash(plugin: &[u8], out: &mut [u8; 32]) -> bool {
     let mut secret = [0; 32];
     if !crate::app::web_key::load(&mut secret) {
         return false;
     }
     let mut input = [0; 96];
     input[..32].copy_from_slice(&secret);
-    input[32..32 + plugin.len].copy_from_slice(plugin.bytes());
-    xp_web_sha256(Span::new(&input[..32 + plugin.len]), out)
+    input[32..32 + plugin.len()].copy_from_slice(plugin);
+    // SAFETY: WebPhysical reads input synchronously and writes a 32-byte digest.
+    unsafe { xp_web_sha256(Span::new(&input[..32 + plugin.len()]), out.as_mut_ptr()) }
 }
+#[cfg(not(crust_shipping))]
+unsafe extern "C" fn read(p: *mut c_void, field: status::Text, ap: bool) -> Span {
+    context(p).status_read(field, ap)
+}
+#[cfg(not(crust_shipping))]
+unsafe extern "C" fn number(_: *mut c_void, field: status::Number) -> i32 {
+    status_number(field)
+}
+#[cfg(not(crust_shipping))]
+unsafe extern "C" fn hash(_: *mut c_void, plugin: Span, out: *mut u8) -> bool {
+    status_hash(plugin.bytes(), &mut *out.cast())
+}
+#[cfg(not(crust_shipping))]
 unsafe extern "C" fn json(p: *mut c_void, code: u16, data: Span) {
     context(p).send(code, b"application/json", data.bytes())
 }
+#[cfg(not(crust_shipping))]
 const STATUS: status::Services = status::Services {
     read,
     number,
@@ -255,7 +284,15 @@ impl Context<'_> {
         self.route_request().page(&asset(id))
     }
     pub(super) fn status(&mut self) {
-        unsafe { status::xp_web_status(self.ptr(), &STATUS, self.app.ap) }
+        #[cfg(crust_shipping)]
+        {
+            let ap = self.app.ap;
+            status::route(self.route_request(), ap)
+        }
+        #[cfg(not(crust_shipping))]
+        unsafe {
+            status::xp_web_status(self.ptr(), &STATUS, self.app.ap)
+        }
     }
     pub(super) fn fonts(&mut self, route: u32) {
         unsafe { fonts::xp_web_fonts(self.entry(), &fonts(), route) }

@@ -1,7 +1,9 @@
 """Protocol boundaries independent of the emulator installation."""
 from pathlib import Path
 from tempfile import TemporaryDirectory
+import sys
 import unittest
+from unittest import mock
 
 import cases
 
@@ -28,6 +30,28 @@ class CaseTests(unittest.TestCase):
         self.assertEqual(cases.board_steps(marks + tail), marks)
         for steps in (marks, ["shot:panel", *tail], [*marks, *tail, "shot:wake"]):
             self.assertEqual(cases.board_steps(steps), steps)
+
+
+class BreakpointTests(unittest.TestCase):
+    def test_select_target_before_emulator_launch_and_propagate_failure(self):
+        with mock.patch.object(sys, "path", [str(cases.SCREENS), *sys.path]):
+            import fault
+        for board, event, path, expected in [
+            (True, "sd-error", "sd-error", "*guest_frame"),
+            (False, "sd-error", "sd-error", "src/main.cpp:loop()"),
+            (True, "panic-reset", "reset-cause", "*crust_boot_crash"),
+            (False, "panic-reset", "reset-cause", "HalSystem::isRebootFromPanic()\nignore 1 1"),
+        ]:
+            with self.subTest(board=board, event=event), TemporaryDirectory() as tmp:
+                folder = Path(tmp)
+                with mock.patch.object(fault.subprocess, "Popen", side_effect=FileNotFoundError):
+                    with self.assertRaises(FileNotFoundError):
+                        fault.run_with_breakpoint(["emulator"], folder, folder, None, None, "gdb",
+                                                  event, esp_hal=board)
+                command = (folder / (path + ".gdb")).read_text()
+                self.assertIn("hbreak " + expected + "\n", command)
+                if board:
+                    self.assertNotIn("ignore 1 1", command)
 
 
 if __name__ == "__main__":

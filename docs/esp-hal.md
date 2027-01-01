@@ -14,11 +14,14 @@ application, ELF, map and copies of the installed bootloader and partitions
 for the emulator.
 
 ```sh
+export PYTHONPATH="$HOME/pio-slots/crust-offline-kit/pylib:$PWD/test/ui_screens:$HOME/.platformio/penv/lib/python3.13/site-packages"
 python3.13 firmware/build.py default
 python3.13 firmware/build.py ui_oracle
+python3.13 firmware/build.py device_control
 (cd firmware && CARGO_HOME="$HOME/pio-slots/slot-embassy/cargo" rustup run 1.101.0 cargo test --workspace --locked --offline)
 python3.13 -m unittest discover -s firmware
 python3.13 firmware/cases.py --out /tmp/crust/found-home x3-o0-d0-home-theme-2
+python3.13 firmware/card_cases.py --product /tmp/crust/keep/base-join81/device_control --out /tmp/crust/found-card-cases
 ```
 
 Use `device_control` for the product's USB commands and screenshots.
@@ -26,11 +29,22 @@ The build outputs go to `firmware/target/<profile>`. For a list, use `--list FIL
 with one case per line. Use a fresh output directory. Each child takes one
 of slots 1 to 4, with a maximum of two children. It runs the product
 steps, compares every screenshot and the card inventory with step 81 and
-records panel counts. A failed capture or missing reference fails the case.
+records panel counts. The Mac checker runs `fsck_msdos -n` on a sparse
+copy of each FAT32 partition. A failed capture or missing reference fails the case.
 Waits for a large picture or a directory scan can be longer than on
 Arduino. A wait must preserve every key edge, capture and card comparison.
 During development run a release link under the shared heavy lock and
 measure commands with [cost.py](../scripts/cost.py).
+
+The [card walk](../firmware/card_cases.py) uses the serial control build
+and public books. It checks 33 stops, session records except their times,
+the other files byte for byte and the checker result before and after.
+The five starting cards cover clean media, repeated and unattached long
+name records, two states with one name and two books with one name.
+Only the original malformed records may remain on the new image. The
+reference also has a stale free count and, with two states, one failed
+save. The walk checks the accessible file against the product and checks
+the second entry separately.
 
 Run `python3.13 firmware/report.py firmware/target/ui_oracle --log FILE`
 on a single serial log from startup through the last paint. The report
@@ -72,6 +86,11 @@ reset, crash page, memory error or sleep.
   A directory cursor belongs to its handle. A replacement is one request.
   FAT16 presents its fixed root and 16-bit allocation entries to the same
   async FAT32 client. exFAT uses the native sdmmc-async implementation.
+  On FAT, repeated single-fragment names in the root and the working
+  directory follow SdFat lookup. Where two valid entries have the same
+  name, [ordered replacement](../firmware/drivers/src/card/ordered.rs)
+  keeps the first slot occupied. It stages the backup using its own
+  `.tmp` sibling, then copies through one sector at a time.
   Only the qualification feature imports sha2 for the test digest.
 * [crust-flash](../flash/src/lib.rs) is independent. Its `Settings` borrows
   an embedded-storage `MultiwriteNorFlash` region. An I/O error must stay

@@ -105,10 +105,14 @@ def worker(out, name, build):
     subprocess.Popen = Trace
     with receipts.slot(range(1, 5)), open(os.devnull, "w") as quiet, redirect_stdout(quiet):
         core_set.capture_cases(args)
+    from card_check import check
+    status = check(case / "run/card.img")
+    (out / "fsck.txt").write_text(status.stdout + status.stderr)
     result = compare(base, case)
+    result["fsck"] = status.returncode
     (out / "comparison.json").write_text(json.dumps(result, indent=2) + "\n")
     print(json.dumps(result, separators=(",", ":")), flush=True)
-    return int(bool(result["changed_shots"] or result["changed_files"] or not result["screenshots_match"]))
+    return int(bool(result["fsck"] or result["changed_shots"] or result["changed_files"] or not result["screenshots_match"]))
 
 
 def main():

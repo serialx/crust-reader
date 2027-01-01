@@ -11,8 +11,6 @@ import shutil
 import subprocess
 import sys
 
-import kit
-
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 OUT = HERE.parent / "target/native"
@@ -212,6 +210,7 @@ def decoder():
 
 
 def compile_guest(keys, profile, prefix, arch):
+    import kit
     fonts = OUT / "packed"
     script = ROOT / "lib/EpdFont/scripts/share_builtin_tables.py"
     inputs = ROOT / "lib/EpdFont/builtinFonts"

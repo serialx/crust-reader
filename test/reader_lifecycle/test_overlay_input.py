@@ -231,7 +231,7 @@ def rust_mutants(original):
     end = original.index('    fn activate_overlay_row(', begin)
     scope = original[begin:end]
     moved = replace_once(scope, 'owner.request_update();', '')
-    moved = replace_regex_once(moved, r'if\s+!capture\.delivered\s*\{\s*self\.request_update\(\);\s*\}',
+    moved = replace_regex_once(moved, r'if\s+!delivered\s*\{\s*self\.request_update\(\);\s*\}',
                               'self.request_update();')
     yield 'toc-update-after-drop', original[:begin] + moved + original[end:]
     yield 'picker-origin-swapped', replace_once(original, 'self.open_text_settings(true);',

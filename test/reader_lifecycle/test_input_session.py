@@ -24,8 +24,8 @@ BASE_MUTANTS = (
 )
 EPUB_MUTANTS = (
     ('inverted-book-language-direction',
-     b'input::language_rtl(unsafe { language.bytes() }.unwrap_or_default())',
-     b'!input::language_rtl(unsafe { language.bytes() }.unwrap_or_default())'),
+     b'input::language_rtl(language)',
+     b'!input::language_rtl(language)'),
     ('wrong-menu-gesture-setting', b'                gesture,', b'                0,'),
 )
 

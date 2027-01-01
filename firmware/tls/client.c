@@ -1,9 +1,9 @@
 // No network or file API is exposed here. The Rust owner binds its
 // transport only for the duration of a synchronous library call.
 #include <stdlib.h>
-#include <wolfssl/wolfcrypt/settings.h>
 #include <wolfssl/ssl.h>
 #include <wolfssl/wolfcrypt/memory.h>
+#include <wolfssl/wolfcrypt/settings.h>
 
 extern int crust_tls_recv(WOLFSSL*, char*, int, void*);
 extern int crust_tls_send(WOLFSSL*, char*, int, void*);
@@ -60,5 +60,5 @@ void crust_tls_bind(WOLFSSL* ssl, void* io) {
   wolfSSL_SetIOWriteCtx(ssl, io);
 }
 
-_Static_assert(WOLFSSL_CBIO_ERR_CONN_RST == -3 && WOLFSSL_CBIO_ERR_CONN_CLOSE == -5 &&
-               WOLFSSL_CBIO_ERR_GENERAL == -1, "update the transport result mapping");
+_Static_assert(WOLFSSL_CBIO_ERR_CONN_RST == -3 && WOLFSSL_CBIO_ERR_CONN_CLOSE == -5 && WOLFSSL_CBIO_ERR_GENERAL == -1,
+               "update the transport result mapping");

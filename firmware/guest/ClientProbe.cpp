@@ -1,7 +1,8 @@
 // Only the read-only network measurement image calls these two entry points.
 // The normal application owns saved credentials, redirects and range retries.
-#include <xp_sleep_network.h>
 #include <xp_network_owner.h>
+#include <xp_sleep_network.h>
+
 #include "network/HttpTransfer.h"
 
 extern "C" bool board_probe_join() {
@@ -29,7 +30,7 @@ extern "C" bool board_probe_join() {
       .millis = board_millis,
       .delay = board_delay,
       .disable_sleep = board_wifi_awake,
-      .start_sync = [] {}, // The probe only contacts the local fixture.
+      .start_sync = [] {},  // The probe only contacts the local fixture.
       .unreadable = [] {},
       .low = [](uint16_t) {},
       .no_network = [] {},
@@ -42,8 +43,8 @@ extern "C" bool board_probe_join() {
 extern "C" uint32_t board_probe_fetch(const char* target, void* context, bool (*sink)(void*, XpHttpBytes)) {
   const std::string url(target), empty;
   const auto blank = httptransfer::nativeText(empty);
-  XpHttpConsumerRetireN5N6C2C4B2 consumer{context, 0, [](void*, size_t, XpHttpNativeText*, XpHttpNativeText*) {},
-                                         sink, nullptr};
+  XpHttpConsumerRetireN5N6C2C4B2 consumer{context, 0, [](void*, size_t, XpHttpNativeText*, XpHttpNativeText*) {}, sink,
+                                          nullptr};
   httptransfer::ClientStorage client{};
   XpHttpRequestRetireN5N6C2C4B2 req{};
   req.kind = XP_HTTP_TRANSFER_FETCH;

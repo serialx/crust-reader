@@ -1,14 +1,38 @@
 // Adapt the application's existing move-only file type. The Rust task owns
 // all cursors and performs recovery, sync and replacement as one request.
 #include <HalStorage.h>
-#include <new>
+
 #include <climits>
+#include <new>
 
 extern "C" uint64_t board_file(uint32_t, uintptr_t, const void*, size_t, uint64_t);
 namespace {
 enum FileOp : uint32_t {
-  Open, Exists, Directory, Make, Remove, Rename, Replace, Capacity, Next, Close, Read, Write,
-  Flush, Seek, Truncate, Position, Size, Error, IsDir, Name, Move, Atomic, Modification, Cluster, Used
+  Open,
+  Exists,
+  Directory,
+  Make,
+  Remove,
+  Rename,
+  Replace,
+  Capacity,
+  Next,
+  Close,
+  Read,
+  Write,
+  Flush,
+  Seek,
+  Truncate,
+  Position,
+  Size,
+  Error,
+  IsDir,
+  Name,
+  Move,
+  Atomic,
+  Modification,
+  Cluster,
+  Used
 };
 uint64_t file(FileOp op, uintptr_t slot = 0, const void* p = nullptr, size_t n = 0, uint64_t arg = 0) {
   return board_file(op, slot, p, n, arg);
@@ -16,7 +40,7 @@ uint64_t file(FileOp op, uintptr_t slot = 0, const void* p = nullptr, size_t n =
 bool pathOp(FileOp op, const char* path, const char* other = nullptr, bool option = false) {
   return path && file(op, 0, path, uintptr_t(other), option) == 1;
 }
-}
+}  // namespace
 class HalFile::Impl {
  public:
   size_t slot = 0;
@@ -33,7 +57,9 @@ HalFile& HalFile::operator=(HalFile&&) = default;
 bool HalFile::isOpen() const { return impl && impl->slot; }
 HalFile::operator bool() const { return isOpen(); }
 bool HalFile::close() { return !impl || impl->close(); }
-void HalFile::flush() { if (isOpen() && file(Flush, impl->slot) != 1) writeError = 1; }
+void HalFile::flush() {
+  if (isOpen() && file(Flush, impl->slot) != 1) writeError = 1;
+}
 size_t HalFile::getName(char* out, size_t cap) {
   auto n = isOpen() ? file(Name, impl->slot, out, cap) : 0;
   return n < cap ? n : 0;
@@ -61,10 +87,11 @@ int HalFile::available() const {
 }
 size_t HalFile::position() const { return isOpen() ? file(Position, impl->slot) : 0; }
 bool HalFile::hasReadError() const { return !isOpen() || file(Error, impl->slot) != 0; }
-int HalFile::read(void* data, size_t n) {
-  return isOpen() && (data || !n) ? int(file(Read, impl->slot, data, n)) : -1;
+int HalFile::read(void* data, size_t n) { return isOpen() && (data || !n) ? int(file(Read, impl->slot, data, n)) : -1; }
+int HalFile::read() {
+  uint8_t b;
+  return read(&b, 1) == 1 ? b : -1;
 }
-int HalFile::read() { uint8_t b; return read(&b, 1) == 1 ? b : -1; }
 size_t HalFile::write(const uint8_t* data, size_t n) {
   auto len = isOpen() && (data || !n) ? file(Write, impl->slot, data, n) : 0;
   if (len != n) writeError = 1;
@@ -81,7 +108,7 @@ bool HalFile::isDirectory() const { return isOpen() && file(IsDir, impl->slot) =
 void HalFile::rewindDirectory() { seek(0); }
 HalFile HalFile::openNextFile() {
   if (!isOpen()) return {};
-  std::unique_ptr<Impl> next(new(std::nothrow) Impl);
+  std::unique_ptr<Impl> next(new (std::nothrow) Impl);
   if (!next) return {};
   auto id = file(Next, impl->slot);
   if (id == UINT64_MAX || !id) return {};
@@ -90,7 +117,7 @@ HalFile HalFile::openNextFile() {
 }
 HalFile HalStorage::open(const char* path, oflag_t flags) {
   if (!path) return {};
-  std::unique_ptr<HalFile::Impl> handle(new(std::nothrow) HalFile::Impl);
+  std::unique_ptr<HalFile::Impl> handle(new (std::nothrow) HalFile::Impl);
   if (!handle) return {};
   unsigned mode = (flags & O_CREAT ? 1 : 0) | (flags & O_EXCL ? 2 : 0) | (flags & O_TRUNC ? 4 : 0) |
                   (flags & O_AT_END ? 8 : 0) | (flags & (O_RDWR | O_WRONLY) ? 16 : 0) | (flags & O_APPEND ? 32 : 0);
@@ -128,17 +155,28 @@ bool HalStorage::removeDir(const char* p) {
   dir.close();
   return rmdir(p);
 }
-bool HalStorage::openFileForRead(const char*, const char* path, HalFile& out) { out = open(path); return bool(out); }
-bool HalStorage::openFileForRead(const char* m, const std::string& p, HalFile& out) { return openFileForRead(m, p.c_str(), out); }
+bool HalStorage::openFileForRead(const char*, const char* path, HalFile& out) {
+  out = open(path);
+  return bool(out);
+}
+bool HalStorage::openFileForRead(const char* m, const std::string& p, HalFile& out) {
+  return openFileForRead(m, p.c_str(), out);
+}
 bool HalStorage::openFileForWrite(const char*, const char* path, HalFile& out) {
   out = open(path, O_RDWR | O_CREAT | O_TRUNC);
   return bool(out);
 }
-bool HalStorage::openFileForWrite(const char* m, const std::string& p, HalFile& out) { return openFileForWrite(m, p.c_str(), out); }
-bool HalStorage::openFileForWrite(const char* m, const GuestText& p, HalFile& out) { return openFileForWrite(m, p.c_str(), out); }
+bool HalStorage::openFileForWrite(const char* m, const std::string& p, HalFile& out) {
+  return openFileForWrite(m, p.c_str(), out);
+}
+bool HalStorage::openFileForWrite(const char* m, const GuestText& p, HalFile& out) {
+  return openFileForWrite(m, p.c_str(), out);
+}
 bool HalStorage::openFontFile(const char* path, HalFile& out) { return openFileForRead("FONT", path, out); }
 bool HalStorage::openPageJpeg(const char* path, HalFile& out) { return openFileForRead("JPEG", path, out); }
-bool HalStorage::openPagePicture(const char* m, const char* path, HalFile& out) { return openFileForRead(m, path, out); }
+bool HalStorage::openPagePicture(const char* m, const char* path, HalFile& out) {
+  return openFileForRead(m, path, out);
+}
 bool HalStorage::writeFileAtomic(const char* path, const uint8_t* bytes, size_t n) {
   return path && (bytes || !n) && file(Atomic, uintptr_t(path), bytes, n) == 1;
 }

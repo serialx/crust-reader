@@ -1,11 +1,11 @@
 // Only the vendor library knows the sizes of RsaKey, WC_RNG and DecodedCert.
 // As in the TLS bridge, all input loans end on return.
 #include <stdlib.h>
-#include <wolfssl/wolfcrypt/settings.h>
 #include <wolfssl/wolfcrypt/asn.h>
 #include <wolfssl/wolfcrypt/error-crypt.h>
 #include <wolfssl/wolfcrypt/pkcs12.h>
 #include <wolfssl/wolfcrypt/rsa.h>
+#include <wolfssl/wolfcrypt/settings.h>
 
 typedef struct {
   RsaKey key;
@@ -40,8 +40,8 @@ int crust_pair_generate(Pair* pair, byte* pub, word32* pub_size, byte* priv, wor
   return n;
 }
 
-int crust_pair_private(Pair* pair, byte* der, word32 size, const byte* data, word32 len,
-                       byte* out, word32 capacity, int sign) {
+int crust_pair_private(Pair* pair, byte* der, word32 size, const byte* data, word32 len, byte* out, word32 capacity,
+                       int sign) {
   int n = ToTraditional(der, size);
   word32 pos = 0;
   int rc = wc_RsaPrivateKeyDecode(der, &pos, &pair->key, n < 0 ? size : (word32)n);
@@ -51,8 +51,8 @@ int crust_pair_private(Pair* pair, byte* der, word32 size, const byte* data, wor
   return rc == 0 ? (int)capacity : rc;
 }
 
-int crust_pair_public(Pair* pair, const byte* der, word32 size, const byte* data, word32 len,
-                      byte* out, word32 capacity, int* bits) {
+int crust_pair_public(Pair* pair, const byte* der, word32 size, const byte* data, word32 len, byte* out,
+                      word32 capacity, int* bits) {
   word32 pos = 0;
   int rc = wc_RsaPublicKeyDecode(der, &pos, &pair->key, size);
   if (rc != 0) return rc;

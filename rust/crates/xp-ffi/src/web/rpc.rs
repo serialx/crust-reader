@@ -3,10 +3,13 @@
 use super::Services;
 use super::{c_bytes, component, Output, Request, Span};
 use crate::json::Value;
-use core::ffi::{c_char, c_void, CStr};
+#[cfg(not(crust_shipping))]
+use core::ffi::c_char;
+use core::ffi::{c_void, CStr};
 use xp_core::json::reader::{Error, Kind};
 use xp_core::web_wire::{self as wire, response};
 
+#[cfg(not(crust_shipping))]
 #[repr(C)]
 pub struct Rpc {
     #[cfg(not(crust_shipping))]
@@ -50,6 +53,7 @@ pub(super) struct RelaySink {
 }
 pub(super) struct RpcRequest<'a, 's> {
     pub(super) r: Request<'a, 's>,
+    #[cfg(not(crust_shipping))]
     pub(super) s: &'a Rpc,
 }
 impl RpcRequest<'_, '_> {
@@ -92,23 +96,42 @@ impl RpcRequest<'_, '_> {
             .is_ok()
     }
     pub(super) fn send(&self, code: u16, body: &CStr) {
-        unsafe { (self.s.send)(self.r.ptr(), code, body.as_ptr()) }
+        #[cfg(crust_shipping)]
+        self.r
+            .response(code, c"application/json", Some(body.to_bytes()));
+        #[cfg(not(crust_shipping))]
+        unsafe {
+            (self.s.send)(self.r.ptr(), code, body.as_ptr())
+        }
+    }
+    pub(super) fn release(&mut self, arguments: bool) {
+        #[cfg(crust_shipping)]
+        self.r.release_rpc(arguments);
+        #[cfg(not(crust_shipping))]
+        unsafe {
+            (self.s.release)(self.r.ptr(), arguments)
+        }
     }
 }
 /// # Safety
 /// The descriptor and its context remain valid for the call. Callbacks cannot reenter.
 #[inline(never)]
-pub(super) unsafe fn relay(ctx: super::Entry<'_, '_>, rpc: &Rpc, s: &Relay) {
+pub(super) unsafe fn relay(
+    ctx: super::Entry<'_, '_>,
+    #[cfg(not(crust_shipping))] rpc: &Rpc,
+    s: &Relay,
+) {
     #[cfg(not(crust_shipping))]
     let Some(files) = (unsafe { rpc.files.as_ref() }) else {
         return;
     };
-    let r = RpcRequest {
+    let mut r = RpcRequest {
         r: Request {
             ctx,
             #[cfg(not(crust_shipping))]
             services: files,
         },
+        #[cfg(not(crust_shipping))]
         s: rpc,
     };
     let ctx = r.r.ptr();
@@ -145,8 +168,8 @@ pub(super) unsafe fn relay(ctx: super::Entry<'_, '_>, rpc: &Rpc, s: &Relay) {
             );
         }
     }
+    r.release(true);
     unsafe {
-        (rpc.release)(ctx, true);
         s.suspend(ctx, true);
     }
     let mut sink = RelaySink {
@@ -569,7 +592,7 @@ impl CryptoRequest<'_, '_> {
                         .string_or_empty()
                         .map_err(|_| c"input")?;
                     xp_web_crypto_password(self.sdk.as_ptr(), Span::new(c_bytes(&password)));
-                    (self.r.s.release)(self.r.r.ptr(), false);
+                    self.r.release(false);
                 }
                 if data.len == 0 {
                     self.error(c"pkcs12 failed: bundle missing, invalid, or out of memory");
@@ -596,7 +619,10 @@ impl CryptoRequest<'_, '_> {
 }
 /// # Safety
 /// The session and RPC services are exclusively borrowed through the final send.
-pub(super) unsafe fn crypto(ctx: super::Entry<'_, '_>, rpc: &Rpc) -> super::Result<()> {
+pub(super) unsafe fn crypto(
+    ctx: super::Entry<'_, '_>,
+    #[cfg(not(crust_shipping))] rpc: &Rpc,
+) -> super::Result<()> {
     let sdk = NonNull::new(xp_web_crypto_new()).ok_or(())?;
     #[cfg(not(crust_shipping))]
     let files = &*rpc.files;
@@ -606,12 +632,17 @@ pub(super) unsafe fn crypto(ctx: super::Entry<'_, '_>, rpc: &Rpc) -> super::Resu
             #[cfg(not(crust_shipping))]
             services: files,
         },
+        #[cfg(not(crust_shipping))]
         s: rpc,
     };
     if let Some(root) = r.begin() {
         xp_web_crypto_init(sdk.as_ptr());
         let mut c = CryptoRequest {
-            r: RpcRequest { r: r.r, s: rpc },
+            r: RpcRequest {
+                r: r.r,
+                #[cfg(not(crust_shipping))]
+                s: rpc,
+            },
             sdk,
             loans: Loans::default(),
             encode_failed: false,

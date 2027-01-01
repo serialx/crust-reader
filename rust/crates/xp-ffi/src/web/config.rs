@@ -1,9 +1,12 @@
 //! Web settings and credential policy. Wi-Fi reads and mutations stay in Rust.
 #[cfg(not(crust_shipping))]
 use super::Services;
+#[cfg(crust_shipping)]
+use super::{server::settings, settings_rows::Rows as Settings};
 use super::{Output, Request, Span};
 use crate::json::Value;
 use crate::settings::wifi as networks;
+#[cfg(not(crust_shipping))]
 use core::ffi::{c_char, c_void};
 use xp_core::json::reader::Kind;
 
@@ -77,15 +80,15 @@ impl Opds {
         }; 2],
     };
 }
-#[cfg(feature = "sd-font-catalog")]
+#[cfg(all(not(crust_shipping), feature = "sd-font-catalog"))]
 #[repr(u32)]
 pub(crate) enum FontChoicesStage {
     Borrow,
     Copy,
 }
+#[cfg(not(crust_shipping))]
 #[repr(C)]
 pub struct Config {
-    #[cfg(not(crust_shipping))]
     pub(super) files: *const Services,
     #[cfg(feature = "sd-font-catalog")]
     pub(super) count: unsafe extern "C" fn(
@@ -104,9 +107,9 @@ pub struct Config {
     pub(super) put_opds: unsafe extern "C" fn(*mut c_void, i32, *const Opds) -> bool,
     pub(super) remove_opds: unsafe extern "C" fn(*mut c_void, usize),
     pub(super) page: Asset,
-    #[cfg(not(crust_shipping))]
     pub(super) diagnostic: unsafe extern "C" fn(*mut c_void, u32, usize, Span),
 }
+#[cfg(not(crust_shipping))]
 #[repr(C)]
 pub struct Asset {
     pub(super) request_header: unsafe extern "C" fn(*mut c_void, *const c_char) -> Span,
@@ -115,9 +118,28 @@ pub struct Asset {
     pub(super) etag: Span,
     pub(super) content_type: *const c_char,
 }
+#[cfg(crust_shipping)]
+pub(super) struct Asset {
+    pub(super) asset: &'static [u8],
+    pub(super) etag: &'static [u8],
+    pub(super) content_type: &'static core::ffi::CStr,
+}
+// Arduino String == const char* compares through the first NUL.
+pub(super) fn matches_tag(request: &[u8], tag: &[u8]) -> bool {
+    request.split(|&byte| byte == 0).next() == tag.split(|&byte| byte == 0).next()
+}
 impl Request<'_, '_> {
     pub(super) fn page(&self, page: &Asset) {
-        if unsafe { core::ffi::CStr::from_ptr(page.content_type) } == c"text/html" {
+        #[cfg(crust_shipping)]
+        let (mime, tag) = (page.content_type, page.etag);
+        #[cfg(not(crust_shipping))]
+        let (mime, tag) = unsafe {
+            (
+                core::ffi::CStr::from_ptr(page.content_type),
+                page.etag.bytes(),
+            )
+        };
+        if mime == c"text/html" {
             self.header(
                 c"Set-Cookie",
                 if self.flags() & 32 != 0 {
@@ -127,23 +149,29 @@ impl Request<'_, '_> {
                 },
             );
         }
-        let etag = unsafe { (page.request_header)(self.ptr(), c"If-None-Match".as_ptr()) };
-        // Arduino String == const char* compares through the first NUL.
+        #[cfg(crust_shipping)]
+        let cached = self.cache_matches(tag);
+        #[cfg(not(crust_shipping))]
         let cached = unsafe {
-            etag.bytes().split(|&byte| byte == 0).next()
-                == page.etag.bytes().split(|&byte| byte == 0).next()
+            let etag = (page.request_header)(self.ptr(), c"If-None-Match".as_ptr());
+            matches_tag(etag.bytes(), tag)
         };
         self.release_argument();
         if !cached {
             self.header(c"Content-Encoding", b"gzip");
         }
-        self.header(c"ETag", unsafe { page.etag.bytes() });
+        self.header(c"ETag", tag);
         self.header(c"Cache-Control", b"no-cache");
         if cached {
             self.response(304, c"text/html", None);
         } else {
+            #[cfg(crust_shipping)]
+            self.response(200, mime, Some(page.asset));
+            #[cfg(not(crust_shipping))]
             // SAFETY: the page descriptor lends its asset through this callback.
-            unsafe { (page.send_asset)(self.ptr(), page.asset, page.content_type) };
+            unsafe {
+                (page.send_asset)(self.ptr(), page.asset, page.content_type)
+            };
         }
     }
 }
@@ -164,7 +192,23 @@ pub(crate) enum Event {
 }
 struct ConfigRequest<'a, 's> {
     r: Request<'a, 's>,
+    page: &'a Asset,
+    #[cfg(not(crust_shipping))]
     c: &'a Config,
+}
+#[cfg(not(crust_shipping))]
+struct Settings<'a>(&'a ConfigRequest<'a, 'a>);
+#[cfg(not(crust_shipping))]
+impl Settings<'_> {
+    fn setting(&self, i: usize, read: bool, s: &mut Setting) {
+        unsafe { (self.0.c.setting)(self.0.r.ptr(), i, read, s) }
+    }
+    fn choice(&mut self, i: usize, j: usize) -> Span {
+        unsafe { (self.0.c.option)(self.0.r.ptr(), i, j) }
+    }
+    fn apply(&self, i: usize, value: i32, text: &[u8]) {
+        unsafe { (self.0.c.set_setting)(self.0.r.ptr(), i, value, Span::new(text)) }
+    }
 }
 impl Output<'_, '_> {
     fn boolean(&mut self, value: bool) {
@@ -217,6 +261,11 @@ impl ConfigRequest<'_, '_> {
             }
         }
     }
+    #[cfg(crust_shipping)]
+    fn count(&self, _route: u32) -> usize {
+        crate::settings::opds::device::xp_servers_count()
+    }
+    #[cfg(not(crust_shipping))]
     fn count(&self, route: u32) -> usize {
         #[cfg(feature = "sd-font-catalog")]
         unsafe {
@@ -235,8 +284,11 @@ impl ConfigRequest<'_, '_> {
     }
     /// The rows of the settings page. None when memory was refused: the answer is
     /// then an error, because an empty list would look like a normal result.
-    fn settings_count(&self, route: u32) -> Option<usize> {
-        let count = self.count(route);
+    fn settings_count(&self, _rows: &mut Settings, _route: u32) -> Option<usize> {
+        #[cfg(crust_shipping)]
+        let count = _rows.choices(&self.r);
+        #[cfg(not(crust_shipping))]
+        let count = self.count(_route);
         if count == REFUSED {
             self.r.send(503, b"Out of memory");
             return None;
@@ -262,8 +314,8 @@ impl ConfigRequest<'_, '_> {
         self.r.watchdog();
     }
     #[inline(never)]
-    fn settings_get(&self) {
-        let Some(count) = self.settings_count(0) else {
+    fn settings_get(&self, rows: &mut Settings) {
+        let Some(count) = self.settings_count(rows, 0) else {
             return;
         };
         let Ok(keys) = self.r.arg(c"keys") else {
@@ -277,9 +329,7 @@ impl ConfigRequest<'_, '_> {
         let mut seen = false;
         for index in 0..count {
             let mut s = Setting::EMPTY;
-            unsafe {
-                (self.c.setting)(self.r.ptr(), index, true, &mut s);
-            }
+            rows.setting(index, true, &mut s);
             if s.key.data.is_null() || s.hidden || s.kind > 3 {
                 continue;
             }
@@ -324,7 +374,7 @@ impl ConfigRequest<'_, '_> {
                         if option != 0 {
                             out.add(b",");
                         }
-                        let value = unsafe { (self.c.option)(self.r.ptr(), index, option) };
+                        let value = rows.choice(index, option);
                         out.quoted(unsafe { value.bytes() });
                     }
                     out.add(b"]");
@@ -345,19 +395,17 @@ impl ConfigRequest<'_, '_> {
         out.flush();
         self.end_array(Event::Settings, 0);
     }
-    fn settings_post(&self) {
+    fn settings_post(&self, rows: &mut Settings) {
         let Some(root) = self.parse() else {
             return;
         };
-        let Some(count) = self.settings_count(1) else {
+        let Some(count) = self.settings_count(rows, 1) else {
             return;
         };
         // Validate fixed buffers before any setter can change a setting.
         for index in 0..count {
             let mut s = Setting::EMPTY;
-            unsafe {
-                (self.c.setting)(self.r.ptr(), index, false, &mut s);
-            }
+            rows.setting(index, false, &mut s);
             if s.hidden || s.key.data.is_null() || s.string_capacity == 0 {
                 continue;
             }
@@ -383,9 +431,7 @@ impl ConfigRequest<'_, '_> {
         let mut applied = 0;
         for index in 0..count {
             let mut s = Setting::EMPTY;
-            unsafe {
-                (self.c.setting)(self.r.ptr(), index, false, &mut s);
-            }
+            rows.setting(index, false, &mut s);
             if s.key.data.is_null() || s.hidden || s.kind > 3 {
                 continue;
             }
@@ -400,7 +446,7 @@ impl ConfigRequest<'_, '_> {
                 2 if number < s.min || number > s.max => continue,
                 _ => number,
             };
-            unsafe {
+            {
                 let text = if s.kind == 3 {
                     let Ok(text) = value.converted_text() else {
                         self.r.send(503, b"Out of memory");
@@ -410,10 +456,13 @@ impl ConfigRequest<'_, '_> {
                 } else {
                     super::alloc::borrow::Cow::Borrowed(&[][..])
                 };
-                (self.c.set_setting)(self.r.ptr(), index, number, Span::new(&text));
+                rows.apply(index, number, &text);
             }
             applied += 1;
         }
+        #[cfg(crust_shipping)]
+        crate::settings::save::save();
+        #[cfg(not(crust_shipping))]
         unsafe {
             (self.c.save_settings)(self.r.ptr());
         }
@@ -426,6 +475,26 @@ impl ConfigRequest<'_, '_> {
         self.r.send(200, out.bytes());
     }
     #[inline(never)]
+    fn opds(&self, i: usize, out: &mut Opds) -> bool {
+        #[cfg(crust_shipping)]
+        {
+            settings::opds(i, out)
+        }
+        #[cfg(not(crust_shipping))]
+        unsafe {
+            (self.c.opds)(self.r.ptr(), i, out)
+        }
+    }
+    fn put(&self, i: i32, value: &Opds) -> bool {
+        #[cfg(crust_shipping)]
+        {
+            settings::put(i, value)
+        }
+        #[cfg(not(crust_shipping))]
+        unsafe {
+            (self.c.put_opds)(self.r.ptr(), i, value)
+        }
+    }
     fn credentials_get(&self, wifi: bool) {
         let mut emitted = false;
         let summaries = if wifi {
@@ -454,7 +523,7 @@ impl ConfigRequest<'_, '_> {
                 out.boolean(value.last_connected);
             } else {
                 let mut value = Opds::EMPTY;
-                if !unsafe { (self.c.opds)(self.r.ptr(), index, &mut value) } {
+                if !self.opds(index, &mut value) {
                     continue;
                 }
                 out.field(b",\"name\":", value.name);
@@ -515,9 +584,7 @@ impl ConfigRequest<'_, '_> {
                 self.r.send(400, b"Invalid server index");
                 return;
             }
-            unsafe {
-                (self.c.opds)(self.r.ptr(), index as usize, &mut old);
-            }
+            self.opds(index as usize, &mut old);
             if root.member(b"password").kind != Kind::String {
                 value.password = old.password;
             }
@@ -555,7 +622,7 @@ impl ConfigRequest<'_, '_> {
         } else if index.is_some() {
             value.headers = old.headers;
         }
-        if !unsafe { (self.c.put_opds)(self.r.ptr(), index.unwrap_or(-1), &value) } {
+        if !self.put(index.unwrap_or(-1), &value) {
             self.r.send(400, b"Cannot add server (limit reached)");
             return;
         }
@@ -643,6 +710,9 @@ impl ConfigRequest<'_, '_> {
                 self.r.send(400, b"Invalid server index");
                 return;
             }
+            #[cfg(crust_shipping)]
+            settings::remove(index as usize);
+            #[cfg(not(crust_shipping))]
             unsafe {
                 (self.c.remove_opds)(self.r.ptr(), index as usize);
             }
@@ -651,10 +721,20 @@ impl ConfigRequest<'_, '_> {
         self.r.send(200, b"OK");
     }
     fn page(&self) {
-        self.r.page(&self.c.page);
+        self.r.page(self.page);
         self.event(Event::Page, 0, EMPTY);
     }
 }
+#[cfg(crust_shipping)]
+pub(super) fn route<'a>(
+    r: Request<'a, '_>,
+    page: &'a Asset,
+    rows: Option<&mut Settings>,
+    route: u32,
+) {
+    serve(&ConfigRequest { r, page }, rows, route)
+}
+#[cfg(not(crust_shipping))]
 /// # Safety
 /// The context, descriptors, and callback loans must remain valid for the call.
 #[unsafe(no_mangle)]
@@ -677,10 +757,22 @@ pub unsafe extern "C" fn xp_web_config(
             services,
         },
         c,
+        page: &c.page,
     };
+    serve(&request, Some(&mut Settings(&request)), route);
+}
+fn serve(request: &ConfigRequest<'_, '_>, rows: Option<&mut Settings>, route: u32) {
     match route {
-        0 => request.settings_get(),
-        1 => request.settings_post(),
+        0 => {
+            if let Some(rows) = rows {
+                request.settings_get(rows)
+            }
+        }
+        1 => {
+            if let Some(rows) = rows {
+                request.settings_post(rows)
+            }
+        }
         2 => request.credentials_get(false),
         3 => request.opds_post(),
         4 => request.delete(false),

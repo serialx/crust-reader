@@ -1,0 +1,6 @@
+{
+  "unit": "WEB81",
+  "counter": "export_tests",
+  "amount": 7,
+  "reason": "The host tests keep xp_web_config, xp_web_job_init, xp_web_job_route, xp_web_plugins, xp_web_status, xp_web_upload and xp_web_ws as C entries while the device borrows the session through Rust methods."
+}

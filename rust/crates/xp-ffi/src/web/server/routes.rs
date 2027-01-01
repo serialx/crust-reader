@@ -65,7 +65,7 @@ impl Context<'_> {
                 A::Move => self.route_request().files(3),
                 A::Delete => self.route_request().files(4),
                 A::FileListData => self.route_request().files(5),
-                A::UploadPost => self.upload(4, EMPTY, &[]),
+                A::UploadPost => self.upload(4, &[], &[]),
                 A::SettingsPage => self.config(8)?,
                 A::GetSettings => self.config(0)?,
                 A::PostSettings => self.config(1)?,

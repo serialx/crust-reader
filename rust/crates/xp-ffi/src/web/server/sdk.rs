@@ -47,15 +47,28 @@ unsafe extern "C" {
 
 }
 
-unsafe extern "C" fn release(p: *mut c_void, arguments: bool) {
-    let c = context(p);
-    if let Channel::Http { request, .. } = &mut c.channel {
-        if arguments {
-            drop(request.take());
-        }
+#[cfg(crust_shipping)]
+impl Request<'_, '_> {
+    pub(in crate::web) fn release_rpc(&mut self, arguments: bool) {
+        self.visit(|c| c.release_rpc(arguments));
     }
-    c.scratch = Vec::new();
 }
+#[cfg(not(crust_shipping))]
+unsafe extern "C" fn release(p: *mut c_void, arguments: bool) {
+    context(p).release_rpc(arguments);
+}
+impl Context<'_> {
+    fn release_rpc(&mut self, arguments: bool) {
+        let c = self;
+        if let Channel::Http { request, .. } = &mut c.channel {
+            if arguments {
+                drop(request.take());
+            }
+        }
+        c.scratch = Vec::new();
+    }
+}
+#[cfg(not(crust_shipping))]
 const RPC: rpc::Rpc = rpc::Rpc {
     #[cfg(not(crust_shipping))]
     files: &FILES,
@@ -211,8 +224,8 @@ impl fetch::Fetch {
     pub(in crate::web) unsafe fn suspend(&self, p: *mut c_void, begin: bool) {
         fetch_suspend(p, begin)
     }
-    pub(in crate::web) unsafe fn time(&self, p: *mut c_void) -> u32 {
-        time(p)
+    pub(in crate::web) unsafe fn time(&self, _: *mut c_void) -> u32 {
+        ticks()
     }
     pub(in crate::web) unsafe fn run(
         &self,
@@ -255,7 +268,12 @@ impl Context<'_> {
         if self.physical.is_null() {
             return Err(());
         }
-        rpc::relay(self.entry(), &RPC, &RELAY);
+        rpc::relay(
+            self.entry(),
+            #[cfg(not(crust_shipping))]
+            &RPC,
+            &RELAY,
+        );
         xp_web_tls_delete(self.physical);
         self.physical = ptr::null_mut();
         Ok(())
@@ -265,13 +283,22 @@ impl Context<'_> {
         if self.physical.is_null() {
             return Err(());
         }
-        fetch::fetch(self.entry(), &RPC, &FETCH);
+        fetch::fetch(
+            self.entry(),
+            #[cfg(not(crust_shipping))]
+            &RPC,
+            &FETCH,
+        );
         xp_web_tls_delete(self.physical);
         self.physical = ptr::null_mut();
         Ok(())
     }
     pub(super) unsafe fn crypto(&mut self) -> Result<()> {
         // The request and the SDK owner stay live across the synchronous handler.
-        rpc::crypto(self.entry(), &RPC)
+        rpc::crypto(
+            self.entry(),
+            #[cfg(not(crust_shipping))]
+            &RPC,
+        )
     }
 }

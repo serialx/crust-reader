@@ -191,7 +191,6 @@ def qualify(work, routes, functions, blocks, edge, *, gh_release=False):
     """Charge both owners, including suspended TLS reads and their synchronous output."""
     image = (work / "firmware.elf").read_bytes()
     sdk = SERVER + "sdk::"
-    methods = SERVER + "transfers::"
     tx = WIRE + "session::Tx<" + NETWORK + ">"
     http = WIRE + "session::Http<" + NETWORK + ">"
     output = " as " + WIRE + "Output>::"
@@ -295,16 +294,9 @@ def qualify(work, routes, functions, blocks, edge, *, gh_release=False):
             7: client + "resume",
         },
     )
-    proof["tables"]["transfer"] = table(
-        image,
-        blocks,
-        functions,
-        CONTEXT + "upload",
-        {4: methods + "cancel", 5: methods + "send_ws"},
-    )
-    indirect("xp_web_upload", methods + "cancel", "transfer", 4)
+    # Transfer cancellation and WebSocket writes now have direct Rust
+    # edges. The paths below require the linked call at both sites.
     transfer = "<xp_ffi::web::Transfer>::"
-    indirect(transfer + "ws_send", methods + "send_ws", "transfer", 5)
     for idx, method in [(6, "suspend"), (7, "resume")]:
         indirect(sdk + "suspend", client + method, "http", idx)
     push = "xp_ffi::web::rpc::relay_push"
@@ -348,7 +340,7 @@ def qualify(work, routes, functions, blocks, edge, *, gh_release=False):
     upload = [
         one("<" + SERVER + "Handlers as " + WIRE + "Handler>::data"),
         CONTEXT + "upload",
-        "xp_web_upload",
+        transfer + "upload_event",
     ]
     abort = [
         transfer + "abort_ws",
@@ -380,13 +372,13 @@ def qualify(work, routes, functions, blocks, edge, *, gh_release=False):
         prefix = service(mode)
         http_path = prefix + [transport("http_pump"), request]
         ws = prefix + [transport("ws_pump")]
-        delivery = [event, CONTEXT + "websocket", "xp_web_ws"]
+        delivery = [event, CONTEXT + "websocket"]
         path(mode + "-ws-abort", loop, ws + [disconnect] + delivery + abort)
         path(mode + "-ws-failed-write", loop, ws + [incoming] + delivery + abort)
         path(
             mode + "-ws-reply",
             loop,
-            ws + [incoming] + delivery + [transfer + "ws_send", methods + "send_ws"],
+            ws + [incoming] + delivery + [transfer + "ws_send", transfer + "send_ws"],
         )
         path(mode + "-http-abort", loop, http_path + parser + upload + abort[1:])
         for filesystem in ("FatFile", "ExFatFile"):
@@ -406,7 +398,7 @@ def qualify(work, routes, functions, blocks, edge, *, gh_release=False):
             http_path
             + parser
             + upload
-            + [methods + "cancel", "<xp_ffi::app::App>::poll_deferred"],
+            + [CONTEXT + "cancel", "<xp_ffi::app::App>::poll_deferred"],
         )
         path(mode + "-request-oom", loop, http_path + [SERVER + "xp_web_memory_error"])
         startup = one("<xp_ui::network::" + mode + "::State>::start::<" + TRANSFER)

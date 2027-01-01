@@ -97,9 +97,6 @@ pub struct Services {
     diagnostic: unsafe extern "C" fn(*mut c_void, u32, Span, Span),
     memory_error: unsafe extern "C" fn(*mut c_void) -> *const c_char,
 }
-unsafe extern "C" {
-    fn xp_plugin_path_candidate(path: *const u8, len: usize) -> bool;
-}
 struct Text(Vec<u8>);
 type Result<T> = core::result::Result<T, ()>;
 impl Text {
@@ -343,8 +340,7 @@ impl Request<'_, '_> {
     }
     // Callers provide a NUL-terminated loan for the shared sensitive-path leaf.
     fn plugin_path(&self, path: &[u8]) -> bool {
-        (unsafe { xp_plugin_path_candidate(path.as_ptr(), path.len()) })
-            && !self.protected_path(path)
+        crate::web_jobs::paths::plugin_path_candidate(path) && !self.protected_path(path)
     }
     #[inline(never)]
     fn send(&self, status: u16, body: &[u8]) {
@@ -921,6 +917,7 @@ pub struct WsUpload {
     client: u8,
     active: bool,
 }
+#[cfg(not(crust_shipping))]
 #[repr(C)]
 pub struct Transfers {
     #[cfg(not(crust_shipping))]
@@ -980,27 +977,51 @@ pub(crate) enum TransferEvent {
 }
 struct Transfer<'a, 's> {
     r: Request<'a, 's>,
+    #[cfg(not(crust_shipping))]
     t: &'a Transfers,
+}
+#[cfg(not(crust_shipping))]
+impl Transfer<'_, '_> {
+    fn field(&self, f: Field) -> Span {
+        // SAFETY: the host descriptor lends the selected field until it is set.
+        unsafe { (self.t.get)(self.r.ptr(), f as u32) }
+    }
+    fn set(&self, field: Field, value: &[u8]) {
+        // SAFETY: the host copies the live slice synchronously.
+        unsafe { (self.t.set)(self.r.ptr(), field as u32, Span::new(value)) }
+    }
+    fn joined(&self, ws: bool) -> Span {
+        // SAFETY: the host retains the joined path for this operation.
+        unsafe { (self.t.joined_path)(self.r.ptr(), ws) }
+    }
+    fn time(&self) -> u32 {
+        // SAFETY: the active host descriptor supplies the task clock.
+        unsafe { (self.t.time)(self.r.ptr()) }
+    }
+    fn cancel(&self) -> bool {
+        // SAFETY: the active host descriptor owns the cancel latch.
+        unsafe { (self.t.cancel)(self.r.ptr()) }
+    }
+    fn send_ws(&self, client: u8, bytes: &[u8]) -> bool {
+        // SAFETY: the host consumes the frame before returning.
+        unsafe { (self.t.ws_send)(self.r.ptr(), client, Span::new(bytes)) }
+    }
+    fn memory_ws(&self, client: u8) -> bool {
+        // SAFETY: this is the active WebSocket descriptor.
+        unsafe { (self.t.ws_memory_error)(self.r.ptr(), client) }
+    }
 }
 impl Transfer<'_, '_> {
     #[inline(never)]
     fn get(&self, field: Field) -> &[u8] {
-        unsafe { (self.t.get)(self.r.ptr(), field as u32).bytes() }
-    }
-    #[inline(never)]
-    fn set(&self, field: Field, value: &[u8]) {
-        unsafe {
-            (self.t.set)(self.r.ptr(), field as u32, Span::new(value));
-        }
+        // SAFETY: callers finish reading this field before replacing it.
+        unsafe { self.field(field).bytes() }
     }
     // The descriptor is shared with the frozen host oracles. Its setter
     // returns void, so verify the copy before using a path or opening a file.
     fn store(&self, field: Field, value: &[u8]) -> Result<()> {
         self.set(field, value);
         (self.get(field) == value).then_some(()).ok_or(())
-    }
-    fn time(&self) -> u32 {
-        unsafe { (self.t.time)(self.r.ptr()) }
     }
     #[inline(never)]
     fn diagnostic(&self, event: TransferEvent, x: &[u8], y: &[u8], a: usize, b: usize, c: usize) {
@@ -1032,9 +1053,9 @@ impl Transfer<'_, '_> {
     }
     fn remove_upload(&self, ws: bool) -> (Span, bool) {
         let path = if !ws && !self.get(Field::UploadStage).is_empty() {
-            unsafe { (self.t.get)(self.r.ptr(), Field::UploadStage as u32) }
+            self.field(Field::UploadStage)
         } else {
-            unsafe { (self.t.joined_path)(self.r.ptr(), ws) }
+            self.joined(ws)
         };
         let removed = !path.data.is_null()
             && self
@@ -1195,7 +1216,7 @@ impl Transfer<'_, '_> {
                 self.diagnostic(TransferEvent::UploadCreated, path.bytes(), b"", 0, 0, 0);
             }
             1 => {
-                if unsafe { (self.t.cancel)(self.r.ptr()) } {
+                if self.cancel() {
                     return Ok(());
                 }
                 if self.r.file(Io::IsOpen, 0) == 0 || !self.get(Field::UploadError).is_empty() {
@@ -1258,7 +1279,7 @@ impl Transfer<'_, '_> {
                             self.remove_upload(false);
                             return Err(());
                         };
-                        let part = unsafe { (self.t.get)(self.r.ptr(), Field::UploadStage as u32) };
+                        let part = self.field(Field::UploadStage);
                         if part.len != 0 {
                             self.r.watchdog();
                             if self.r.io(
@@ -1336,7 +1357,7 @@ impl Transfer<'_, '_> {
     }
     #[inline(never)]
     fn ws_send(&self, state: &mut WsUpload, client: u8, bytes: &[u8]) {
-        if unsafe { (self.t.ws_send)(self.r.ptr(), client, Span::new(bytes)) } {
+        if self.send_ws(client, bytes) {
             self.ws_disconnected(state, client);
         }
     }
@@ -1530,6 +1551,42 @@ impl Transfer<'_, '_> {
         Ok(())
     }
 }
+impl Transfer<'_, '_> {
+    fn upload_event(&self, state: &mut Upload, status: u32, name: &[u8], bytes: &[u8]) {
+        if self.upload(state, status, name, bytes).is_err() {
+            if status == 4 {
+                self.r.send(503, self.r.memory_error());
+            } else {
+                let open = self.r.file(Io::IsOpen, 0) != 0;
+                let owned = open || state.success;
+                if open {
+                    self.r.file(Io::Close, 0);
+                }
+                self.free_buffer(state);
+                if owned {
+                    self.remove_upload(false);
+                }
+                state.success = false;
+            }
+            self.set(Field::UploadError, self.r.memory_error());
+            self.r.event(Event::Oom, b"", b"");
+        }
+    }
+
+    fn ws_event(&self, state: &mut WsUpload, client: u8, status: u32, bytes: &[u8]) {
+        let was_active = state.active;
+        if self.ws(state, client, status, bytes).is_err() {
+            if was_active || state.active || self.r.file(Io::IsOpen, 0) != 0 {
+                self.abort_ws(state, status == 4);
+            }
+            self.r.event(Event::Oom, b"", b"");
+            if status != 4 && self.memory_ws(client) {
+                self.ws_disconnected(state, client);
+            }
+        }
+    }
+}
+#[cfg(not(crust_shipping))]
 /// # Safety
 /// The state and buffers must be exclusive and callbacks must preserve the descriptor loan.
 #[unsafe(no_mangle)]
@@ -1542,45 +1599,24 @@ pub unsafe extern "C" fn xp_web_upload(
     data: *const u8,
     len: usize,
 ) {
-    let (Some(t), Some(state)) = (unsafe { transfers.as_ref() }, unsafe { state.as_mut() }) else {
+    let Some(t) = (unsafe { transfers.as_ref() }) else {
         return;
     };
-    #[cfg(not(crust_shipping))]
+    let Some(state) = (unsafe { state.as_mut() }) else {
+        return;
+    };
     let Some(services) = (unsafe { t.files.as_ref() }) else {
         return;
     };
     let transfer = Transfer {
-        r: Request {
-            ctx,
-            #[cfg(not(crust_shipping))]
-            services,
-        },
+        r: Request { ctx, services },
         t,
     };
-    if transfer
-        .upload(state, status, unsafe { name.bytes() }, unsafe {
-            Span { data, len }.bytes()
-        })
-        .is_err()
-    {
-        if status == 4 {
-            transfer.r.send(503, transfer.r.memory_error());
-        } else {
-            let open = transfer.r.file(Io::IsOpen, 0) != 0;
-            let owned = open || state.success;
-            if open {
-                transfer.r.file(Io::Close, 0);
-            }
-            transfer.free_buffer(state);
-            if owned {
-                transfer.remove_upload(false);
-            }
-            state.success = false;
-        }
-        transfer.set(Field::UploadError, transfer.r.memory_error());
-        transfer.r.event(Event::Oom, b"", b"");
-    }
+    transfer.upload_event(state, status, unsafe { name.bytes() }, unsafe {
+        Span { data, len }.bytes()
+    });
 }
+#[cfg(not(crust_shipping))]
 /// # Safety
 /// The state and payload must remain valid and exclusive throughout this synchronous call.
 #[unsafe(no_mangle)]
@@ -1593,34 +1629,20 @@ pub unsafe extern "C" fn xp_web_ws(
     data: *const u8,
     len: usize,
 ) {
-    let (Some(t), Some(state)) = (unsafe { transfers.as_ref() }, unsafe { state.as_mut() }) else {
+    let Some(t) = (unsafe { transfers.as_ref() }) else {
         return;
     };
-    #[cfg(not(crust_shipping))]
+    let Some(state) = (unsafe { state.as_mut() }) else {
+        return;
+    };
     let Some(services) = (unsafe { t.files.as_ref() }) else {
         return;
     };
     let transfer = Transfer {
-        r: Request {
-            ctx,
-            #[cfg(not(crust_shipping))]
-            services,
-        },
+        r: Request { ctx, services },
         t,
     };
-    let was_active = state.active;
-    if transfer
-        .ws(state, client, status, unsafe { Span { data, len }.bytes() })
-        .is_err()
-    {
-        if was_active || state.active || transfer.r.file(Io::IsOpen, 0) != 0 {
-            transfer.abort_ws(state, status == 4);
-        }
-        transfer.r.event(Event::Oom, b"", b"");
-        if status != 4 && unsafe { (transfer.t.ws_memory_error)(transfer.r.ptr(), client) } {
-            transfer.ws_disconnected(state, client);
-        }
-    }
+    transfer.ws_event(state, client, status, unsafe { Span { data, len }.bytes() });
 }
 
 /// # Safety

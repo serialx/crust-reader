@@ -1,8 +1,10 @@
 //! Browser plugin routes over the shared transport and existing plugin services.
-use super::{
-    c_bytes, component, config::Asset, Field, Io, Request, Result, Span, Text, Transfer, Transfers,
-};
-use core::ffi::{c_char, c_void};
+#[cfg(not(crust_shipping))]
+use super::Transfers;
+use super::{c_bytes, component, config::Asset, Field, Io, Request, Result, Span, Text, Transfer};
+use core::ffi::c_char;
+#[cfg(not(crust_shipping))]
+use core::ffi::c_void;
 
 #[cfg(not(crust_shipping))]
 #[repr(C)]
@@ -21,20 +23,17 @@ pub struct Upload {
     status: u16,
     started: bool,
 }
+#[cfg(not(crust_shipping))]
 #[repr(C)]
 pub struct Plugins {
     pub(super) transfers: *const Transfers,
-    #[cfg(not(crust_shipping))]
     pub(super) scan: unsafe extern "C" fn(*mut c_void) -> usize,
-    #[cfg(not(crust_shipping))]
     pub(super) entry: unsafe extern "C" fn(*mut c_void, usize, *mut Entry),
     pub(super) find: unsafe extern "C" fn(*mut c_void, *const c_char) -> Span,
-    #[cfg(not(crust_shipping))]
     pub(super) read: unsafe extern "C" fn(*mut c_void, *const c_char) -> Span,
     pub(super) decode: unsafe extern "C" fn(Span, *mut u8, usize) -> i32,
     pub(super) store: unsafe extern "C" fn(*const c_char, *const u8, usize, i64) -> bool,
     pub(super) page: Asset,
-    #[cfg(not(crust_shipping))]
     pub(super) diagnostic: unsafe extern "C" fn(*mut c_void, u32, Span, Span),
     pub(super) file_tag: unsafe extern "C" fn(*mut c_void, *mut c_char) -> i32,
 }
@@ -45,7 +44,52 @@ const EMPTY: Span = Span {
 };
 struct PluginRequest<'a, 's> {
     t: Transfer<'a, 's>,
+    #[cfg(not(crust_shipping))]
     p: &'a Plugins,
+}
+#[cfg(not(crust_shipping))]
+impl PluginRequest<'_, '_> {
+    fn directory(&self, name: &Text) -> Result<Option<Text>> {
+        // SAFETY: the host copies the name and lends the directory until the next lookup.
+        let dir = unsafe { (self.p.find)(self.r().ptr(), name.ptr()) };
+        if dir.len == 0 {
+            return Ok(None);
+        }
+        // SAFETY: copy the returned directory before any other host call.
+        Text::new(unsafe { dir.bytes() }).map(Some)
+    }
+    fn tag(&self, out: &mut [u8; 35]) -> i32 {
+        // SAFETY: the host writes at most 35 bytes during the call.
+        unsafe { (self.p.file_tag)(self.r().ptr(), out.as_mut_ptr().cast()) }
+    }
+    fn decode(&self, key: &[u8], decoded: &mut [u8; 32]) -> i32 {
+        // SAFETY: input and output are disjoint and live through decoding.
+        unsafe { (self.p.decode)(Span::new(key), decoded.as_mut_ptr(), decoded.len()) }
+    }
+    fn store_key(&self, path: &Text, key: &[u8], expires: i64) -> bool {
+        // SAFETY: the host consumes the terminated path and the key before return.
+        unsafe { (self.p.store)(path.ptr(), key.as_ptr(), key.len(), expires) }
+    }
+}
+#[cfg(crust_shipping)]
+impl PluginRequest<'_, '_> {
+    fn directory(&self, name: &Text) -> Result<Option<Text>> {
+        self.r().plugin_directory(c_bytes(name.bytes()))
+    }
+    fn tag(&self, out: &mut [u8; 35]) -> i32 {
+        self.r().plugin_tag(out)
+    }
+    fn decode(&self, key: &[u8], decoded: &mut [u8; 32]) -> i32 {
+        // SAFETY: the fixed output and the input are disjoint, with their exact lengths.
+        unsafe { super::rpc::xp_web_decode(Span::new(key), decoded.as_mut_ptr(), decoded.len()) }
+    }
+    fn store_key(&self, path: &Text, key: &[u8], expires: i64) -> bool {
+        crate::app::web_key::write(
+            crate::app::abi::Text::from_bytes(path.bytes()),
+            key,
+            expires,
+        ) == 0
+    }
 }
 impl<'s> PluginRequest<'_, 's> {
     fn r(&self) -> &Request<'_, 's> {
@@ -198,12 +242,10 @@ impl<'s> PluginRequest<'_, 's> {
             self.r().send(400, b"bad plugin path");
             return Ok(());
         }
-        let dir = unsafe { (self.p.find)(self.r().ptr(), name.ptr()) };
-        if dir.len == 0 {
+        let Some(mut path) = self.directory(&name)? else {
             self.r().send(404, b"not found");
             return Ok(());
-        }
-        let mut path = Text::new(unsafe { dir.bytes() })?;
+        };
         path.append(b"/")?;
         path.append(c_bytes(file.bytes()))?;
         if self.r().fs(Io::Open, 0, &path) == 0
@@ -214,7 +256,7 @@ impl<'s> PluginRequest<'_, 's> {
             return Ok(());
         }
         let mut tag = [0u8; 35];
-        let matched = unsafe { (self.p.file_tag)(self.r().ptr(), tag.as_mut_ptr().cast()) };
+        let matched = self.tag(&mut tag);
         if matched < 0 {
             self.r().send(500, b"Failed to read file");
             return Ok(());
@@ -258,14 +300,14 @@ impl<'s> PluginRequest<'_, 's> {
         };
         let path = Text::new(c_bytes(&root.member(b"path").string_or_empty()?))?;
         let key = root.member(b"key").string_or_empty()?;
-        let key = Span::new(c_bytes(&key));
+        let key = c_bytes(&key);
         let expires = root.member(b"expires").integer().unwrap_or(0);
         let mut decoded = [0; 32];
-        let len = unsafe { (self.p.decode)(key, decoded.as_mut_ptr(), decoded.len()) };
+        let len = self.decode(key, &mut decoded);
         drop(body);
         if !self.r().plugin_path(path.bytes()) || !matches!(len, 16 | 32) || expires < 0 {
             self.json(400, b"{\"error\":\"bad path/key\"}");
-        } else if !unsafe { (self.p.store)(path.ptr(), decoded.as_ptr(), len as usize, expires) } {
+        } else if !self.store_key(&path, &decoded[..len as usize], expires) {
             self.json(500, b"{\"error\":\"cannot store key\"}");
         } else {
             self.json(200, b"{\"ok\":true}");
@@ -394,6 +436,7 @@ impl<'s> PluginRequest<'_, 's> {
         Ok(())
     }
 }
+#[cfg(not(crust_shipping))]
 /// # Safety
 /// Descriptors and context are exclusive synchronous loans as specified in xp_web.h.
 #[unsafe(no_mangle)]
@@ -403,6 +446,7 @@ pub unsafe extern "C" fn xp_web_plugins(
     route: u32,
 ) {
     let p = unsafe { &*plugins };
+    #[cfg(not(crust_shipping))]
     let api = unsafe { &*p.transfers };
     let r = PluginRequest {
         t: Transfer {
@@ -411,10 +455,24 @@ pub unsafe extern "C" fn xp_web_plugins(
                 #[cfg(not(crust_shipping))]
                 services: unsafe { &*api.files },
             },
+            #[cfg(not(crust_shipping))]
             t: api,
         },
         p,
     };
+    serve(r, &p.page, route)
+}
+#[cfg(crust_shipping)]
+pub(super) fn route(request: Request<'_, '_>, page: &Asset, route: u32) {
+    serve(
+        PluginRequest {
+            t: Transfer { r: request },
+        },
+        page,
+        route,
+    )
+}
+fn serve(r: PluginRequest<'_, '_>, page: &Asset, route: u32) {
     let result = match route {
         #[cfg(crust_shipping)]
         0 => return r.serve_list(),
@@ -424,7 +482,7 @@ pub unsafe extern "C" fn xp_web_plugins(
         2 => r.key(),
         3 => {
             if !r.disabled() {
-                r.r().page(&p.page);
+                r.r().page(page);
                 r.event(Plugin::Served, b"", b"");
             }
             Ok(())
@@ -441,13 +499,15 @@ pub unsafe extern "C" fn xp_web_plugins(
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn xp_web_plugin_upload(
     ctx: super::Entry<'_, '_>,
-    plugins: *const Plugins,
+    #[cfg(not(crust_shipping))] plugins: *const Plugins,
     state: *mut Upload,
     event: u32,
     data: *const u8,
     len: usize,
 ) {
+    #[cfg(not(crust_shipping))]
     let p = unsafe { &*plugins };
+    #[cfg(not(crust_shipping))]
     let api = unsafe { &*p.transfers };
     let r = PluginRequest {
         t: Transfer {
@@ -456,8 +516,10 @@ pub unsafe extern "C" fn xp_web_plugin_upload(
                 #[cfg(not(crust_shipping))]
                 services: unsafe { &*api.files },
             },
+            #[cfg(not(crust_shipping))]
             t: api,
         },
+        #[cfg(not(crust_shipping))]
         p,
     };
     let s = unsafe { &mut *state };

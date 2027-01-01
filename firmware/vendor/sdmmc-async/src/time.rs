@@ -31,7 +31,11 @@ impl Timestamp {
     /// The FAT date word: year since 1980 in bits 9 to 15, month in 5 to 8, day in 0 to 4. Out-of-range fields are
     /// clamped.
     pub(crate) fn fat_date(&self) -> u16 {
-        let year = self.year.clamp(1980, 2107) - 1980;
+        // SdFat uses a zero date when the compile year is outside FAT's range.
+        if !(1980..=2107).contains(&self.year) {
+            return 0;
+        }
+        let year = self.year - 1980;
         let month = u16::from(self.month.clamp(1, 12));
         let day = u16::from(self.day.clamp(1, 31));
         (year << 9) | (month << 5) | day

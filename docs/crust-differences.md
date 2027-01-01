@@ -1357,6 +1357,12 @@ are unchanged. Connection times and transfer speeds can differ. A browser
 can also show different values for signal strength, free memory and uptime.
 The reader still [requires a content length](#chunked-request-bodies) for uploads.
 
+A damaged FAT card can have two files with the same long name in one
+folder. Both firmwares open the first matching file. In our test with
+two valid entries for `state.json`, the Arduino firmware failed to save
+once and deleted the second file while undoing that save. The esp-hal
+firmware saved the first file and kept the second one unchanged.
+
 ## Known gaps
 
 - On the JPEG page we tested, Crust showed the page 911 ms earlier than

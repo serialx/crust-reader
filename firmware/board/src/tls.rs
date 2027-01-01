@@ -121,17 +121,57 @@ unsafe extern "C" fn crust_tls_send(
     loan.report(result)
 }
 
+// The product builds wolfSSL in SINGLE_THREADED mode. Keep its global
+// allocator and initialisation exclusive even when called from host tests.
+#[cfg(not(target_os = "none"))]
+use core::sync::atomic::{AtomicBool, Ordering};
+#[cfg(target_os = "none")]
+use portable_atomic::{AtomicBool, Ordering};
+static ACTIVE: AtomicBool = AtomicBool::new(false);
+static OOM: AtomicBool = AtomicBool::new(false);
+
+#[unsafe(no_mangle)]
+extern "C" fn crust_tls_alloc_failed() {
+    OOM.store(true, Ordering::Relaxed);
+}
+
+struct Lease;
+impl Lease {
+    fn take() -> Result<Self> {
+        if ACTIVE.swap(true, Ordering::Acquire) {
+            return Err(Error::Network);
+        }
+        OOM.store(false, Ordering::Relaxed);
+        Ok(Self)
+    }
+    fn check(&self) -> Result<()> {
+        if OOM.load(Ordering::Relaxed) {
+            Err(Error::Memory)
+        } else {
+            Ok(())
+        }
+    }
+}
+impl Drop for Lease {
+    fn drop(&mut self) {
+        ACTIVE.store(false, Ordering::Release);
+    }
+}
+
 pub struct Session<S> {
+    lease: Lease,
     ssl: NonNull<c_void>,
     stream: S,
 }
 impl<S: Stream> Session<S> {
     pub fn open(stream: S, host: &str, fallback: bool) -> Result<Self> {
+        let lease = Lease::take()?;
         let n = host.len().try_into().map_err(|_| Error::Invalid)?;
         // SAFETY: the library copies the host with explicit length for SNI.
         let raw = unsafe { crust_tls_new(host.as_ptr(), n, fallback.into()) };
         let ssl = NonNull::new(raw).ok_or(Error::Memory)?;
-        let mut session = Self { ssl, stream };
+        let mut session = Self { lease, ssl, stream };
+        session.lease.check()?;
         let connected = session.perform(|ssl| {
             // SAFETY: initial handshake on the exclusively borrowed session.
             unsafe { wolfSSL_connect(ssl) }
@@ -155,6 +195,7 @@ impl<S: Stream> Session<S> {
         // SAFETY: the operation has returned. Revoke both I/O pointers
         // before the stream or the session can move.
         unsafe { crust_tls_bind(ssl, ptr::null_mut()) };
+        self.lease.check()?;
         if let Some(e) = loan.failure {
             return Err(e);
         }

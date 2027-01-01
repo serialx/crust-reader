@@ -78,6 +78,9 @@ fn call(command: Request) -> Result<usize> {
     result
 }
 fn reply(value: Result<usize>) {
+    if value == Err(Error::Memory) {
+        services::memory_error();
+    }
     gate().result.with(|r| *r = value);
     gate().done.give();
 }
@@ -229,6 +232,10 @@ async fn commands(wifi: &mut WifiController<'_>, stack: Stack<'_>, mode: Mode) -
                 .await;
                 let done = match found {
                     Ok(Ok(rows)) => Scan::Ready(rows),
+                    Ok(Err(WifiError::OutOfMemory)) => {
+                        services::memory_error();
+                        Scan::Failed
+                    }
                     _ => Scan::Failed,
                 };
                 SCAN.with(|s| {
@@ -294,7 +301,10 @@ async fn configure_station(stack: Stack<'_>) {
 async fn join(wifi: &mut WifiController<'_>, stack: Stack<'_>, sta: StationConfig) -> Link {
     let start = embassy_time::Instant::now();
     stack.set_config_v4(embassy_net::ConfigV4::None);
-    if wifi.set_config(&Config::Station(sta)).is_err() {
+    if let Err(e) = wifi.set_config(&Config::Station(sta)) {
+        if error(e) == Error::Memory {
+            services::memory_error();
+        }
         esp_println::println!("NETC configuration rejected");
         return Link::Failed;
     }

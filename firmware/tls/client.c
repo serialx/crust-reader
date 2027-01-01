@@ -8,6 +8,19 @@
 extern int crust_tls_recv(WOLFSSL*, char*, int, void*);
 extern int crust_tls_send(WOLFSSL*, char*, int, void*);
 extern time_t crust_tls_epoch(void);
+extern void crust_tls_alloc_failed(void);
+
+static void* allocate(size_t size) {
+  void* result = malloc(size);
+  if (size && !result) crust_tls_alloc_failed();
+  return result;
+}
+
+static void* resize(void* block, size_t size) {
+  void* result = realloc(block, size);
+  if (size && !result) crust_tls_alloc_failed();
+  return result;
+}
 
 time_t crust_tls_time(time_t* timer) {
   time_t now = crust_tls_epoch();
@@ -16,7 +29,7 @@ time_t crust_tls_time(time_t* timer) {
 }
 
 WOLFSSL* crust_tls_new(const char* host, unsigned short len, int fallback) {
-  if (wolfSSL_SetAllocators(malloc, free, realloc) != 0 || wolfSSL_Init() != WOLFSSL_SUCCESS) return NULL;
+  if (wolfSSL_SetAllocators(allocate, free, resize) != 0 || wolfSSL_Init() != WOLFSSL_SUCCESS) return NULL;
   WOLFSSL_METHOD* method = fallback ? wolfTLSv1_2_client_method() : wolfSSLv23_client_method();
   WOLFSSL_CTX* ctx = method ? wolfSSL_CTX_new(method) : NULL;
   WOLFSSL* ssl = NULL;

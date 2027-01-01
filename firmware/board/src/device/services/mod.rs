@@ -58,6 +58,7 @@ macro_rules! unavailable {
 }
 mod client;
 mod http;
+pub(super) use http::memory_error;
 mod plugin;
 pub(super) mod release;
 pub(super) mod server;

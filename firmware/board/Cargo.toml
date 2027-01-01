@@ -45,3 +45,9 @@ crust-application = { path = "../crates/application", features = [
 ] }
 esp-radio = { version = "=1.0.0-rc.0", features = ["esp32c3", "wifi", "esp-alloc", "unstable"] }
 embassy-net = { version = "=0.9.1", features = ["tcp", "udp", "dhcpv4-hostname", "dns", "medium-ethernet"] }
+
+# The application source is edition 2021 and exports stable C names.
+[[test]]
+name = "transfer"
+path = "tests/transfer.rs"
+edition = "2021"

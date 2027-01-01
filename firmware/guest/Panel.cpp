@@ -272,12 +272,18 @@ HalDisplay::GrayscaleCapabilities HalDisplay::grayscaleCapabilities(GrayscaleMod
           bool(bits & XP_DISPLAY_CAP_STRIPS), !dirty && bool(bits & XP_DISPLAY_CAP_ASYNC_BASE),
           bool(bits & XP_DISPLAY_CAP_BUSY_STAGING)};
 }
-void HalDisplay::preconditionGrayscale() { finish(); run(XP_DISPLAY_OP_GRAY_PRECONDITION); }
+void HalDisplay::preconditionGrayscale() {
+  if (inverted) return;
+  finish();
+  run(XP_DISPLAY_OP_GRAY_PRECONDITION);
+}
 void HalDisplay::preconditionGrayscale(uint16_t x, uint16_t y, uint16_t w, uint16_t h) {
+  if (inverted) return;
   finish();
   execute({sizeof(XpDisplayRequest), XP_DISPLAY_OP_GRAY_PRECONDITION, 0, 0, 0, x, y, w, h});
 }
 void HalDisplay::displayGrayscaleBase(RefreshMode mode, bool off) {
+  if (inverted || dirty) return displayBuffer(mode, off);
   finish();
   resync(mode);
   run(XP_DISPLAY_OP_GRAY_BASE, mode, off);
@@ -294,15 +300,29 @@ bool HalDisplay::displayGrayscaleBase(GrayscaleMode mode, RefreshMode fallback, 
   run(XP_DISPLAY_OP_GRAY_BEGIN, uint32_t(mode), off, fallback);
   return true;
 }
-void HalDisplay::copyGrayscaleLsbBuffers(const uint8_t*) { run(XP_DISPLAY_OP_GRAY_LSB); }
-void HalDisplay::copyGrayscaleMsbBuffers(const uint8_t*) { run(XP_DISPLAY_OP_GRAY_MSB); }
-void HalDisplay::cleanupGrayscaleBuffers(const uint8_t*) { finish(); run(XP_DISPLAY_OP_GRAY_CLEANUP); }
+void HalDisplay::copyGrayscaleLsbBuffers(const uint8_t*) {
+  if (inverted) return;
+  finish();
+  run(XP_DISPLAY_OP_GRAY_LSB);
+}
+void HalDisplay::copyGrayscaleMsbBuffers(const uint8_t*) {
+  if (inverted) return;
+  finish();
+  run(XP_DISPLAY_OP_GRAY_MSB);
+}
+void HalDisplay::cleanupGrayscaleBuffers(const uint8_t*) {
+  if (inverted) return;
+  finish();
+  run(XP_DISPLAY_OP_GRAY_CLEANUP);
+}
 void HalDisplay::displayGrayBuffer(bool off) {
   if (inverted) return;
   finish();
   run(XP_DISPLAY_OP_GRAY_DISPLAY, 0, off);
 }
 void HalDisplay::writeGrayscalePlaneStrip(bool lsb, const uint8_t* data, uint16_t y, uint16_t rows) {
+  if (inverted) return;
+  finish();
   execute({sizeof(XpDisplayRequest), XP_DISPLAY_OP_GRAY_STRIP, unsigned(!lsb), 0, 0,
            0, y, getDisplayWidth(), rows, data, uint32_t(getDisplayWidthBytes()) * rows});
 }

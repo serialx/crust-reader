@@ -34,3 +34,12 @@ impl Reply<'_> {
         self.put(&n.to_be_bytes())
     }
 }
+
+pub fn websocket_hash(key: &[u8], guid: &[u8]) -> [u8; 20] {
+    use sha1::{Digest, Sha1};
+    Sha1::new()
+        .chain_update(key)
+        .chain_update(guid)
+        .finalize()
+        .into()
+}

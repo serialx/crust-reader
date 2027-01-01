@@ -20,6 +20,8 @@ class CaseTests(unittest.TestCase):
         steps = ["press:confirm", "shot:image-large-gray", "press:right", "shot:image-large-mono",
                  "shot:dictionary-order", "mark:after"]
         changed = cases.board_steps(steps)
+        self.assertEqual(cases.board_steps(["shot:dictionary-zip"]),
+                         ["wait-log:Entering activity: DictionaryDefinition", "wait-quiet:2", "shot:dictionary-zip"])
         self.assertGreater(len(changed), len(steps))
         self.assertEqual([s for s in changed if not s.startswith("wait")], steps)
         self.assertEqual(cases.board_steps(["press:right", "shot:dictionary"]), ["press:right", "shot:dictionary"])

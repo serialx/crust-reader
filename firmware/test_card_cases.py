@@ -10,6 +10,16 @@ import card_cases as gate
 
 
 class CardCaseTests(unittest.TestCase):
+    def test_compare_both_timestamps_on_a_damaged_card(self):
+        seed = {gate.STATE: ["old", "hidden"]}
+        product = {gate.STATE: ["new"]}
+        gate.check_dates(product, {gate.STATE: ["new", "hidden"]}, "duplicate", seed)
+        for fields in (["old", "hidden"], ["new", "changed"], ["new"]):
+            with self.assertRaisesRegex(ValueError, "dates|timestamps"):
+                gate.check_dates(product, {gate.STATE: fields}, "duplicate", seed)
+        with self.assertRaisesRegex(ValueError, "timestamps"):
+            gate.check_dates(product, {}, "clean", seed)
+
     def check_inventory(self, rows, case, product=False):
         with patch.object(gate, "image_files", return_value=rows):
             return gate.inventory(None, case, product)

@@ -69,6 +69,7 @@ def board_steps(steps):
     # without changing key edges or dropping pictures from the contract.
     waits = {
         "shot:about": ["wait:2", "wait-quiet:1"],
+        "shot:dictionary-zip": ["wait-log:Entering activity: DictionaryDefinition", "wait-quiet:2"],
         "shot:dictionary-order": ["wait-log:Settings bands=", "wait-quiet:1"],
         "shot:image-large-gray": ["wait-log:Entering activity: BmpViewer", "wait-quiet:3"],
         "shot:image-large-mono": ["wait:12", "wait-quiet:2"],

@@ -5,12 +5,15 @@ mod console;
 mod font;
 mod hardware;
 mod heap;
+#[cfg(any(feature = "ui_oracle", feature = "device_control"))]
+mod marks;
 mod protection;
 mod radio;
 mod services;
 mod sync;
 mod wall;
 
+use core::sync::atomic::{AtomicBool, Ordering};
 use embassy_sync::{blocking_mutex::raw::CriticalSectionRawMutex, signal::Signal};
 use embassy_time::Timer;
 use esp_hal::{
@@ -42,6 +45,14 @@ static PAINT: Signal<CriticalSectionRawMutex, ()> = Signal::new();
 fn main() -> ! {
     let peripherals = esp_hal::init(esp_hal::Config::default().with_cpu_clock(CpuClock::max()));
     heap::init();
+    #[cfg(any(feature = "ui_oracle", feature = "device_control"))]
+    {
+        unsafe extern "C" {
+            static _stack_end: u8;
+        }
+        // SAFETY: runtime.x places _stack_end at the base of this executor stack.
+        unsafe { marks::IO.start((&raw const _stack_end).addr()) };
+    }
     esp_println::println!(
         "Crust C3 ABI {} CROSSPOINT-BOARD-V1:x4;",
         crust_board::xp_abi_version()
@@ -60,13 +71,24 @@ fn main() -> ! {
 
 // The application ABI is synchronous. Give each of its two independent
 // call stacks a thread, so a borrowed buffer can outlive an awaited transfer.
-fn start_guest(mounted: bool, mut watchdog: protection::Guard) {
+fn start_guest(mounted: bool, watchdog: protection::Guard) {
+    protection::arm(watchdog);
     static APP: ConstStaticCell<Stack<16384>> = ConstStaticCell::new(Stack::new());
-    ThreadSpawner::from_static(APP.take())
+    let stack = APP.take();
+    #[cfg(any(feature = "ui_oracle", feature = "device_control"))]
+    let bottom = core::ptr::from_mut(stack).addr();
+    ThreadSpawner::from_static(stack)
         .with_name("application")
         .with_priority(1)
         .spawn(move || {
+            #[cfg(any(feature = "ui_oracle", feature = "device_control"))]
+            // SAFETY: bottom is the address of the Stack passed to this spawner.
+            unsafe {
+                marks::APP.start(bottom)
+            };
             constructors();
+            // As on the product, the serial port opens after static initialization.
+            SERIAL_OPEN.store(true, Ordering::Release);
             esp_println::println!("Guest initialized");
             #[cfg(feature = "client_probe")]
             if cfg!(feature = "client_probe") {
@@ -89,7 +111,7 @@ fn start_guest(mounted: bool, mut watchdog: protection::Guard) {
                 }
                 #[cfg(feature = "ui_oracle")]
                 protection::exercise();
-                watchdog.frame_completed();
+                protection::progress();
             }
         })
         .detach();
@@ -109,10 +131,18 @@ fn constructors() {
 fn start_render() {
     static RENDER: ConstStaticCell<Stack<12288>> = ConstStaticCell::new(Stack::new());
     static EXECUTOR: StaticCell<Executor> = StaticCell::new();
-    ThreadSpawner::from_static(RENDER.take())
+    let stack = RENDER.take();
+    #[cfg(any(feature = "ui_oracle", feature = "device_control"))]
+    let bottom = core::ptr::from_mut(stack).addr();
+    ThreadSpawner::from_static(stack)
         .with_name("render")
         .with_priority(1)
-        .spawn(|| {
+        .spawn(move || {
+            #[cfg(any(feature = "ui_oracle", feature = "device_control"))]
+            // SAFETY: bottom is the address of the Stack passed to this spawner.
+            unsafe {
+                marks::RENDER.start(bottom)
+            };
             EXECUTOR
                 .init_with(Executor::new)
                 .run(|spawner| spawner.spawn(render().unwrap()))
@@ -137,6 +167,8 @@ async fn render() {
         sync::complete(ticket);
         protection::painting(false);
         heap::log();
+        #[cfg(any(feature = "ui_oracle", feature = "device_control"))]
+        marks::log();
     }
 }
 
@@ -168,9 +200,11 @@ extern "C" fn yield_task() {
 extern "C" fn board_is_render() -> bool {
     CurrentThreadHandle::get().name() == Some("render")
 }
+static SERIAL_OPEN: AtomicBool = AtomicBool::new(false);
+
 #[unsafe(no_mangle)]
 unsafe extern "C" fn board_write(p: *const u8, len: usize) {
-    if len == 0 {
+    if len == 0 || !SERIAL_OPEN.load(Ordering::Acquire) {
         return;
     }
     // SAFETY: the guest retains this readable span for the synchronous write.

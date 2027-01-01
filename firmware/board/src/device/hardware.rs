@@ -248,6 +248,27 @@ fn call(op: u32, slot: usize, ptr: usize, len: usize, arg: u64) -> u64 {
     value
 }
 
+/// Sole owner of a read-only card handle on a synchronous guest stack.
+pub(super) struct CardReader(usize);
+impl CardReader {
+    pub fn open(path: &CStr) -> Option<Self> {
+        let id = call(0, 0, path.as_ptr().addr(), 0, 0);
+        (id != ERROR).then_some(Self(id as usize))
+    }
+    pub fn size(&self) -> usize {
+        usize::try_from(call(16, self.0, 0, 0, 0)).unwrap_or(usize::MAX)
+    }
+    pub fn receive(&mut self, bytes: &mut [u8]) -> Option<usize> {
+        let n = call(10, self.0, bytes.as_mut_ptr().addr(), bytes.len(), 0);
+        usize::try_from(n).ok()
+    }
+}
+impl Drop for CardReader {
+    fn drop(&mut self) {
+        call(9, self.0, 0, 0, 0);
+    }
+}
+
 #[unsafe(no_mangle)]
 pub(super) unsafe extern "C" fn board_file(
     op: u32,
@@ -306,6 +327,10 @@ extern "C" fn board_power_pressed() -> bool {
 #[unsafe(no_mangle)]
 extern "C" fn board_model() -> u8 {
     call(32, 0, 0, 0, 0) as u8
+}
+#[unsafe(no_mangle)]
+extern "C" fn board_capacity_step(mah: u16) -> u8 {
+    call(31, mah as usize, 0, 0, 0) as u8
 }
 #[unsafe(no_mangle)]
 extern "C" fn board_battery(reg: u8) -> i32 {
@@ -421,11 +446,16 @@ pub async fn serve(mut b: Board, spawner: embassy_executor::Spawner) {
     let identified = updates::settings(|s| select_board(s, detect)).and_then(Result::ok);
     let x3 = identified.unwrap_or(detect == Some(sensors::Board::X3));
     let stored = updates::settings(|s| s.clock_floor()).and_then(Result::ok);
+    let mut capacity = sensors::Capacity::default();
     let settings_ready = identified.is_some() && stored.is_some();
     let mut floor = crust_board::clock_floor::ClockFloor::new(stored.flatten().unwrap_or(0));
     esp_println::println!("Board {:?}", detect);
     if x3 {
         b.sensors.start_clock().await;
+        #[cfg(feature = "device_control")]
+        if let (Some(soc), Some(mv)) = (b.sensors.gauge(0x2c).await, b.sensors.gauge(8).await) {
+            esp_println::println!("Gauge percent={soc} millivolts={mv}");
+        }
     }
     spawner.spawn(scan_keys(b.keypad).unwrap());
     spawner.spawn(super::console::receive(b.usb).unwrap());
@@ -449,6 +479,33 @@ pub async fn serve(mut b: Board, spawner: embassy_executor::Spawner) {
         }
     };
     esp_println::println!("SD mounted {}", storage.is_some());
+    if let Some(card) = storage.as_ref() {
+        esp_println::println!("SD format={} bytes={}", card.format(), card.bytes());
+    }
+    #[cfg(feature = "card_check")]
+    {
+        use crust_drivers::card::check;
+        let start = super::millis();
+        let result = match storage.as_mut() {
+            Some(card) => {
+                check::run(card, |pass| {
+                    esp_println::println!(
+                        "SD check read {pass}/8 ms={}",
+                        super::millis().wrapping_sub(start)
+                    );
+                })
+                .await
+            }
+            None => Err(check::Failure::Open),
+        };
+        esp_println::println!(
+            "SD check restored {result:?} ms={}",
+            super::millis().wrapping_sub(start)
+        );
+        if result.is_err() {
+            core::future::pending::<()>().await;
+        }
+    }
     if !cfg!(feature = "client_probe")
         && let Some(report) = super::protection::previous()
     {
@@ -480,6 +537,12 @@ pub async fn serve(mut b: Board, spawner: embassy_executor::Spawner) {
                 None => ERROR,
             },
             CONFIRM_START => (settings_ready && updates::confirm()) as u64,
+            31 if x3 => {
+                capacity
+                    .step(&mut b.sensors, &mut Delay, super::millis(), r.slot as u16)
+                    .await as u64
+            }
+            31 => 0,
             32 => u64::from(x3) + u64::from(alternate),
             33 if x3 => b.sensors.gauge(r.slot as u8).await.map_or(ERROR, u64::from),
             34 if x3 && r.slot == 1 => {

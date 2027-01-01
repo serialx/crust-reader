@@ -72,7 +72,7 @@ bool HalGPIO::wasAnyPressed() const { return frame.pressed; }
 bool HalGPIO::wasAnyReleased() const { return frame.released; }
 unsigned long HalGPIO::getHeldTime() const { return frame.held; }
 unsigned long HalGPIO::getPowerButtonHeldTime() const { return frame.power; }
-bool HalGPIO::isUsbConnected() const { return deviceIsX3() && int16_t(board_battery(0x14)) > 0; }
+bool HalGPIO::isUsbConnected() const { return deviceIsX3() && int16_t(board_battery(0x0c)) > 0; }
 bool HalGPIO::wasUsbStateChanged() const { return state.usb_changed; }
 bool HalGPIO::isXteinkDevice() const { return true; }
 bool HalGPIO::hasEdgeSideButtons() const { return true; }
@@ -147,7 +147,10 @@ uint16_t HalPowerManager::getBatteryPercentage() const {
   batteryContext(s, gauge);
   return xp_hal_power_battery(&batteryState, &s, gauge);
 }
-extern "C" uint8_t board_capacity() { return powerManager.getBatteryPercentage(); }
+extern "C" uint8_t board_capacity_step(uint16_t mah);
+extern "C" uint8_t board_capacity() {
+  return board_capacity_step(BoardConfig::ACTIVE.batteryGauge.designCapacityMah);
+}
 
 void HalClock::begin() { state.available = gpio.deviceIsX3(); }
 XpHalClock* HalClock::readContext(XpHalClockServices& s) const {

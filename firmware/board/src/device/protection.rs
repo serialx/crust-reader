@@ -1,5 +1,5 @@
 //! TIMG1 can reset a hung executor, application, or painter. Feed from a
-//! completed application frame, never from the clock interrupt.
+//! completed frame or an advancing firmware stream, never a timer.
 use crust_drivers::restart::{Cause, Record};
 use esp_hal::{
     peripherals::TIMG1,
@@ -61,6 +61,20 @@ extern "C" fn board_panic_reason() -> *const core::ffi::c_char {
         _ => c"",
     }
     .as_ptr()
+}
+
+static WATCHDOG: esp_sync::NonReentrantMutex<Option<Guard>> =
+    esp_sync::NonReentrantMutex::new(None);
+
+pub fn arm(guard: Guard) {
+    WATCHDOG.with(|slot| *slot = Some(guard));
+}
+pub fn progress() {
+    WATCHDOG.with(|slot| {
+        if let Some(guard) = slot {
+            guard.frame_completed();
+        }
+    });
 }
 
 pub struct Guard(Wdt<TIMG1<'static>>);

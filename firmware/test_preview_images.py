@@ -3,7 +3,7 @@ import hashlib
 import struct
 import unittest
 
-from check_images import Segment, check, compare, mappings
+from check_images import ROOT, Segment, check, compare, installed, mappings, product_settings
 
 
 def image():
@@ -38,6 +38,19 @@ class Images(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "overlapping flash"):
             mappings("esp32s3", [desc, Segment(0x10020, 0x42000020, 256), vectors],
                      vectors.address)
+
+    def test_installed_slots_and_drive_name(self):
+        dual = (ROOT.parent / "partitions.csv").read_text()
+        vendor = (ROOT.parent / "partitions_picco.csv").read_text()
+        self.assertEqual(installed("onepage", dual), 0x640000)
+        self.assertEqual(installed("picco", vendor), 0xE70000)
+        for bad in [dual, vendor.replace("safeboot", "app1"), vendor.replace("0xC000,", "0xB000,")]:
+            with self.assertRaisesRegex(ValueError, "partition"):
+                installed("picco", bad)
+        label = b"CrossPoint_X4_Pro"
+        self.assertEqual(product_settings("x4pro", label, label), "partitions.csv")
+        with self.assertRaisesRegex(ValueError, "USB_PRODUCT"):
+            product_settings("x4pro", label, b"CrossPoint_X4_Classic")
 
     def test_disjoint_pages(self):
         # Both segment offsets can satisfy the modulo rule even when

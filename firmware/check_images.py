@@ -6,6 +6,7 @@ This checks structure, mapping and integrity. It cannot inspect installed
 eFuses, bootloader build options or the bootloader's live stack.
 """
 import argparse
+import csv
 from dataclasses import dataclass
 import hashlib
 import json
@@ -120,6 +121,73 @@ def check(profile, image):
     return segments
 
 
+def installed(profile, table):
+    # flash/src/c3.rs:41-95. A default install can run from either slot.
+    # Picco keeps the vendor recovery partition and only one application.
+    rows = {}
+    end = 0
+    for row in csv.reader(table.splitlines(), skipinitialspace=True):
+        if not row or row[0].startswith("#"):
+            continue
+        name, kind, subtype, offset, size, flags = [field.strip() for field in row]
+        key = (kind, subtype)
+        start, length = int(offset, 0), int(size, 0)
+        require(key not in rows and not flags and end <= start, "partition overlap or flags")
+        end = start + length
+        require(end <= 16 * 1024 * 1024, "partition beyond flash")
+        rows[key] = (name, start, length)
+
+    expected = {
+        ("data", "nvs"): ("nvs", 0x9000, 0x5000),
+        ("data", "ota"): ("otadata", 0xE000, 0x2000),
+        ("app", "ota_0"): ("app0", 0x10000, 0x640000),
+        ("app", "ota_1"): ("app1", 0x650000, 0x640000),
+        ("data", "spiffs"): ("spiffs", 0xC90000, 0x360000),
+        ("data", "coredump"): ("coredump", 0xFF0000, 0x10000),
+    }
+    if profile == "picco":
+        expected = {
+            ("data", "nvs"): ("nvs", 0x9000, 0xC000),
+            ("data", "ota"): ("otadata", 0x15000, 0x2000),
+            ("app", "factory"): ("safeboot", 0x20000, 0xC0000),
+            ("app", "ota_0"): ("app", 0xE0000, 0xE70000),
+            ("data", "spiffs"): ("spiffs", 0xF50000, 0x80000),
+            ("data", "coredump"): ("coredump", 0xFD0000, 0x10000),
+        }
+    require(rows == expected, "installed partition layout")
+    return rows["app", "ota_0"][2]
+
+
+def product_settings(profile, ref, candidate):
+    root = ROOT.parent
+    ini = (root / "platformio.ini").read_text()
+    base = ini.split("[base]\n")[1].split("\n[")[0]
+    section = ini.split(f"[env:{profile}]\n")[1].split("\n[")[0]
+    props = dict(re.findall(r"^(board[\w.]*)\s*=\s*(\S+)", base + "\n" + section, re.M))
+    table = props["board_build.partitions"]
+    require(table == ("partitions_picco.csv" if profile == "picco" else "partitions.csv"),
+            "partition selection")
+    limit = installed(profile, (root / table).read_text())
+    require(max(len(ref), len(candidate)) <= limit, "installed slot size")
+    require(props["board_build.flash_mode"] == "dio" and props["board_build.flash_size"] == "16MB",
+            "installed flash settings")
+    if profile == "onepage":
+        board = json.loads((root / "boards" / (props["board"] + ".json")).read_text())
+        require(board["build"]["mcu"] == "esp32c61" and board["build"]["f_flash"] == "80000000L"
+                and board["build"]["flash_mode"] == "dio" and board["upload"]["flash_size"] == "16MB",
+                "OnePage flash settings")
+        require("CONFIG_SPIRAM_MODE_QUAD=y" in section and "CONFIG_SPIRAM_SPEED_40M=y" in section,
+                "OnePage PSRAM")
+    else:
+        require(props["board"] == "esp32-s3-devkitc1-n16r8", "S3 board selection")
+    if "-DFREEINK_CAP_USB_MSC=1" in section:
+        for key in ["USB_PRODUCT", "USB_MANUFACTURER"]:
+            value = re.search(rf"-D{key}=\\\"(\w+)\\\"", section)
+            require(value and all(value[1].encode() in data for data in (ref, candidate)),
+                    f"missing {key} text")
+    return table
+
+
 def compare(profile, ref, candidate, elf):
     before = check(profile, ref)
     after = check(profile, candidate)
@@ -128,7 +196,8 @@ def compare(profile, ref, candidate, elf):
         require(ref[start:end] == candidate[start:end], f"header mismatch at {start:#x}..{end:#x}")
     # Time, date, IDF compatibility string and ELF digest identify this build.
     require(candidate[176:208] == hashlib.sha256(elf).digest(), "ELF digest")
-    return {"profile": profile, "published": len(ref), "candidate": len(candidate),
+    table = product_settings(profile, ref, candidate)
+    return {"profile": profile, "published": len(ref), "candidate": len(candidate), "table": table,
             "ceiling": BOARDS[profile].ceiling, "published_segments": len(before),
             "candidate_segments": len(after),
             "published_header": ref[:24].hex(), "candidate_header": candidate[:24].hex(),

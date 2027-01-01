@@ -14,7 +14,9 @@ pub(super) struct Native {
     pub _dat3: Input<'static>,
 }
 
-type Disk<'a> = Slot<sdio::DefaultBlockDevice<sdio::sd::Card, HostSlot<'a, 1, Async>, Delay>>;
+type Disk<'a> = crust_drivers::card::Disk<
+    Slot<sdio::DefaultBlockDevice<sdio::sd::Card, HostSlot<'a, 1, Async>, Delay>>,
+>;
 
 impl Native {
     pub async fn mount(&mut self, pad: &Pad) -> Option<Card<Disk<'_>>> {
@@ -47,7 +49,7 @@ impl Native {
             if disk.0.reacquire(40_000_000).await.is_ok()
                 && disk.read_block(0, &mut [0; 512]).await.is_ok()
             {
-                return Card::mount(disk).await.ok();
+                return crust_drivers::card::mount(disk).await.ok();
             }
         }
         None

@@ -292,7 +292,10 @@ fn fat16_keeps_physical_clusters_and_both_mirrors_across_remount() {
             card.atomic("/book/folder/cache", b"first").await.unwrap();
             card.atomic("/book/folder/cache", b"second").await.unwrap();
             assert!(card.remove("/book", true).await.is_err());
-            drop(card);
+            let raw = card.unmount().await.unwrap().into_inner();
+            let mut block = [0; 512];
+            raw.read_block(start as u32, &mut block).await.unwrap();
+            assert_eq!(&block[54..62], b"FAT16   ");
             assert_eq!(&image(&disk)[..boot.len()], boot);
             let physical = &image(&disk)[start * 512..];
             assert_eq!(&physical[512..33 * 512], &physical[33 * 512..65 * 512]);
@@ -380,7 +383,7 @@ fn reader_state_survives_long_name_replacement_at_every_sector_offset() {
 // SdFat enumeration can list a file by a long name that its lookup skips
 // (two adjacent LAST fragments). A later, well-formed set then resolves by
 // that same name. Give the two files distinct clusters and short aliases.
-async fn ambiguous(parent: &str, extra_fragment: bool) -> RamCard {
+async fn ambiguous(parent: &str, extra_fragment: bool) -> Media {
     let mut disk = blank();
     let mut card = Card::mount(&mut disk).await.unwrap();
     card.mkdir(parent, false).await.unwrap();
@@ -413,12 +416,12 @@ async fn ambiguous(parent: &str, extra_fragment: bool) -> RamCard {
 fn ambiguous_boot_state_stops_the_mount_without_writing() {
     block_on(async {
         let mut disk = ambiguous("/.crosspoint", false).await;
-        let before = disk.image().to_vec();
+        let before = image(&disk).to_vec();
         assert!(matches!(
             crust_drivers::card::mount(&mut disk).await,
             Err(Error::AlreadyExists)
         ));
-        assert_eq!(disk.image(), before);
+        assert_eq!(image(&disk), before);
     });
 }
 
@@ -426,7 +429,7 @@ fn ambiguous_boot_state_stops_the_mount_without_writing() {
 fn a_collision_outside_the_boot_directory_keeps_both_files() {
     block_on(async {
         let mut disk = ambiguous("/library", true).await;
-        let before = disk.image().to_vec();
+        let before = image(&disk).to_vec();
         let mut card = Card::mount(&mut disk).await.unwrap();
         let path = "/library/STATE.JSON";
         assert_eq!(card.atomic(path, b"new").await, Err(Error::AlreadyExists));
@@ -435,7 +438,7 @@ fn a_collision_outside_the_boot_directory_keeps_both_files() {
             Err(Error::AlreadyExists)
         );
         drop(card);
-        assert_eq!(disk.image(), before);
+        assert_eq!(image(&disk), before);
     });
 }
 
@@ -459,9 +462,9 @@ fn repeated_long_name_saves_the_entry_found_by_sdfat() {
                 card.close(id).await.unwrap();
             }
             card.atomic(path, b"saved").await.unwrap();
-            drop(card);
+            let raw = card.unmount().await.unwrap().into_inner();
             let mut after = [0; 512];
-            disk.read_block(49, &mut after).await.unwrap();
+            raw.read_block(49, &mut after).await.unwrap();
             assert_eq!(before[..160], after[..160]);
         }
     });

@@ -156,7 +156,7 @@ async fn run<D: sd::BlockWrite>(
 }
 
 pub async fn begin<D: sd::BlockWrite>(
-    card: Card<D>,
+    card: Card<crust_drivers::card::Disk<D>>,
     pad: &Pad,
     panel: &mut Panel,
     bus: &Bus,
@@ -164,7 +164,7 @@ pub async fn begin<D: sd::BlockWrite>(
     let Ok(disk) = card.unmount().await else {
         return 0;
     };
-    let Some(mut disk) = SESSION.attach(disk).await else {
+    let Some(mut disk) = SESSION.attach(disk.into_inner()).await else {
         return 0;
     };
     ACTIVE.store(true, SeqCst);

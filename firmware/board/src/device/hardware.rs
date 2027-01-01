@@ -637,7 +637,7 @@ pub async fn serve(mut b: Board, spawner: embassy_executor::Spawner) {
     let card = sd::SpiSdCard::new(SpiDevice::new(&bus, b.sd_cs), Delay).await;
     bus.lock().await.apply_config(&sd_config()).unwrap();
     let mut storage = match card {
-        Ok(device) => match Card::mount(device).await {
+        Ok(device) => match crust_drivers::card::mount(device).await {
             Ok(card) => Some(card),
             Err(e) => {
                 esp_println::println!("SD mount {e:?}");

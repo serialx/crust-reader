@@ -44,7 +44,9 @@ impl<D> Media<D> {
         })))
     }
     pub(super) fn release(self) -> Option<D> {
-        Rc::try_unwrap(self.0).ok().map(Mutex::into_inner)
+        // The raw owner sees every physical directory entry, including
+        // aliases which are deliberately hidden from filesystem lookup.
+        Some(Rc::try_unwrap(self.0).ok()?.into_inner().card)
     }
 
     pub(super) fn reader(&self) -> Self {

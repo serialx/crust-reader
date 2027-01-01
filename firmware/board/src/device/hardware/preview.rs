@@ -240,7 +240,7 @@ pub async fn serve(mut b: Board, spawner: embassy_executor::Spawner) {
                     sd::SpiSdCard::new(SpiDevice::new(card_bus, &mut cs), Delay).await
             {
                 card_bus.lock().await.apply_config(&sd_config()).unwrap();
-                card = Card::mount(device).await.ok();
+                card = crust_drivers::card::mount(device).await.ok();
             }
             if card.is_some() || tries == 0 {
                 break card;

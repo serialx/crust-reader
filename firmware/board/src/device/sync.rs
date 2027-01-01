@@ -176,8 +176,9 @@ unsafe extern "C" fn board_lock_give(slot: &Handle) {
     unsafe { Sem::ref_from_ptr(slot) }.give();
 }
 
-// esp-radio's compat/atomic.rs exports the GCC libatomic ABI for the
-// radio and the C++ guest alike on RV32IMC.
+// esp-radio provides the exchanges and fetches. Its compare-exchange
+// entry points include a sixth argument (weak), unlike the five-argument
+// GCC library calls from the guest and the shared font lease.
 unsafe extern "C" {
     fn __atomic_fetch_add_4(p: *mut u32, value: u32, order: i32) -> u32;
 }
@@ -192,3 +193,31 @@ unsafe extern "C" fn xp_display_platform_increment(generation: *mut u32) -> u32 
 extern "C" fn board_signal(slot: &mut Option<Handle>) {
     *slot = Some(binary().leak());
 }
+
+macro_rules! guest_compare {
+    ($name:ident, $width:ty) => {
+        #[unsafe(no_mangle)]
+        unsafe extern "C" fn $name(
+            p: *mut $width,
+            expected: &mut $width,
+            value: $width,
+            _success: i32,
+            _failure: i32,
+        ) -> bool {
+            critical_section::with(|_| {
+                // SAFETY: a guest atomic is aligned and separate from expected.
+                let old = unsafe { p.read() };
+                if old == *expected {
+                    // SAFETY: this section excludes other writers on C3.
+                    unsafe { p.write(value) };
+                    true
+                } else {
+                    *expected = old;
+                    false
+                }
+            })
+        }
+    };
+}
+guest_compare!(__wrap___atomic_compare_exchange_1, u8);
+guest_compare!(board_compare_exchange_4, u32);

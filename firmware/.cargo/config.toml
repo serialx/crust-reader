@@ -12,3 +12,6 @@ XP_I18N_STRIP_UNUSED = "1"
 XP_I18N_EEGO_A4 = "0"
 ESP_ALLOC_CONFIG_MAX_REGIONS = "2"
 ESP_RTOS_CONFIG_TICK_RATE_HZ = "1000"
+# Keep the viewer's full scaled page and sleep overlays in RAM together.
+# esp-hal still links the radio interrupt and PHY code that requires IRAM there.
+ESP_HAL_CONFIG_PLACE_WIFI_FAST_PATH_IN_FLASH = "true"

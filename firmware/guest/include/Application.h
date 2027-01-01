@@ -9,7 +9,12 @@ extern "C" void guest_bind(bool mounted) {
   halClock.begin();
   halTiltSensor.begin();
   if (mounted) {
+    // src/main.cpp:941-947. GPIO0 is a strap on the S3 X4 models.
+#if FREEINK_DEVICE_X4PRO || FREEINK_DEVICE_X4CLASSIC
+    recovery = board_button_wake() && mappedInputManager.isPressed(MappedInputManager::Button::Down);
+#elif !FREEINK_DEVICE_PAPERMONO && !FREEINK_DEVICE_PICCO
     recovery = board_button_wake() && mappedInputManager.isPressed(MappedInputManager::Button::Up);
+#endif
     APP_STATE.loadFromFile();
     SETTINGS.loadFromFile();
     timezones::applyToClock();

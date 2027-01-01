@@ -1,4 +1,4 @@
-//! C3 wake admission. The contact is sampled before mounting the card.
+//! Reader wake admission. The contact is sampled before mounting the card.
 //! Only the saved settings can decide whether a released contact was a click.
 use crate::keys::{Frame, Keys, Sample};
 
@@ -24,7 +24,26 @@ pub struct Boot {
     pub keys: Frame,
 }
 
+/// lib/hal/HalGPIO.cpp:364-373 and src/main.cpp:1015-1046.
+/// The seven drive boards must stay reachable after USB restarts.
+#[derive(Clone, Copy)]
+pub enum PreviewWake {
+    SerialOnly,
+    Drive,
+    ManagedButton,
+    Picco { plugged: bool },
+}
+
 impl Boot {
+    pub fn preview_start(&self, board: PreviewWake, click: bool, splash: bool) -> Start {
+        use PreviewWake::*;
+        match (self.cause, board) {
+            (Wake::Usb, Drive | ManagedButton | Picco { .. }) => Start::Splash,
+            (Wake::Power, ManagedButton | Picco { plugged: true }) => self.start(true, splash),
+            _ => self.start(click, splash),
+        }
+    }
+
     pub fn start(&self, click: bool, show_boot_screen: bool) -> Start {
         match self.cause {
             Wake::Usb => Start::Park,

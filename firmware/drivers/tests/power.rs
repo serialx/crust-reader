@@ -192,3 +192,27 @@ fn failure_timeout_and_interrupted_load_exit_and_seal() {
         [(0, 0x91), (0, 0x30)]
     );
 }
+
+#[test]
+fn preview_wake_checks_the_physical_button_and_usb_boot_exceptions() {
+    use crust_drivers::power::{Boot, PreviewWake::*, Start, Wake};
+    // HalGPIO.cpp:364-373 and main.cpp:1015-1046.
+    let mut boot = Boot {
+        cause: Wake::Usb,
+        verified: false,
+        keys: Default::default(),
+    };
+    for mode in [Drive, ManagedButton, Picco { plugged: true }] {
+        assert_eq!(boot.preview_start(mode, false, false), Start::Splash);
+    }
+    assert_eq!(boot.preview_start(SerialOnly, true, true), Start::Park);
+    boot.cause = Wake::Power;
+    for mode in [Drive, SerialOnly, Picco { plugged: false }] {
+        assert_eq!(boot.preview_start(mode, false, true), Start::Park);
+        assert_eq!(boot.preview_start(mode, true, false), Start::Retain);
+    }
+    for mode in [ManagedButton, Picco { plugged: true }] {
+        assert_eq!(boot.preview_start(mode, false, false), Start::Retain);
+        assert_eq!(boot.preview_start(mode, false, true), Start::Splash);
+    }
+}

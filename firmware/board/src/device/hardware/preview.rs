@@ -4,7 +4,7 @@ use super::*;
 use crate::device::{console, heap};
 use crust_drivers::{
     keys::Sample,
-    power::{Boot, Start, Wake},
+    power::{Boot, PreviewWake, Start, Wake},
 };
 use esp_hal::{
     gpio::{Event, WakeupConfig},
@@ -166,6 +166,9 @@ async fn boot(devices: &mut Devices) -> Boot {
         let now = super::super::millis();
         let frame = keys.buttons(raw, now);
         if now.wrapping_sub(start) >= 10 && !keys.pending() {
+            if cfg!(any(feature = "papermono", feature = "metalio_eink4")) {
+                break (frame, true);
+            }
             if cause != Wake::Power {
                 break (frame, false);
             }
@@ -258,6 +261,27 @@ pub async fn serve(mut b: Board, spawner: embassy_executor::Spawner) {
     super::super::start_guest(storage.is_some());
     loop {
         let mut r = QUEUE.receive().await;
+        if r.op == 62 {
+            let board = if cfg!(feature = "picco") {
+                PreviewWake::Picco {
+                    plugged: boot.cause == Wake::Power
+                        && !boot.verified
+                        && r.slot == 0
+                        && pad.lock().await.usb().await,
+                }
+            } else if cfg!(any(feature = "papermono", feature = "metalio_eink4")) {
+                PreviewWake::ManagedButton
+            } else if cfg!(feature = "drive") {
+                PreviewWake::Drive
+            } else {
+                PreviewWake::SerialOnly
+            };
+            let start = boot.preview_start(board, r.slot != 0, r.arg != 0);
+            if start != Start::Park {
+                reply((start == Start::Retain) as u64);
+                continue;
+            }
+        }
         let value = match r.op {
             0..=29 => match storage.as_mut() {
                 Some(c) => r.file(c).await.unwrap_or(ERROR),
@@ -298,9 +322,6 @@ pub async fn serve(mut b: Board, spawner: embassy_executor::Spawner) {
             65 => pad.lock().await.charge_poll(r.slot != 0).await,
             60 => pad.lock().await.usb().await as u64,
             61 => (boot.cause == Wake::Power) as u64,
-            62 if boot.start(r.slot != 0, r.arg != 0) != Start::Park => {
-                (boot.start(r.slot != 0, r.arg != 0) == Start::Retain) as u64
-            }
             #[cfg(feature = "drive")]
             70 => match storage.take() {
                 Some(card) => usb::begin(card, pad, &mut b.panel, &bus).await,

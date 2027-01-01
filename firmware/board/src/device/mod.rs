@@ -3,6 +3,8 @@ mod console;
 mod hardware;
 mod heap;
 mod power;
+#[cfg(feature = "power-trace")]
+mod power_trace;
 mod services;
 mod sync;
 
@@ -39,7 +41,10 @@ fn main() -> ! {
     heap::init();
     esp_println::println!("Crust C3 ABI {}", crust_board::xp_abi_version());
     let (io, timer) = hardware::prepare(peripherals);
+    #[cfg(not(feature = "power-trace"))]
     esp_rtos::start(TimerGroup::new(timer).timer0);
+    #[cfg(feature = "power-trace")]
+    esp_rtos::start_with_idle_hook(TimerGroup::new(timer).timer0, power_trace::idle);
     CurrentThreadHandle::get().set_priority(2);
     sync::init();
     static EXECUTOR: StaticCell<Executor> = StaticCell::new();
@@ -64,7 +69,11 @@ fn start_guest(mounted: bool) {
             start_render();
             // SAFETY: the platform table is now bound and the renderer is ready.
             unsafe { guest_launch(mounted, false) };
+            #[cfg(feature = "power-trace")]
+            let mut start = 0;
             loop {
+                #[cfg(feature = "power-trace")]
+                power_trace::frame(&mut start);
                 // SAFETY: only this thread enters the shared application loop.
                 unsafe { guest_frame() };
             }
@@ -129,6 +138,8 @@ extern "C" fn board_millis() -> u32 {
 }
 #[unsafe(no_mangle)]
 extern "C" fn delay(ms: u32) {
+    #[cfg(feature = "power-trace")]
+    power_trace::delay();
     CurrentThreadHandle::get().delay(Duration::from_millis(ms as u64));
 }
 #[unsafe(no_mangle)]

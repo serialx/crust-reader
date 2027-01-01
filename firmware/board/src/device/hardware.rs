@@ -1,7 +1,7 @@
 //! The C3's two clients share SPI2. A single Embassy task owns the bus,
 //! pins and open files. Reply before the calling thread releases its borrow.
 use crate::device::{
-    power::{self, Battery, Contacts},
+    power::{Battery, Contacts},
     sync,
 };
 use core::{cell::Cell, ffi::CStr};
@@ -39,6 +39,7 @@ struct Panel {
 }
 pub struct Board {
     flash: esp_hal::flash::Flash<'static, esp_hal::Blocking>,
+    #[cfg_attr(feature = "device_control", allow(dead_code))]
     sd_power: Output<'static>,
     sd_cs: Output<'static>,
     panel: Panel,
@@ -220,6 +221,8 @@ type Pad = Mutex<CriticalSectionRawMutex, Contacts>;
 async fn scan_keys(pad: &'static Pad, mut keys: Keys) {
     let queue = KEYS.get_or_init(|| Critical::new(core::cell::RefCell::new(Inbox::default())));
     loop {
+        #[cfg(feature = "power-trace")]
+        super::power_trace::scan();
         let raw = pad.lock().await.sample().await;
         let frame = keys.sample(raw, super::millis());
         critical_section::with(|cs| queue.borrow(cs).borrow_mut().push(raw, frame));
@@ -400,7 +403,14 @@ pub async fn serve(mut b: Board, spawner: embassy_executor::Spawner) {
         button: b.power,
     };
     let mut keys = Keys::default();
-    let boot = contacts.boot(&mut keys, battery.usb().await).await;
+    let usb = battery.usb().await;
+    let boot = contacts.boot(&mut keys, usb).await;
+    #[cfg(feature = "power-trace")]
+    esp_println::println!(
+        "PWR battery={:?} charging={}",
+        battery.percent(&mut contacts.adc).await,
+        usb
+    );
     esp_println::println!("Wake {:?} held={}", boot.cause, boot.verified);
     let mut inbox = Inbox::default();
     if boot.cause == Wake::Power {
@@ -446,23 +456,10 @@ pub async fn serve(mut b: Board, spawner: embassy_executor::Spawner) {
                 None => ERROR,
             },
             32 => x3 as u64,
-            33 => match &mut battery {
-                Battery::Gauge(gauge) => gauge.percent().await,
-                Battery::Divider { pin, .. } => {
-                    if let Some(pin) = pin {
-                        pad.lock()
-                            .await
-                            .adc
-                            .read_oneshot(pin)
-                            .await
-                            .ok()
-                            .map(crust_drivers::power::divider_percent)
-                    } else {
-                        None
-                    }
-                }
-            }
-            .map_or(ERROR, u64::from),
+            33 => battery
+                .percent(&mut pad.lock().await.adc)
+                .await
+                .map_or(ERROR, u64::from),
             34 if x3 => {
                 if let Battery::Gauge(gauge) = &mut battery
                     && let Some(date) = gauge.calendar().await
@@ -535,20 +532,33 @@ pub async fn serve(mut b: Board, spawner: embassy_executor::Spawner) {
                 }
                 Battery::Divider { .. } => 0,
             },
+            #[cfg(feature = "device_control")]
+            62 => 0, // Diagnostic resets must always get back to the control prompt.
             62 | 64 => {
                 if let Some(card) = storage.take()
                     && card.shutdown().await.is_err()
                 {
                     esp_println::println!("SD shutdown failed, continuing to sleep");
                 }
-                esp_println::println!("[{}] [DBG] [MAIN] Entering deep sleep", super::millis());
-                power::park(
-                    b.lpwr,
-                    &mut b.sd_power,
-                    &mut b.panel.reset,
-                    &mut pad.lock().await.button,
-                )
-                .await
+                super::console::shutdown().await;
+                #[cfg(feature = "device_control")]
+                {
+                    let _ = b.lpwr;
+                    esp_println::println!("[{}] [INF] [SLPD] restarting", super::millis());
+                    Timer::after_millis(50).await;
+                    super::board_restart()
+                }
+                #[cfg(not(feature = "device_control"))]
+                {
+                    esp_println::println!("[{}] [DBG] [MAIN] Entering deep sleep", super::millis());
+                    super::power::park(
+                        b.lpwr,
+                        &mut b.sd_power,
+                        &mut b.panel.reset,
+                        &mut pad.lock().await.button,
+                    )
+                    .await
+                }
             }
             40.. => b.panel.operation(r, &mut *bus.lock().await).await,
             _ => ERROR,

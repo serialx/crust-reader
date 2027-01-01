@@ -8,13 +8,10 @@ use embassy_time::Timer;
 use esp_hal::{
     Async,
     analog::adc::{Adc, AdcCalCurve, AdcPin},
-    gpio::{Event, Input, Output, WakeupConfig},
+    gpio::Input,
     i2c::master::I2c,
-    peripherals::{ADC1, GPIO0, GPIO1, GPIO2, LPWR},
-    rtc_cntl::{
-        SocResetReason, WakeupSource,
-        sleep::{LowPower, RtcSleepConfig},
-    },
+    peripherals::{ADC1, GPIO0, GPIO1, GPIO2},
+    rtc_cntl::{SocResetReason, WakeupSource},
 };
 
 type Analog = ADC1<'static>;
@@ -34,6 +31,17 @@ pub enum Battery {
 }
 
 impl Battery {
+    pub async fn percent(&mut self, adc: &mut Adc<'static, Analog, Async>) -> Option<u16> {
+        match self {
+            Self::Gauge(gauge) => gauge.percent().await,
+            Self::Divider { pin, .. } => adc
+                .read_oneshot(pin.as_mut()?)
+                .await
+                .ok()
+                .map(crust_drivers::power::divider_percent),
+        }
+    }
+
     pub async fn usb(&mut self) -> bool {
         match self {
             Self::Gauge(gauge) => gauge.charging().await,
@@ -113,6 +121,14 @@ impl Contacts {
     }
 }
 
+#[cfg(not(feature = "device_control"))]
+use esp_hal::{
+    gpio::{Event, Output, WakeupConfig},
+    peripherals::LPWR,
+    rtc_cntl::sleep::{LowPower, RtcSleepConfig},
+};
+
+#[cfg(not(feature = "device_control"))]
 pub async fn park(
     lpwr: LPWR<'static>,
     rail: &mut Output<'static>,

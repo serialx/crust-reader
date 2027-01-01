@@ -90,7 +90,7 @@ impl app::Services<Screen> for Host {
     fn deliver_result(&self, _: (), _: ()) {
         sync(
             Options::default(),
-            Services {
+            &Services {
                 context: std::ptr::from_ref(self).cast_mut().cast(),
                 call: Some(service),
             },

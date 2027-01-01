@@ -1,7 +1,10 @@
 //! The socket and both halves of its buffer stay on the Embassy task.
 //! Requests contain addresses only while the lending guest thread sleeps.
 use super::{COMMAND, Duration, Error, Request, Result, Stack, Vec, call, reply, with_timeout};
+use crust_board::socket_wait::SocketWait;
 use embassy_net::{Ipv4Address, dns::DnsQueryType, tcp::TcpSocket};
+
+static TCP: SocketWait = SocketWait::new();
 
 pub(super) enum Operation {
     Open {
@@ -98,8 +101,7 @@ pub(super) async fn handle(stack: Stack<'_>, op: Operation) -> Option<Request> {
         let bytes = unsafe { core::slice::from_raw_parts(host as *const u8, len) };
         let host = core::str::from_utf8(bytes).map_err(|_| Error::Network)?;
         let addr = resolve(stack, host).await?;
-        socket
-            .connect((addr, port))
+        TCP.run(socket.connect((addr, port)))
             .await
             .map_err(|_| Error::Network)
     };
@@ -113,16 +115,16 @@ pub(super) async fn handle(stack: Stack<'_>, op: Operation) -> Option<Request> {
             Request::Socket(Operation::Read(ptr, len, ms)) => {
                 // SAFETY: Tcp::read lends this writable range exclusively until reply.
                 let bytes = unsafe { core::slice::from_raw_parts_mut(ptr as *mut u8, len) };
-                reply(deadline(ms, socket.read(bytes)).await);
+                reply(deadline(ms, TCP.run(socket.read(bytes))).await);
             }
             Request::Socket(Operation::Write(ptr, len, ms)) => {
                 // SAFETY: Tcp::write retains its readable slice until reply.
                 let bytes = unsafe { core::slice::from_raw_parts(ptr as *const u8, len) };
-                reply(deadline(ms, socket.write(bytes)).await);
+                reply(deadline(ms, TCP.run(socket.write(bytes))).await);
             }
             Request::Socket(Operation::Close) => {
                 socket.close();
-                let _ = deadline(500, socket.flush()).await;
+                let _ = deadline(500, TCP.run(socket.flush())).await;
                 reply(Ok(0));
                 return None;
             }

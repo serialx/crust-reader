@@ -44,6 +44,9 @@ extern "C" fn board_ntp_dirty() -> bool {
     CLOCK.with(|c| core::mem::take(&mut c.dirty))
 }
 
+use crust_board::socket_wait::SocketWait;
+static UDP: SocketWait = SocketWait::new();
+
 struct Net<'a>(Stack<'a>);
 impl Datagram for Net<'_> {
     async fn exchange(
@@ -60,8 +63,8 @@ impl Datagram for Net<'_> {
         let mut tm = [PacketMetadata::EMPTY];
         let mut udp = UdpSocket::new(self.0, &mut rm, &mut rx, &mut tm, &mut tx);
         udp.bind(0).ok()?;
-        udp.send_to(packet, (target, port)).await.ok()?;
-        let (n, from) = udp.recv_from(response).await.ok()?;
+        UDP.run(udp.send_to(packet, (target, port))).await.ok()?;
+        let (n, from) = UDP.run(udp.recv_from(response)).await.ok()?;
         (from.endpoint.addr == target.into() && from.endpoint.port == port).then_some(n)
     }
 }

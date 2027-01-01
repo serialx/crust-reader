@@ -110,10 +110,15 @@ extern "C" fn board_release_begin(size: usize) -> bool {
 unsafe extern "C" fn board_release_write(bytes: *const u8, len: usize) -> bool {
     // The shared OTA job has a single owner and lends the bytes to the
     // writer until send returns. A failed write already closed the source.
-    send(Input::Bytes {
+    let ready = send(Input::Bytes {
         address: bytes.addr(),
         len,
-    }) == Reply::Ready
+    }) == Reply::Ready;
+    if ready {
+        // The next read proves the installer consumed this whole block.
+        super::super::protection::frame_completed();
+    }
+    ready
 }
 #[unsafe(no_mangle)]
 extern "C" fn board_release_end(success: bool) -> bool {

@@ -9,7 +9,7 @@ use core::{ffi::CStr, mem, ptr};
 use storage::{Files, Use};
 use xp_core::web_wire::{
     self as wire,
-    response::Reply,
+    response::Reply as WireReply,
     session::{Http, Service, Sockets},
     websocket as ws, Application as A, Output as Write, Route,
 };
@@ -178,16 +178,6 @@ impl<'a> Context<'a> {
             }
     }
     fn send(&mut self, status: u16, mime: &[u8], body: &[u8]) {
-        #[cfg(all(crust_board, crust_shipping))]
-        let (status, mime, body) = if crate::take_web_allocation_failure() {
-            (
-                503,
-                b"text/plain".as_slice(),
-                self.route_request().memory_error(),
-            )
-        } else {
-            (status, mime, body)
-        };
         if self.app.http_oom {
             self.reply.memory_error();
         }
@@ -327,7 +317,7 @@ impl Request<'_, '_> {
     pub(super) fn release_argument(&self) {
         // The wire request already owns its arguments.
     }
-    pub(super) fn memory_error(&self) -> &'static [u8] {
+    pub(super) fn memory_error(&self) -> &[u8] {
         // SAFETY: the translation is a terminated string in firmware storage.
         unsafe { CStr::from_ptr(xp_web_memory_error()).to_bytes() }
     }
@@ -532,3 +522,11 @@ impl Context<'_> {
 fn xp_web_memory_error() -> *const c_char {
     crate::app::web_services::tr(xp_core::i18n::ids::STR_MEMORY_ERROR)
 }
+
+#[cfg(not(all(crust_board, crust_shipping)))]
+use WireReply as Reply;
+#[cfg(all(crust_board, crust_shipping))]
+#[path = "../../../../../../firmware/crates/application/reply.rs"]
+mod reply;
+#[cfg(all(crust_board, crust_shipping))]
+use reply::Reply;

@@ -191,6 +191,48 @@ record if storage fails. The in-memory boot cause remains available for the
 page after the card write. A `ui_oracle` debugger may set `CRUST_FAULT`
 to 1 for a stalled frame or 2 for a panic.
 
+## Wi-Fi client
+
+The [Wi-Fi activity](../rust/crates/xp-ffi/src/app/wifi) still owns the
+keyboard, selection, forgetting a network and the saved entries on the
+card. The [station task](../firmware/board/src/device/radio.rs) gives the
+application a connected result after association and a DHCP lease. It
+starts the DHCP client when the link comes up. A disconnect can keep the
+controller for another scan. A power-off request drops the network runner,
+socket buffers and controller before the next radio user can start.
+
+[HTTP](../firmware/board/src/http.rs) runs over the same stream interface
+in the host tests and on the C3. The application makes one outbound call at
+a time. Its [transfer owner](../rust/crates/xp-ffi/src/http_transfer/transfer.rs)
+selects headers and credentials, resolves redirects, retries and resumes a
+partial file. The [socket task](../firmware/board/src/device/radio/socket.rs)
+runs DNS and TCP. It borrows a caller buffer until the operation completes
+or times out. The connection closes when the request ends. The board also
+has separate adapters for [sync](../firmware/board/src/device/services/sync_client.rs)
+and [plugins](../firmware/board/src/device/services/plugin.rs).
+
+[TLS sessions](../firmware/board/src/tls.rs) use the product's wolfSSL
+source from the offline kit. The [port](../firmware/tls/client.c) supplies
+I/O and allocation callbacks. The first connection offers TLS 1.3 and
+1.2 with SNI. A failed handshake gets one fresh connection limited to
+TLS 1.2. As in the product, the client does **not** verify the server
+certificate. The port uses one session at a time. It needs no Arduino
+networking code. To run the loopback peers, from `firmware` run
+`cargo test --offline --locked -p crust-board --features tls-host`.
+
+[Time sync](../firmware/board/src/device/radio/time_service.rs) uses
+`pool.ntp.org`. Foreground clock setup also tries `time.nist.gov`. A
+sample updates the system clock. The application records the trusted time
+floor through [the flash store](../firmware/board/src/clock_floor.rs).
+Foreground setup also sets the X3 clock chip.
+
+A [release download](../firmware/board/src/device/services/release.rs)
+lends each body block to the same [installer](../flash/src/update/mod.rs)
+as an update from the card. A short write stops the download. Only the
+final selection operation sends the installer an end of stream. Dropping
+an unfinished job instead signals an error, so a partial download cannot
+select an update slot.
+
 ## Adding a service
 
 Put the portable algorithm beside the other drivers, parameterized by

@@ -1,9 +1,9 @@
-use super::super::lwip::Network;
-use super::{Page::*, *};
+use super::{super::lwip::Network, Page::*, *};
 #[cfg(crust_shipping)]
 use crate::net_log::{life as xp_web_life_log, transport as xp_web_transport_error};
 use lifecycle::Log;
 use wire::session::{Clock, Phase, Session};
+#[cfg(not(crust_board))]
 fn log(event: Log) {
     xp_web_life_log(event, 0)
 }
@@ -234,8 +234,6 @@ impl Server {
         }
         log(Log::AfterAllocate);
         let Some(mut server) = server else {
-            #[cfg(crust_board)]
-            crate::web_allocation_failed();
             log(Log::HttpOom);
             return Err(());
         };
@@ -302,4 +300,12 @@ pub extern "C" fn xp_test_web_pumps(count: usize) -> bool {
     }
     server.stop();
     true
+}
+
+#[cfg(crust_board)]
+fn log(event: Log) {
+    if matches!(event, Log::HttpOom) {
+        crate::web_allocation_failed();
+    }
+    xp_web_life_log(event, 0)
 }

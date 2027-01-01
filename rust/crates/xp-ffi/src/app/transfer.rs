@@ -271,13 +271,11 @@ impl Run<'_> {
         }
         self.io.fonts_released = true;
     }
-    #[inline(never)]
+    #[cfg_attr(target_os = "none", cfg(not(crust_board)), inline(never))]
     fn start(&mut self) {
         let held = self.owner.app.snapshot(false, true, false).input.held;
         self.io.back = Inherited::new(held);
         self.io.server = Server::begin(!self.owner.calibre).ok();
-        #[cfg(crust_board)]
-        self.check_listener_memory();
         self.owner
             .model
             .with(|m| m.running = self.io.server.is_some());
@@ -550,13 +548,21 @@ fn activity_log(message: &core::ffi::CStr, value: u32) {
     unsafe { xp_web_activity_log(message.as_ptr(), value) }
 }
 
-#[cfg(crust_board)]
+// The bare board can run out of radio memory after reserving the listeners.
+// Report that failure before announcing a running server to either owner.
+#[cfg(all(crust_board, target_os = "none"))]
 impl Run<'_> {
-    // The board reserves the listeners on the first networking call.
-    fn check_listener_memory(&mut self) {
+    #[inline(never)]
+    fn start(&mut self) {
+        let held = self.owner.app.snapshot(false, true, false).input.held;
+        self.io.back = Inherited::new(held);
+        self.io.server = Server::begin(!self.owner.calibre).ok();
         if crate::take_web_allocation_failure() {
             self.owner.failure();
             self.io.server = None;
         }
+        self.owner
+            .model
+            .with(|m| m.running = self.io.server.is_some());
     }
 }

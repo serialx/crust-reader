@@ -12,6 +12,7 @@ pub mod pairing;
 pub mod ports;
 pub mod radio;
 pub mod server;
+pub mod socket_wait;
 #[cfg(any(target_os = "none", feature = "tls-host"))]
 pub mod tls;
 

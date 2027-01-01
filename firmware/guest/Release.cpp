@@ -54,9 +54,28 @@ size_t operation(void* raw, XpOtaOperation op, const uint8_t* data, size_t len) 
   }
   return 1;
 }
+// Do not send the server's strings or a signed download URL to the log.
+void diagnostic(void*, uint32_t event, size_t bytes, size_t, const char*) {
+  switch (event) {
+    case 2:
+    case 6:
+      break;
+    case 4:
+      LOG_INF("OTA", "No matching asset in latest release");
+      break;
+    case 5:
+      LOG_DBG("OTA", "Found update of %zu bytes", bytes);
+      break;
+    case 15:
+      LOG_INF("OTA", "Update completed");
+      break;
+    default:
+      LOG_ERR("OTA", "Update failed at stage %u", static_cast<unsigned>(event));
+  }
+}
 XpOtaServices services(Context* ctx) {
   static constexpr uint8_t tag[] = "CROSSPOINT-BOARD-V1:x4;";
-  return {ctx, operation, nullptr, nullptr, tag, sizeof(tag)-1, ctx->progress != nullptr};
+  return {ctx, operation, nullptr, diagnostic, tag, sizeof(tag)-1, ctx->progress != nullptr};
 }
 }
 

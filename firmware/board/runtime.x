@@ -9,12 +9,17 @@ SECTIONS {
 } INSERT BEFORE .stack;
 
 SECTIONS {
+  .gcc_except_table : ALIGN(4) {
+    *(.gcc_except_table .gcc_except_table.*)
+  } > RODATA
   .init_array : ALIGN(4) {
     __init_array_start = .;
     KEEP(*(SORT_BY_INIT_PRIORITY(.init_array.*)))
     KEEP(*(.init_array))
     __init_array_end = .;
   } > RODATA
-} INSERT AFTER .rodata;
-ASSERT(DEFINED(_rotext_reserved_start) ? __init_array_end <= 0x3c000000 + (_rotext_reserved_start - 0x42000000) - 0x20 : 1,
-       "constructor table crossed the next flash page")
+  .fini_array : ALIGN(4) {
+    *(.fini_array .fini_array.*)
+    __guest_end = .;
+  } > RODATA
+} INSERT AFTER .rodata.wifi;

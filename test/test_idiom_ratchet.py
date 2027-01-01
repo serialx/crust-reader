@@ -72,6 +72,16 @@ class SourceTests(unittest.TestCase):
             with self.subTest(source=code):
                 self.assertEqual(self.host_indexes(code), {0})
 
+    def test_board_only_path_is_independent_until_an_arduino_edge_uses_it(self):
+        path = "firmware/card.rs"
+        files = {path}
+        attrs = [["path", "=", '"firmware/card.rs"']]
+        board = ["cfg", "(", "all", "(", "crust_board", ",", "target_os", "=", '"none"', ")", ")"]
+        edges = [("card", [board, *attrs], []), ("shared", attrs, [])]
+        result = ratchet.module_paths("lib.rs", Path("."), edges, (set(), set()), files)
+        self.assertEqual([(p, active) for p, _, active in result], [(path, False), (path, True)])
+        self.assertIs(ratchet.condition(["crust_board"], None), None)
+
     def test_shipping_is_enabled_in_all_firmware_profiles(self):
         self.assertIs(ratchet.condition(["crust_shipping"], (set(), set())), True)
         self.assertIs(ratchet.condition(["not", "(", "crust_shipping", ")"], (set(), set())), False)

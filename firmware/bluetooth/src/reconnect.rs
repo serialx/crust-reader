@@ -1,6 +1,6 @@
 //! The application selects one saved address. Never substitute another
 //! remote during that visit, including after the six-attempt window.
-use crate::{Bonds, Peer};
+use crate::{Address, Bonds, Peer};
 
 #[derive(Default)]
 pub struct Reconnect {
@@ -29,6 +29,11 @@ impl Reconnect {
             last: now,
             ..Self::default()
         };
+    }
+    pub fn forget(&mut self, addr: Address, now: u32) {
+        if self.selected.is_some_and(|peer| peer.addr == addr) {
+            self.cancel(false, now);
+        }
     }
     pub fn dropped(&mut self, now: u32) {
         self.started = now;
@@ -90,6 +95,13 @@ mod tests {
         }
         let mut r = Reconnect::default();
         let peer = bonds.entries()[1].peer;
+        let mut plan = Reconnect::default();
+        assert!(plan.arm(peer, 0));
+        plan.forget(bonds.entries()[0].peer.addr, 1);
+        assert!(plan.due(&bonds, 2) == Some(peer));
+        plan.forget(peer.addr, 3);
+        assert!(plan.due(&bonds, 4002).is_none());
+        assert!(plan.due(&bonds, 4003) == Some(bonds.entries()[0].peer));
         let now = u32::MAX - 10;
         assert!(r.arm(peer, now));
         assert!(!r.arm(bonds.entries()[0].peer, now));

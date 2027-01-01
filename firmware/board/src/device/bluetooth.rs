@@ -38,7 +38,7 @@ struct State {
     scanning: bool,
     bonds: Bonds,
     reconnect: Reconnect,
-    connecting: bool,
+    connecting: Option<Address>,
     linked: Option<Peer>,
     reports: Reports,
     failure: Option<Failure>,
@@ -46,6 +46,7 @@ struct State {
 }
 
 static STATE: OnceLock<NonReentrantMutex<State>> = OnceLock::new();
+static FORGET: Signal<CriticalSectionRawMutex, ()> = Signal::new();
 static START: Signal<CriticalSectionRawMutex, ()> = Signal::new();
 static COMMAND: Signal<CriticalSectionRawMutex, Command> = Signal::new();
 
@@ -78,7 +79,9 @@ impl Keyboard<'_> {
             bonds.forget(addr);
             let saved = self.commit(bonds);
             edit(|s| {
-                if !saved {
+                if saved {
+                    s.reconnect.forget(addr, millis());
+                } else {
                     s.failure = Some(Failure::Storage);
                 }
                 s.forget = None;
@@ -96,9 +99,20 @@ impl Port for Keyboard<'_> {
         });
     }
     async fn next(&self) -> Command {
-        let command = COMMAND.wait().await;
-        self.forget();
-        command
+        // Forget changes the stored table even if some other keyboard is
+        // streaming notifications. Only cancel a pending dial of that peer.
+        loop {
+            match select(COMMAND.wait(), FORGET.wait()).await {
+                Either::First(command) => return command,
+                Either::Second(()) => {
+                    let cancel = edit(|s| s.forget.is_some() && s.forget == s.connecting);
+                    self.forget();
+                    if cancel {
+                        return Command::Idle;
+                    }
+                }
+            }
+        }
     }
     fn advertisement(&self, addr: Address, rssi: i8, data: &[u8]) {
         edit(|s| {
@@ -119,7 +133,7 @@ impl Port for Keyboard<'_> {
     }
     fn linked(&self, peer: Peer, layout: Layout) {
         edit(|s| {
-            s.connecting = false;
+            s.connecting = None;
             s.linked = Some(peer);
             s.reports = Reports::new(layout);
             s.failure = None;
@@ -141,7 +155,7 @@ impl Port for Keyboard<'_> {
                 }
             }
             s.reports = Reports::default();
-            s.connecting = false;
+            s.connecting = None;
         });
     }
 }

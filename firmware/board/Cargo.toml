@@ -13,12 +13,12 @@ ui_oracle = ["crust-application/ui-oracle"]
 aes-gcm = { version = "0.10.3", default-features = false, features = ["aes"] }
 cbc = { version = "0.1.2", default-features = false }
 sha2 = { version = "0.10.9", default-features = false }
-crust-drivers = { path = "../drivers" }
 embassy-sync = "0.8"
 embedded-hal = "1"
 embedded-hal-async = "1"
 
 [target.'cfg(target_os = "none")'.dependencies]
+crust-drivers = { path = "../drivers" }
 crust-flash = { path = "../../flash" }
 crust-bluetooth = { path = "../bluetooth" }
 allocator-api2 = { version = "0.3.1", default-features = false, features = ["alloc"] }

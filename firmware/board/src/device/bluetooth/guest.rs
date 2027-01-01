@@ -1,5 +1,5 @@
 //! RadioPort ABI. No borrowed guest pointer crosses an executor boundary.
-use super::{COMMAND, Command, Failure, Phase, START, State, edit, millis};
+use super::{COMMAND, Command, FORGET, Failure, Phase, START, State, edit, millis};
 use crate::device::delay;
 use core::ffi::{CStr, c_char};
 use crust_bluetooth::{Edge, Key, Peer, Scan};
@@ -50,8 +50,13 @@ extern "C" fn board_ble_begin() -> bool {
     });
     if start {
         COMMAND.reset();
+        let started = millis();
         START.signal(());
         while edit(|s| s.phase == Phase::Starting) {
+            if millis().wrapping_sub(started) > 5000 {
+                board_ble_end(0);
+                return false;
+            }
             delay(2);
         }
     }
@@ -90,7 +95,7 @@ extern "C" fn board_ble_linked() -> bool {
 }
 #[unsafe(no_mangle)]
 extern "C" fn board_ble_connecting() -> bool {
-    edit(|s| s.connecting)
+    edit(|s| s.connecting.is_some())
 }
 #[unsafe(no_mangle)]
 extern "C" fn board_ble_scanning() -> bool {
@@ -114,7 +119,7 @@ extern "C" fn board_ble_raw(out: &mut Edge) -> bool {
 
 impl State {
     fn dial(&mut self, peer: Peer) {
-        self.connecting = true;
+        self.connecting = Some(peer.addr);
         self.scanning = false;
         self.failure = None;
         COMMAND.signal(Command::Connect(peer));
@@ -135,7 +140,7 @@ extern "C" fn board_ble_poll() {
         s.reports.poll(now);
         if s.phase == Phase::Running
             && !s.scanning
-            && !s.connecting
+            && s.connecting.is_none()
             && s.linked.is_none()
             && let Some(peer) = s.reconnect.due(&s.bonds, now)
         {
@@ -169,7 +174,7 @@ unsafe extern "C" fn board_ble_arm(addr: *const c_char) -> bool {
     // SAFETY: the application lends its terminated settings address for this call.
     let addr = unsafe { CStr::from_ptr(addr) }.to_bytes();
     edit(|s| {
-        if s.phase != Phase::Running || s.scanning || s.connecting || s.linked.is_some() {
+        if s.phase != Phase::Running || s.scanning || s.connecting.is_some() || s.linked.is_some() {
             return false;
         }
         let Some(peer) = s.saved(addr) else {
@@ -222,8 +227,7 @@ unsafe extern "C" fn board_ble_forget(addr: *const c_char) {
             && let Some(peer) = s.saved(addr)
         {
             s.forget = Some(peer.addr);
-            s.reconnect.cancel(true, millis());
-            COMMAND.signal(Command::Idle);
+            FORGET.signal(());
         }
     });
     while edit(|s| s.forget.is_some()) {

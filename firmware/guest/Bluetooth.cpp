@@ -1,7 +1,25 @@
 // The shared Runtime.cpp owns the application's service table and atomics.
 // Return copies of the radio task's snapshots. Only the guest loop borrows
 // the two strings, and copies them before the next peer lookup.
+#include <xp_app.h>
+
 #include "RadioPort.h"
+#include "SilentRestart.h"
+
+// The shared restart owner checks sleep and captures the live frontlight
+// when it arms the reader destination. A refusal must precede the popup.
+extern "C" uint8_t board_ble_restart(uint8_t phase, uint8_t) {
+  switch (static_cast<XpAppBleRestartPhase>(phase)) {
+    case XP_APP_BLE_RESTART_ALLOWED:
+      return prepareSilentRestartToReader();
+    case XP_APP_BLE_RESTART_ARM:
+      return 1;
+    case XP_APP_BLE_RESTART_EXECUTE:
+      finishSilentRestart();
+      return 1;
+  }
+  return 0;
+}
 
 namespace bleturner::port {
 namespace {

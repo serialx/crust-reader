@@ -8,7 +8,7 @@ use std::{fs, path::PathBuf, vec, vec::Vec};
 pub struct Model {
     pub bytes: Vec<u8>,
     pub writes: usize,
-    cut: usize,
+    pub cut: usize,
 }
 
 impl Model {
@@ -142,6 +142,75 @@ fn all_types_and_power_cuts() {
 }
 
 #[test]
+fn blob_publication_at_bitmap_boundaries() {
+    for (end, len) in [(15, 0), (14, 32), (13, 33), (30, 32), (110, 32), (123, 32)] {
+        let mut flash = blank();
+        let mut store = Store::open(&mut flash).unwrap();
+        store.set(b"a", b"b", INDEX, &[9; 16]).unwrap();
+        for n in 4..end {
+            store.set(b"a", b"counter", U8, &[n]).unwrap();
+        }
+        let value = vec![17; len];
+        cut_each(
+            &flash,
+            |m| Store::open(m)?.set(b"a", b"b", INDEX, &value),
+            |m| {
+                let got = load(m, b"a", b"b", INDEX).unwrap();
+                assert!(got == [9; 16] || got == value);
+            },
+        );
+        Store::open(&mut flash)
+            .unwrap()
+            .set(b"a", b"b", INDEX, &value)
+            .unwrap();
+        let status = |slot: usize| (flash.bytes[32 + slot / 4] >> (slot % 4 * 2)) & 3;
+        let first = end as usize + usize::from(end != 123);
+        let last = first + len.div_ceil(32);
+        assert_eq!(status(last), WRITTEN);
+        assert_eq!(status(last + 1), ERASED);
+        assert_eq!(last / 16, (last + 1) / 16);
+        assert_eq!(load(&mut flash, b"a", b"b", INDEX), Some(value));
+    }
+}
+
+#[test]
+fn collection_between_blob_data_and_index() {
+    let mut flash = blank();
+    let mut db = Store::open(&mut flash).unwrap();
+    for n in 0..3 {
+        db.set(b"a", &[b'x' + n], INDEX, &[10; 2992]).unwrap();
+        for i in 0..(30 - u8::from(n == 0)) {
+            db.set(b"a", b"counter", U8, &[i]).unwrap();
+        }
+    }
+    db.set(b"a", b"b", INDEX, &[9; 16]).unwrap();
+    for i in 0..120 {
+        db.set(b"a", b"counter", U8, &[i]).unwrap();
+    }
+    cut_each(
+        &flash,
+        |m| Store::open(m)?.set(b"a", b"b", INDEX, &[17; 32]),
+        |m| {
+            // After compaction but before publishing the new index, the
+            // second chunk cannot be the final written row on an active
+            // page (IDF's CHUNK_ANY recovery would erase the first one).
+            let page = &m.bytes[4 * 4096..];
+            if m.bytes[3 * 4096..4 * 4096].iter().all(|b| *b == 255)
+                && word(page) == ACTIVE
+                && page[33] & 15 == 10
+                && page[64 + 4 * 32 + 1] == DATA
+                && page[64 + 4 * 32 + 3] == 128
+                && page[32] & 15 == 10
+            {
+                assert_eq!(page[33] & 0x30, 0);
+            }
+            let got = load(m, b"a", b"b", INDEX).unwrap();
+            assert!(got == [9; 16] || got == [17; 32]);
+        },
+    );
+}
+
+#[test]
 fn typed_settings_and_vcom_backup() {
     let mut flash = blank();
     let mut s = Settings(&mut flash);
@@ -176,6 +245,58 @@ fn typed_settings_and_vcom_backup() {
             assert_eq!(settings.vcom(), Ok(Some(b)));
         },
     );
+}
+
+#[test]
+fn foreign_item_keeps_all_rows_and_never_becomes_an_application_setting() {
+    let mut flash = blank();
+    let mut store = Store::open(&mut flash).unwrap();
+    store.set(b"vendor", b"opaque", 0x75, &[42; 40]).unwrap();
+    let saved = flash.bytes[96..192].to_vec();
+    Settings::new(&mut flash).cache_device(2).unwrap();
+    assert_eq!(
+        Store::open(&mut flash)
+            .unwrap()
+            .get(b"vendor", b"opaque", U8, &mut [0]),
+        Err(Error::WrongType)
+    );
+    assert_eq!(&flash.bytes[96..192], &saved);
+    assert_eq!(flash.bytes[32], 0xaa);
+}
+
+#[test]
+fn invalid_vcom_history_and_backup_match_the_sdk() {
+    for data in [&[1, 2][..], &[4, 3, 2, 1], &[5, 4, 3, 2, 1]] {
+        let mut flash = blank();
+        Store::open(&mut flash)
+            .unwrap()
+            .set(b"freeink_epd", b"vcom_hist", INDEX, data)
+            .unwrap();
+        assert_eq!(Settings(&mut flash).vcom(), Ok(None));
+        Store::open(&mut flash)
+            .unwrap()
+            .set(b"freeink_epd", b"vcom_prev", U32, &[4, 3, 2, 1])
+            .unwrap();
+        assert_eq!(Settings(&mut flash).vcom(), Err(Error::Corrupt));
+    }
+}
+
+#[cfg(feature = "sector-test")]
+#[test]
+fn device_test_refuses_collisions_and_removes_its_own_keys() {
+    let mut flash = blank();
+    assert_eq!(crate::test_entry(&mut flash), Err(Error::Full));
+    Settings(&mut flash).cache_device(2).unwrap();
+    crate::test_entry(&mut flash).unwrap();
+    crate::test_entry(&mut flash).unwrap();
+    assert_eq!(Settings(&mut flash).detected_device(), Ok(Some(2)));
+    Store::open(&mut flash)
+        .unwrap()
+        .set(b"flash_probe", b"roundtrip", U8, &[7])
+        .unwrap();
+    let before = flash.bytes.clone();
+    assert_eq!(crate::test_entry(&mut flash), Err(Error::AlreadySet));
+    assert_eq!(before, flash.bytes);
 }
 
 #[test]

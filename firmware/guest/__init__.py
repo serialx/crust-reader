@@ -25,7 +25,7 @@ src/*.cpp src/activities/*.cpp src/activities/library/*.cpp
 src/activities/reader/*.cpp src/activities/util/*.cpp src/activities/settings/UpdateCanvas.cpp src/activities/settings/UpdateStorage.cpp
 src/activities/settings/SettingsUiAbi.cpp src/components/**/*.cpp src/util/BookmarkUtil.cpp
 src/util/NothrowAllocation.cpp src/util/ButtonNavigator.cpp src/util/StringUtils.cpp
-src/sync/SyncEngine.cpp src/vocabulary/VocabularyStore.cpp src/util/Dict*.cpp
+lib/HttpHeader/HttpText.cpp src/network/OpdsHttpPhysical.cpp src/sync/SyncEngine.cpp src/vocabulary/VocabularyStore.cpp src/util/Dict*.cpp
 src/util/PluginEventIo.cpp src/activities/network/NetworkModeAssets.cpp
 lib/HttpHeader/HttpText.cpp lib/Memory/*.cpp lib/Epub/Epub.cpp lib/Epub/BookKey.cpp lib/Epub/ProtectionHal.cpp src/sync/BookmarkSync.cpp
 src/activities/plugins/PluginPhysical.cpp lib/*ToBmpConverter/*.cpp lib/ImageOps/src/*.cpp
@@ -106,6 +106,10 @@ def translate(path, source):
         source = source.replace("freeink::applyXteinkDisplayController()", "board_probe_panel()")
         source = source.replace('BatteryMonitor::loadDesignCapacity()', 'board_capacity()')
         source = source.replace('#include <XteinkDetect.h>', '').replace('#include "platform/UsbSerialJtagHandoff.h"', '')
+    elif path.name == "UiOracleEntry.cpp":
+        # Boot may still own the display when the test-only frontlight
+        # waits for Home. Process pending app events while it settles.
+        source = source.replace("        delay(1);", "        activityManager.loop();")
     elif path.name == "NoRadio.cpp":
         # The shared settings table uses this bit to expose the page turner
         # on both C3 boards. The radio port still refuses a scan until BLE
@@ -146,6 +150,10 @@ def translate(path, source):
     elif path.name == "KOReaderCredentialStore.cpp":
         source = source.replace("#include <MD5Builder.h>", "").replace("#include <base64.h>", "")
         source = source.replace(section(source, "std::string View::getMd5Password()", "std::string View::getBaseUrl()"), "")
+    elif path.name == "OpdsHttpPhysical.cpp":
+        # The transport owns response headers. Offline there is no
+        # response, but the account and browser still borrow the loan.
+        source = source.replace(section(source, "  if (index == 0) {", "  if (index >= s.headers.size())"), "")
     elif path.name == "HttpTransfer.h":
         source = source.replace("#include <SecureHttpClient.h>", "").replace(
             "alignas(freeink::SecureHttpClient) std::byte bytes[sizeof(freeink::SecureHttpClient)];", "void* session;")

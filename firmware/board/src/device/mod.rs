@@ -1,5 +1,6 @@
 mod codec;
 mod console;
+#[cfg(feature = "esp32c3")]
 mod font;
 mod hardware;
 mod heap;
@@ -11,6 +12,7 @@ mod power_trace;
 mod protection;
 mod services;
 mod sync;
+mod wall;
 
 use embassy_sync::{blocking_mutex::raw::CriticalSectionRawMutex, signal::Signal};
 use embassy_time::Timer;
@@ -44,9 +46,9 @@ fn main() -> ! {
     let peripherals = esp_hal::init(esp_hal::Config::default().with_cpu_clock(CpuClock::max()));
     heap::init();
     #[cfg(feature = "esp32c3")]
-    esp_println::println!("Crust C3 ABI {}", crust_board::xp_abi_version());
+    esp_println::println!("Crust C3 ABI {} CROSSPOINT-BOARD-V1:x4;", crust_board::xp_abi_version());
     #[cfg(feature = "buffered")]
-    esp_println::println!("Crust ABI {}", crust_board::xp_abi_version());
+    esp_println::println!(concat!("Crust ABI {} CROSSPOINT-BOARD-V1:",env!("CRUST_PROFILE"),";"), crust_board::xp_abi_version());
     let (io, timer) = hardware::prepare(peripherals);
     #[cfg(not(feature = "power-trace"))]
     esp_rtos::start(TimerGroup::new(timer).timer0);
@@ -82,15 +84,21 @@ fn start_guest(mounted: bool) {
             unsafe { guest_bind(mounted) };
             esp_println::println!("Application bound");
             start_render();
-            // SAFETY: the platform table is now bound and the renderer is ready.
-            unsafe { guest_launch(mounted, protection::crust_boot_crash()) };
+            let crash = protection::crust_boot_crash();
+            // SAFETY: the table is bound and the render executor is running.
+            unsafe { guest_launch(mounted, crash) };
             #[cfg(feature = "power-trace")]
             let mut start = 0;
+            let mut first = mounted && !crash;
             loop {
                 #[cfg(feature = "power-trace")]
                 power_trace::frame(&mut start);
                 // SAFETY: only this thread enters the shared application loop.
                 unsafe { guest_frame() };
+                if first {
+                    hardware::confirm_start();
+                    first = false;
+                }
                 #[cfg(feature = "ui_oracle")]
                 protection::exercise();
                 protection::frame_completed();

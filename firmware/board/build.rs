@@ -6,6 +6,10 @@ fn main() {
     }
     println!("cargo:rerun-if-env-changed=CRUST_NATIVE");
     let native = env::var("CRUST_NATIVE").unwrap_or_else(|_| "../target/native".into());
+    if env::var_os("CARGO_FEATURE_BUFFERED").is_some() {
+        let profile = std::path::Path::new(&native).file_name().unwrap().to_str().unwrap();
+        println!("cargo:rustc-env=CRUST_PROFILE={profile}");
+    }
     let recipe = format!("{native}/link.txt");
     let recipe = recipe.as_str();
     for input in [

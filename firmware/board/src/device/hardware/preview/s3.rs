@@ -47,6 +47,7 @@ pub(super) fn connect(p: Peripherals) -> (Board, TIMG0<'static>) {
         rail(optional_pin!(p, "power.latch1"), true),
     ];
     heap::psram(p.PSRAM);
+    updates::bind(esp_hal::flash::Flash::new(p.FLASH, Default::default()).unwrap());
     crust_board::c3::RADIO.get_or_init(|| crust_board::c3::RadioPorts::new(p.WIFI, p.BT));
     #[cfg(feature = "sticky")]
     let master = p.I2C1;
@@ -159,7 +160,7 @@ pub(super) fn connect(p: Peripherals) -> (Board, TIMG0<'static>) {
     };
     (
         Board {
-            flash: esp_hal::flash::Flash::new(p.FLASH, Default::default()).unwrap(),
+            watchdog: p.TIMG1,
             lpwr: p.LPWR,
             devices,
             panel,

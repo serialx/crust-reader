@@ -71,7 +71,7 @@ embedded-hal-async = "1"
 
 [target.'cfg(target_os = "none")'.dependencies]
 riscv = { version = "=0.15.0", optional = true, default-features = false }
-crust-flash = { path = "../../flash" }
+crust-flash = { path = "../../flash", features = ["adapter"] }
 crust-bluetooth = { path = "../bluetooth" }
 base64 = { version = "=0.13.1", default-features = false }
 esp-hal = { version = "=1.3.0", features = ["unstable"] }

@@ -21,6 +21,7 @@ pub(super) struct Devices {
 
 pub(super) fn connect(p: Peripherals) -> (Board, TIMG0<'static>) {
     heap::psram(p.PSRAM);
+    updates::bind(esp_hal::flash::Flash::new(p.FLASH, Default::default()).unwrap());
     crust_board::c3::RADIO.get_or_init(|| crust_board::c3::RadioPorts::new(p.WIFI, p.BT));
     let reset = drive(pin!(p, "display.rst"), true);
     let mut adc = AdcConfig::new();
@@ -57,7 +58,7 @@ pub(super) fn connect(p: Peripherals) -> (Board, TIMG0<'static>) {
     .into_async();
     (
         Board {
-            flash: esp_hal::flash::Flash::new(p.FLASH, Default::default()).unwrap(),
+            watchdog: p.TIMG1,
             lpwr: p.LPWR,
             devices,
             panel,

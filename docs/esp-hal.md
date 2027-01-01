@@ -168,9 +168,11 @@ the SPI transport and give USB exclusive use only after storage drains.
 Keep one mounted volume and one owner of each bus. The current test
 target is the X3.
 
-**FLASH** gets FLASH once in `prepare`. Keep partition discovery in
-the board. Supply short mutually exclusive partition loans to the flash
-crate. The [update bindings](../firmware/board/src/device/services/updates.rs)
-belong to FLASH. The blob cache backend in Services.cpp uses offsets
-relative to the existing data partition. A missing mapping must fall
-back to the card. Never format an unknown partition.
+**FLASH** binds the peripheral once in `prepare`. The
+[update bindings](../firmware/board/src/device/services/updates.rs)
+open the installed table and lend the driver through `crust_board::c3::FLASH`.
+Use the [streaming installer](flash-updates.md) for both card and HTTP
+updates. The [clock floor](../firmware/board/src/clock_floor.rs) separates
+time observed this boot from time saved by the application. The blob cache
+backend in Services.cpp declines mappings so the reader uses the card.
+Keep both the [font cache and ESP-IDF dump](flash-inventory.md) intact.

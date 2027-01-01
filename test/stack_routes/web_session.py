@@ -294,7 +294,7 @@ def qualify(work, routes, functions, blocks, edge, *, gh_release=False):
             7: client + "resume",
         },
     )
-    # Transfer cancellation and WebSocket writes now have direct Context
+    # Transfer cancellation and WebSocket writes now have direct Rust
     # edges. The paths below require the linked call at both sites.
     transfer = "<xp_ffi::web::Transfer>::"
     for idx, method in [(6, "suspend"), (7, "resume")]:
@@ -340,7 +340,7 @@ def qualify(work, routes, functions, blocks, edge, *, gh_release=False):
     upload = [
         one("<" + SERVER + "Handlers as " + WIRE + "Handler>::data"),
         CONTEXT + "upload",
-        "xp_web_upload",
+        transfer + "upload_event",
     ]
     abort = [
         transfer + "abort_ws",
@@ -372,13 +372,13 @@ def qualify(work, routes, functions, blocks, edge, *, gh_release=False):
         prefix = service(mode)
         http_path = prefix + [transport("http_pump"), request]
         ws = prefix + [transport("ws_pump")]
-        delivery = [event, CONTEXT + "websocket", "xp_web_ws"]
+        delivery = [event, CONTEXT + "websocket"]
         path(mode + "-ws-abort", loop, ws + [disconnect] + delivery + abort)
         path(mode + "-ws-failed-write", loop, ws + [incoming] + delivery + abort)
         path(
             mode + "-ws-reply",
             loop,
-            ws + [incoming] + delivery + [transfer + "ws_send", CONTEXT + "send_ws"],
+            ws + [incoming] + delivery + [transfer + "ws_send", transfer + "send_ws"],
         )
         path(mode + "-http-abort", loop, http_path + parser + upload + abort[1:])
         for filesystem in ("FatFile", "ExFatFile"):

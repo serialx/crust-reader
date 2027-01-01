@@ -11,7 +11,6 @@ import shutil
 import subprocess
 import sys
 
-import kit
 from profiles import BOARDS
 
 HERE = Path(__file__).resolve().parent
@@ -100,6 +99,7 @@ def translate(path, source):
         source = (source[:source.index("// Definitions for SilentRestart")] +
                   section(source, "namespace pageturner {", "#if !FREEINK_BAND_ONLY") +
                   section(source, '#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3\nextern "C" bool xp_screen_restore', 'class SleepNetwork') +
+                  section(source, "#if FREEINK_DEVICE_PICCO\n// Charge strip", "enum class SleepPhase") +
                   '#include "Sleep.h"\n' +
                   section(source, "namespace {\nvoid mappedSnapshot", "uint8_t serviceConsole") +
                   '#include "Console.h"\n' +
@@ -231,6 +231,7 @@ def decoder():
 
 
 def compile_guest(keys, profile, prefix, arch):
+    import kit  # build.py adds the host kit when compiling the guest.
     fonts = OUT / "packed"
     script = ROOT / "lib/EpdFont/scripts/share_builtin_tables.py"
     inputs = ROOT / "lib/EpdFont/builtinFonts"

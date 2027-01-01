@@ -295,6 +295,15 @@ uint8_t Panel::calibrateVcom() {
 #else
 void Panel::refreshVcom() { run(XP_DISPLAY_OP_REFRESH_VCOM); }
 #endif
+#if FREEINK_DEVICE_PICCO
+bool Panel::displayRetainedGrayscaleOverlay(uint16_t x, uint16_t y, uint16_t w, uint16_t h, bool restore) {
+  if (inverted || !pixels || !w || !h || x + w > display.getDisplayWidth() || y + h > display.getDisplayHeight())
+    return false;
+  finish();
+  return execute({sizeof(XpDisplayRequest), XP_DISPLAY_OP_SSD_OVERLAY, 0, 0, 0,
+                  x, y, w, h, restore ? nullptr : pixels, restore ? 0 : display.getBufferSize()}) != 0;
+}
+#endif
 void Panel::imageGrayLevels(uint8_t* levels) const {
   for (int i = 0; i < 4; ++i) levels[i] = i * 85;
 #if !FREEINK_BAND_ONLY

@@ -3,6 +3,22 @@
 
 // The shared app calls back with one word on its stack across sleep events
 // and state save. Upload and Release instead lend a separate XpSleepUpload.
+#if FREEINK_DEVICE_PICCO
+extern "C" uint8_t board_charge_poll(bool first);
+bool HalPowerManager::holdWhileUsbPowered(HalGPIO&, void (*onStatus)(bool, uint16_t)) const {
+  int previous = -1;
+  uint16_t percent = 0;
+  for (;;) {
+    const auto state = board_charge_poll(previous < 0);
+    if (state < 2) return state == 1;
+    const auto level = getBatteryPercentage();
+    if (state != previous || level != percent) onStatus(state == 3, level);
+    previous = state;
+    percent = level;
+  }
+}
+#endif
+
 namespace {
 struct SleepResources {
   HalPowerManager::Lock power;
@@ -81,6 +97,12 @@ extern "C" bool board_sleep(bool timeout, uintptr_t* slot, uint8_t phase) {
       endReaderSleepPage();
       if (!resources.quick && Storage.exists(SLEEP_FRAME_FILE)) Storage.remove(SLEEP_FRAME_FILE);
       if (!syncEngine::sleepSyncPending()) return false;
+#if FREEINK_DEVICE_PICCO
+      if (gpio.isUsbConnected()) {
+        syncEngine::cancelSleepSync();
+        return false;
+      }
+#endif
       if (sleepJoin(resources, false)) return true;
       syncEngine::cancelSleepSync();
       return false;
@@ -92,6 +114,9 @@ extern "C" bool board_sleep(bool timeout, uintptr_t* slot, uint8_t phase) {
       return true;
     case Finish:
       if (board_wifi_active()) board_disconnect(true);
+#if FREEINK_DEVICE_PICCO
+      holdSleepWhileUsbPowered();
+#endif
       halTiltSensor.deepSleep();
       display.deepSleep();
       board_park();

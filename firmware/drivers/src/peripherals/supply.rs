@@ -256,3 +256,12 @@ pub async fn paper(b: &mut Bus<'_, impl I2c>, delay: &mut impl DelayNs) -> Optio
     }
     None
 }
+
+/// BatteryMonitor.cpp:600-606. The cable and charge phase are separate
+/// bits. Do not retain a stale charging indication on an I2C failure.
+pub fn charge_state(status: Option<u8>) -> u8 {
+    match status {
+        Some(s) if s & 2 != 0 => 2 + u8::from(matches!((s >> 3) & 3, 1 | 2)),
+        _ => 0,
+    }
+}

@@ -548,3 +548,15 @@ fn set_clock_restarts_the_oscillator_after_a_failed_transfer() {
         wire.done();
     });
 }
+
+#[test]
+fn usb_charging_hold_ends_on_disconnect_or_read_failure() {
+    for s in [0x0a, 0x12] {
+        assert_eq!(supply::charge_state(Some(s)), 3);
+    }
+    for s in [2, 0x1a] {
+        assert_eq!(supply::charge_state(Some(s)), 2);
+    }
+    assert_eq!(supply::charge_state(Some(0x10)), 0);
+    assert_eq!(supply::charge_state(None), 0);
+}

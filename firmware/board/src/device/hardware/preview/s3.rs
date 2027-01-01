@@ -75,6 +75,8 @@ pub(super) struct Devices {
     adc: Adc<'static, ADC1<'static>, Async>,
     #[cfg(feature = "picco")]
     charger: Option<u8>,
+    #[cfg(feature = "picco")]
+    wake_held: bool,
     #[cfg(feature = "papermono")]
     ioe: Option<u8>,
     #[cfg(any(feature = "sticky", feature = "metalio_eink4"))]
@@ -201,6 +203,8 @@ pub(super) fn connect(p: Peripherals) -> (Board, TIMG0<'static>) {
         adc: Adc::new(p.ADC1, adc).unwrap().into_async(),
         #[cfg(feature = "picco")]
         charger: None,
+        #[cfg(feature = "picco")]
+        wake_held: false,
         #[cfg(feature = "papermono")]
         ioe: None,
         #[cfg(any(feature = "sticky", feature = "metalio_eink4"))]
@@ -727,6 +731,30 @@ impl Devices {
             pct
         }
     }
+    // HalPowerManager.cpp:173-202. Between samples the task yields on
+    // the physical Power edge or the same 30 second polling deadline.
+    #[cfg(feature = "picco")]
+    pub async fn charge_poll(&mut self, first: bool) -> u64 {
+        let power = self.buttons[6].as_mut().unwrap();
+        if first {
+            while power.is_low() {
+                Timer::after_millis(10).await;
+                crate::device::protection::progress();
+            }
+        } else {
+            let _ = with_timeout(Duration::from_secs(30), power.wait_for_low()).await;
+            if power.is_low() {
+                self.wake_held = true;
+                return 1;
+            }
+        }
+        crate::device::protection::progress();
+        let Some(a) = self.charger else {
+            return 0;
+        };
+        let status = Registers(&mut self.bus).byte(a, 8).await;
+        u64::from(supply::charge_state(status))
+    }
     pub async fn usb(&mut self) -> bool {
         #[cfg(feature = "ws397")]
         if let Some(v) = Registers(&mut self.bus).byte(0x34, 0).await {
@@ -790,10 +818,21 @@ impl Devices {
             }
         }
         if let Some(pin) = &mut self.buttons[6] {
+            #[cfg(feature = "picco")]
+            if self.wake_held {
+                arm_wake(pin, false);
+                return;
+            }
             wake(pin, fact!("input.powerActiveHigh") != 0).await;
         } else {
             // PaperMono keeps Up as an RTC-capable wake input.
             wake(self.buttons[4].as_mut().unwrap(), false).await;
         }
     }
+}
+
+#[cfg(feature = "picco")]
+#[unsafe(no_mangle)]
+extern "C" fn board_charge_poll(first: bool) -> u8 {
+    call(65, first as usize, 0, 0, 0) as u8
 }

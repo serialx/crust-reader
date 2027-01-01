@@ -100,6 +100,10 @@ async fn wake(pin: &mut Input<'static>, high: bool) {
     while pin.is_high() == high {
         Timer::after_millis(50).await;
     }
+    arm_wake(pin, high);
+}
+
+fn arm_wake(pin: &mut Input<'static>, high: bool) {
     pin.apply_wakeup_config(&WakeupConfig::default().with_low_power_path(true))
         .unwrap();
     pin.listen(if high {
@@ -290,6 +294,8 @@ pub async fn serve(mut b: Board, spawner: embassy_executor::Spawner) {
             50..=52 => input(pad, r).await,
             #[cfg(any(feature = "x4pro", feature = "x4c", feature = "eego_a4"))]
             55 => vcom::request(&mut b.panel, &mut *bus.lock().await, r).await,
+            #[cfg(feature = "picco")]
+            65 => pad.lock().await.charge_poll(r.slot != 0).await,
             60 => pad.lock().await.usb().await as u64,
             61 => (boot.cause == Wake::Power) as u64,
             62 if boot.start(r.slot != 0, r.arg != 0) != Start::Park => {

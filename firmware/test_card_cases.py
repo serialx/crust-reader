@@ -67,4 +67,8 @@ class CardCaseTests(unittest.TestCase):
         self.assertEqual(len(expected), 33)
         self.assertEqual(len(commands), 65)
         self.assertEqual([s[5:] for s in script if s.startswith("mark:")], list(commands))
+        # Only a new EPUB opened from Files needs a page before STATE.
+        openings = [f"mark:serial-{i}" for i in (15, 33, 55)]
+        self.assertEqual([script[i + 2] for i, step in enumerate(script)
+                          if step == "wait-log:Rendered page in"], openings)
         self.assertEqual(expected[65], "Home")

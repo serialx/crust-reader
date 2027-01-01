@@ -1343,10 +1343,7 @@ check gray pictures, page turns, the battery indicator and the first page
 after wake. See [Check an X4 by hand](esp-hal.md#check-an-x4-by-hand).
 
 In the X4 emulator, the delete confirmation in Files can refresh twice.
-The final picture is the same. The SD update picker still reports
-“Cannot open file” for a short firmware file. The release reports
-“Firmware file is too small” for the same file. The development build
-still needs the [SD update reader](../firmware/board/src/device/services/updates.rs).
+The final picture is the same.
 
 ## Known gaps
 

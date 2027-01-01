@@ -130,7 +130,9 @@ def adapt(cmd, cli, out, ready, name=None):
     # before Back is released, exhaust the service budget, or lengthen the
     # timed reading session before the sleep upload.
     reader = name == "service/x3-o0-d0-reader"
-    if reader or name in ("opds/x3-o0-d0-cancel", "sync/x3-o0-d0-sleep"):
+    if reader or name in (
+        "opds/x3-o0-d0-cancel", "sync/x3-o0-d0-sleep", "sync/x3-o0-d0-binary", "sync/x3-o0-d0-device-ahead",
+    ):
         cmd[cmd.index("--sleep") + 1] = "on"
     # The server fixture needs a marker before issuing client requests.
     # The IDF heap inspector cannot interpret the esp-hal allocator.
@@ -145,6 +147,12 @@ def adapt(cmd, cli, out, ready, name=None):
         if line.startswith("heap:"):
             line = "mark:heap-" + line[5:]
         lines.append(line)
+        # Automatic sync reopens the reader. The first quiet interval
+        # can end between its initial page and the restored position.
+        if line == "wait-log:Get progress response" and name in (
+            "sync/x3-o0-d0-server-ahead", "sync/x3-o0-d0-device-ahead",
+        ):
+            lines.extend(["wait-log:Entering activity: EpubReader", "wait-log:Going to low-power mode"])
     if reader:
         # Expire the initial RTC sample at Home, outside the timed session.
         lines.insert(lines.index("press:confirm"), "wait:10")

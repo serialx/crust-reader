@@ -76,8 +76,9 @@ def board_steps(steps):
         "shot:image-large-mono": ["wait:12", "wait-quiet:2"],
         "shot:indic-list": ["wait-log:Reader list bands="],
         # The ten-second memory report can arrive between covers. Finish
-        # Home before the first key opens the reader from the recent list.
+        # Home before the first key selects Settings or opens a recent book.
         "mark:before-sleep-daily-reader-before": ["wait-quiet:3"],
+        "mark:before-sleep-daily-settings-before": ["wait-quiet:3"],
         "shot:sleep-daily-home-2-before": ["wait-quiet:3"],
         "shot:sleep-daily-home-3-before": ["wait-quiet:3"],
     }

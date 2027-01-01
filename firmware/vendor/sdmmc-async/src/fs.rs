@@ -260,7 +260,13 @@ impl<D: BlockDevice + BlockWrite> Volume<D> {
         on_volume!(&mut self.inner, volume => volume.write_file(file, data).await)
     }
 
-    /// Writes the file's size, first cluster and times into its directory entry. Until this is called, a PC reading the
+    /// Copy the three time fields between two live file entries. Used when replacing
+    /// an entry without releasing its name or position in a damaged directory.
+    pub async fn copy_times(&mut self, from: &File, to: &File) -> Result<(), Error<D::Error>> {
+        on_volume!(&mut self.inner, volume => volume.copy_times(from, to).await)
+    }
+
+    /// Writes the file's size and first cluster into its directory entry. Until this is called, a PC reading the
     /// card sees the file as it was.
     pub async fn flush_file(&mut self, file: &mut File) -> Result<(), Error<D::Error>> {
         let now = (self.clock)();

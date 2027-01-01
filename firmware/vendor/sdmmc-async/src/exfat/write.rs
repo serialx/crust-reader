@@ -634,23 +634,20 @@ impl<D: BlockDevice + BlockWrite> Volume<D> {
         Ok(())
     }
 
-    /// Writes the file's size, first cluster, flags and times into its entry set.
+    /// Writes the file's size, first cluster and flags into its entry set.
     pub(crate) async fn flush_file(
         &mut self,
         file: &mut File,
-        now: Timestamp,
+        _now: Timestamp,
     ) -> Result<(), Error<D::Error>> {
         if !file.dirty {
             return Ok(());
         }
         let loc = file.loc.exfat().ok_or(Error::InvalidOperation)?;
-        let stamp = exfat_timestamp(now);
         let (size, first, no_fat_chain) = (file.size, file.first_cluster, file.no_fat_chain);
         self.modify_set(&loc, |set| {
             let attributes = u16::from_le_bytes([set[0][4], set[0][5]]) | ATTR_ARCHIVE;
             set[0][4..6].copy_from_slice(&attributes.to_le_bytes());
-            set[0][12..16].copy_from_slice(&stamp);
-            set[0][16..20].copy_from_slice(&stamp);
             let stream = &mut set[1];
             stream[1] = FLAG_ALLOCATION_POSSIBLE | if no_fat_chain { FLAG_NO_FAT_CHAIN } else { 0 };
             stream[8..16].copy_from_slice(&size.to_le_bytes());
@@ -1094,6 +1091,16 @@ impl<D: BlockDevice + BlockWrite> Volume<D> {
         Ok(())
     }
 
+    pub(crate) async fn copy_times(&mut self, from: &File, to: &File) -> Result<(), Error<D::Error>> {
+        let source = from.loc.exfat().ok_or(Error::InvalidOperation)?;
+        let target = to.loc.exfat().ok_or(Error::InvalidOperation)?;
+        let entry = self.next_raw(&mut source.cursor()).await?.ok_or(Error::InvalidCluster)?;
+        self.mark_dirty().await?;
+        self.modify_set(&target, |set| {
+            set[0][8..25].copy_from_slice(&entry[8..25]);
+        }).await
+    }
+
     pub(crate) async fn rename(
         &mut self,
         from: &str,
@@ -1125,7 +1132,7 @@ impl<D: BlockDevice + BlockWrite> Volume<D> {
         let mut units = [0u16; MAX_NAME];
         let unit_count = encode_name(name, &mut units);
         let name_hash = self.name_hash(&units[..unit_count]).await?;
-        // The same file under a new name: keep the attributes, times and the stream's allocation.
+        // ExFatFile::rename creates a new file then copies the stream. Keep the new timestamps.
         let mut new = [[0u8; 32]; MAX_SET];
         let new_count = build_set(
             &NewSet {
@@ -1139,7 +1146,6 @@ impl<D: BlockDevice + BlockWrite> Volume<D> {
             },
             &mut new,
         );
-        new[0][4..28].copy_from_slice(&set[0][4..28]);
         new[1][1] = set[1][1];
         new[1][8..16].copy_from_slice(&set[1][8..16]);
         new[1][20..32].copy_from_slice(&set[1][20..32]);

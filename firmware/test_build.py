@@ -18,6 +18,13 @@ class CommandTests(unittest.TestCase):
                 module.main()
             self.assertEqual(failure.exception.code, 2)
 
+    def test_card_year_uses_build_date_only_in_releases(self):
+        self.assertEqual(build.card_year(False, "1767225600"), 1970)
+        self.assertEqual(build.card_year(True, "1767225600"), 2026)
+        self.assertEqual(build.card_year(True, None), build.datetime.date.today().year)
+        with self.assertRaises(ValueError):
+            build.card_year(True, "not an epoch")
+
     def test_bad_profile_does_not_start_cargo(self):
         with mock.patch.object(build.subprocess, "run") as execute:
             self.check_error(build, ["unknown"])

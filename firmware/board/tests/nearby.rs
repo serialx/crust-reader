@@ -1,4 +1,4 @@
-use crust_board::server::nearby::{Address, Kind, LIMIT, Link, Packet, Progress};
+use crust_board::server::nearby::{Address, Kind, LIMIT, Link, Packet, Progress, Role};
 use std::{
     io,
     net::{Ipv4Addr, UdpSocket},
@@ -37,8 +37,8 @@ fn peer_session_rejects_duplicate_chunks_and_acknowledgements() {
     s.connect(r.local_addr().unwrap()).unwrap();
     r.connect(s.local_addr().unwrap()).unwrap();
     let (mut s, mut r) = (Local(s), Local(r));
-    let mut sender = Progress::new(19, 9, 224);
-    let mut receiver = Progress::new(19, 9, 1024);
+    let mut sender = Progress::new(Role::Sender, 19, 9, 224);
+    let mut receiver = Progress::new(Role::Receiver, 19, 9, 1024);
     let mut buf = [0; LIMIT];
     for chunk in [b"1234".as_slice(), b"56789"] {
         let data = Packet {
@@ -51,6 +51,16 @@ fn peer_session_rejects_duplicate_chunks_and_acknowledgements() {
         assert!(r.poll(|peer, packet| {
             assert_eq!(peer, PEER);
             assert_eq!(packet, data);
+            assert!(!sender.receive(&packet));
+            assert!(!receiver.acknowledge(
+                &Packet {
+                    kind: Kind::Ack,
+                    sequence: packet.sequence + 1,
+                    body: &[],
+                    ..packet
+                },
+                chunk,
+            ));
             assert!(receiver.receive(&packet));
             assert!(!receiver.receive(&packet));
         }));
@@ -118,6 +128,6 @@ fn sdk_header_and_limits() {
         .write(&mut b)
         .is_none()
     );
-    assert_eq!(Progress::new(1, 4096, 1).chunk(), 224);
-    assert_eq!(Progress::new(1, 4096, 4096).chunk(), 1024);
+    assert_eq!(Progress::new(Role::Sender, 1, 4096, 1).chunk(), 224);
+    assert_eq!(Progress::new(Role::Receiver, 1, 4096, 4096).chunk(), 1024);
 }

@@ -67,10 +67,17 @@ impl<'a> Packet<'a> {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Role {
+    Sender,
+    Receiver,
+}
+
 /// Advance the CRC and the sequence exactly once, after accepting data
 /// or the corresponding acknowledgement. Duplicates can be acknowledged
 /// again without appending their bytes to the file.
 pub struct Progress {
+    role: Role,
     id: u32,
     next: u32,
     remaining: u64,
@@ -79,8 +86,9 @@ pub struct Progress {
 }
 
 impl Progress {
-    pub fn new(id: u32, total: u64, chunk: u16) -> Self {
+    pub fn new(role: Role, id: u32, total: u64, chunk: u16) -> Self {
         Self {
+            role,
             id,
             next: 0,
             remaining: total,
@@ -98,13 +106,15 @@ impl Progress {
         !self.crc
     }
     pub fn receive(&mut self, data: &Packet<'_>) -> bool {
-        data.kind == Kind::Data
+        self.role == Role::Receiver
+            && data.kind == Kind::Data
             && self.id == data.session
             && data.sequence == self.next
             && self.advance(data.body)
     }
     pub fn acknowledge(&mut self, ack: &Packet<'_>, sent: &[u8]) -> bool {
-        ack.kind == Kind::Ack
+        self.role == Role::Sender
+            && ack.kind == Kind::Ack
             && self.id == ack.session
             && ack.sequence == self.next.wrapping_add(1)
             && self.advance(sent)

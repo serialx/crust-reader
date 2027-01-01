@@ -236,6 +236,7 @@ extern "C" fn sleep(seconds: u32) -> u32 {
     super::delay(seconds.saturating_mul(1000));
     0
 }
+
 #[cfg(feature = "device_control")]
 #[unsafe(no_mangle)]
 extern "C" fn board_requested() -> u32 {

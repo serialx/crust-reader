@@ -9,21 +9,35 @@ publish = false
 
 [dependencies]
 embedded-storage = "0.3.2"
+embedded-io-async = "0.7"
+embassy-futures = "0.1.2"
+sha2 = { version = "0.11", default-features = false }
 
 [features]
-probe = []
+c3 = ["dep:esp-hal", "dep:esp-bootloader-esp-idf"]
+probe = ["c3"]
+reader-test = ["probe"]
+round-trip = ["probe"]
+sector-test = ["c3"]
 
 [[example]]
 name = "probe"
 required-features = ["probe"]
 
+[[example]]
+name = "sector"
+required-features = ["sector-test"]
+
+[target.'cfg(target_arch = "riscv32")'.dependencies]
+esp-hal = { version = "=1.3.0", optional = true, features = ["esp32c3", "unstable"] }
+esp-bootloader-esp-idf = { version = "=0.7.0", optional = true, features = ["esp32c3", "unstable-hal", "embedded-storage"] }
+
 [target.'cfg(target_arch = "riscv32")'.dev-dependencies]
-esp-hal = { version = "=1.3.0", features = ["esp32c3", "unstable"] }
-esp-bootloader-esp-idf = { version = "=0.7.0", features = ["esp32c3", "unstable-hal", "embedded-storage"] }
 esp-println = { version = "=0.19.0", default-features = false, features = ["esp32c3", "jtag-serial"] }
 
 [profile.release]
 opt-level = "s"
 lto = true
 codegen-units = 1
-debug = 2
+# elf2image embeds a hash of the whole ELF, including any build paths in DWARF.
+strip = "debuginfo"

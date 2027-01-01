@@ -37,7 +37,10 @@ static PAINT: Signal<CriticalSectionRawMutex, ()> = Signal::new();
 fn main() -> ! {
     let peripherals = esp_hal::init(esp_hal::Config::default().with_cpu_clock(CpuClock::max()));
     heap::init();
-    esp_println::println!("Crust C3 ABI {}", crust_board::xp_abi_version());
+    esp_println::println!(
+        "Crust C3 ABI {} CROSSPOINT-BOARD-V1:x4;",
+        crust_board::xp_abi_version()
+    );
     let (io, timer) = hardware::prepare(peripherals);
     esp_rtos::start(TimerGroup::new(timer).timer0);
     CurrentThreadHandle::get().set_priority(2);
@@ -65,9 +68,14 @@ fn start_guest(mounted: bool) {
             start_render();
             // SAFETY: the platform table is now bound and the renderer is ready.
             unsafe { guest_launch(mounted, false) };
+            let mut first = mounted;
             loop {
                 // SAFETY: only this thread enters the shared application loop.
                 unsafe { guest_frame() };
+                if first {
+                    hardware::confirm_start();
+                    first = false;
+                }
             }
         })
         .detach();

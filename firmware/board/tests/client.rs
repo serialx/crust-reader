@@ -126,3 +126,39 @@ fn sink_failure_is_not_a_successful_short_transfer() {
     assert!(Url::parse(b"http://localhost:99999/").is_err());
     assert!(Url::parse(b"https://localhost:443/").unwrap().tls);
 }
+
+#[cfg(feature = "tls-host")]
+#[test]
+fn negotiate_product_versions_and_reject_invalid_peer() {
+    use crust_board::tls::Session;
+    use std::{
+        io::{BufRead, BufReader},
+        process::{Command, Stdio},
+    };
+    let mut server = Command::new("python3.13")
+        .arg("tests/peer.py")
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut output = BufReader::new(server.stdout.take().unwrap());
+    let mut line = String::new();
+    output.read_line(&mut line).unwrap();
+    let port: u16 = line.trim().parse().unwrap();
+    let connect = || {
+        let peer = TcpStream::connect((std::net::Ipv4Addr::LOCALHOST, port)).unwrap();
+        peer.set_read_timeout(Some(Duration::from_secs(4))).unwrap();
+        Socket(peer)
+    };
+    for fallback in [false, false, true] {
+        let mut tls = Session::open(connect(), "localhost", fallback).unwrap();
+        tls.write_all(b"GET /fixture HTTP/1.0\r\n\r\n").unwrap();
+        let mut reply = [0u8; 64];
+        let n = tls.read(&mut reply).unwrap();
+        assert_eq!(
+            &reply[..n],
+            b"HTTP/1.0 200 OK\r\nContent-Length: 4\r\n\r\nbook"
+        );
+    }
+    assert!(Session::open(connect(), "localhost", false).is_err());
+    assert!(server.wait().unwrap().success());
+}

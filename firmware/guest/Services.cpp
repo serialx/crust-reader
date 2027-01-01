@@ -6,7 +6,7 @@
 #include "network/OtaUpdater.h"
 #include "SilentRestart.h"
 
-extern "C" int64_t board_clock_floor(int64_t);
+extern "C" int64_t board_clock_floor(int64_t, bool ram);
 namespace trustedtime {
 namespace {
 int64_t epoch;
@@ -19,9 +19,9 @@ const XpHalTimeServices* readerServices() {
         if (halClock.utcNow(t)) return t;
         return epoch ? epoch + (board_millis() - acquired) / 1000 : 0;
       },
-      [] { return board_clock_floor(0); },
-      [](int64_t t) { board_clock_floor(t); },
-      [](int64_t t) { return board_clock_floor(t); },
+      [] { return board_clock_floor(0, false); },
+      [](int64_t t) { board_clock_floor(t, false); },
+      [](int64_t t) { return board_clock_floor(t, true); },
       [](int64_t t) { epoch = t; acquired = board_millis(); }};
   return &table;
 }
@@ -64,4 +64,8 @@ void board_md5_hex(const uint8_t* data, size_t n, char* out) {
     out[2*i+1] = hex[digest[i] & 15];
   }
   out[32] = 0;
+}
+
+extern "C" int64_t crust_tls_epoch() {
+  return xp_hal_time_now(trustedtime::readerServices());
 }

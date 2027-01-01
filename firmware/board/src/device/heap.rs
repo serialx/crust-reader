@@ -162,7 +162,7 @@ extern "C" fn heap_caps_get_total_size(caps: u32) -> usize {
 }
 
 #[unsafe(no_mangle)]
-extern "C" fn heap_caps_get_largest_free_block(caps: u32) -> usize {
+pub(super) extern "C" fn heap_caps_get_largest_free_block(caps: u32) -> usize {
     if caps & SPIRAM != 0 {
         return 0;
     }
@@ -242,3 +242,37 @@ unsafe extern "C" fn realloc_internal(data: *mut u8, n: usize) -> *mut u8 {
 extern "C" fn get_free_internal_heap_size() -> usize {
     HEAP.free()
 }
+
+// esp-alloc invokes this after releasing its own lock. Include contemporary
+// radio allocations and Rust allocations in the handshake minimum, too.
+static HANDSHAKE: esp_sync::NonReentrantMutex<Option<usize>> =
+    esp_sync::NonReentrantMutex::new(None);
+
+pub fn start_handshake() -> usize {
+    HANDSHAKE.with(|low| {
+        let n = HEAP.free();
+        *low = Some(n);
+        n
+    })
+}
+pub fn end_handshake() -> usize {
+    HANDSHAKE.with(|low| low.take().unwrap())
+}
+
+#[unsafe(no_mangle)]
+fn _esp_alloc_alloc(
+    heap: &esp_alloc::EspHeap,
+    _: esp_alloc::export::enumset::EnumSet<MemoryCapability>,
+    ptr: usize,
+    _: usize,
+) {
+    if ptr != 0 {
+        HANDSHAKE.with(|low| {
+            if let Some(n) = low {
+                *n = (*n).min(heap.free());
+            }
+        });
+    }
+}
+#[unsafe(no_mangle)]
+fn _esp_alloc_dealloc(_: &esp_alloc::EspHeap, _: usize, _: usize) {}

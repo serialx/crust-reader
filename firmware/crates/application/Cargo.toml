@@ -24,7 +24,9 @@ xp-display = { path = "../../../rust/crates/xp-display", optional = true, defaul
 
 [features]
 # The shared settings and reader always need the SD catalog on the host.
-default = ["sd-font-catalog"]
+default = ["sd-font-catalog", "board-card"]
+# The standalone board supplies the flash stream for the SD picker.
+board-card = []
 notes-test = ["app-test"]
 clipping-test = ["app-test"]
 # Frozen converter ABI for the native image differentials only.

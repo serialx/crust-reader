@@ -27,8 +27,7 @@ python3.13 firmware/cases.py --out /tmp/crust/found-home x3-o0-d0-home-theme-2
 Use `device_control` for the product's USB commands and screenshots.
 The build outputs go to `firmware/target/<profile>`. For a list, use `--list FILE`
 with one `x3-…` or `x4-…` case per line. Use a fresh output directory.
-Each child takes one
-of slots 1 to 4, with a maximum of two children. It runs the product
+Each child takes one of slots 1 to 4, with a maximum of two children. It runs the product
 steps, compares every screenshot and the card inventory with step 81 and
 records panel counts. A failed capture or missing reference fails the case.
 Waits for a large picture or a directory scan can be longer than on
@@ -70,7 +69,7 @@ reset, crash page, memory error or sleep.
   It depends on embedded-hal, embedded-hal-async, sdmmc-async, embassy-sync and alloc.
   Keys take two ADC samples, a physical power contact and a millisecond
   timestamp. Sensors take an async I²C bus. The X3's
-  [gauge profile](../firmware/drivers/src/sensors/capacity.rs) advances
+  [gauge profile](../firmware/drivers/src/capacity.rs) advances
   one step per available frame and leaves custom capacities unchanged. The card takes an async
   `BlockWrite` device. A file handle belongs to that mount until close.
   A directory cursor belongs to its handle. A replacement is one request.
@@ -84,7 +83,9 @@ reset, crash page, memory error or sleep.
   same xp-ffi source, headers and build script as an rlib. The source
   links keep the two builds on one app, one platform table and the same
   xp-display controller programs. Only the board build supplies the panic
-  handler. Cargo builds the portable dependencies from the existing
+  handler. Its `board-card` feature connects the SD picker to the
+  [flash stream](../firmware/board/src/device/services/updates/card.rs).
+  The product keeps its own update callbacks. Cargo builds the portable dependencies from the existing
   [Rust workspace](../rust/Cargo.toml).
 * [crust-board](../firmware/board/src/lib.rs) owns platform bindings. Its
   library contains portable ports and the book cipher service. Its C3

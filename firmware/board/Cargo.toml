@@ -45,7 +45,7 @@ portable-atomic = "1"
 crust-application = { path = "../crates/application", default-features = false, features = [
     "band-only", "display-ssd1677", "display-uc8179", "display-uc8253",
     "display-uc8279-x3", "display-uc8279-x4", "ssd1677-resident",
-    "sd-font-catalog", "complex-shaping",
+    "sd-font-catalog", "complex-shaping", "board-card",
 ] }
 esp-radio = { version = "=1.0.0-rc.0", features = ["esp32c3", "wifi", "esp-alloc", "unstable"] }
 embassy-net = { version = "=0.9.1", features = ["tcp", "udp", "dhcpv4-hostname", "dns", "medium-ethernet"] }

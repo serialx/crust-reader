@@ -82,7 +82,7 @@ impl Screen {
             result
         }
     }
-    #[cfg_attr(target_os = "none", cfg(not(crust_board)), inline(never))]
+    #[cfg_attr(target_os = "none", cfg(not(feature = "board-card")), inline(never))]
     pub(super) fn validate(&self, path: &Text) -> Result<u32, u16> {
         unsafe {
             let path = path.wire().data;
@@ -114,7 +114,7 @@ impl Screen {
             }
         }
     }
-    #[cfg_attr(target_os = "none", cfg(not(crust_board)), inline(never))]
+    #[cfg_attr(target_os = "none", cfg(not(feature = "board-card")), inline(never))]
     pub(super) fn write_job(&self, path: &Text) -> u32 {
         unsafe {
             unsafe extern "C" fn progress(done: usize, total: usize, raw: Raw) {
@@ -159,6 +159,6 @@ impl Screen {
 
 // The bare board owns the image stream, validation and slot commit.
 // These two calls replace the IDF scratch objects only on that target.
-#[cfg(all(crust_board, target_os = "none"))]
+#[cfg(all(feature = "board-card", target_os = "none"))]
 #[path = "../../../../../../firmware/crates/application/card.rs"]
 mod card;

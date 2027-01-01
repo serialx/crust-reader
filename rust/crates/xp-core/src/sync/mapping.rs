@@ -1,6 +1,4 @@
-#![allow(unsafe_code)]
 use super::reverse::{self, Reverse, Step};
-use core::ffi::c_void;
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct Position {
@@ -59,7 +57,6 @@ pub struct Event {
     pub ratio: f32,
     pub target: usize,
     pub total: usize,
-    pub text: Span,
 }
 #[repr(u32)]
 pub enum Query {
@@ -74,28 +71,23 @@ pub enum Query {
     PageForAnchor,
     ItemSize,
 }
-#[repr(C)]
-pub struct Services {
-    pub ctx: *mut c_void,
-    pub query: unsafe extern "C" fn(*mut c_void, u32, i32, usize, Span) -> i64,
-    pub stream: unsafe extern "C" fn(*mut c_void, i32, *mut Reverse) -> u8,
-    pub diagnose: Option<unsafe extern "C" fn(*mut c_void, *const Position, *const Event)>,
+pub trait Mapping {
+    fn q(&mut self, query: Query, spine: i32, arg: usize, text: &[u8]) -> i64;
+    fn read(&mut self, spine: i32, reverse: &mut Reverse) -> bool;
+    fn diagnose(&mut self, position: &Position, event: Event, text: &[u8]);
 }
-impl Services {
-    fn q(&self, q: Query, spine: i32, arg: usize, text: &[u8]) -> i64 {
-        unsafe { (self.query)(self.ctx, q as u32, spine, arg, Span::new(text)) }
-    }
-    fn size(&self, spine: i32) -> Option<usize> {
+impl dyn Mapping + '_ {
+    fn size(&mut self, spine: i32) -> Option<usize> {
         if spine < 0 {
             Some(0)
         } else {
             usize::try_from(self.q(Query::CumulativeSize, spine, 0, &[])).ok()
         }
     }
-    #[allow(clippy::too_many_arguments)] // Fixed diagnostic payload; C++ owns formatting.
+    #[allow(clippy::too_many_arguments)] // Fixed diagnostic payload.
     #[inline(never)]
     fn log(
-        &self,
+        &mut self,
         p: &Position,
         id: u32,
         a: i32,
@@ -107,8 +99,9 @@ impl Services {
         total: usize,
         text: &[u8],
     ) {
-        if let Some(f) = self.diagnose {
-            let event = Event {
+        self.diagnose(
+            p,
+            Event {
                 id,
                 a,
                 b,
@@ -117,15 +110,9 @@ impl Services {
                 ratio,
                 target,
                 total,
-                text: Span::new(text),
-            };
-            unsafe {
-                f(self.ctx, p, &event);
-            }
-        }
-    }
-    fn read(&self, spine: i32, r: &mut Reverse) -> bool {
-        unsafe { (self.stream)(self.ctx, spine, r) != 0 }
+            },
+            text,
+        );
     }
 }
 fn clamp_cpp(value: f32) -> f32 {
@@ -147,7 +134,7 @@ fn scale(intra: f32, pages: i32) -> i32 {
 fn tag(step: &Step) -> &[u8] {
     &step.tag[..step.tag.iter().position(|&b| b == 0).unwrap_or(12)]
 }
-fn apply(s: &Services, p: &mut Position, r: &Reverse, steps: &[Step], path: &[u8]) {
+fn apply(s: &mut dyn Mapping, p: &mut Position, r: &Reverse, steps: &[Step], path: &[u8]) {
     p.offset = r.target.min(u32::MAX as usize) as u32;
     p.has_offset = 1;
     let para = r.paragraph_at_match();
@@ -187,7 +174,7 @@ fn apply(s: &Services, p: &mut Position, r: &Reverse, steps: &[Step], path: &[u8
     }
 }
 pub fn map(
-    s: &Services,
+    s: &mut dyn Mapping,
     path: &[u8],
     percentage: f32,
     current: i32,
@@ -388,7 +375,7 @@ pub struct Rich {
     pub paragraph: u16,
     pub has_paragraph: u8,
 }
-pub fn rich(s: &Services, r: &Rich, path: &[u8], tried: bool) -> Option<Position> {
+pub fn rich(s: &mut dyn Mapping, r: &Rich, path: &[u8], tried: bool) -> Option<Position> {
     let count = s.q(Query::SpineCount, 0, 0, &[]) as i32;
     let mut p = Position {
         spine: r.spine as i32,
@@ -475,21 +462,14 @@ pub fn compare(l: &Position, lp: f32, r: &Position, rp: f32) -> u8 {
         3
     }
 }
-#[repr(C)]
-pub struct SaveServices {
-    pub services: Services,
-    pub progress: unsafe extern "C" fn(*mut c_void, i32, f32) -> f32,
-    // Modes: paragraph, visible offset, progress. The callback stores the output string.
-    pub xpath: unsafe extern "C" fn(*mut c_void, i32, u32, u32, f32) -> u8,
-    pub append: unsafe extern "C" fn(*mut c_void, Span),
+pub trait Saving: Mapping {
+    fn progress(&mut self, spine: i32, fraction: f32) -> f32;
+    // Modes: paragraph, visible offset, progress. The adapter stores the output string.
+    fn xpath(&mut self, spine: i32, mode: u32, value: u32, ratio: f32) -> bool;
+    fn append(&mut self, data: &[u8]);
 }
-impl SaveServices {
-    fn append(&self, data: &[u8]) {
-        unsafe {
-            (self.append)(self.services.ctx, Span::new(data));
-        }
-    }
-    fn number(&self, mut n: u32) {
+impl dyn Saving + '_ {
+    fn number(&mut self, mut n: u32) {
         let mut digits = [0; 10];
         let mut at = 10;
         loop {
@@ -502,17 +482,14 @@ impl SaveServices {
         }
         self.append(&digits[at..]);
     }
-    fn xpath(&self, spine: i32, mode: u32, n: u32, progress: f32) -> bool {
-        unsafe { (self.xpath)(self.services.ctx, spine, mode, n, progress) != 0 }
-    }
 }
-pub fn save(s: &SaveServices, p: &Position) -> f32 {
+pub fn save(s: &mut dyn Saving, p: &Position) -> f32 {
     let intra = if p.pages > 1 {
         p.page as f32 / (p.pages - 1) as f32
     } else {
         0.0
     };
-    let percentage = unsafe { (s.progress)(s.services.ctx, p.spine, intra) };
+    let percentage = s.progress(p.spine, intra);
     if p.has_offset != 0 && s.xpath(p.spine, 1, p.offset, 0.0) {
         return percentage;
     }
@@ -533,7 +510,7 @@ pub fn save(s: &SaveServices, p: &Position) -> f32 {
     if intra <= 0.0 {
         return percentage;
     }
-    let size = s.services.q(Query::ItemSize, p.spine, 0, &[]);
+    let size = s.q(Query::ItemSize, p.spine, 0, &[]);
     if size <= 0 {
         return percentage;
     }
@@ -542,10 +519,41 @@ pub fn save(s: &SaveServices, p: &Position) -> f32 {
         (size as f32 * if 1.0 < intra { 1.0 } else { intra }) as usize,
         false,
     );
-    if s.services.read(p.spine, &mut r) && r.paragraph_count() > 0 {
+    if s.read(p.spine, &mut r) && r.paragraph_count() > 0 {
         s.append(b"/p[");
         s.number(r.paragraph_count() as u32);
         s.append(b"]");
     }
     percentage
+}
+
+#[test]
+fn interrupted_reverse_discards_a_partial_match() {
+    struct Interrupted {
+        reads: usize,
+    }
+    impl Mapping for Interrupted {
+        fn q(&mut self, query: Query, _: i32, _: usize, _: &[u8]) -> i64 {
+            match query {
+                Query::BookSize | Query::CumulativeSize => 100,
+                Query::SpineCount => 1,
+                _ => panic!("unexpected page lookup"),
+            }
+        }
+        fn read(&mut self, _: i32, reverse: &mut Reverse) -> bool {
+            self.reads += 1;
+            reverse.feed(b"<html><body><p>abcd</p>", None);
+            assert!(reverse.found());
+            false
+        }
+        fn diagnose(&mut self, _: &Position, event: Event, _: &[u8]) {
+            assert_eq!(event.id, 7);
+        }
+    }
+    let mut source = Interrupted { reads: 0 };
+    let path = b"/body/DocFragment[1]/body/p[1]/text().2";
+    let p = map(&mut source, path, 0.5, 0, 9, 0);
+    assert_eq!(source.reads, 2);
+    assert_eq!((p.spine, p.page, p.pages), (0, 4, 9));
+    assert_eq!((p.has_offset, p.has_paragraph, p.mapped), (0, 0, 0));
 }

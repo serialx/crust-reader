@@ -1,9 +1,8 @@
 //! Reader-owned progress adapters over the shared mapping and XPath algorithms.
 extern crate alloc;
 use super::Text;
-use core::ffi::c_void;
 use xp_core::sync::{
-    mapping::{self, Event, Position, Span},
+    mapping::{self, Event, Position, Query, Span},
     reverse::Reverse,
 };
 mod decimal;
@@ -67,83 +66,53 @@ pub(super) unsafe fn span<'a>(value: Span) -> &'a [u8] {
         unsafe { core::slice::from_raw_parts(value.data, value.len) }
     }
 }
-impl<S: Source> Adapter<'_, S> {
-    fn services(&mut self) -> mapping::Services {
-        mapping::Services {
-            ctx: (self as *mut Self).cast(),
-            query: Self::query,
-            stream: Self::stream,
-            diagnose: Some(Self::diagnose),
-        }
+impl<S: Source> mapping::Mapping for Adapter<'_, S> {
+    fn q(&mut self, kind: Query, spine: i32, arg: usize, text: &[u8]) -> i64 {
+        self.source.query(kind as u32, spine, arg, text)
     }
-    unsafe extern "C" fn query(
-        raw: *mut c_void,
-        kind: u32,
-        spine: i32,
-        arg: usize,
-        text: Span,
-    ) -> i64 {
-        unsafe { &mut *raw.cast::<Self>() }
-            .source
-            .query(kind, spine, arg, unsafe { span(text) })
-    }
-    unsafe extern "C" fn stream(raw: *mut c_void, spine: i32, reverse: *mut Reverse) -> u8 {
-        let this = unsafe { &mut *raw.cast::<Self>() };
+    fn read(&mut self, spine: i32, reverse: &mut Reverse) -> bool {
         unsafe extern "C" fn entity<S: Source>(data: *const u8, len: usize) -> i32 {
             S::entity(unsafe { core::slice::from_raw_parts(data, len) })
         }
-        u8::from(this.source.reverse(spine, &mut |data| unsafe {
-            (*reverse).feed(data, Some(entity::<S>))
-        }))
+        self.source
+            .reverse(spine, &mut |data| reverse.feed(data, Some(entity::<S>)))
     }
-    unsafe extern "C" fn diagnose(
-        raw: *mut c_void,
-        position: *const Position,
-        event: *const Event,
-    ) {
-        let this = unsafe { &*raw.cast::<Self>() };
-        this.source.log(Diagnostic::Map {
-            position: unsafe { &*position },
-            event: unsafe { &*event },
-            text: unsafe { span((*event).text) },
+    fn diagnose(&mut self, position: &Position, event: Event, text: &[u8]) {
+        self.source.log(Diagnostic::Map {
+            position,
+            event: &event,
+            text,
         });
     }
-    unsafe extern "C" fn progress(raw: *mut c_void, spine: i32, fraction: f32) -> f32 {
-        let this = unsafe { &mut *raw.cast::<Self>() };
-        match this.source.progress(spine, fraction) {
+}
+impl<S: Source> mapping::Saving for Adapter<'_, S> {
+    fn progress(&mut self, spine: i32, fraction: f32) -> f32 {
+        match self.source.progress(spine, fraction) {
             Some(value) => value,
             None => {
-                this.failed = true;
+                self.failed = true;
                 0.0
             }
         }
     }
-    unsafe extern "C" fn xpath(
-        raw: *mut c_void,
-        spine: i32,
-        mode: u32,
-        value: u32,
-        ratio: f32,
-    ) -> u8 {
-        let this = unsafe { &mut *raw.cast::<Self>() };
-        match resolve(this.source, spine, mode, value, ratio) {
+    fn xpath(&mut self, spine: i32, mode: u32, value: u32, ratio: f32) -> bool {
+        match resolve(self.source, spine, mode, value, ratio) {
             Ok(text) => {
-                this.xpath = text;
-                u8::from(!this.xpath.bytes().is_empty())
+                self.xpath = text;
+                !self.xpath.bytes().is_empty()
             }
             Err(()) => {
-                this.failed = true;
-                0
+                self.failed = true;
+                false
             }
         }
     }
-    unsafe extern "C" fn append(raw: *mut c_void, bytes: Span) {
-        let this = unsafe { &mut *raw.cast::<Self>() };
-        if this.failed {
+    fn append(&mut self, bytes: &[u8]) {
+        if self.failed {
             return;
         }
-        if this.xpath.append(unsafe { span(bytes) }).is_err() {
-            this.failed = true;
+        if self.xpath.append(bytes).is_err() {
+            self.failed = true;
         }
     }
 }
@@ -154,13 +123,7 @@ pub(super) fn save<S: Source>(source: &mut S, position: &Position) -> Option<Sav
         xpath: Text::default(),
         failed: false,
     };
-    let services = mapping::SaveServices {
-        services: adapter.services(),
-        progress: Adapter::<S>::progress,
-        xpath: Adapter::<S>::xpath,
-        append: Adapter::<S>::append,
-    };
-    let percentage = mapping::save(&services, position);
+    let percentage = mapping::save(&mut adapter, position);
     if adapter.failed {
         return None;
     }
@@ -187,7 +150,7 @@ pub(super) fn map_position(
         xpath: Text::default(),
         failed: false,
     };
-    mapping::map(&adapter.services(), xpath, percentage, current, pages, 0)
+    mapping::map(&mut adapter, xpath, percentage, current, pages, 0)
 }
 pub(super) fn map(
     source: &mut impl Source,
@@ -211,5 +174,5 @@ pub(super) fn rich(
         xpath: Text::default(),
         failed: false,
     };
-    mapping::rich(&adapter.services(), rich, path, tried)
+    mapping::rich(&mut adapter, rich, path, tried)
 }

@@ -7,7 +7,7 @@ use xp_core::sync::mapping::Span;
 #[cfg(not(crust_shipping))]
 use xp_core::sync::{
     document,
-    mapping::{self, Position, Rich, SaveServices, Services},
+    mapping::{self, Position, Query, Rich},
     reverse::Reverse,
     xpath::{Mode, XPath},
 };
@@ -48,6 +48,69 @@ pub unsafe extern "C" fn xp_sync_compare(
 ) -> u8 {
     mapping::compare(&*l, lp, &*r, rp)
 }
+#[cfg(not(crust_shipping))]
+#[repr(C)]
+pub struct Event {
+    event: mapping::Event,
+    text: Span,
+}
+#[cfg(not(crust_shipping))]
+#[repr(C)]
+pub struct Services {
+    pub ctx: *mut c_void,
+    pub query: unsafe extern "C" fn(*mut c_void, u32, i32, usize, Span) -> i64,
+    pub stream: unsafe extern "C" fn(*mut c_void, i32, *mut Reverse) -> u8,
+    pub diagnose: Option<unsafe extern "C" fn(*mut c_void, *const Position, *const Event)>,
+}
+#[cfg(not(crust_shipping))]
+#[repr(C)]
+pub struct SaveServices {
+    pub services: Services,
+    pub progress: unsafe extern "C" fn(*mut c_void, i32, f32) -> f32,
+    // Modes: paragraph, visible offset, progress. The callback stores the output string.
+    pub xpath: unsafe extern "C" fn(*mut c_void, i32, u32, u32, f32) -> u8,
+    pub append: unsafe extern "C" fn(*mut c_void, Span),
+}
+
+// Constructed only at the synchronous C entries below. The caller keeps
+// the context live and accepts borrowed arguments for each callback.
+#[cfg(not(crust_shipping))]
+struct Legacy<'a, T> {
+    services: &'a Services,
+    output: T,
+}
+#[cfg(not(crust_shipping))]
+impl<T> mapping::Mapping for Legacy<'_, T> {
+    fn q(&mut self, q: Query, spine: i32, arg: usize, text: &[u8]) -> i64 {
+        let s = self.services;
+        unsafe { (s.query)(s.ctx, q as u32, spine, arg, Span::new(text)) }
+    }
+    fn read(&mut self, spine: i32, reverse: &mut Reverse) -> bool {
+        let s = self.services;
+        unsafe { (s.stream)(s.ctx, spine, reverse) != 0 }
+    }
+    fn diagnose(&mut self, position: &Position, event: mapping::Event, text: &[u8]) {
+        if let Some(f) = self.services.diagnose {
+            let event = Event {
+                event,
+                text: Span::new(text),
+            };
+            unsafe { f(self.services.ctx, position, &event) };
+        }
+    }
+}
+#[cfg(not(crust_shipping))]
+impl mapping::Saving for Legacy<'_, &SaveServices> {
+    fn progress(&mut self, spine: i32, fraction: f32) -> f32 {
+        unsafe { (self.output.progress)(self.services.ctx, spine, fraction) }
+    }
+    fn xpath(&mut self, spine: i32, mode: u32, n: u32, ratio: f32) -> bool {
+        unsafe { (self.output.xpath)(self.services.ctx, spine, mode, n, ratio) != 0 }
+    }
+    fn append(&mut self, data: &[u8]) {
+        unsafe { (self.output.append)(self.services.ctx, Span::new(data)) }
+    }
+}
 /// # Safety
 /// Services and spans are valid for this synchronous call; out is writable.
 #[cfg(not(crust_shipping))]
@@ -62,7 +125,10 @@ pub unsafe extern "C" fn xp_sync_map(
     out: *mut Position,
 ) {
     out.write(mapping::map(
-        &*s,
+        &mut Legacy {
+            services: &*s,
+            output: (),
+        },
         bytes(path),
         pct,
         current,
@@ -81,7 +147,15 @@ pub unsafe extern "C" fn xp_sync_rich(
     tried: u8,
     out: *mut Position,
 ) -> u8 {
-    match mapping::rich(&*s, &*r, bytes(path), tried != 0) {
+    match mapping::rich(
+        &mut Legacy {
+            services: &*s,
+            output: (),
+        },
+        &*r,
+        bytes(path),
+        tried != 0,
+    ) {
         Some(p) => {
             out.write(p);
             1
@@ -94,7 +168,13 @@ pub unsafe extern "C" fn xp_sync_rich(
 #[cfg(not(crust_shipping))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_sync_save(s: *const SaveServices, p: *const Position) -> f32 {
-    mapping::save(&*s, &*p)
+    mapping::save(
+        &mut Legacy {
+            services: &(*s).services,
+            output: &*s,
+        },
+        &*p,
+    )
 }
 /// # Safety
 /// The reverse pointer is exclusively borrowed during its stream callback.

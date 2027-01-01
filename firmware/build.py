@@ -124,6 +124,8 @@ def select(profile):
     CHIP = BOARDS[profile].chip
     OUT = OUT / profile
     os.environ["CRUST_NATIVE"] = str(OUT)
+    # Internal heap, reclaimed loader RAM and PSRAM. C3 has two regions.
+    os.environ["ESP_ALLOC_CONFIG_MAX_REGIONS"] = "3"
     os.environ["XP_I18N_EEGO_A4"] = str(int(profile == "eego_a4"))
     if CHIP == "esp32c61":
         TARGET = "riscv32imac-unknown-none-elf"
@@ -172,12 +174,6 @@ def main():
     if args.profile in BOARDS:
         write_wiring(args.profile, OUT)
         flags.append("--no-default-features")
-    if CHIP == "esp32s3":
-        # The full network stack otherwise takes X4 Pro over its OTA limit.
-        # Keep the fast paths (radio, GIF and inflate) at their package levels.
-        flags += ["--config", 'profile.release.opt-level="z"',
-                  "--config", 'profile.release.package.core.opt-level="s"',
-                  "--config", 'profile.release.package.alloc.opt-level="s"']
     if args.profile != "default":
         flags += ["--features", args.profile + (",power-trace" if args.power_trace else "")]
     messages = subprocess.check_output([*CARGO, "build", *flags, "-p", "crust-board", "--lib",

@@ -11,6 +11,13 @@ const ALIGN: usize = 16;
 // other tasks' allocations independent of those temporary reservations.
 static MIN_FREE: esp_sync::NonReentrantMutex<usize> = esp_sync::NonReentrantMutex::new(usize::MAX);
 
+// esp-alloc 0.12 panics on the first region beyond the configured array.
+// Check its actual capacity at compile time, including direct cargo builds.
+#[cfg(feature = "buffered")]
+const _: fn(&esp_alloc::HeapStats) = |stats| {
+    let [_, _, _, ..] = &stats.region_stats;
+};
+
 pub fn init() {
     unsafe extern "C" {
         static mut __heap_start: u8;

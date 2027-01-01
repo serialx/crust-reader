@@ -504,9 +504,13 @@ pub(super) fn with_toc(
                 row: *const abi::XpEpubToc,
             ) -> u8 {
                 // SAFETY: The test visitor receives a null or a row lent for this call.
-                let Some(row) = (unsafe { row.as_ref() }) else { return 0 };
+                let Some(row) = (unsafe { row.as_ref() }) else {
+                    return 0;
+                };
                 // SAFETY: The synchronous call below passes exclusive access to this slot.
-                let visit = unsafe { &mut *context.cast::<Option<F>>() }.take().expect("one TOC row");
+                let visit = unsafe { &mut *context.cast::<Option<F>>() }
+                    .take()
+                    .expect("one TOC row");
                 u8::from(visit(Toc {
                     // SAFETY: The test row owns its title for this visit.
                     title: unsafe { row.title.bytes() },

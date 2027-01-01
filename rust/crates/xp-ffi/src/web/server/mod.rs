@@ -178,6 +178,18 @@ impl<'a> Context<'a> {
             }
     }
     fn send(&mut self, status: u16, mime: &[u8], body: &[u8]) {
+        #[cfg(crust_board_panic)]
+        if crate::take_web_allocation_failure() {
+            // SAFETY: the translated message is terminated and stays in firmware.
+            let text = unsafe { CStr::from_ptr(xp_web_memory_error()) };
+            return self.reply.send(
+                &mut self.channel,
+                self.minor,
+                503,
+                b"text/plain",
+                text.to_bytes(),
+            );
+        }
         if self.app.http_oom {
             self.reply.memory_error();
         }

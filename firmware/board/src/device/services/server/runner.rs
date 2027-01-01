@@ -7,16 +7,21 @@ use super::{
 };
 use crate::device::radio;
 use alloc::vec::Vec;
+use core::task::Poll;
 use crust_board::{
     radio::Mode,
     server::{self, Destination, Leases, MULTICAST},
 };
-use embassy_futures::select::{Either4, select4};
+use embassy_futures::{
+    poll_once,
+    select::{Either, select},
+};
 use embassy_net::{
     IpEndpoint, Ipv4Address, Stack,
     udp::{PacketMetadata, UdpSocket},
 };
 use embassy_sync::{blocking_mutex::raw::CriticalSectionRawMutex, signal::Signal};
+use embassy_time::{Duration, Instant, Timer};
 
 pub(super) enum Action<'a> {
     Socket(Op<'a>),
@@ -28,9 +33,13 @@ static MAIL: Signal<CriticalSectionRawMutex, usize> = Signal::new();
 
 pub(super) fn submit(action: Action<'_>) -> i32 {
     let mut loan = Some(action);
-    radio::server_call(|| {
+    let result = radio::server_call(|| {
         MAIL.signal(core::ptr::from_mut(&mut loan).expose_provenance());
-    })
+    });
+    if result == super::NO_MEMORY {
+        super::memory();
+    }
+    result
 }
 
 struct Message(usize);
@@ -62,6 +71,7 @@ struct Names<'a> {
     dhcp: UdpSocket<'a>,
     mdns: UdpSocket<'a>,
     leases: Leases,
+    next: Instant,
     input: &'a mut [u8],
     output: &'a mut [u8],
 }
@@ -113,7 +123,7 @@ impl Names<'_> {
             Port::Dhcp => &self.dhcp,
             Port::Mdns => &self.mdns,
         };
-        let Ok((n, from)) = socket.recv_from(self.input).await else {
+        let Poll::Ready(Ok((n, from))) = poll_once(socket.recv_from(self.input)) else {
             return;
         };
         let packet = &self.input[..n];
@@ -152,19 +162,23 @@ impl Names<'_> {
     }
 
     async fn wait(&mut self, stack: Stack<'_>) -> Message {
+        // Registering a UDP receive waker wakes the stack runner. Both
+        // futures have the same task waker, so waiting on an empty socket
+        // in select would continuously reschedule the high-priority task.
+        // Bound the service interval even when the app polls continuously.
         loop {
-            match select4(
-                MAIL.wait(),
-                self.dhcp.wait_recv_ready(),
-                self.captive.wait_recv_ready(),
-                self.mdns.wait_recv_ready(),
-            )
-            .await
-            {
-                Either4::First(addr) => return Message(addr),
-                Either4::Second(()) => self.answer(stack, Port::Dhcp).await,
-                Either4::Third(()) => self.answer(stack, Port::Captive).await,
-                Either4::Fourth(()) => self.answer(stack, Port::Mdns).await,
+            if Instant::now() >= self.next {
+                self.next = Instant::now() + Duration::from_millis(10);
+                if self.dhcp.is_open() {
+                    self.answer(stack, Port::Dhcp).await;
+                    self.answer(stack, Port::Captive).await;
+                }
+                if self.mdns.is_open() {
+                    self.answer(stack, Port::Mdns).await;
+                }
+            }
+            if let Either::First(addr) = select(MAIL.wait(), Timer::at(self.next)).await {
+                return Message(addr);
             }
         }
     }
@@ -196,6 +210,7 @@ pub(crate) async fn serve(stack: Stack<'_>, mode: Mode) {
             dhcp: udp(stack, b, &mut q),
             mdns: udp(stack, c, &mut m),
             leases: Leases::default(),
+            next: Instant::now(),
             input,
             output,
         };

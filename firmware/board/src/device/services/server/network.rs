@@ -33,7 +33,11 @@ extern "C" fn xp_web_ap_begin() -> bool {
         gateway: None,
         dns_servers: Default::default(),
     };
-    radio::access_point(ap, net).is_ok()
+    let result = radio::access_point(ap, net);
+    if result == Err(crust_board::http::Error::Memory) {
+        super::memory();
+    }
+    result.is_ok()
 }
 
 #[unsafe(no_mangle)]

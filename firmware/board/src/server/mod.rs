@@ -3,6 +3,7 @@
 
 mod dhcp;
 mod dns;
+pub mod fetch;
 
 pub use dhcp::Leases;
 pub use dns::{Destination, captive, mdns};

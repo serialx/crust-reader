@@ -162,3 +162,6 @@ fn negotiate_product_versions_and_reject_invalid_peer() {
     assert!(Session::open(connect(), "localhost", false).is_err());
     assert!(server.wait().unwrap().success());
 }
+
+#[path = "client/fetch.rs"]
+mod fetch;

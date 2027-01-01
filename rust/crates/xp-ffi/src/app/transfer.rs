@@ -276,6 +276,11 @@ impl Run<'_> {
         let held = self.owner.app.snapshot(false, true, false).input.held;
         self.io.back = Inherited::new(held);
         self.io.server = Server::begin(!self.owner.calibre).ok();
+        #[cfg(crust_board_panic)]
+        if crate::take_web_allocation_failure() {
+            self.owner.failure();
+            self.io.server = None;
+        }
         self.owner
             .model
             .with(|m| m.running = self.io.server.is_some());
@@ -359,7 +364,14 @@ impl web::Effects for Run<'_> {
                 SelectWifi => self.push(wifi::transfer(false)),
                 ApStartLog => activity_log(c"Starting AP", 0),
                 WifiAp => xp_web_ap(),
-                ApBegin => return xp_web_ap_begin().into(),
+                ApBegin => {
+                    let ready = xp_web_ap_begin();
+                    #[cfg(crust_board_panic)]
+                    if crate::take_web_allocation_failure() {
+                        self.owner.failure();
+                    }
+                    return ready.into();
+                }
                 ApDetails => self.details(true),
                 MdnsRestart => {
                     xp_web_mdns_end();

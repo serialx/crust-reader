@@ -15,22 +15,13 @@ unavailable! {
     xp_web_decrypt(Handle,Span,Span,Span,*mut u8) -> bool = false;
     xp_web_encrypt(Span,Span,*mut u8,usize) -> i32 = -1;
     xp_web_extract(Handle,Span) -> bool = false;
-    xp_web_fetch_path(Handle,u32) -> Span = Default::default();
-    xp_web_fetch_prepare(Handle,u32,Span);
-    xp_web_fetch_run(Handle,usize,*const c_char,Span,Handle,ReadOnly,bool) -> Fetch = Fetch { status:-1, ..Default::default() };
     xp_web_generate(Handle) -> bool = false;
     xp_web_hash(Handle,bool,Span,*mut u8);
     xp_web_private(Handle,Span,Span,*mut u8) -> isize = -1;
     xp_web_public(Handle,Span,Span,*mut u8) -> isize = -1;
     xp_web_random(Handle,*mut u8,usize);
-    xp_web_relay_header(ReadOnly,usize) -> Header = Default::default();
-    xp_web_relay_prepare(Handle,Span,Span,Span);
-    xp_web_relay_stream(Handle,u8,Handle,ReadOnly) -> bool = false;
     xp_web_sign(Handle,Span,Span,*mut u8) -> bool = false;
     xp_web_ticks() -> u32 = super::super::millis();
-    xp_web_tls_delete(Handle);
-    xp_web_tls_header(Handle,Header);
-    xp_web_tls_new() -> Handle = Default::default();
     xp_web_watchdog();
 }
 
@@ -84,6 +75,7 @@ extern "C" fn xp_web_sha256(data: Span, out: &mut [u8; 32]) -> bool {
 
 mod listeners;
 mod network;
+mod outbound;
 mod runner;
 mod socket;
 pub(crate) use runner::serve;
@@ -93,4 +85,11 @@ const NO_MEMORY: i32 = -4;
 
 fn call(op: socket::Op<'_>) -> i32 {
     submit(Action::Socket(op))
+}
+
+// The app serializes handlers. Return an allocation failure to the caller
+// that owns the popup or the first HTTP status line, before consuming a
+// fallback error from an infallible callback in the old ABI.
+fn memory() {
+    crust_application::web_allocation_failed();
 }

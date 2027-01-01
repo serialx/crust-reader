@@ -12,10 +12,11 @@ import subprocess
 import sys
 
 import kit
+from profiles import BOARDS
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
-OUT = HERE.parent / "target/native"
+OUT = Path(os.getenv("CRUST_NATIVE", HERE.parent / "target/native"))
 VIEW = OUT / "guest"
 JPEG = OUT / "JPEGDEC"
 
@@ -99,6 +100,8 @@ def translate(path, source):
         source = source.replace('if (!(Serial || FREEINK_LOG_TRANSPORT == FREEINK_LOG_TRANSPORT_ROM_PRINTF)) return;', '')
         source = source.replace(section(source, "    if (logSerial.available() <= 0)", "#endif"),
                                 "    if (!board_screenshot_requested()) return 0;\n")
+        source = source.replace("SET_LOOP_TASK_STACK_SIZE(24 * 1024)", "")
+        source = source.replace("freeink::applyXteinkDisplayController()", "board_probe_panel()")
         source = source.replace('BatteryMonitor::loadDesignCapacity()', 'board_capacity()')
         source = source.replace('#include <XteinkDetect.h>', '').replace('#include "platform/UsbSerialJtagHandoff.h"', '')
     elif path.name == "SerialControl.cpp":
@@ -203,6 +206,8 @@ def compile_guest(keys, profile, prefix, arch):
                                   for p in [script, *inputs.rglob("*.h")]):
         subprocess.run([sys.executable, script, inputs, fonts], check=True)
 
+    if profile in BOARDS:
+        CALLS["ESP.getChipModel()"] = '"ESP32-' + BOARDS[profile].chip[5:].upper() + '"'
     paths = [ROOT / p for p in kit.SOURCES if not p.startswith(("rust/", "freeink-sdk/libs/display/"))
              and p not in {"lib/hal/HalDisplay.cpp", "lib/hal/HalClock.cpp"}]
     for pattern in GUEST:
@@ -217,12 +222,24 @@ def compile_guest(keys, profile, prefix, arch):
         for path in ROOT.glob(pattern):
             if "builtinFonts" not in path.parts and "vendor" not in path.parts:
                 stage(path)
-    staged = [stage(p) for p in dict.fromkeys(paths)]
+    staged = [stage(p) for p in dict.fromkeys(paths) if p.name != "BookFontSystem.cpp"]
     staged += sorted(HERE.glob("*.cpp"))
     staged.append(decoder())
     flags = [f"-I{HERE}/include", f"-I{JPEG}/src", "-DNO_SIMD", "-DCRUST_DEVICE", "-D__MCUXPRESSO",
              "-DFLASH_BLOB_CACHE_EXTERNAL_BACKEND", "-include", "Guest.h"]
+    if profile in BOARDS:
+        flags.extend(BOARDS[profile].guest_flags())
+        # Keep the same rasterizer as the product for the glyph cache and
+        # 2-bit coverage. The source and allocation callbacks belong to Rust.
+        font = ROOT / "freeink-sdk/libs/font/FreeInkFont"
+        flags += [f"-I{font}/third_party/freetype/include",
+                  "-DFREEINK_FONT_ENABLE_AUTOHINT=1", "-DFREEINK_FONT_ENABLE_CFF=1"]
+        staged.append(stage(ROOT / "lib/hal/VectorFontPhysical.cpp"))
+        staged.extend(font / "src" / name for name in ("FtFont.cpp", "Gpos.cpp", "Gsub.cpp"))
+        staged.extend(sorted((font / "src/freetype").glob("*.c")))
     for flag in kit.board_flags(fonts, keys):
+        if profile in BOARDS and flag.startswith(("-DFREEINK_", "-DCONFIG_IDF_TARGET_")):
+            continue
         if flag.startswith("-D") and "=kit_" not in flag and flag != "-DARDUINO":
             if flag.startswith("-DCROSSPOINT_VERSION") and profile != "ui_oracle":
                 flag = '-DCROSSPOINT_VERSION="2.1.0-crust.11"'
@@ -244,6 +261,10 @@ def compile_guest(keys, profile, prefix, arch):
         directory = OUT / "obj" / source.parent.relative_to(ROOT)
         directory.mkdir(parents=True, exist_ok=True)
         compiler = cxx + (["-g"] if source.name in ("UITheme.cpp", "CrossPointSettings.cpp") else [])
+        if source.suffix == ".c":
+            compiler = [prefix + "gcc", *arch, "-Os", "-ffunction-sections", "-fdata-sections",
+                        "-DFREEINK_FONT_ENABLE_AUTOHINT=1", "-DFREEINK_FONT_ENABLE_CFF=1",
+                        f"-I{font}/third_party/freetype/include"]
         try:
             return kit.compile_object(compiler, source, directory)
         except subprocess.CalledProcessError:

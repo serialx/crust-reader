@@ -15,5 +15,5 @@ SECTIONS {
     __init_array_end = .;
   } > RODATA
 } INSERT AFTER .rodata;
-ASSERT(__init_array_end <= 0x3c000000 + (_rotext_reserved_start - 0x42000000) - 0x20,
+ASSERT(__init_array_end <= ORIGIN(RODATA) + (_rotext_reserved_start - ORIGIN(ROTEXT)) - 0x20,
        "constructor table crossed the next flash page")

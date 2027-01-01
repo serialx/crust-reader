@@ -4,7 +4,10 @@ fn main() {
     if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("none") {
         return;
     }
-    let recipe = "../target/native/link.txt";
+    println!("cargo:rerun-if-env-changed=CRUST_NATIVE");
+    let native = env::var("CRUST_NATIVE").unwrap_or_else(|_| "../target/native".into());
+    let recipe = format!("{native}/link.txt");
+    let recipe = recipe.as_str();
     for input in [
         recipe,
         "runtime.x",

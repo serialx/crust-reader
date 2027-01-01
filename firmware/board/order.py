@@ -30,7 +30,7 @@ def main():
         fields = line.split()
         if len(fields) >= 6 and fields[2] == "F":
             symbols.setdefault(fields[3], fields[-1])
-    order = HERE.parent / "target/native/rust-order.txt"
+    order = Path(os.getenv("CRUST_NATIVE", HERE.parent / "target/native")) / "rust-order.txt"
     names = [symbols.get(s, s.removeprefix(".text.").removeprefix("unlikely."))
              for s in placement(objdump, member)]
     order.write_text("".join(name + "\n" for name in names))

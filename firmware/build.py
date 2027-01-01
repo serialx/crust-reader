@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline C3 application build. Never writes a board or a product build tree."""
+"""Offline reader application build. Never writes a board or a product build tree."""
 import argparse
 import hashlib
 import json
@@ -10,6 +10,8 @@ import subprocess
 import sys
 import tempfile
 
+from profiles import BOARDS
+
 WORK = Path(__file__).resolve().parent
 ROOT = WORK.parent
 HERE = WORK / "board"
@@ -19,6 +21,7 @@ PREFIX = str(TOOLS / "packages/toolchain-riscv32-esp/bin/riscv32-esp-elf-")
 OUT = WORK / "target/native"
 ARCH = ["-march=rv32imc_zicsr_zifencei", "-mabi=ilp32"]
 TARGET = "riscv32imc-unknown-none-elf"
+CHIP = "esp32c3"
 CARGO = ["rustup", "run", "1.101.0", "cargo"]
 sys.path[:0] = [str(ROOT / "rust/crates/crust-sim"), str(ROOT / "scripts")]
 
@@ -26,7 +29,7 @@ sys.path[:0] = [str(ROOT / "rust/crates/crust-sim"), str(ROOT / "scripts")]
 def offline_sources():
     # Cargo replaces the registry as a whole. Combine the cached
     # dependencies with rust-src's own vendored sysroot dependencies.
-    sysroot = subprocess.check_output(["rustup", "run", "1.101.0", "rustc", "--print", "sysroot"], text=True).strip()
+    sysroot = subprocess.check_output([*CARGO[:3], "rustc", "--print", "sysroot"], text=True).strip()
     library = Path(sysroot) / "lib/rustlib/src/rust/library"
     locks = (WORK / "Cargo.lock").read_bytes() + (library / "Cargo.lock").read_bytes()
     dest = WORK / "target" / ("vendor-" + hashlib.sha256(locks).hexdigest()[:16])
@@ -47,6 +50,8 @@ def link(objects, image, flags):
     image.mkdir(parents=True, exist_ok=True)
     args = [*objects, "--wrap=__atomic_compare_exchange_1", "-Tlinkall.x", "-T" + str(HERE / "runtime.x"),
             "-Map=" + str(image / "firmware.map"), "--error-limit=0", "--no-demangle"]
+    if CHIP == "esp32s3":
+        args = [a for a in args if a not in ("--error-limit=0", "--no-demangle")]
     for name in ["stdc++", "supc++", "c", "m", "gcc", "nosys"]:
         archive = subprocess.check_output([PREFIX + "g++", *ARCH, f"-print-file-name=lib{name}.a"],
                                           text=True).strip()
@@ -63,30 +68,61 @@ def link(objects, image, flags):
     content = "".join(f"{arg}\n" for arg in args)
     if not recipe.exists() or recipe.read_text() != content:
         recipe.write_text(content)
+    linker = []
+    if CHIP != "esp32s3":
+        linker = ["-C", f"linker={HERE / 'order.py'}", "-C", "linker-flavor=ld.lld"]
     subprocess.run([*CARGO, "rustc", *flags, "-p", "crust-board", "--bin", "crust-board", "--",
-                    "-C", f"linker={HERE / 'order.py'}", "-C", "linker-flavor=ld.lld"], check=True)
+                    *linker], check=True)
     elf = image / "firmware.elf"
     shutil.copyfile(WORK / "target" / TARGET / "release/crust-board", elf)
     subprocess.run([TOOLS / "penv/bin/python3", TOOLS / "packages/tool-esptoolpy/esptool.py",
-                    "--chip", "esp32c3", "elf2image", "--use-segments", "--elf-sha256-offset", "0xb0",
+                    "--chip", CHIP, "elf2image", "--use-segments", "--elf-sha256-offset", "0xb0",
                     "--flash-mode", "dio", "--flash-size", "16MB",
                     "--flash-freq", "80m", "-o", image / "firmware.bin", elf], check=True)
+    if image.name in BOARDS:
+        if (image / "firmware.bin").stat().st_size > BOARDS[image.name].ceiling:
+            raise SystemExit("image exceeds the board release ceiling")
+        return
     for name in ["bootloader.bin", "partitions.bin"]:
         shutil.copyfile(Path("/tmp/crust/keep/base-join81/default") / name, image / name)
     if (image / "firmware.bin").stat().st_size > 6553600:
         raise SystemExit("image exceeds application slot")
 
 
+def select(profile):
+    global TARGET, PREFIX, ARCH, OUT, CHIP
+    if profile not in BOARDS:
+        return
+    CHIP = BOARDS[profile].chip
+    OUT = OUT / profile
+    os.environ["CRUST_NATIVE"] = str(OUT)
+    os.environ["XP_I18N_EEGO_A4"] = str(int(profile == "eego_a4"))
+    if CHIP == "esp32c61":
+        TARGET = "riscv32imac-unknown-none-elf"
+        ARCH = ["-march=rv32imac_zicsr_zifencei", "-mabi=ilp32"]
+    else:
+        TARGET = "xtensa-esp32s3-none-elf"
+        PREFIX = str(TOOLS / "packages/toolchain-xtensa-esp-elf/bin/xtensa-esp32s3-elf-")
+        ARCH = ["-mlongcalls", "-mtext-section-literals"]
+        CARGO[2] = "esp-1.100"
+        root = Path.home() / ".rustup/toolchains/esp-1.100"
+        os.environ["PATH"] = str(next(root.glob("xtensa-esp-elf/*/xtensa-esp-elf/bin"))) + os.pathsep + os.environ["PATH"]
+        os.environ["LIBCLANG_PATH"] = str(next(root.glob("xtensa-esp32-elf-clang/*/esp-clang/lib")))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("profile", choices=["default", "device_control", "ui_oracle"], nargs="?", default="default")
+    parser.add_argument("profile", choices=["default", "device_control", "ui_oracle", *BOARDS], nargs="?", default="default")
     args = parser.parse_args()
     os.chdir(WORK)
+    select(args.profile)
     os.environ.update(CARGO_HOME=str(SLOTS / "slot-embassy/cargo"), PYTHON=sys.executable,
                       CARGO_BUILD_JOBS="3", RUSTC_BOOTSTRAP="1", PYTHONDONTWRITEBYTECODE="1")
     OUT.mkdir(parents=True, exist_ok=True)
     flags = ["--offline", "--locked", "--target", TARGET, "--release", "-Zbuild-std=core,alloc",
              *offline_sources()]
+    if args.profile in BOARDS:
+        flags.append("--no-default-features")
     if args.profile != "default":
         flags += ["--features", args.profile]
     messages = subprocess.check_output([*CARGO, "build", *flags, "-p", "crust-board", "--lib",

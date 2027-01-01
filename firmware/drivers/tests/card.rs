@@ -266,32 +266,37 @@ async fn ambiguous(parent: &str, extra_fragment: bool) -> RamCard {
 }
 
 #[test]
-fn ambiguous_boot_state_stops_the_mount_without_writing() {
+fn duplicate_names_update_only_the_first_in_every_directory() {
     block_on(async {
-        let mut disk = ambiguous("/.crosspoint", false).await;
-        let before = disk.image().to_vec();
-        assert!(matches!(
-            crust_drivers::card::mount(&mut disk).await,
-            Err(Error::AlreadyExists)
-        ));
-        assert_eq!(disk.image(), before);
-    });
-}
-
-#[test]
-fn a_collision_outside_the_boot_directory_keeps_both_files() {
-    block_on(async {
-        let mut disk = ambiguous("/library", true).await;
-        let before = disk.image().to_vec();
-        let mut card = Card::mount(&mut disk).await.unwrap();
-        let path = "/library/STATE.JSON";
-        assert_eq!(card.atomic(path, b"new").await, Err(Error::AlreadyExists));
-        assert_eq!(
-            card.replace("/library/temporary", path).await,
-            Err(Error::AlreadyExists)
-        );
-        drop(card);
-        assert_eq!(disk.image(), before);
+        for folder in ["/.crosspoint", "/library"] {
+            let mut disk = ambiguous(folder, false).await;
+            let name = format!("{folder}/STATE.JSON");
+            let mut before = [0; 512];
+            disk.read_block(49, &mut before).await.unwrap();
+            for bytes in [b"first".as_slice(), &[42u8; 1291], b"last"] {
+                let mut card = crust_drivers::card::mount(&mut disk).await.unwrap();
+                card.atomic(&name, bytes).await.unwrap();
+                assert_eq!(card.replace("/missing", &name).await, Err(Error::NotFound));
+                for (path, expected) in [
+                    (&name, bytes),
+                    (&format!("{folder}/STATE~2.JSO"), b"other.json".as_slice()),
+                ] {
+                    let id = card.open(path, 0).await.unwrap();
+                    let mut data = vec![0; expected.len()];
+                    assert_eq!(card.size(id), expected.len() as u64);
+                    assert_eq!(card.read(id, &mut data).await.unwrap(), expected.len());
+                    assert_eq!(data, expected);
+                    card.close(id).await.unwrap();
+                }
+                for suffix in [".tmp", ".bak", ".bak.tmp"] {
+                    assert!(!card.exists(&format!("{name}{suffix}")).await);
+                }
+                drop(card);
+                let mut after = [0; 512];
+                disk.read_block(49, &mut after).await.unwrap();
+                assert_eq!(before[128..192], after[128..192]);
+            }
+        }
     });
 }
 

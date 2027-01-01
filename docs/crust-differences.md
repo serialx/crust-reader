@@ -1337,6 +1337,12 @@ bootloader returns to the previous working image. After confirmation you
 can still install the earlier release from the SD card. Both directions
 keep saved settings. See [updates and return](flash-updates.md).
 
+A damaged FAT card can have two files with the same long name in one
+folder. Both firmwares open the first matching file. In our test with
+two valid entries for `state.json`, the Arduino firmware failed to save
+once and deleted the second file while undoing that save. The esp-hal
+firmware saved the first file and kept the second one unchanged.
+
 ## Known gaps
 
 - On the JPEG page we tested, Crust showed the page 911 ms earlier than

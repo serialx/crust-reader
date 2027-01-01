@@ -4,6 +4,7 @@
 pub mod check;
 mod fat16;
 mod metadata;
+mod ordered;
 use crate::sd::{BlockWrite, Directory, Error, File, Volume};
 use alloc::{string::String, vec::Vec};
 pub use fat16::{Disk, Fault, mount};
@@ -375,46 +376,46 @@ impl<D: BlockWrite> Card<D> {
         self.slots[id - 1] = None;
         Ok(())
     }
-    // A damaged FAT directory may enumerate two entries with the same
-    // long name. Lookup returns only the first. Renaming it would expose a
-    // different file at the old path and make rollback unsafe.
-    async fn unique<const N: usize>(
-        &mut self,
-        directory: &str,
-        names: [&str; N],
-    ) -> Result<[bool; N], D::Error> {
-        let mut dir = if directory == "/" {
+    // SdFat finds the first name in directory order. On a damaged card a
+    // rename of that entry can make another file visible at the old path.
+    async fn multiple(&mut self, path: &str) -> Result<bool, D::Error> {
+        let (parent, name) = split_path(path);
+        let mut dir = if parent == "/" {
             self.volume.open_root()
         } else {
-            self.volume.open_dir(directory).await?
+            self.volume.open_dir(parent).await?
         };
-        let mut seen = [false; N];
+        let mut first = None;
+        let mut multiple = false;
         while let Some(item) = self.volume.next_entry(&mut dir).await? {
-            for (i, name) in names.iter().enumerate() {
-                if item.name.as_str().eq_ignore_ascii_case(name)
-                    && core::mem::replace(&mut seen[i], true)
-                {
-                    return Err(Error::AlreadyExists);
+            if !item.name.as_str().eq_ignore_ascii_case(name) {
+                continue;
+            }
+            if let Some(cluster) = first {
+                if cluster >= 2 && cluster == item.first_cluster {
+                    return Err(Error::InvalidCluster);
                 }
+                multiple = true;
+            } else {
+                first = Some(item.first_cluster);
             }
         }
-        Ok(seen)
+        Ok(multiple)
     }
 
-    async fn prepare(&mut self, temp: &str, path: &str, backup: &str) -> Result<(), D::Error> {
+    async fn prepare(&mut self, temp: &str, path: &str, backup: &str) -> Result<bool, D::Error> {
         if temp.eq_ignore_ascii_case(path) || temp.eq_ignore_ascii_case(backup) {
             return Err(Error::InvalidOperation);
         }
-        let (parent, leaf) = split_path(path);
-        let (source, staged) = split_path(temp);
-        let old = split_path(backup).1;
-        if parent.eq_ignore_ascii_case(source) {
-            self.unique(parent, [leaf, staged, old]).await?;
-        } else {
-            self.unique(source, [staged]).await?;
-            self.unique(parent, [leaf, old]).await?;
+        let multiple = self.multiple(path).await?;
+        if self.exists(backup).await {
+            if multiple {
+                self.restore_first(backup, path).await?;
+            } else {
+                self.recover(path, backup).await?;
+            }
         }
-        self.recover(path, backup).await
+        Ok(multiple)
     }
 
     async fn recover(&mut self, path: &str, backup: &str) -> Result<(), D::Error> {
@@ -428,11 +429,20 @@ impl<D: BlockWrite> Card<D> {
     }
     pub async fn replace(&mut self, temp: &str, path: &str) -> Result<(), D::Error> {
         let backup = string(&[path, ".bak"])?;
-        self.prepare(temp, path, &backup).await?;
-        self.publish(temp, path, &backup).await
+        let multiple = self.prepare(temp, path, &backup).await?;
+        self.publish(temp, path, &backup, multiple).await
     }
 
-    async fn publish(&mut self, temp: &str, path: &str, backup: &str) -> Result<(), D::Error> {
+    async fn publish(
+        &mut self,
+        temp: &str,
+        path: &str,
+        backup: &str,
+        multiple: bool,
+    ) -> Result<(), D::Error> {
+        if multiple {
+            return self.replace_first(temp, path, backup).await;
+        }
         let previous = self.exists(path).await;
         if previous {
             self.rename(path, backup).await?;
@@ -455,11 +465,11 @@ impl<D: BlockWrite> Card<D> {
     pub async fn atomic(&mut self, path: &str, bytes: &[u8]) -> Result<(), D::Error> {
         let temp = string(&[path, ".tmp"])?;
         let backup = string(&[path, ".bak"])?;
-        self.prepare(&temp, path, &backup).await?;
+        let multiple = self.prepare(&temp, path, &backup).await?;
         let id = self.open(&temp, CREATE | TRUNCATE | WRITE).await?;
         let full = self.write(id, bytes).await.is_ok_and(|n| n == bytes.len());
         let closed = self.close(id).await.is_ok();
-        if full && closed && self.publish(&temp, path, &backup).await.is_ok() {
+        if full && closed && self.publish(&temp, path, &backup, multiple).await.is_ok() {
             return Ok(());
         }
         let _ = self.remove(&temp, false).await;

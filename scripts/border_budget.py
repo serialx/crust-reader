@@ -95,7 +95,9 @@ def renames(before, after):
 def inventory(files):
     counts = defaultdict(Counter)
     occurrences = Counter()
-    for path, (_, sites, crate, shipping, host_unsafe) in files.items():
+    for path, source in files.items():
+        # Count-only callers can still supply the original four fields.
+        _, sites, crate, shipping, host_unsafe = Source(*source)
         if not shipping and crate == "other":
             continue  # Independent host harnesses have their own reason gate.
         counts.setdefault(crate, Counter())  # Show safe crates too.

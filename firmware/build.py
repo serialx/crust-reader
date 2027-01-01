@@ -51,7 +51,10 @@ def link(objects, image, flags):
     args = [*objects, "--wrap=__atomic_compare_exchange_1", "-Tlinkall.x", "-T" + str(HERE / "runtime.x"),
             "-Map=" + str(image / "firmware.map"), "--error-limit=0", "--no-demangle"]
     if CHIP == "esp32s3":
-        args = [a for a in args if a not in ("--error-limit=0", "--no-demangle")]
+        # rustc drives the Xtensa linker through GCC. Pass ld options
+        # explicitly and use the ESP entry point instead of the C runtime.
+        args = ["-nostartfiles", *["-Wl," + a if str(a).startswith(("--wrap=", "-Map=")) else a
+                                  for a in args if a not in ("--error-limit=0", "--no-demangle")]]
     for name in ["stdc++", "supc++", "c", "m", "gcc", "nosys"]:
         archive = subprocess.check_output([PREFIX + "g++", *ARCH, f"-print-file-name=lib{name}.a"],
                                           text=True).strip()

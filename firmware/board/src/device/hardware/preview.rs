@@ -28,6 +28,11 @@ use s3::{Devices, connect};
 #[cfg(feature = "sdmmc")]
 mod native;
 
+#[cfg(feature = "drive")]
+mod usb;
+#[cfg(feature = "drive")]
+pub use usb::active as drive_active;
+
 pub const PANEL_HZ: u32 = match fact!("displaySpiHz") {
     0 => 20_000_000,
     hz => hz,
@@ -41,7 +46,10 @@ pub struct Board {
     devices: Devices,
     panel: Panel,
     spi: Spi<'static, Async>,
+    #[cfg(not(feature = "drive"))]
     usb: UsbSerialJtag<'static, Async>,
+    #[cfg(feature = "drive")]
+    usb: usb::Ports,
     #[cfg(not(feature = "sdmmc"))]
     sd_cs: Output<'static>,
     #[cfg(feature = "eego_a4")]
@@ -162,6 +170,9 @@ pub async fn serve(mut b: Board, spawner: embassy_executor::Spawner) {
         ready: sync::binary(),
         result: Critical::new(Cell::new(0)),
     });
+    #[cfg(feature = "drive")]
+    spawner.spawn(usb::serial(b.usb).unwrap());
+    #[cfg(not(feature = "drive"))]
     spawner.spawn(console::receive(b.usb).unwrap());
     b.devices.begin().await;
     let boot = boot(&mut b.devices).await;
@@ -213,6 +224,15 @@ pub async fn serve(mut b: Board, spawner: embassy_executor::Spawner) {
             Timer::after_millis(80).await;
         }
     };
+    if let Some(report) = super::super::protection::previous() {
+        let mut data = [0; 128];
+        if let Some(card) = storage.as_mut()
+            && let Some(n) = report.report(&mut data)
+            && card.atomic("/crash_report.txt", &data[..n]).await.is_ok()
+        {
+            super::super::protection::stored();
+        }
+    }
     super::super::protection::arm(b.watchdog);
     super::super::start_guest(storage.is_some());
     loop {
@@ -232,6 +252,11 @@ pub async fn serve(mut b: Board, spawner: embassy_executor::Spawner) {
             62 if boot.start(r.slot != 0, r.arg != 0) != Start::Park => {
                 (boot.start(r.slot != 0, r.arg != 0) == Start::Retain) as u64
             }
+            #[cfg(feature = "drive")]
+            70 => match storage.take() {
+                Some(card) => usb::begin(card, pad, &mut b.panel, &bus).await,
+                None => 0,
+            },
             62 | 64 => {
                 if let Some(card) = storage.take()
                     && card.shutdown().await.is_err()
@@ -249,8 +274,11 @@ pub async fn serve(mut b: Board, spawner: embassy_executor::Spawner) {
             }
             _ => 0,
         };
-        let gate = GATE.try_get().unwrap();
-        critical_section::with(|cs| gate.result.borrow(cs).set(value));
-        gate.ready.give();
+        reply(value);
     }
+}
+fn reply(value: u64) {
+    let gate = GATE.try_get().unwrap();
+    critical_section::with(|cs| gate.result.borrow(cs).set(value));
+    gate.ready.give();
 }

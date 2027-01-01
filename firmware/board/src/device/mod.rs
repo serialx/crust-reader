@@ -7,10 +7,10 @@ mod hardware;
 mod heap;
 #[cfg(feature = "esp32c3")]
 mod power;
-mod radio;
 #[cfg(feature = "power-trace")]
 mod power_trace;
 mod protection;
+mod radio;
 mod services;
 mod sync;
 mod wall;
@@ -47,9 +47,19 @@ fn main() -> ! {
     let peripherals = esp_hal::init(esp_hal::Config::default().with_cpu_clock(CpuClock::max()));
     heap::init();
     #[cfg(feature = "esp32c3")]
-    esp_println::println!("Crust C3 ABI {} CROSSPOINT-BOARD-V1:x4;", crust_board::xp_abi_version());
+    esp_println::println!(
+        "Crust C3 ABI {} CROSSPOINT-BOARD-V1:x4;",
+        crust_board::xp_abi_version()
+    );
     #[cfg(feature = "buffered")]
-    esp_println::println!(concat!("Crust ABI {} CROSSPOINT-BOARD-V1:",env!("CRUST_PROFILE"),";"), crust_board::xp_abi_version());
+    esp_println::println!(
+        concat!(
+            "Crust ABI {} CROSSPOINT-BOARD-V1:",
+            env!("CRUST_PROFILE"),
+            ";"
+        ),
+        crust_board::xp_abi_version()
+    );
     let (io, timer) = hardware::prepare(peripherals);
     #[cfg(not(feature = "power-trace"))]
     esp_rtos::start(TimerGroup::new(timer).timer0);
@@ -201,6 +211,10 @@ unsafe extern "C" fn board_write(p: *const u8, len: usize) {
     }
     // SAFETY: the guest retains this readable span for the synchronous write.
     let bytes = unsafe { core::slice::from_raw_parts(p, len) };
+    #[cfg(feature = "drive")]
+    if hardware::drive_active() {
+        return;
+    }
     esp_println::Printer::write_bytes(bytes);
 }
 #[unsafe(no_mangle)]

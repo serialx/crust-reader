@@ -15,15 +15,19 @@ pub async fn shutdown() {
     STOPPED.wait().await;
 }
 
+#[cfg(not(feature = "drive"))]
 #[embassy_executor::task]
 pub async fn receive(port: UsbSerialJtag<'static, Async>) {
+    until_stopped(port).await;
+}
+pub async fn until_stopped(port: UsbSerialJtag<'_, Async>) {
     // Cancelling either pending read or queue backpressure releases both
     // halves and their wake locks before the hardware task isolates pads.
     embassy_futures::select::select(STOP.wait(), packets(port)).await;
     STOPPED.signal(());
 }
 
-async fn packets(mut port: UsbSerialJtag<'static, Async>) {
+async fn packets(mut port: UsbSerialJtag<'_, Async>) {
     let mut bytes = [0u8; 64];
     loop {
         match port.read_async(&mut bytes).await {

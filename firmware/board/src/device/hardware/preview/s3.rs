@@ -171,6 +171,14 @@ pub(super) fn connect(p: Peripherals) -> (Board, TIMG0<'static>) {
             sd_cs: drive(pin!(p, "sd.cs"), true),
             #[cfg(feature = "eego_a4")]
             card_spi,
+            #[cfg(feature = "drive")]
+            usb: usb::Ports {
+                serial: p.USB_DEVICE,
+                otg: p.USB_FS,
+                dp: p.GPIO20,
+                dm: p.GPIO19,
+            },
+            #[cfg(not(feature = "drive"))]
             usb: UsbSerialJtag::new(p.USB_DEVICE, p.GPIO20, p.GPIO19, Default::default())
                 .unwrap()
                 .into_async(),

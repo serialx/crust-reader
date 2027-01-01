@@ -1,10 +1,10 @@
 //! The C3's two clients share SPI2. A single Embassy task owns the bus,
 //! pins and open files. Reply before the calling thread releases its borrow.
 #[cfg(feature = "esp32c3")]
-use crate::device::power::{Battery, Contacts};
-use crate::device::{sync,services::updates};
-#[cfg(feature = "esp32c3")]
 use crate::device::font;
+#[cfg(feature = "esp32c3")]
+use crate::device::power::{Battery, Contacts};
+use crate::device::{services::updates, sync};
 #[cfg(feature = "buffered")]
 mod preview;
 use core::{cell::Cell, ffi::CStr};
@@ -35,14 +35,25 @@ use esp_hal::{
     time::Rate,
     usb::usb_serial_jtag::UsbSerialJtag,
 };
+#[cfg(any(
+    feature = "esp32c3",
+    feature = "onepage",
+    feature = "picco",
+    feature = "eego_a4"
+))]
+use esp_hal::{
+    analog::adc::{Adc, AdcConfig, Attenuation},
+    peripherals::ADC1,
+};
 #[cfg(feature = "esp32c3")]
 use esp_hal::{
+    gpio::Flex,
     i2c::master::{Config as I2cConfig, I2c},
-    gpio::Flex, peripherals::{GPIO0, GPIO1, GPIO2, GPIO7, GPIO8, GPIO10, GPIO20, I2C0, SPI2},
+    peripherals::{GPIO0, GPIO1, GPIO2, GPIO7, GPIO8, GPIO10, GPIO20, I2C0, SPI2},
 };
-#[cfg(any(feature = "esp32c3", feature = "onepage", feature = "picco", feature = "eego_a4"))]
-use esp_hal::{analog::adc::{Adc, AdcConfig, Attenuation}, peripherals::ADC1};
 use esp_radio_rtos_driver::semaphore::{SemaphoreHandle as Sem, SemaphoreKind};
+#[cfg(feature = "drive")]
+pub use preview::drive_active;
 #[cfg(feature = "buffered")]
 pub use preview::{prepare, serve};
 
@@ -369,7 +380,7 @@ fn sd_config() -> Config {
 }
 
 impl Panel {
-#[cfg(feature = "esp32c3")]
+    #[cfg(feature = "esp32c3")]
     async fn probe(&mut self, pins: &mut Socket) -> bool {
         let mut probe = Probe {
             dc: &mut self.dc,
@@ -777,27 +788,27 @@ unsafe extern "C" fn board_font(op: u32, offset: u32, address: usize, length: u3
 
 fn settings_request(r: &mut Request, floor: &mut crust_board::clock_floor::ClockFloor) -> u64 {
     match r.op {
-            35 => updates::settings(|_| ()).is_some() as u64,
-            36 => match updates::settings(|s| s.device_secret()).and_then(Result::ok) {
-                Some(Some(bytes)) => {
-                    r.output().copy_from_slice(&bytes);
-                    0
-                }
-                Some(None) => 1,
-                None => 2,
-            },
-            37 => updates::settings(|s| s.provision(r.input().try_into().unwrap()))
-                .is_some_and(|r| r.is_ok()) as u64,
-            38 if r.slot == 1 => floor.observe(r.arg as i64) as u64,
-            38 => {
-                if !floor.save(r.arg as i64, |seconds| {
-                    updates::settings(|nvs| nvs.raise_clock_floor(seconds))
-                        .is_some_and(|result| result.is_ok())
-                }) {
-                    esp_println::println!("Clock floor write failed");
-                }
-                floor.saved() as u64
+        35 => updates::settings(|_| ()).is_some() as u64,
+        36 => match updates::settings(|s| s.device_secret()).and_then(Result::ok) {
+            Some(Some(bytes)) => {
+                r.output().copy_from_slice(&bytes);
+                0
             }
+            Some(None) => 1,
+            None => 2,
+        },
+        37 => updates::settings(|s| s.provision(r.input().try_into().unwrap()))
+            .is_some_and(|r| r.is_ok()) as u64,
+        38 if r.slot == 1 => floor.observe(r.arg as i64) as u64,
+        38 => {
+            if !floor.save(r.arg as i64, |seconds| {
+                updates::settings(|nvs| nvs.raise_clock_floor(seconds))
+                    .is_some_and(|result| result.is_ok())
+            }) {
+                esp_println::println!("Clock floor write failed");
+            }
+            floor.saved() as u64
+        }
         _ => unreachable!(),
     }
 }

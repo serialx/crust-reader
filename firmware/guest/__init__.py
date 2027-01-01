@@ -78,9 +78,18 @@ def section(source, start, end):
 
 
 def translate(path, source):
+    if path.name == "UsbPhysical.cpp":
+        # Reuse the guest layout and paint callbacks. The Rust disk owner
+        # exports the five mode calls directly and hands off before reset.
+        source = source.replace(section(source, "bool xp_usb_begin()", "bool xp_usb_prepare_restart()"), "")
+        source = source.replace("return prepareStorageHandoffRestart();", "return true;")
+        source = source.replace("finishStorageHandoffRestart();", "board_delay(50); board_restart();")
     if path.name == "Txt.cpp":
         source = source.replace("getFileNameWithoutExtension(filepath)", "getFileNameWithoutExtension(std::string_view(filepath))")
+    if path.name == "MappedInputManager.h":
+        source = '#include <BoardConfig.h>\n' + source
     if path.name == "BoardConfig.h":
+        source = source.replace('#include "MetalioEInk4Board.h"', '')
         source = source.replace(section(source, "#if FREEINK_DEVICE_STICKY\ninline HardwareSerial", "// Physical device family"), "")
         # Board facts, not the SDK's GPIO functions.
         source = source.replace(section(source, "inline void holdPowerRails();", "inline bool usesSsd1677BandPath"), "")
@@ -228,6 +237,8 @@ def compile_guest(keys, profile, prefix, arch):
     for pattern in GUEST:
         paths.extend(sorted(ROOT.glob(pattern)))
 
+    if profile in BOARDS and BOARDS[profile].device not in {"STICKY", "ONEPAGE"}:
+        paths.append(ROOT / "src/activities/network/UsbPhysical.cpp")
     if profile == "ui_oracle":
         paths.append(ROOT / "test/ui_screens/firmware/UiOracleEntry.cpp")
         paths.append(ROOT / "test/ui_updates/UiUpdateOracle.cpp")
@@ -238,7 +249,7 @@ def compile_guest(keys, profile, prefix, arch):
         for path in ROOT.glob(pattern):
             if "builtinFonts" not in path.parts and "vendor" not in path.parts:
                 stage(path)
-    staged = [stage(p) for p in dict.fromkeys(paths) if p.name != "BookFontSystem.cpp"]
+    staged = [stage(p) for p in dict.fromkeys(paths) if p.name != "BookFontSystem.cpp" and not p.match("**/Epub/converters/PortraitImage*.cpp")]
     staged += sorted(HERE.glob("*.cpp"))
     staged.append(decoder())
     flags = [f"-I{VIEW}/lib/BlePageTurner/src", f"-I{HERE}/include", f"-I{JPEG}/src", "-DNO_SIMD", "-DCRUST_DEVICE", "-D__MCUXPRESSO",

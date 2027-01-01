@@ -1,7 +1,6 @@
 // The update canvas owns the two strings across check and install. The
 // shared application parses the response, validates the header and invokes
 // progress. The board owns the complete flash transaction.
-#include <Logging.h>
 #include <Memory.h>
 #include "activities/settings/UpdateCanvas.h"
 

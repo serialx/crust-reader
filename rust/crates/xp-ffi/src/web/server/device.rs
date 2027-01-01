@@ -158,70 +158,84 @@ fn fonts() -> fonts::Fonts {
         diagnostic: xp_web_font_log,
     }
 }
-unsafe extern "C" fn find(p: *mut c_void, name: *const c_char) -> Span {
-    let c = context(p);
-    if !xp_web_plugins_enabled() {
-        return EMPTY;
+impl Context<'_> {
+    fn find_plugin(&mut self, name: &[u8]) -> Option<&[u8]> {
+        if !xp_web_plugins_enabled() {
+            return None;
+        }
+        let path = &mut self.scratch;
+        for root in xp_plugin_roots.0 {
+            // SAFETY: xp_plugin_roots contains immutable terminated firmware strings.
+            let dir = unsafe { CStr::from_ptr(root) }.to_bytes();
+            path.clear();
+            if path.try_reserve_exact(dir.len() + name.len() + 16).is_err() {
+                self.app.http_oom = true;
+                return None;
+            }
+            path.extend_from_slice(dir);
+            path.push(b'/');
+            path.extend_from_slice(name);
+            path.push(0);
+            if !CStr::from_bytes_until_nul(path).is_ok_and(crate::hal::sd::exists) {
+                continue;
+            }
+            path.pop();
+            let end = path.len();
+            path.extend_from_slice(b"/.installing\0");
+            if CStr::from_bytes_until_nul(path).is_ok_and(crate::hal::sd::exists) {
+                return None;
+            }
+            path.truncate(end);
+            path.push(0);
+            return Some(&path[..end]);
+        }
+        None
     }
-    let name = CStr::from_ptr(name).to_bytes();
-    let path = &mut c.scratch;
-    for root in xp_plugin_roots.0 {
-        let dir = CStr::from_ptr(root).to_bytes();
-        path.clear();
-        if path.try_reserve_exact(dir.len() + name.len() + 16).is_err() {
-            c.app.http_oom = true;
-            return EMPTY;
+    fn plugin_tag(&mut self, tag: &mut [u8; 35]) -> i32 {
+        // SAFETY: the open slot is live and the digest writes 32 hex digits and a NUL.
+        if !unsafe { xp_web_file_digest(self.app.files.at(0), tag[1..].as_mut_ptr().cast()) } {
+            return -1;
         }
-        path.extend_from_slice(dir);
-        path.push(b'/');
-        path.extend_from_slice(name);
-        path.push(0);
-        if !storage::xp_web_sd_exists(path.as_ptr().cast()) {
-            continue;
-        }
-        path.pop();
-        let end = path.len();
-        path.extend_from_slice(b"/.installing\0");
-        if storage::xp_web_sd_exists(path.as_ptr().cast()) {
-            return EMPTY;
-        }
-        path.truncate(end);
-        path.push(0);
-        return Span::new(&path[..end]);
+        tag[0] = b'"';
+        tag[33..].copy_from_slice(b"\"\0");
+        i32::from(self.cache_tag() == Some(&tag[..34]))
     }
-    EMPTY
 }
+#[cfg(crust_shipping)]
+impl Request<'_, '_> {
+    pub(in crate::web) fn plugin_directory(&self, name: &[u8]) -> Result<Option<Text>> {
+        self.visit(|c| c.find_plugin(name).map(Text::new).transpose())
+    }
+    pub(in crate::web) fn plugin_tag(&self, out: &mut [u8; 35]) -> i32 {
+        self.visit(|c| c.plugin_tag(out))
+    }
+}
+#[cfg(not(crust_shipping))]
+unsafe extern "C" fn find(p: *mut c_void, name: *const c_char) -> Span {
+    context(p)
+        .find_plugin(CStr::from_ptr(name).to_bytes())
+        .map_or(EMPTY, Span::new)
+}
+#[cfg(not(crust_shipping))]
 unsafe extern "C" fn store(path: *const c_char, key: *const u8, len: usize, expires: i64) -> bool {
     let path = crate::app::abi::Text::from_bytes(CStr::from_ptr(path).to_bytes());
     crate::app::web_key::write(path, core::slice::from_raw_parts(key, len), expires) == 0
 }
+#[cfg(not(crust_shipping))]
 unsafe extern "C" fn file_tag(p: *mut c_void, etag: *mut c_char) -> i32 {
-    let c = context(p);
-    // SAFETY: plugins::file provides 35 bytes. The SDK writes 32 hex digits
-    // and a terminator, which becomes the closing quote on success.
-    let tag = core::slice::from_raw_parts_mut(etag.cast::<u8>(), 35);
-    if !xp_web_file_digest(c.app.files.at(0), tag[1..].as_mut_ptr().cast()) {
-        return -1;
-    }
-    tag[0] = b'"';
-    tag[33..].copy_from_slice(b"\"\0");
-    i32::from(c.cache_tag() == Some(&tag[..34]))
+    context(p).plugin_tag(&mut *etag.cast::<[u8; 35]>())
 }
+#[cfg(not(crust_shipping))]
 fn plugins() -> plugins::Plugins {
     plugins::Plugins {
-        #[cfg(not(crust_shipping))]
         transfers: &transfers::TRANSFERS,
-        #[cfg(not(crust_shipping))]
         scan: oracle::scan,
-        #[cfg(not(crust_shipping))]
         entry: oracle::entry,
         find,
-        #[cfg(not(crust_shipping))]
         read: oracle::manifest,
         decode: rpc::xp_web_decode,
         store,
         page: asset(Page::Runner),
-        #[cfg(not(crust_shipping))]
         diagnostic: xp_web_plugin_log,
         file_tag,
     }
@@ -253,14 +267,14 @@ impl Context<'_> {
     }
     #[cfg(crust_shipping)]
     pub(super) fn plugins(&mut self, route: u32) {
-        // SAFETY: the loop task lends its context and routes until return.
-        unsafe { plugins::xp_web_plugins(self.entry(), &plugins(), route) };
+        plugins::route(self.route_request(), &asset(Page::Runner), route);
     }
     pub(super) fn plugin_upload(&mut self, event: u32, bytes: &[u8]) {
         let mut state = mem::take(&mut self.app.plugin);
         unsafe {
             plugins::xp_web_plugin_upload(
                 self.entry(),
+                #[cfg(not(crust_shipping))]
                 &plugins(),
                 &mut state,
                 event,

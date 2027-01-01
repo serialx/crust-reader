@@ -280,15 +280,29 @@ impl<F: MultiwriteNorFlash> Store<F> {
         }
         let dest = self.activate()?;
         let mut next = 0;
+        let mut end = 0;
+        let mut data_tail = false;
         for i in 0..old.end {
             if old.status(i) == WRITTEN {
                 let row = read(&mut self.flash, old.address(i))?;
+                if i >= end {
+                    let item = Item(row);
+                    end = i + item.span();
+                    data_tail = item.kind() == DATA;
+                }
                 self.write(self.pages[dest].address(next), &row)?;
                 next += 1;
             }
         }
         if next > 0 {
             self.mark(dest, 0, next, WRITTEN)?;
+            // A collection can run between appending the replacement chunk
+            // and its index. Keep its trailing erased row (see append_rows)
+            // before destroying the source, even if all other gaps closed.
+            if data_tail && end < old.end && old.status(end) == ERASED {
+                self.mark(dest, next, next + 1, ERASED)?;
+                self.fill_erased(dest, next)?;
+            }
         }
         self.flash
             .erase(old.base, old.base + SECTOR)
@@ -322,22 +336,58 @@ impl<F: MultiwriteNorFlash> Store<F> {
             return Err(Error::Full);
         }
         self.move_page(p)?;
-        Ok(self.count - 1)
+        let dest = self.count - 1;
+        if self.pages[dest].end + slots > SLOTS {
+            return Err(Error::Full);
+        }
+        Ok(dest)
     }
 
     fn append(&mut self, item: Item, payload: &[u8]) -> Result<()> {
-        let p = self.room(item.span())?;
+        self.append_rows(item, payload, false)
+    }
+
+    // A retired row has consumed space. Give partition tools a one-row
+    // span and no key or payload. The bitmap already says ERASED.
+    fn fill_erased(&mut self, p: usize, index: usize) -> Result<()> {
+        let mut row = [0; 32];
+        row[2] = 1;
+        self.write(self.pages[p].address(index), &row)
+    }
+
+    // IDF nvs_page.cpp:734–746 searches for a duplicate of the last item
+    // with CHUNK_ANY. If that item is a replacement DATA chunk it can remove
+    // the still-committed generation before its new index exists. End such
+    // appends with an erased row, in the same bitmap word as the last bit
+    // published. IDF skips this row and page collection reclaims it.
+    fn append_rows(&mut self, item: Item, payload: &[u8], guard: bool) -> Result<()> {
+        let p = self.room(item.span() + usize::from(guard))?;
+        let start = self.pages[p].end;
+        if guard && (start + item.span()).is_multiple_of(16) {
+            // Advance one row so both states fit one 32-bit program. The
+            // last such boundary in the 126-row page is at row 112.
+            self.mark(p, start, start + 1, ERASED)?;
+            self.fill_erased(p, start)?;
+        }
         let page = self.pages[p];
         let first = page.end;
+        let end = first + item.span();
         self.write(page.address(first), &item.0)?;
-        self.mark(p, first, first + 1, WRITTEN)?;
+        if item.span() > 1 {
+            self.mark(p, first, first + 1, WRITTEN)?;
+        }
         for (n, bytes) in payload.chunks(32).enumerate() {
             let mut row = [0xff; 32];
             row[..bytes.len()].copy_from_slice(bytes);
             self.write(page.address(first + 1 + n), &row)?;
         }
-        if item.span() > 1 {
-            self.mark(p, first + 1, first + item.span(), WRITTEN)?;
+        if guard {
+            self.pages[p].bits[end / 4] &= !(3 << (end % 4 * 2));
+            self.pages[p].end = end + 1;
+        }
+        self.mark(p, first + usize::from(item.span() > 1), end, WRITTEN)?;
+        if guard {
+            self.fill_erased(p, end)?;
         }
         Ok(())
     }
@@ -456,10 +506,12 @@ impl<F: MultiwriteNorFlash> Store<F> {
             let mut rest = bytes;
             let mut chunks = 0;
             loop {
-                let p = self.room(if rest.is_empty() { 1 } else { 2 })?;
-                let take = rest.len().min((SLOTS - self.pages[p].end - 1) * 32);
+                let guard = chunks > 0 || old.is_some_and(|item| item.kind() == INDEX);
+                let overhead = 1 + usize::from(guard);
+                let p = self.room(overhead + usize::from(!rest.is_empty()))?;
+                let take = rest.len().min((SLOTS - self.pages[p].end - overhead) * 32);
                 let (part, tail) = rest.split_at(take);
-                self.append(Item::new(ns, key, DATA, start + chunks, part)?, part)?;
+                self.append_rows(Item::new(ns, key, DATA, start + chunks, part)?, part, guard)?;
                 chunks += 1;
                 rest = tail;
                 if rest.is_empty() {

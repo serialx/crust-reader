@@ -28,6 +28,17 @@ records panel counts. A failed capture or missing reference fails the case.
 During development run a release link under the shared heavy lock and
 measure commands with [cost.py](../scripts/cost.py).
 
+For two clean builds of the same commit, use the same checkout path and
+set the time in the application descriptor from that commit. Otherwise
+`esp-bootloader-esp-idf` uses the build clock and the image hashes differ.
+
+```sh
+SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)" python3.13 firmware/build.py default
+```
+
+For an exported source tree, pass the same timestamp from the original
+checkout. The build needs no Git history in the exported tree.
+
 Hardware work needs a scheduled session under the common device lock.
 First exercise writes and check the file systems on disposable card images.
 Read the device's card type, verify reads and restore the eight test sectors

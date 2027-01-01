@@ -11,7 +11,7 @@ use trouble_host::prelude::*;
 
 type Pool = DefaultPacketPool;
 type Radio<T> = ExternalController<T, 4>;
-type Client<'a, T> = GattClient<'a, Radio<T>, Pool, 4>;
+type Client<'a, T> = GattClient<'a, Radio<T>, Pool, 16>;
 
 #[derive(Clone, Copy)]
 pub enum Command {
@@ -298,14 +298,22 @@ async fn link<T: Hci>(
 ) -> Result<(), Failure> {
     let mut listener = client.listen_all().map_err(|_| Failure::Input)?;
     let inputs = with_timeout(Duration::from_secs(30), async {
-        let services = client
-            .services_by_uuid(&Uuid::new_short(0x1812))
-            .await
-            .map_err(|_| Failure::NotHid)?;
-        let service = services.first().ok_or(Failure::NotHid)?;
+        let hid = Uuid::new_short(0x1812);
+        // As in BleKeyboardHost::hasHidService, some remotes only list
+        // HID in Read By Group Type, never in Find By Type Value.
+        let service = match client.services_by_uuid(&hid).await {
+            Ok(mut services) if !services.is_empty() => services.swap_remove(0),
+            _ => client
+                .services()
+                .await
+                .map_err(|_| Failure::NotHid)?
+                .into_iter()
+                .find(|s| s.uuid() == hid)
+                .ok_or(Failure::NotHid)?,
+        };
         let saved = port.saved(peer.addr);
         let info = secure(stack, conn, saved.clone()).await?;
-        let (inputs, layout) = subscribe(client, service).await?;
+        let (inputs, layout) = subscribe(client, &service).await?;
         if !conn.security_level().is_ok_and(|l| l.encrypted()) {
             return Err(Failure::Security);
         }

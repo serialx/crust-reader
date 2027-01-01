@@ -242,7 +242,7 @@ The unit or join that removes a test removes its map row.
 
 For the same commit, inputs, interpreter, prerequisites and test counts,
 use the full lane's results at both the join and the batch tier. This
-covers the `replay_ownership` group (currently 35), `idiom_ratchet`, `idiom_sweep`,
+covers the `replay_ownership` group (currently 34), `idiom_ratchet`, `idiom_sweep`,
 `rust_ports`, `compare_firmware`, `firmware_size`, `ci_release_image`,
 `ui_screens` and `rust_speed`. Report counts, including replay refusals.
 Run skipped or missing checks separately with the required tools.

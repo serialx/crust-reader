@@ -8,7 +8,7 @@ use std::{fs, path::PathBuf, vec, vec::Vec};
 pub struct Model {
     pub bytes: Vec<u8>,
     pub writes: usize,
-    cut: usize,
+    pub cut: usize,
 }
 
 impl Model {

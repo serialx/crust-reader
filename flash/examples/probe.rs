@@ -7,10 +7,8 @@ fn main() {}
 
 #[cfg(target_arch = "riscv32")]
 mod c3 {
-    use crust_flash::Settings;
-    use esp_bootloader_esp_idf::partitions::{
-        DataPartitionSubType, PARTITION_TABLE_MAX_LEN, PartitionType, read_partition_table,
-    };
+    use crust_flash::{c3::ReaderFlash, update::Device};
+    use esp_bootloader_esp_idf::partitions::PARTITION_TABLE_MAX_LEN;
     use esp_hal::{flash::Flash, time::Instant};
     use esp_println::println;
 
@@ -24,15 +22,9 @@ mod c3 {
         println!("FLASH started");
         let mut flash = Flash::new(p.FLASH, Default::default()).unwrap();
         let mut table_buf = [0; PARTITION_TABLE_MAX_LEN];
-        let table = read_partition_table(&mut flash, &mut table_buf).unwrap();
-        let boot = table.booted_partition().unwrap().unwrap();
-        println!("booted {:x}", boot.offset());
-        let entry = table
-            .find_partition(PartitionType::Data(DataPartitionSubType::Nvs))
-            .unwrap()
-            .unwrap();
-        assert_eq!((entry.offset(), entry.len()), (0x9000, 0x5000));
-        let mut settings = Settings(entry.as_flash_region(&mut flash).unwrap());
+        let mut device = ReaderFlash::open(&mut flash, &mut table_buf).unwrap();
+        println!("booted {:?}", device.running());
+        let mut settings = device.settings().unwrap();
         let now = Instant::now();
         assert_eq!(settings.detected_device().unwrap(), Some(2));
         println!("NVS read us {}", now.elapsed().as_micros());
@@ -44,10 +36,62 @@ mod c3 {
         crust_flash::fixture_screen_type(&mut settings.0).unwrap();
         assert_eq!(settings.screen_type().unwrap(), Some(3));
         assert_eq!(settings.clock_floor().unwrap(), Some(1_767_344_400));
+        #[cfg(feature = "round-trip")]
+        return_to_product(&mut device);
         println!("FLASH passed");
         stop()
     }
 
+    // The embedded old BIN is an emulator-only stream fixture. The real
+    // callers will supply an SD file or an HTTP response with the same API.
+    #[cfg(feature = "round-trip")]
+    fn return_to_product(device: &mut ReaderFlash<'_, '_>) {
+        use crust_flash::{
+            Error,
+            update::{self, Slot, UpdateError},
+        };
+        use embassy_futures::block_on;
+        use embedded_io_async::{ErrorType, Read};
+        const PRODUCT: &[u8] = include_bytes!(env!("FLASH_PRODUCT_BIN"));
+        struct Damaged(&'static [u8]);
+        impl ErrorType for Damaged {
+            type Error = core::convert::Infallible;
+        }
+        impl Read for Damaged {
+            async fn read(&mut self, bytes: &mut [u8]) -> Result<usize, Self::Error> {
+                let n = self.0.read(bytes).await?;
+                if n > 0 && self.0.is_empty() {
+                    bytes[n - 1] ^= 1;
+                }
+                Ok(n)
+            }
+        }
+        assert_eq!(device.running(), Slot::Second);
+        update::confirm(device).unwrap();
+        println!("FLASH confirmed");
+        let mut buf = [0; update::BLOCK];
+        let result = block_on(update::install(
+            device,
+            &mut Damaged(PRODUCT),
+            PRODUCT.len(),
+            &mut buf,
+            |_| {},
+        ));
+        assert_eq!(result, Err(UpdateError::Image(Error::Digest)));
+        println!("FLASH rejected damaged SHA");
+        let start = Instant::now();
+        let mut old = PRODUCT;
+        let slot = block_on(update::install(
+            device,
+            &mut old,
+            PRODUCT.len(),
+            &mut buf,
+            |_| {},
+        ))
+        .unwrap();
+        assert_eq!(slot, Slot::First);
+        println!("FLASH product write us {}", start.elapsed().as_micros());
+    }
     fn stop() -> ! {
         loop {
             core::hint::spin_loop()

@@ -3,9 +3,12 @@
 #![no_std]
 #![forbid(unsafe_code)]
 
+#[cfg(all(feature = "c3", target_arch = "riscv32"))]
+pub mod c3;
 mod format;
 mod nvs;
 mod settings;
+pub mod update;
 
 pub use settings::{Settings, Vcom};
 
@@ -27,6 +30,15 @@ pub enum Error {
     Length,
     Full,
     AlreadySet,
+    BootSelection,
+    Unconfirmed,
+    Magic,
+    Chip,
+    Board,
+    Segments,
+    Checksum,
+    Digest,
+    Verify,
 }
 
 type Result<T> = core::result::Result<T, Error>;

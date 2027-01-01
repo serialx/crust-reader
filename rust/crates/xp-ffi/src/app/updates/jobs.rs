@@ -159,5 +159,6 @@ impl Screen {
 
 // The bare board owns the image stream, validation and slot commit.
 // These two calls replace the IDF scratch objects only on that target.
-#[cfg(crust_board)]
-include!(concat!(env!("CARGO_MANIFEST_DIR"), "/card.rs"));
+#[cfg(all(crust_board, target_os = "none"))]
+#[path = "../../../../../../firmware/crates/application/card.rs"]
+mod card;

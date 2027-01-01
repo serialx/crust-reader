@@ -1,5 +1,6 @@
 // Compiled in xp_ffi::app::updates::jobs only for the bare board.
-#[cfg(target_os = "none")]
+use super::*;
+
 extern "C" {
     fn xp_update_from_card(
         path: *const u8,
@@ -8,9 +9,8 @@ extern "C" {
     ) -> u32;
 }
 
-#[cfg(target_os = "none")]
 impl Screen {
-    pub(super) fn validate(&self, path: &Text) -> Result<u32, u16> {
+    pub(in crate::app::updates) fn validate(&self, path: &Text) -> Result<u32, u16> {
         let path = path.wire().data;
         let mut probe = Probe(MaybeUninit::uninit());
         let mut size = 0;
@@ -37,7 +37,7 @@ impl Screen {
         }
     }
 
-    pub(super) fn write_job(&self, path: &Text) -> u32 {
+    pub(in crate::app::updates) fn write_job(&self, path: &Text) -> u32 {
         unsafe extern "C" fn progress(done: usize, total: usize, raw: Raw) {
             // SAFETY: the synchronous install below lends the screen.
             let screen = unsafe { &*raw.cast::<Screen>() };

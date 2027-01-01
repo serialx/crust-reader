@@ -1,3 +1,5 @@
+#[cfg(feature = "client_probe")]
+mod client_probe;
 mod codec;
 mod console;
 mod font;
@@ -7,6 +9,7 @@ mod power;
 #[cfg(feature = "power-trace")]
 mod power_trace;
 mod protection;
+mod radio;
 mod services;
 mod sync;
 mod wall;
@@ -55,6 +58,8 @@ fn main() -> ! {
     sync::init();
     static EXECUTOR: StaticCell<Executor> = StaticCell::new();
     EXECUTOR.init_with(Executor::new).run(|spawner| {
+        spawner.spawn(radio::serve().unwrap());
+        spawner.spawn(services::release::writer().unwrap());
         spawner.spawn(hardware::serve(io, spawner).unwrap());
     })
 }
@@ -73,6 +78,10 @@ fn start_guest(mounted: bool) {
             power_trace::start(0, &entry);
             constructors();
             esp_println::println!("Guest initialized");
+            #[cfg(feature = "client_probe")]
+            if cfg!(feature = "client_probe") {
+                client_probe::run(mounted);
+            }
             // SAFETY: C++ objects are initialized and this thread owns app startup.
             unsafe { guest_bind(mounted) };
             esp_println::println!("Application bound");

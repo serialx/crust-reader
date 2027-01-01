@@ -581,14 +581,14 @@ mod presentation {
             let result = state.compare_exchange(old, new, Ordering::AcqRel, Ordering::Acquire);
             #[cfg(not(target_has_atomic = "32"))]
             let result = {
+                // On the C3, rustc calls the five-argument libatomic ABI.
+                // esp-radio also exports a symbol under this name, but
+                // takes a sixth argument (weak). The board supplies the
+                // five-argument implementation under a separate name.
+                type P = *mut u32;
                 extern "C" {
-                    fn __atomic_compare_exchange_4(
-                        p: *mut u32,
-                        expected: *mut u32,
-                        value: u32,
-                        success: i32,
-                        failure: i32,
-                    ) -> bool;
+                    #[cfg_attr(crust_board_panic, link_name = "board_compare_exchange_4")]
+                    fn __atomic_compare_exchange_4(p: P, e: P, v: u32, s: i32, f: i32) -> bool;
                 }
                 let mut expected = old;
                 if unsafe { __atomic_compare_exchange_4(state.as_ptr(), &mut expected, new, 4, 2) }

@@ -45,7 +45,7 @@ def offline_sources():
 
 def link(objects, image, flags):
     image.mkdir(parents=True, exist_ok=True)
-    args = [*objects, "-Tlinkall.x", "-T" + str(HERE / "runtime.x"),
+    args = [*objects, "--wrap=__atomic_compare_exchange_1", "-Tlinkall.x", "-T" + str(HERE / "runtime.x"),
             "-Map=" + str(image / "firmware.map"), "--error-limit=0", "--no-demangle"]
     for name in ["stdc++", "supc++", "c", "m", "gcc", "nosys"]:
         archive = subprocess.check_output([PREFIX + "g++", *ARCH, f"-print-file-name=lib{name}.a"],
@@ -79,7 +79,7 @@ def link(objects, image, flags):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("profile", choices=["default", "device_control", "ui_oracle"], nargs="?", default="default")
+    parser.add_argument("profile", choices=["client_probe", "client_loopback", "default", "device_control", "ui_oracle"], nargs="?", default="default")
     parser.add_argument("--power-trace", action="store_true", help="Count idle wakes in a test image")
     args = parser.parse_args()
     if args.power_trace and args.profile == "default":

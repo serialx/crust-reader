@@ -24,9 +24,9 @@ src/*.cpp src/activities/*.cpp src/activities/library/*.cpp
 src/activities/reader/*.cpp src/activities/util/*.cpp src/activities/settings/UpdateCanvas.cpp src/activities/settings/UpdateStorage.cpp
 src/activities/settings/SettingsUiAbi.cpp src/components/**/*.cpp src/util/BookmarkUtil.cpp
 src/util/NothrowAllocation.cpp src/util/ButtonNavigator.cpp src/util/StringUtils.cpp
-lib/HttpHeader/HttpText.cpp src/network/OpdsHttpPhysical.cpp src/sync/SyncEngine.cpp src/vocabulary/VocabularyStore.cpp src/util/Dict*.cpp
+src/sync/SyncEngine.cpp src/vocabulary/VocabularyStore.cpp src/util/Dict*.cpp
 src/util/PluginEventIo.cpp src/activities/network/NetworkModeAssets.cpp
-lib/Memory/*.cpp lib/Epub/Epub.cpp lib/Epub/BookKey.cpp lib/Epub/ProtectionHal.cpp src/sync/BookmarkSync.cpp
+lib/HttpHeader/HttpText.cpp lib/Memory/*.cpp lib/Epub/Epub.cpp lib/Epub/BookKey.cpp lib/Epub/ProtectionHal.cpp src/sync/BookmarkSync.cpp
 src/activities/plugins/PluginPhysical.cpp lib/*ToBmpConverter/*.cpp lib/ImageOps/src/*.cpp
 lib/miniz/src/InflateStream.cpp lib/GfxRenderer/*.cpp lib/EpdFont/*.cpp lib/LibraryIndex/*.cpp
 lib/hal/WebStorage.cpp lib/hal/SdFontPhysical.cpp lib/Epub/Epub/**/*.cpp
@@ -114,7 +114,9 @@ def translate(path, source):
         # Keep the card loans. Firmware installation and connectivity are
         # separate services with no SDK or OTA headers in the guest.
         source = ('#include <HalStorage.h>\n#include "UpdateCanvas.h"\n#include "util/BookCacheUtils.h"\n'
-                  'extern "C" {\n' + section(source, "bool xp_update_cache_open", 'extern "C" {\nconst char* xp_update_url'))
+                  '#include "CrossPointSettings.h"\n#include "FontManifestReader.h"\n'
+                  'extern "C" {\n' + section(source, "void xp_update_check", "bool xp_update_probe") +
+                  source[source.index("bool xp_update_cache_open"):])
     elif path.name == "SerialControl.cpp":
         source = '#include "Console.h"\n' + source
         source = source.replace("RTC_NOINIT_ATTR uint32_t sleepGuard;", "uint32_t sleepGuard;")
@@ -145,10 +147,6 @@ def translate(path, source):
     elif path.name == "KOReaderCredentialStore.cpp":
         source = source.replace("#include <MD5Builder.h>", "").replace("#include <base64.h>", "")
         source = source.replace(section(source, "std::string View::getMd5Password()", "std::string View::getBaseUrl()"), "")
-    elif path.name == "OpdsHttpPhysical.cpp":
-        # The transport owns response headers. Offline there is no
-        # response, but the account and browser still borrow the loan.
-        source = source.replace(section(source, "  if (index == 0) {", "  if (index >= s.headers.size())"), "")
     elif path.name == "HttpTransfer.h":
         source = source.replace("#include <SecureHttpClient.h>", "").replace(
             "alignas(freeink::SecureHttpClient) std::byte bytes[sizeof(freeink::SecureHttpClient)];", "void* session;")
@@ -237,7 +235,8 @@ def compile_guest(keys, profile, prefix, arch):
             if "builtinFonts" not in path.parts and "vendor" not in path.parts:
                 stage(path)
     staged = [stage(p) for p in dict.fromkeys(paths)]
-    staged += sorted(HERE.glob("*.cpp"))
+    staged += [p for p in sorted(HERE.glob("*.cpp"))
+               if p.name != "ClientProbe.cpp" or profile in ("client_probe", "client_loopback")]
     staged.append(decoder())
     flags = [f"-I{HERE}/include", f"-I{JPEG}/src", "-DNO_SIMD", "-DCRUST_DEVICE", "-D__MCUXPRESSO",
              "-DFLASH_BLOB_CACHE_EXTERNAL_BACKEND", "-include", "Guest.h"]

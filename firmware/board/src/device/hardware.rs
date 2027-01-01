@@ -249,7 +249,13 @@ fn call(op: u32, slot: usize, ptr: usize, len: usize, arg: u64) -> u64 {
 }
 
 #[unsafe(no_mangle)]
-unsafe extern "C" fn board_file(op: u32, id: usize, ptr: usize, len: usize, arg: u64) -> u64 {
+pub(super) unsafe extern "C" fn board_file(
+    op: u32,
+    id: usize,
+    ptr: usize,
+    len: usize,
+    arg: u64,
+) -> u64 {
     call(op, id, ptr, len, arg)
 }
 #[unsafe(no_mangle)]
@@ -516,7 +522,7 @@ pub async fn serve(mut b: Board, spawner: embassy_executor::Spawner) {
     let card = sd::SpiSdCard::new(SpiDevice::new(&bus, b.sd_cs), Delay).await;
     bus.lock().await.apply_config(&sd_config()).unwrap();
     let mut storage = match card {
-        Ok(device) => match crust_drivers::card::mount(device).await {
+        Ok(device) => match Card::mount(device).await {
             Ok(card) => Some(card),
             Err(e) => {
                 esp_println::println!("SD mount {e:?}");
@@ -529,7 +535,9 @@ pub async fn serve(mut b: Board, spawner: embassy_executor::Spawner) {
         }
     };
     esp_println::println!("SD mounted {}", storage.is_some());
-    if let Some(report) = super::protection::previous() {
+    if !cfg!(feature = "client_probe")
+        && let Some(report) = super::protection::previous()
+    {
         esp_println::println!("Previous failure {:?}", report.cause);
         let mut data = [0; 128];
         if let Some(card) = storage.as_mut()
@@ -544,6 +552,16 @@ pub async fn serve(mut b: Board, spawner: embassy_executor::Spawner) {
     loop {
         let mut r = QUEUE.receive().await;
         let value = match r.op {
+            // The measurement image cannot create, replace or modify card
+            // files, provision a secret, save a clock floor or confirm OTA.
+            #[cfg(feature = "client_probe")]
+            0 if r.arg != 0 => ERROR,
+            #[cfg(feature = "client_probe")]
+            3..=6 | 11 | 14 | 21 | CONFIRM_START | 37 | 38 | 52 | 53
+                if cfg!(feature = "client_probe") =>
+            {
+                0
+            }
             0..=29 => match storage.as_mut() {
                 Some(c) => r.file(c).await.unwrap_or(ERROR),
                 None => ERROR,
@@ -554,6 +572,14 @@ pub async fn serve(mut b: Board, spawner: embassy_executor::Spawner) {
                 .percent(&mut pad.lock().await.adc)
                 .await
                 .map_or(ERROR, u64::from),
+            34 if x3 && r.slot == 1 => {
+                // SAFETY: board_set_calendar lends this initialized value until reply.
+                let date = unsafe { *(r.ptr as *const Calendar) };
+                let Battery::Gauge(gauge) = &mut battery else {
+                    unreachable!()
+                };
+                gauge.set_calendar(date, r.arg as u8).await as u64
+            }
             34 if x3 => {
                 if let Battery::Gauge(gauge) = &mut battery
                     && let Some(date) = gauge.calendar().await
@@ -693,7 +719,10 @@ fn select_board(
             None => cached == Some(2),
             Some(board) => {
                 let code = if board == sensors::Board::X3 { 2 } else { 1 };
-                if cached != Some(code) && nvs.cache_device(code).is_err() {
+                if !cfg!(feature = "client_probe")
+                    && cached != Some(code)
+                    && nvs.cache_device(code).is_err()
+                {
                     esp_println::println!("Board cache unavailable");
                 }
                 code == 2
@@ -747,6 +776,11 @@ extern "C" fn xp_secret_close(_handle: u32) {}
 #[unsafe(no_mangle)]
 extern "C" fn board_clock_floor(seconds: i64, ram: bool) -> i64 {
     call(38, usize::from(ram), 0, 0, seconds as u64) as i64
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn board_set_calendar(t: &Calendar, weekday: u8) -> bool {
+    call(34, 1, core::ptr::from_ref(t).addr(), 0, u64::from(weekday)) == 1
 }
 
 #[unsafe(no_mangle)]

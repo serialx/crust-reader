@@ -15,6 +15,9 @@ pub fn identify(a: u8, b: u8) -> Option<Board> {
     }
 }
 
+mod capacity;
+pub use capacity::Capacity;
+
 pub struct Sensors<I>(pub I);
 
 impl<I: I2c> Sensors<I> {

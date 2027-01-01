@@ -9,7 +9,10 @@ Keep that build on its own Rust toolchain through the switch.
 On the development Mac, run these from the repository root. The build uses
 Rust 1.101.0, its rust-src component and C3 target, the shared Embassy Cargo
 cache, the offline kit and the hybrid slot's RISC-V GCC and esptool. It
-builds with the lock file offline. Each image directory contains the
+builds with the lock file offline. The application descriptor uses the
+Unix epoch unless the builder sets `SOURCE_DATE_EPOCH`. Rebuild in the
+same directory to keep source paths in debug information stable.
+Each image directory contains the
 application, ELF, map and copies of the installed bootloader and partitions
 for the emulator.
 

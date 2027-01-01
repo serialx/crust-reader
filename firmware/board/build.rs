@@ -1,6 +1,6 @@
 use std::{env, fs, path::PathBuf, process::Command};
 
-pub fn main() {
+fn main() {
     let chip = env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("none");
     if chip || cfg!(feature = "tls-host") {
         for input in [

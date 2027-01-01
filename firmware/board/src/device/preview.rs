@@ -1,40 +1,3 @@
-mod bluetooth;
-#[cfg(feature = "client_probe")]
-mod client_probe;
-mod codec;
-mod console;
-#[path = "hardware/buffered.rs"]
-mod hardware;
-#[path = "heap/preview.rs"]
-mod heap;
-#[cfg(any(
-    feature = "ui_oracle",
-    feature = "device_control",
-    feature = "client_probe"
-))]
-mod marks;
-#[cfg(feature = "power-trace")]
-mod power_trace;
-mod protection;
-mod radio;
-mod services;
-mod sync;
-mod wall;
-
-use core::sync::atomic::{AtomicBool, Ordering};
-use embassy_sync::{blocking_mutex::raw::CriticalSectionRawMutex, signal::Signal};
-use esp_hal::{
-    clock::CpuClock,
-    time::{Duration, Instant},
-    timer::timg::TimerGroup,
-};
-use esp_rtos::{
-    CurrentThreadHandle,
-    embassy::Executor,
-    thread::{Stack, ThreadSpawner},
-};
-use static_cell::{ConstStaticCell, StaticCell};
-
 // Keep the installed descriptor contract, including the maximum eFuse
 // block revision (1.99). The builder supplies a reproducible timestamp.
 esp_bootloader_esp_idf::esp_app_desc!(
@@ -52,17 +15,6 @@ esp_bootloader_esp_idf::esp_app_desc!(
     199,
     esp_bootloader_esp_idf::SECURE_VERSION
 );
-
-unsafe extern "C" {
-    static __init_array_start: u8;
-    static __init_array_end: u8;
-    fn guest_bind(mounted: bool);
-    fn guest_launch(mounted: bool, crash: bool);
-    fn guest_frame();
-    fn guest_render() -> bool;
-}
-
-static PAINT: Signal<CriticalSectionRawMutex, ()> = Signal::new();
 
 #[esp_hal::main]
 fn main() -> ! {
@@ -105,9 +57,6 @@ fn main() -> ! {
     })
 }
 
-// Shared guest and renderer loops, including the synchronous notification protocol.
-include!(concat!(env!("OUT_DIR"), "/threads.rs"));
-
 // ESP-IDF startup.c:101-108 visits Xtensa GCC's .ctors in reverse.
 #[cfg(feature = "esp32s3")]
 fn constructors() {
@@ -121,20 +70,7 @@ fn constructors() {
     }
 }
 
-#[cfg(not(feature = "esp32s3"))]
-fn constructors() {
-    let mut init = (&raw const __init_array_start).cast::<unsafe extern "C" fn()>();
-    while init.addr() < (&raw const __init_array_end).addr() {
-        // SAFETY: runtime.x retains only aligned constructor pointers here.
-        let run = unsafe { init.read() };
-        // SAFETY: one call per constructor in link order before guest startup.
-        unsafe { run() };
-        init = init.wrapping_add(1);
-    }
-}
-
-static SERIAL_OPEN: AtomicBool = AtomicBool::new(false);
-
+#[cfg(feature = "drive")]
 #[unsafe(no_mangle)]
 unsafe extern "C" fn board_write(p: *const u8, len: usize) {
     if len == 0 || !SERIAL_OPEN.load(Ordering::Acquire) {
@@ -148,53 +84,32 @@ unsafe extern "C" fn board_write(p: *const u8, len: usize) {
     }
     // SAFETY: the guest retains this readable span for the synchronous write.
     let bytes = unsafe { core::slice::from_raw_parts(p, len) };
-    #[cfg(feature = "drive")]
     if hardware::drive_active() {
         return;
     }
     esp_println::Printer::write_bytes(bytes);
 }
-#[unsafe(no_mangle)]
-extern "C" fn board_random() -> u32 {
-    esp_hal::rng::Rng::new().random()
-}
-#[unsafe(no_mangle)]
-unsafe extern "C" fn board_fill_random(p: *mut u8, n: usize) {
-    for i in 0..n {
-        // SAFETY: caller provides n writable output bytes.
-        unsafe { p.wrapping_add(i).write(board_random() as u8) };
-    }
-}
-#[unsafe(no_mangle)]
-extern "C" fn board_restart() -> ! {
-    esp_hal::system::software_reset()
-}
-#[cfg(target_arch = "riscv32")]
-#[unsafe(naked)]
-#[unsafe(no_mangle)]
-extern "C" fn abort() -> ! {
-    core::arch::naked_asm!("mv a0, ra", "tail {report}", report = sym abort_at);
-}
-#[cfg_attr(target_arch = "xtensa", unsafe(no_mangle))]
-extern "C" fn abort_at(caller: usize) -> ! {
-    protection::remember(crust_drivers::restart::Record {
-        cause: crust_drivers::restart::Cause::Abort,
-        location: caller as u32,
-        line: 0,
-    });
+// Xtensa saves the return address in the guest's abort trampoline.
+#[cfg(target_arch = "xtensa")]
+#[unsafe(export_name = "abort_at")]
+extern "C" fn xtensa_abort(caller: usize) -> ! {
     #[cfg(feature = "drive")]
     if hardware::drive_active() {
+        protection::remember(crust_drivers::restart::Record {
+            cause: crust_drivers::restart::Cause::Abort,
+            location: caller as u32,
+            line: 0,
+        });
         board_restart();
     }
-    esp_println::println!("Crust abort at {caller:08x}");
-    board_restart()
+    abort_at(caller)
 }
 
+#[cfg(feature = "drive")]
 #[panic_handler]
 fn panic(info: &core::panic::PanicInfo<'_>) -> ! {
     let (file, line) = info.location().map_or(("", 0), |at| (at.file(), at.line()));
     protection::remember(crust_drivers::restart::Record::panic(file, line));
-    #[cfg(feature = "drive")]
     if hardware::drive_active() {
         board_restart();
     }

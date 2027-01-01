@@ -1,22 +1,5 @@
-//! Buffered panels use a per-board SPI clock, optional reset and BUSY plan.
-//! Keep the synchronous guest and its card borrow on the common request path.
-use crate::device::{services::updates, sync};
-mod preview;
-use core::{cell::Cell, ffi::CStr};
-use critical_section::Mutex as Critical;
-use crust_drivers::{
-    card::Card,
-    keys::{Frame, Inbox, Keys},
-    sd,
-    sensors::Calendar,
-};
 #[cfg(not(feature = "sdmmc"))]
 use embassy_embedded_hal::shared_bus::asynch::spi::SpiDevice;
-use embassy_sync::{
-    blocking_mutex::raw::CriticalSectionRawMutex, channel::Channel, mutex::Mutex,
-    once_lock::OnceLock,
-};
-use embassy_time::{Delay, Duration, Timer, with_timeout};
 use esp_hal::{
     Async,
     gpio::{Input, InputConfig, Level, Output, OutputConfig, Pull},
@@ -30,7 +13,6 @@ use esp_hal::{
     analog::adc::{Adc, AdcConfig, Attenuation},
     peripherals::ADC1,
 };
-use esp_radio_rtos_driver::semaphore::{SemaphoreHandle as Sem, SemaphoreKind};
 #[cfg(feature = "drive")]
 pub use preview::drive_active;
 pub use preview::{prepare, serve};
@@ -40,31 +22,6 @@ pub(super) struct Panel {
     pub(super) dc: Output<'static>,
     reset: Option<Output<'static>>,
     pub(super) busy: Input<'static>,
-}
-
-include!(concat!(env!("OUT_DIR"), "/requests.rs"));
-
-#[unsafe(no_mangle)]
-unsafe extern "C" fn board_panel(op: u32, ptr: usize, len: usize, arg: u32) -> u32 {
-    let gate = GATE.try_get().unwrap();
-    if op == 0 {
-        assert!(gate.owner.take(None));
-    }
-    let value = call(
-        op + 40,
-        (arg >> 31) as usize,
-        ptr,
-        len,
-        u64::from(arg & 0x7fff_ffff),
-    );
-    if op == 1 {
-        gate.owner.give();
-    }
-    value as u32
-}
-
-fn sd_config() -> Config {
-    Config::default().with_frequency(Rate::from_mhz(20))
 }
 
 impl Panel {
@@ -153,5 +110,32 @@ impl Panel {
             _ => return 0,
         }
         1
+    }
+}
+
+fn settings_request(r: &mut Request, floor: &mut crust_board::clock_floor::ClockFloor) -> u64 {
+    match r.op {
+        35 => updates::settings(|_| ()).is_some() as u64,
+        36 => match updates::settings(|s| s.device_secret()).and_then(Result::ok) {
+            Some(Some(bytes)) => {
+                r.output().copy_from_slice(&bytes);
+                0
+            }
+            Some(None) => 1,
+            None => 2,
+        },
+        37 => updates::settings(|s| s.provision(r.input().try_into().unwrap()))
+            .is_some_and(|r| r.is_ok()) as u64,
+        38 if r.slot == 1 => floor.observe(r.arg as i64) as u64,
+        38 => {
+            if !floor.save(r.arg as i64, |seconds| {
+                updates::settings(|nvs| nvs.raise_clock_floor(seconds))
+                    .is_some_and(|result| result.is_ok())
+            }) {
+                esp_println::println!("Clock floor write failed");
+            }
+            floor.saved() as u64
+        }
+        _ => unreachable!(),
     }
 }

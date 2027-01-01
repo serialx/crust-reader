@@ -69,7 +69,7 @@ bool HalClock::syncFromNTP() {
 }
 const std::string& OtaUpdater::getLatestVersion() const { return latestVersion; }
 void finishSilentRestart() { board_delay(50); board_restart(); }
-
+#ifdef FLASH_BLOB_CACHE_EXTERNAL_BACKEND
 extern "C" uint32_t board_font(uint32_t, uint32_t, const void*, uint32_t);
 namespace FlashBlobCache::backend {
 bool open(uint32_t* size) {
@@ -85,7 +85,7 @@ const uint8_t* map(uint32_t offset, uint32_t n, uint32_t* handle) {
 }
 void unmap(uint32_t handle) { board_font(5, handle, nullptr, 0); }
 }
-
+#endif
 extern "C" {
 uint32_t xp_net_largest() { return heap_caps_get_largest_free_block(0); }
 void xp_mode_scroll(const char* format, int32_t delta, uint16_t count) { LOG_DBG("RUI", format, int(delta), count); }

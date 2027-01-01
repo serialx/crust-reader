@@ -314,8 +314,11 @@ def compile_guest(keys, profile, prefix, arch, version):
     staged += [p for p in sorted(HERE.glob("*.cpp"))
                if p.name != "ClientProbe.cpp" or profile in ("client_probe", "client_loopback")]
     staged.append(decoder())
-    flags = [f"-I{VIEW}/lib/BlePageTurner/src", f"-I{HERE}/include", f"-I{JPEG}/src", "-DNO_SIMD", "-DCRUST_DEVICE", "-D__MCUXPRESSO",
-             "-DFLASH_BLOB_CACHE_EXTERNAL_BACKEND", "-include", "Guest.h"]
+    flags = [f"-I{VIEW}/lib/BlePageTurner/src", f"-I{HERE}/include", f"-I{JPEG}/src", "-DNO_SIMD", "-DCRUST_DEVICE", "-D__MCUXPRESSO"]
+    # FlashBlobCache.cpp only maps shaping data on boards without PSRAM.
+    if profile not in BOARDS:
+        flags.append("-DFLASH_BLOB_CACHE_EXTERNAL_BACKEND")
+    flags += ["-include", "Guest.h"]
     if profile in BOARDS:
         flags.extend(BOARDS[profile].guest_flags())
         if BOARDS[profile].chip == "esp32s3":

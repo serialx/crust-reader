@@ -8,13 +8,14 @@ name = "crust-board"
 version = "0.1.0"
 edition = "2024"
 publish = false
+build = "../board/build.rs"
 
 [lib]
 path = "../board/src/lib.rs"
 
 [[bin]]
 name = "crust-board"
-path = "src/main.rs"
+path = "../board/src/main.rs"
 
 [features]
 esp32s3 = [

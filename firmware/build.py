@@ -5,6 +5,7 @@ import datetime
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -49,7 +50,12 @@ def offline_sources():
 
 def link(objects, image, flags, scripts):
     image.mkdir(parents=True, exist_ok=True)
-    args = [*objects, "--wrap=__atomic_compare_exchange_1", "-Tlinkall.x", "-T" + str(HERE / "runtime.x"),
+    # esp-wifi-sys needs its own printf archive for radio logging. Its %g
+    # keeps trailing zeroes and changes JSON on the card and over HTTP.
+    # Resolve the guest's formatters to newlib as on the product.
+    formatters = ("snprintf", "vsnprintf", "sprintf", "vsprintf")
+    args = [*objects, "--wrap=__atomic_compare_exchange_1", *("--wrap=" + f for f in formatters),
+            "-Tlinkall.x", "-T" + str(HERE / "runtime.x"),
             "-Map=" + str(image / "firmware.map"), "--error-limit=0", "--no-demangle"]
     if CHIP == "esp32s3":
         # rustc drives the Xtensa linker through GCC. Pass ld options
@@ -82,9 +88,10 @@ def link(objects, image, flags, scripts):
         archive = Path(archive).resolve(strict=True)
         if name == "c":
             # esp-hal owns the stack canary and its failure handler.
-            local = OUT / "libc.a"
+            local = OUT / "guest-libc.a"
             if not local.exists() or local.stat().st_mtime < archive.stat().st_mtime:
-                shutil.copyfile(archive, local)
+                symbols = [f"--redefine-sym={f}=__wrap_{f}" for f in formatters]
+                subprocess.run([PREFIX + "objcopy", *symbols, archive, local], check=True)
                 subprocess.run([PREFIX + "ar", "d", local, "libc_a-stack_protector.o"], check=True)
             archive = local
         args.append(archive)
@@ -140,6 +147,16 @@ def select(profile):
         os.environ["LIBCLANG_PATH"] = str(next(root.glob("xtensa-esp32-elf-clang/*/esp-clang/lib")))
 
 
+def development_version(root):
+    # git archive expands this file. In a worktree use the current HEAD.
+    revision = (root / "firmware/revision").read_text().strip()
+    if revision == "$Format:%H$":
+        revision = subprocess.check_output(["git", "-C", root, "rev-parse", "HEAD"], text=True).strip()
+    if not re.fullmatch("[0-9a-f]{40}", revision):
+        raise ValueError("expected a Git commit for the development image")
+    return "2.1.0-crust.11-dev-" + revision[:9]
+
+
 def card_year(release, epoch):
     # Match SdFat's __DATE__, including reproducible releases and the
     # product's epoch-zero check builds. GCC uses UTC for an explicit epoch.
@@ -162,7 +179,7 @@ def main():
     select(args.profile)
     os.environ.update(CARGO_HOME=str(SLOTS / "slot-embassy/cargo"), PYTHON=sys.executable,
                       CARGO_BUILD_JOBS="3", RUSTC_BOOTSTRAP="1", PYTHONDONTWRITEBYTECODE="1")
-    # Match scripts/git_branch.py. esp_app_desc includes a UTC timestamp.
+    # Read the requested card year before pinning esp_app_desc's timestamp.
     os.environ["CRUST_CARD_YEAR"] = str(card_year(args.release, os.environ.get("SOURCE_DATE_EPOCH")))
     os.environ["SOURCE_DATE_EPOCH"] = "0"
     OUT.mkdir(parents=True, exist_ok=True)
@@ -187,7 +204,15 @@ def main():
              if m["reason"] == "build-script-executed" and "/xp-core/" in m["out_dir"])
     from guest import compile_guest
     profile = "device_control" if args.profile == "card_check" else args.profile
-    objects = compile_guest(keys, profile, PREFIX, ARCH)
+    # The oracle uses the recorded product version on screens and in requests.
+    version = None if profile == "ui_oracle" else development_version(ROOT)
+    if profile in BOARDS:
+        version = "2.1.0-crust.11"
+    if version:
+        os.environ["CRUST_BUILD_VERSION"] = version
+    else:
+        os.environ.pop("CRUST_BUILD_VERSION", None)
+    objects = compile_guest(keys, profile, PREFIX, ARCH, version)
     scripts = None
     if CHIP == "esp32s3":
         scripts, = (Path(m["out_dir"]) for m in map(json.loads, messages.splitlines())

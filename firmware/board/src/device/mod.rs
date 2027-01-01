@@ -39,8 +39,22 @@ use esp_rtos::{
 };
 use static_cell::{ConstStaticCell, StaticCell};
 
+use esp_bootloader_esp_idf as bootloader;
 #[cfg(feature = "esp32c3")]
-esp_bootloader_esp_idf::esp_app_desc!();
+bootloader::esp_app_desc!(
+    match option_env!("CRUST_BUILD_VERSION") {
+        Some(version) => version,
+        None => env!("CARGO_PKG_VERSION"),
+    },
+    env!("CARGO_PKG_NAME"),
+    bootloader::BUILD_TIME,
+    bootloader::BUILD_DATE,
+    bootloader::ESP_IDF_COMPATIBLE_VERSION,
+    bootloader::MMU_PAGE_SIZE,
+    0,
+    u16::MAX,
+    bootloader::SECURE_VERSION
+);
 
 // Keep the installed descriptor contract, including the maximum eFuse
 // block revision (1.99). The builder supplies a reproducible timestamp.
@@ -222,7 +236,10 @@ fn start_render() {
     let bottom = core::ptr::from_mut(stack).addr();
     ThreadSpawner::from_static(stack)
         .with_name("render")
-        .with_priority(1)
+        // Let the application publish the rest of a transition before
+        // taking its paint signal. A synchronous request, I/O or the next
+        // input wait blocks that thread and lets this executor run.
+        .with_priority(0)
         .spawn(move || {
             #[cfg(any(
                 feature = "ui_oracle",
@@ -248,7 +265,9 @@ fn start_render() {
 async fn render() {
     loop {
         PAINT.wait().await;
-        let ticket = sync::pending();
+        let Some(ticket) = sync::begin() else {
+            continue;
+        };
         protection::painting(true);
         loop {
             // UITheme sets its pending flag before taking the scene lock,
@@ -305,7 +324,14 @@ extern "C" fn board_delay(ms: u32) {
 }
 #[unsafe(export_name = "yield")]
 extern "C" fn yield_task() {
-    esp_radio_rtos_driver::yield_task()
+    // The update screens poll with yield instead of waiting for a key.
+    // esp-rtos only rotates peers on yield. Block for one tick when the
+    // lower-priority renderer has work or that paint can starve forever.
+    if PAINT.signaled() && !board_is_render() {
+        board_delay(1);
+    } else {
+        esp_radio_rtos_driver::yield_task()
+    }
 }
 #[unsafe(no_mangle)]
 extern "C" fn board_is_render() -> bool {
@@ -317,6 +343,12 @@ static SERIAL_OPEN: AtomicBool = AtomicBool::new(false);
 unsafe extern "C" fn board_write(p: *const u8, len: usize) {
     if len == 0 || !SERIAL_OPEN.load(Ordering::Acquire) {
         return;
+    }
+    // A blocking serial transfer lets the product's peer task take a
+    // pending notification. Our polled writer runs to completion instead.
+    // Account for that handoff before the caller can post another batch.
+    if PAINT.signaled() && !board_is_render() {
+        sync::accept();
     }
     // SAFETY: the guest retains this readable span for the synchronous write.
     let bytes = unsafe { core::slice::from_raw_parts(p, len) };

@@ -9,24 +9,31 @@ Keep that build on its own Rust toolchain through the switch.
 On the development Mac, run these from the repository root. The build uses
 Rust 1.101.0, its rust-src component and C3 target, the shared Embassy Cargo
 cache, the offline kit and the hybrid slot's RISC-V GCC and esptool. It
-builds with the lock file offline. Each C3 image directory contains the
+builds offline with the lock file. The application descriptor uses the
+Unix epoch. The builder remaps source paths for reproducible builds.
+Settings and the descriptor identify a development build by the first
+nine digits of its Git commit, for example `2.1.0-crust.11-dev-c8d58a06d`.
+The UI oracle uses the version in the product recordings so screens
+and requests have the same version text. Each C3 image directory contains the
 application, ELF, map and copies of the installed bootloader and partitions
 for the emulator.
 
 ```sh
-export PYTHONPATH="$HOME/pio-slots/crust-offline-kit/pylib:$PWD/test/ui_screens:$HOME/.platformio/penv/lib/python3.13/site-packages"
+export CARGO_HOME="$HOME/pio-slots/slot-embassy/cargo"
+export PYTHONPATH="$PWD/firmware:$HOME/pio-slots/crust-offline-kit/pylib:$PWD/test/ui_screens:$PWD/rust/crates/crust-sim:$PWD/scripts:$HOME/.platformio/penv/lib/python3.14/site-packages"
 python3.13 firmware/build.py default
 python3.13 firmware/build.py ui_oracle
 # Match the archived device_control build from 2026 in the card walk.
 SOURCE_DATE_EPOCH=1767225600 python3.13 firmware/build.py device_control --release
-(cd firmware && CARGO_HOME="$HOME/pio-slots/slot-embassy/cargo" rustup run 1.101.0 cargo test --workspace --locked --offline)
-PYTHONPATH="$HOME/pio-slots/crust-offline-kit/pylib:rust/crates/crust-sim:scripts" python3.13 -m unittest discover -s firmware
+(cd firmware && cargo test --workspace --locked --offline --features tls-host)
+python3.13 -m unittest discover -s firmware
 python3.13 firmware/cases.py --out /tmp/crust/found-home x3-o0-d0-home-theme-2
 python3.13 firmware/card_cases.py --product /tmp/crust/keep/base-join81/device_control --out /tmp/crust/found-card-cases
 ```
 
 Use `device_control` for the product's USB commands and screenshots.
-The build outputs go to `firmware/target/<profile>`. For a list, use `--list FILE`
+The build outputs go to `firmware/target/<profile>`. For a short local
+check, give `firmware/cases.py` a list using `--list FILE`
 with one `x3-…` or `x4-…` case per line. Use a fresh output directory.
 Each child takes one of slots 1 to 4, with a maximum of two children. It runs the product
 steps, compares every screenshot and the card inventory with step 81 and
@@ -89,6 +96,46 @@ control build for automated walks. Keep network settings out of logs.
 Restore the reference image and card in the same session, including on
 failure. A normal run must reach Home and accept a page turn without a
 reset, crash page, memory error or sleep.
+
+### Replay all 970 recordings
+
+Use a clean commit, the two pinned submodules and the offline Mac setup
+above. The [runner](../firmware/compare_matrix.py) reads the step 81
+store without changing it. Build the UI oracle above and then run the
+following commands with new output directories. Use the shared build
+lock for both links. Keep the Mac's network sandbox in place during
+replay. The fixture servers use loopback.
+
+```sh
+keep=/tmp/crust/keep
+work=$(mktemp -d /tmp/reader-matrix.XXXXXX)
+export TMPDIR=$(mktemp -d /tmp/eink-qemu-matrix.XXXXXX)
+python3.13 /tmp/crust/prep58m/lock.py python3.13 firmware/fixture_build.py "$work/fixtures"
+sandbox-exec -f /tmp/crust/prep75m/qemu.sb python3.13 firmware/compare_matrix.py \
+  --list "$keep/val81/all.txt" --build firmware/target/ui_oracle \
+  --fixtures "$work/fixtures" --product "$keep/base-join81/device_control" \
+  --gdb /tmp/crust/prep75m/gdb --out "$work/results" --slots 12 --jobs 4
+```
+
+For a smaller run replace `--list` and its path with names from that file.
+Set `--jobs` to the number of concurrent runs allowed and `--slots` to the
+size of the shared pool. Each worker acquires its fixture ports before
+taking one emulator slot. The [fixture build](../firmware/fixture_build.py)
+uses a private Git archive. It supplies a fixed clock and one local time
+request for the clock cases. It injects the recorded popup after freezing
+the sleep background for the two `sl3-exit` cases. Use the regular oracle
+for all other cases. Both images run the application code of the same commit.
+
+Read `results/cases.tsv` for screenshot counts and differences, saved
+files, service calls, both refresh counts, panel comparison, file system
+check and product readback. The panel comparison counts empty chip selects
+just after reset separately. It retains repeated frames and every payload.
+The [replay adapter](../firmware/matrix_replay.py) uses the store's rules
+for time-dependent names, event IDs and service data. It checks the actual
+thumbnail reference before normalizing its time. A worker runs the product
+on a clone of the resulting card through its first activity after Boot and
+checks the persistence log. The separate card walk above checks individual
+books, page positions, working files and damaged directory entries.
 
 ## Preview boards
 
@@ -250,12 +297,15 @@ on TIMG0 timer 0. All priorities below are scheduler priorities.
 | Main Embassy executor | 2 | 65536 | Probe, mount, serve hardware and complete requests |
 | Key scanner | 2 | Shares main | Sample the two ADC ladders and Power every 10 ms, time and queue the edges |
 | Application thread | 1 | 16384 | C++ construction, resource binding, startup and synchronous app frames |
-| Render executor | 1 | 12288 | Await a paint signal, own the scene lock through painting and signal completion |
+| Render executor | 0 | 12288 | Await a paint signal, own the scene lock through painting and signal completion |
 
 Task futures have static storage separate from the stacks. The scheduler
 waits for interrupts when the ready queue is empty. A guest delay blocks
-that thread. A render request coalesces with pending work. A synchronous
-request waits for its generation to complete. Model guards cover only
+that thread. The application can post several requests before the renderer
+runs. The [paint queue](../firmware/board/src/paint.rs) combines requests
+until a batch is taken. A blocking serial write marks that handoff. A
+synchronous request waits for its own batch to finish. An application
+yield lets a pending paint run even when the next frame has no delay. Model guards cover only
 short state changes and may never enclose a wait. Render callbacks must
 never wait for their own paint.
 
@@ -493,11 +543,13 @@ the narrowest embedded trait that describes it. Test with a fake device
 including an I/O failure. Bind the peripheral once in `prepare`. Await
 work in an Embassy task. A synchronous guest caller can submit a request
 and block its thread. Never block the main executor on a guest semaphore.
-Keep new operations in their own service module. Each unit replaces its
-own absent-service functions and adds a host failure test.
+Keep each new service in its own module and test failure paths on the host.
 
 [Heap ownership](../firmware/board/src/device/heap.rs) is shared across the
-application, guest and radio. C allocations carry their own size and
+application, guest and radio. The allocator starts with the smaller region
+returned by the bootloader. This keeps the sleep decoder's large buffer
+in one region. Optional Wi-Fi routines run from flash to leave enough RAM
+for large images. C allocations carry their own size and
 alignment prefix. Release in the same allocation family. Reserve before
 mutating a file or changing the active page. Propagate allocation failure
 to the application memory error path. Return transport or storage errors
@@ -509,8 +561,10 @@ the final interrupt and release before signalling completion.
 
 ## Attachments
 
-**NETC** runs [the radio task](../firmware/board/src/device/radio.rs)
-on the main executor. A guest thread starts station mode with
+### Station and server
+
+The main executor runs [the radio task](../firmware/board/src/device/radio.rs).
+A guest thread starts station mode with
 `board_station()` and stops it with `board_disconnect(true)`. The shared
 Wi-Fi owner still selects credentials and drives the scan and join screens.
 A scan returns the driver's order. A joined station reports connected only
@@ -518,7 +572,7 @@ after DHCP. The radio task holds the WIFI loan, controller, socket pool and
 network runner through the last socket. The application thread can block
 on a network reply while the main executor serves hardware and TCP.
 
-**NETS** uses the joined station or starts the hotspot with
+The server uses the joined station or starts the hotspot with
 [`device::radio::access_point`](../firmware/board/src/device/radio.rs).
 The radio task owns the controller and all fifteen socket slots. Two
 are for the station's DNS and DHCP clients. The server can use seven TCP
@@ -557,7 +611,9 @@ repository root. The [clients](../firmware/loopback/clients.py) use
 loopback sockets and public in-memory files. The [UDP tests](../firmware/board/tests/names.rs)
 exercise the same packet handlers as the board.
 
-**BLE** uses [one central and one GATT client](../firmware/bluetooth/src/host.rs).
+### Bluetooth
+
+The reader uses [one central and one GATT client](../firmware/bluetooth/src/host.rs).
 The [hardware executor](../firmware/board/src/device/bluetooth.rs)
 borrows BT through `RADIO.try_bluetooth()`. It checks
 [`WIFI_DEMAND`](../firmware/board/src/radio.rs) and stops on a Wi-Fi request.
@@ -592,15 +648,11 @@ time. It counts up to 256 distinct advertisers per pass and never connects.
 It prints the count, a local address check, free heap, largest block and
 sampled stack space. It prints no names or addresses.
 
-**PWR** owns [sleep and wake](#sleep-and-wake). Only the hardware task
-can release the X4 latch. Keep it high through ordinary card operations.
+### Storage and updates
 
-**BOARDS** adds board pin constructors, probes and controller choices in
-the hardware module. Supply an async block device for SDMMC instead of
-the SPI transport and give USB exclusive use only after storage drains.
-Keep one mounted volume and one owner of each bus. The shared C3 image targets the X3 and X4.
-
-**FLASH** binds the peripheral once in `prepare`. The
+The hardware task owns the card and the X4 latch. Keep it high through
+ordinary card operations. Only [shutdown](#sleep-and-wake) releases it.
+The board binds the flash peripheral once in `prepare`. The
 [update bindings](../firmware/board/src/device/services/updates.rs)
 open the installed table and lend the driver through `crust_board::c3::FLASH`.
 Use the [streaming installer](flash-updates.md) for both card and HTTP

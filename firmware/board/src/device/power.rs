@@ -64,6 +64,8 @@ unsafe extern "C" {
     ) -> u32;
 }
 
+// The charging fixture changes the cable input for this decision only.
+#[cfg_attr(feature = "ui_oracle", inline(never))]
 fn reason(usb: bool) -> Wake {
     let reset = esp_hal::system::reset_reason();
     let source = esp_hal::rtc_cntl::wakeup_cause();

@@ -122,7 +122,7 @@ def check_boot_steps(run, expected):
         raise RuntimeError(f'{run}: missing, failed or out-of-order Boot step')
 
 
-def boot_session(cmd, case, process, debug, log, steps, x4):
+def boot_session(cmd, case, process, debug, log, steps, x4, *, esp_hal=False):
     run = case / 'run'
     held = bool(steps) and x4
     with subprocess.Popen(debug, stdin=subprocess.PIPE, stdout=log, stderr=log) as debugger:
@@ -142,6 +142,21 @@ def boot_session(cmd, case, process, debug, log, steps, x4):
                 debugger.kill()
             raise
 
+    if esp_hal and not x4:
+        # The product's heap inspection resumes the CPU here, and its
+        # controller stops the X3 on the first Home transfer. An esp-hal
+        # image has no IDF heap to inspect. Resume it explicitly.
+        def control(step):
+            subprocess.run([cmd[0], 'do', '--session', run, step], timeout=10, check=True,
+                           stdout=subprocess.DEVNULL)
+        before = json.loads((run / 'run.jsonl').read_bytes().splitlines()[-1])['panel_refreshes']
+        control('hmp:cont')
+        until = time.monotonic() + 60
+        while (case / 'panel.trace').read_text().count('uc8279_refresh ') <= before:
+            if process.poll() is not None or time.monotonic() >= until:
+                raise RuntimeError(f'{case}: missing first Home transfer')
+            time.sleep(0.001)
+        control('hmp:stop')
     if steps and not x4:
         # receipts.finish_boot owns the X3 session through the first Home refresh.
         code = process.wait(timeout=120)
@@ -161,13 +176,14 @@ def boot_session(cmd, case, process, debug, log, steps, x4):
     if steps:
         # X3's controller also stops the CPU after the first Home transfer.
         check_boot_steps(run, steps if x4 else steps + ['hmp:stop'])
-    if (x4 or not steps) and 'Exiting activity: Boot' in (run / 'console.jsonl').read_text():
+    if (x4 or (not steps and not esp_hal)) and 'Exiting activity: Boot' in (run / 'console.jsonl').read_text():
         raise RuntimeError(f'{case}: guest ran past Boot exit')
     return code
 
 
 def run_with_breakpoint(cmd, build, case, stdout, stderr, gdb, fault, *,
-                        env=None, grid=False, denied=(), after=None, endpoint=None, boot_heap=False, esp_hal=False):
+                        env=None, grid=False, denied=(), after=None, endpoint=None, boot_heap=False, esp_hal=False,
+                        source_layout=None):
     """denied names C functions or mangled symbols that return false from this breakpoint on.
 
     A restart of the guest reads the program from flash again and drops them. after=(file, text, count)
@@ -317,10 +333,16 @@ set $a5 = 0
 delete breakpoints
 detach
 quit"""
+            if esp_hal:
+                # LTO inlines the seven-argument HAL function. Stop at the
+                # caller whose sole argument is the same boot cable sample.
+                commands = commands.replace('*xp_hal_wake_reason', "*'crust_board::device::power::reason'")
+                commands = commands.replace('$a5', '$a0')
         elif fault == 'loopback':
             script = case / 'loopback.gdb'
             addr, old, new = endpoint
-            commands = f"""hbreak src/main.cpp:loop()
+            first_frame = '*guest_frame' if esp_hal else 'src/main.cpp:loop()'
+            commands = f"""hbreak {first_frame}
 continue
 python
 guest = gdb.selected_inferior()
@@ -375,6 +397,10 @@ end
 printf "displayed-source=%d\n", renderer.lastSource != 0
 detach
 quit"""
+                if source_layout is not None:
+                    address, offset = source_layout
+                    commands = commands.replace("ScreenshotUtil::withSource", f"*{address:#x}").replace(
+                        "renderer.lastSource", f"*(unsigned int*)($a0+{offset})")
         elif fault is None and denied:
             script = case / 'denied.gdb'
             commands = 'hbreak *xp_app_loop\ncontinue\ndetach\nquit'
@@ -426,7 +452,7 @@ file {build / 'firmware.elf'}
                     debug = [str(gdb), '--batch', '-x', str(script)]
                     if fault == 'boot-exit':
                         try:
-                            return boot_session(cmd, case, process, debug, log, steps, x4)
+                            return boot_session(cmd, case, process, debug, log, steps, x4, esp_hal=esp_hal)
                         except (OSError, subprocess.SubprocessError, ValueError) as error:
                             raise RuntimeError(f'{case}: Boot exit session or GDB failed: {error}') from error
                     subprocess.run(debug, stdout=log, stderr=log, timeout=120 if after else 60, check=True)

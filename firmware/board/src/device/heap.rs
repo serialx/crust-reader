@@ -23,6 +23,13 @@ pub fn init() {
         static mut __heap_start: u8;
         static __heap_end: u8;
     }
+    // The installed C3 bootloader has handed dram2_seg back to the app.
+    // It is separate from the first region across the main executor stack.
+    // Use the smaller region first. Otherwise the sleeping page's five
+    // consecutive 8 KiB blocks can straddle the two heaps (1 + 4). Four
+    // released blocks cannot hold a 32 KiB decoder window plus its header.
+    #[cfg(feature = "esp32c3")]
+    esp_alloc::heap_allocator!(#[esp_hal::ram(reclaimed)] size: 66_320);
     let start = &raw mut __heap_start;
     let len = (&raw const __heap_end).addr() - start.addr();
     // SAFETY: runtime.x dedicates this aligned range exclusively to this heap.
@@ -30,10 +37,6 @@ pub fn init() {
     let region = unsafe { HeapRegion::new(start, len, MemoryCapability::Internal.into()) };
     // SAFETY: no other region is registered in the linker-reserved gap.
     unsafe { HEAP.add_region(region) };
-    // The installed C3 bootloader has handed dram2_seg back to the app.
-    // It is separate from the first region across the main executor stack.
-    #[cfg(feature = "esp32c3")]
-    esp_alloc::heap_allocator!(#[esp_hal::ram(reclaimed)] size: 66_320);
     // The C61 only has about 21 KiB between static data and the executor.
     // Both preview chips have a further 64 KiB in the bootloader's
     // dram2_seg (memory.x, dram2.x). This region cannot hold initialized

@@ -7,6 +7,7 @@ pub mod clock_floor;
 pub mod content;
 pub mod http;
 pub mod ntp;
+pub mod paint;
 #[cfg(any(target_os = "none", feature = "tls-host"))]
 pub mod pairing;
 pub mod ports;

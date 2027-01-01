@@ -2,10 +2,6 @@
 //! identifies a UC8279D. Default to UC8253 on a floating or uncertain bus.
 use embedded_hal::delay::DelayNs;
 
-pub mod identify;
-pub mod ready;
-pub mod vcom;
-
 /// The guest never gets these pins. The board releases SDA between the
 /// command and response. The SPI driver takes the pads after this call.
 pub trait VersionBus {
@@ -17,10 +13,6 @@ pub trait VersionBus {
 }
 
 pub fn uc8279(bus: &mut impl VersionBus, mut delay: impl DelayNs) -> bool {
-    read_three(bus, &mut delay)[2] == 0x66
-}
-
-fn read_three(bus: &mut impl VersionBus, delay: &mut impl DelayNs) -> [u8; 3] {
     bus.command(true);
     for bit in (0..8).rev() {
         bus.data(0x70 & (1 << bit) != 0);
@@ -45,7 +37,7 @@ fn read_three(bus: &mut impl VersionBus, delay: &mut impl DelayNs) -> [u8; 3] {
         bus.clock(false);
         delay.delay_us(1);
     }
-    ver
+    ver[2] == 0x66
 }
 
 #[cfg(test)]
@@ -102,3 +94,10 @@ mod tests {
         }
     }
 }
+
+#[cfg(feature = "preview")]
+pub mod identify;
+#[cfg(feature = "preview")]
+pub mod ready;
+#[cfg(feature = "preview")]
+pub mod vcom;

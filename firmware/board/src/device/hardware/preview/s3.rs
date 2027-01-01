@@ -748,7 +748,7 @@ impl Devices {
         if first {
             while power.is_low() {
                 Timer::after_millis(10).await;
-                crate::device::protection::progress();
+                crate::device::protection::frame_completed();
             }
         } else {
             let _ = with_timeout(Duration::from_secs(30), power.wait_for_low()).await;
@@ -757,7 +757,7 @@ impl Devices {
                 return 1;
             }
         }
-        crate::device::protection::progress();
+        crate::device::protection::frame_completed();
         let Some(a) = self.charger else {
             return 0;
         };

@@ -221,12 +221,6 @@ impl Layout {
 }
 
 impl<D: BlockDevice> Disk<D> {
-    /// A host owns the original medium after unmount. A FAT16 view has
-    /// synthetic addresses and must never be exposed as a USB drive.
-    pub fn into_inner(self) -> D {
-        self.device
-    }
-
     async fn new(mut device: D) -> core::result::Result<Self, Fault<D::Error>> {
         let blocks = device.num_blocks().await.map_err(Fault::Media)?;
         let mut scratch = [0; 512];
@@ -359,4 +353,12 @@ pub async fn mount<D: BlockWrite>(device: D) -> Result<Card<Disk<D>>, Fault<D::E
     let mut card = Card::mount(disk).await?;
     card.directory_bytes = overhead;
     Ok(card)
+}
+
+#[cfg(any(feature = "preview", not(target_os = "none")))]
+impl<D> Disk<D> {
+    /// A USB host must see the physical sectors, never the FAT16 view.
+    pub fn into_inner(self) -> D {
+        self.device
+    }
 }

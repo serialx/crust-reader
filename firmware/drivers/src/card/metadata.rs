@@ -43,12 +43,6 @@ impl<D> Media<D> {
             hidden: Vec::new(),
         })))
     }
-    pub(super) fn release(self) -> Option<D> {
-        // The raw owner sees every physical directory entry, including
-        // aliases which are deliberately hidden from filesystem lookup.
-        Some(Rc::try_unwrap(self.0).ok()?.into_inner().card)
-    }
-
     pub(super) fn reader(&self) -> Self {
         Self(Rc::clone(&self.0))
     }
@@ -358,5 +352,12 @@ impl Geometry {
             }
         }
         Ok(self.bytes_for(used))
+    }
+}
+
+#[cfg(any(feature = "preview", not(target_os = "none")))]
+impl<D> Media<D> {
+    pub(super) fn release(self) -> Option<D> {
+        Some(Rc::try_unwrap(self.0).ok()?.into_inner().card)
     }
 }

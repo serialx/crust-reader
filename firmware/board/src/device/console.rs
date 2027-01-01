@@ -14,13 +14,9 @@ pub async fn shutdown() {
     STOP.signal(());
     STOPPED.wait().await;
 }
-
 #[cfg(not(feature = "drive"))]
 #[embassy_executor::task]
 pub async fn receive(port: UsbSerialJtag<'static, Async>) {
-    until_stopped(port).await;
-}
-pub async fn until_stopped(port: UsbSerialJtag<'_, Async>) {
     // Cancelling either pending read or queue backpressure releases both
     // halves and their wake locks before the hardware task isolates pads.
     embassy_futures::select::select(STOP.wait(), packets(port)).await;
@@ -65,4 +61,11 @@ extern "C" fn board_screenshot_requested() -> bool {
         }
     }
     false
+}
+
+// The USB owner lends the JTAG channel only while OTG is disconnected.
+#[cfg(feature = "drive")]
+pub async fn until_stopped(port: UsbSerialJtag<'_, Async>) {
+    embassy_futures::select::select(STOP.wait(), packets(port)).await;
+    STOPPED.signal(());
 }

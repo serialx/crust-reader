@@ -134,6 +134,36 @@ impl<P: Pins, D: DelayNs> Probe<'_, P, D> {
         }
     }
 
+    // XteinkDetect.cpp:460-550. The last byte identifies the controller.
+    // Classic uses a different sample edge from the Pro.
+    fn classic_version(&mut self) -> u8 {
+        self.0.command(true);
+        for bit in (0..8).rev() {
+            self.0.data(0x70 & (1 << bit) != 0);
+            self.1.delay_us(1);
+            self.0.clock(true);
+            self.1.delay_us(1);
+            self.0.clock(false);
+        }
+        self.0.command(false);
+        self.1.delay_us(1);
+        self.0.release();
+        self.1.delay_us(2);
+        let mut byte = 0;
+        for _ in 0..3 {
+            for _ in 0..8 {
+                self.0.clock(false);
+                self.1.delay_us(1);
+                self.0.clock(true);
+                self.1.delay_us(1);
+                byte = byte << 1 | u8::from(self.0.read());
+            }
+            self.0.clock(false);
+            self.1.delay_us(1);
+        }
+        byte
+    }
+
     pub fn classic(&mut self, saved: Option<u8>) -> Panel {
         self.reset(10, 50, 50);
         for _ in 0..300 {
@@ -144,9 +174,9 @@ impl<P: Pins, D: DelayNs> Probe<'_, P, D> {
         }
         self.0.direction(true, false);
         self.0.select(true);
-        let ver = super::read_three(self.0, &mut self.1);
+        let version = self.classic_version();
         self.0.select(false);
-        ultra(ver[2]).unwrap_or(match saved {
+        ultra(version).unwrap_or(match saved {
             Some(1 | 11) => Panel::Uc8179(0),
             None | Some(2 | 12) => Panel::Uc8279(0),
             Some(_) => Panel::Ssd1677(0),

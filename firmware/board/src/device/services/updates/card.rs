@@ -69,9 +69,6 @@ unsafe extern "C" fn xp_update_from_card(
     progress: Option<Progress>,
     owner: Handle,
 ) -> u32 {
-    if cfg!(feature = "picco") {
-        return 4;
-    }
     static BLOCK: Mutex<CriticalSectionRawMutex, [u8; update::BLOCK]> =
         Mutex::new([0; update::BLOCK]);
     // SAFETY: the picker lends its NUL-terminated path until this call returns.

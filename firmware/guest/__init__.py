@@ -219,6 +219,11 @@ def translate(path, source):
         source = source.replace("manager.colorTemperature()", "warmthValue")
     elif path.name == "HalDisplay.h":
         source = source.replace("#include <EInkDisplay.h>", '#include "Panel.h"').replace("EInkDisplay", "Panel")
+        if OUT.name in BOARDS:
+            # Buffered targets use the fitted panel geometry. The C3 reserves
+            # the maximum band dimensions across its two supported displays.
+            source = source.replace("Panel::DISPLAY_WIDTH", "BoardConfig::DEFAULT_DEVICE.displayWidth")
+            source = source.replace("Panel::DISPLAY_HEIGHT", "BoardConfig::DEFAULT_DEVICE.displayHeight")
     elif path.name == "HalStorage.h":
         source = source.replace("  SemaphoreHandle_t storageMutex = nullptr;", "")
     source = PLATFORM.sub("", source).replace("logSerial.", "console.").replace(", logSerial,", ", console,").replace("(logSerial,", "(console,")
@@ -302,7 +307,10 @@ def compile_guest(keys, profile, prefix, arch, version):
     subprocess.run([Path.home() / "pio-slots/slot-hybrid/penv/bin/python3",
                     "scripts/build_html.py", "--output-root", VIEW],
                    cwd=ROOT, stdout=subprocess.DEVNULL, check=True)
-    staged = [stage(p) for p in dict.fromkeys(paths) if p.name != "BookFontSystem.cpp" and not p.match("**/Epub/converters/PortraitImage*.cpp")]
+    if profile in BOARDS:
+        paths = [p for p in paths if p.name != "BookFontSystem.cpp"
+                 and not p.match("**/Epub/converters/PortraitImage*.cpp")]
+    staged = [stage(p) for p in dict.fromkeys(paths)]
     staged += [p for p in sorted(HERE.glob("*.cpp"))
                if p.name != "ClientProbe.cpp" or profile in ("client_probe", "client_loopback")]
     staged.append(decoder())

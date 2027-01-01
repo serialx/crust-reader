@@ -4,8 +4,6 @@
 use crate::{Error, Result, format::*};
 use embedded_storage::nor_flash::MultiwriteNorFlash;
 
-// partitions.csv and partitions_picco.csv both reserve a spare page
-// inside NVS. Keep the smaller stack frame for the dual-slot readers.
 pub(super) const PAGES: usize = if cfg!(feature = "picco-nvs") { 12 } else { 5 };
 
 /// For the dedicated hardware test only. Remove the temporary namespace too.

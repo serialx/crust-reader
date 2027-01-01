@@ -9,15 +9,9 @@ use esp_hal::{
 };
 use portable_atomic::{AtomicU32, Ordering};
 
-// Word zero commits the rest. On C3 an aligned word is the smallest
-// atomic persistence unit. Check the complete record even after a soft reset.
-#[cfg_attr(
-    not(feature = "esp32c61"),
-    esp_hal::ram(unstable(rtc_fast, persistent))
-)]
-// C61 lacks RTC fast RAM. Preserve only across software resets.
-// SAFETY: runtime.x reserves these integer words outside the zeroed BSS.
-#[cfg_attr(feature = "esp32c61", unsafe(link_section = ".boot_memo"))]
+// Word zero commits the record. See the retained words in preview/runtime.x.
+#[cfg(not(feature = "esp32c61"))]
+#[esp_hal::ram(unstable(rtc_fast, persistent))]
 static RTC: [AtomicU32; 5] = [const { AtomicU32::new(0) }; 5];
 static LAST: AtomicU32 = AtomicU32::new(0);
 static PAINT_START: AtomicU32 = AtomicU32::new(0);
@@ -33,10 +27,6 @@ pub fn remember(record: Record) {
 
 pub fn previous() -> Option<Record> {
     use SocResetReason::CoreMwdt1;
-    #[cfg(not(feature = "esp32s3"))]
-    use SocResetReason::Cpu0Mwdt1;
-    #[cfg(feature = "esp32s3")]
-    use SocResetReason::CpuMwdt1 as Cpu0Mwdt1;
     let record = if matches!(esp_hal::system::reset_reason(), Some(CoreMwdt1 | Cpu0Mwdt1)) {
         let timeout = Record {
             cause: Cause::Watchdog,
@@ -93,9 +83,6 @@ pub fn disarm() {
     }
 }
 
-#[cfg(feature = "picco")]
-pub use frame_completed as progress;
-
 pub fn frame_completed() {
     let since = PAINT_START.load(Ordering::Acquire);
     if since == 0 || super::millis().wrapping_sub(since) < 45000 {
@@ -127,3 +114,14 @@ pub fn exercise() {
         _ => (),
     }
 }
+
+#[cfg(not(feature = "esp32s3"))]
+use esp_hal::rtc_cntl::SocResetReason::Cpu0Mwdt1;
+#[cfg(feature = "esp32s3")]
+use esp_hal::rtc_cntl::SocResetReason::CpuMwdt1 as Cpu0Mwdt1;
+
+// The C61 has no RTC fast RAM. Only software resets preserve these words.
+// SAFETY: preview/runtime.x reserves the section outside the cleared BSS.
+#[cfg(feature = "esp32c61")]
+#[unsafe(link_section = ".boot_memo")]
+static RTC: [AtomicU32; 5] = [const { AtomicU32::new(0) }; 5];

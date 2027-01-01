@@ -371,22 +371,14 @@ impl<D: BlockWrite> Card<D> {
     }
     /// Finish every writer, even if an earlier flush failed. No new file
     /// operation can enter once the hardware task takes the card for sleep.
-    pub async fn shutdown(self) -> Result<(), D::Error> {
-        self.unmount().await.map(drop)
-    }
-
-    /// Raw access is possible only after the last file and the volume
-    /// have synced. Consuming self also invalidates every open cursor.
-    pub async fn unmount(mut self) -> Result<D, D::Error> {
+    pub async fn shutdown(mut self) -> Result<(), D::Error> {
         let mut result = Ok(());
         for id in 1..=self.slots.len() {
             if self.slots[id - 1].is_some() {
                 result = result.and(self.close(id).await);
             }
         }
-        result.and(self.volume.sync().await)?;
-        drop(self.volume);
-        self.media.release().ok_or(Error::InvalidOperation)
+        result.and(self.volume.sync().await)
     }
     pub async fn remove(&mut self, path: &str, dir: bool) -> Result<(), D::Error> {
         if dir {
@@ -505,5 +497,16 @@ impl<D: BlockWrite> Card<D> {
         }
         let _ = self.remove(&temp, false).await;
         Err(Error::InvalidOperation)
+    }
+}
+
+#[cfg(any(feature = "preview", not(target_os = "none")))]
+impl<D: BlockWrite> Card<D> {
+    /// Hold the only surviving reference through the normal close and sync.
+    /// No raw media escapes when shutdown fails or another cursor remains.
+    pub async fn unmount(self) -> Result<D, D::Error> {
+        let media = self.media.reader();
+        self.shutdown().await?;
+        media.release().ok_or(Error::InvalidOperation)
     }
 }

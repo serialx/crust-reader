@@ -1,27 +1,22 @@
 //! The C3's two clients share SPI2. A single Embassy task owns the bus,
 //! pins and open files. Reply before the calling thread releases its borrow.
-#[cfg(feature = "esp32c3")]
-use crate::device::power::{Battery, Contacts};
-#[cfg(feature = "esp32c3")]
-use crate::device::{font, probe::BusPins};
-use crate::device::{services::updates, sync};
-#[cfg(feature = "buffered")]
-mod preview;
+use crate::device::{
+    font,
+    power::{Battery, Contacts},
+    probe::BusPins,
+    services::updates,
+    sync,
+};
 use core::{cell::Cell, ffi::CStr};
 use critical_section::Mutex as Critical;
 use crust_drivers::{
     card::Card,
     keys::{Frame, Inbox, Keys},
-    sd,
-    sensors::Calendar,
-};
-#[cfg(feature = "esp32c3")]
-use crust_drivers::{
     power::{Start, Wake},
-    sensors::{self, Sensors},
+    sd,
+    sensors::{self, Calendar, Sensors},
     x4::Controller,
 };
-#[cfg(not(feature = "sdmmc"))]
 use embassy_embedded_hal::shared_bus::asynch::spi::SpiDevice;
 use embassy_sync::{
     blocking_mutex::raw::CriticalSectionRawMutex, channel::Channel, mutex::Mutex,
@@ -30,43 +25,22 @@ use embassy_sync::{
 use embassy_time::{Delay, Duration, Timer, with_timeout};
 use esp_hal::{
     Async,
+    analog::adc::{Adc, AdcConfig, Attenuation},
     gpio::{Input, InputConfig, Level, Output, OutputConfig, Pull},
-    peripherals::{LPWR, Peripherals, TIMG0},
+    i2c::master::{Config as I2cConfig, I2c},
+    peripherals::{ADC1, GPIO0, GPIO1, GPIO2, GPIO20, I2C0, LPWR, Peripherals, TIMG0},
     spi::master::{Config, Spi},
     time::Rate,
     usb::usb_serial_jtag::UsbSerialJtag,
 };
-#[cfg(any(
-    feature = "esp32c3",
-    feature = "onepage",
-    feature = "picco",
-    feature = "eego_a4"
-))]
-use esp_hal::{
-    analog::adc::{Adc, AdcConfig, Attenuation},
-    peripherals::ADC1,
-};
-#[cfg(feature = "esp32c3")]
-use esp_hal::{
-    i2c::master::{Config as I2cConfig, I2c},
-    peripherals::{GPIO0, GPIO1, GPIO2, GPIO20, I2C0},
-};
 use esp_radio_rtos_driver::semaphore::{SemaphoreHandle as Sem, SemaphoreKind};
-#[cfg(feature = "drive")]
-pub use preview::drive_active;
-#[cfg(feature = "buffered")]
-pub use preview::{prepare, serve};
 
 pub(super) struct Panel {
     pub(super) cs: Output<'static>,
     pub(super) dc: Output<'static>,
-    #[cfg(feature = "esp32c3")]
     pub(super) reset: Output<'static>,
-    #[cfg(feature = "buffered")]
-    reset: Option<Output<'static>>,
     pub(super) busy: Input<'static>,
 }
-#[cfg(feature = "esp32c3")]
 pub struct Board {
     #[cfg_attr(feature = "device_control", allow(dead_code))]
     sd_power: Output<'static>,
@@ -85,7 +59,6 @@ pub struct Board {
     lpwr: LPWR<'static>,
 }
 
-#[cfg(feature = "esp32c3")]
 impl Board {
     // Each pass releases both pins, including after a bus error. X4 later
     // uses GPIO20 for USB and GPIO0 for the battery divider.
@@ -102,7 +75,6 @@ impl Board {
     }
 }
 
-#[cfg(feature = "esp32c3")]
 pub fn prepare(p: Peripherals) -> (Board, TIMG0<'static>) {
     // Some X4 boards lose power when Power is released without this latch.
     let out = OutputConfig::default();
@@ -286,16 +258,7 @@ unsafe extern "C" fn board_panel(op: u32, ptr: usize, len: usize, arg: u32) -> u
     if op == 0 {
         assert!(gate.owner.take(None));
     }
-    #[cfg(feature = "esp32c3")]
     let value = call(op + 40, 0, ptr, len, u64::from(arg));
-    #[cfg(feature = "buffered")]
-    let value = call(
-        op + 40,
-        (arg >> 31) as usize,
-        ptr,
-        len,
-        u64::from(arg & 0x7fff_ffff),
-    );
     if op == 1 {
         gate.owner.give();
     }
@@ -312,9 +275,7 @@ pub fn next_sample() {
     assert!(scanned.take(None));
 }
 
-#[cfg(feature = "esp32c3")]
 type Pad = Mutex<CriticalSectionRawMutex, Contacts>;
-#[cfg(feature = "esp32c3")]
 #[embassy_executor::task]
 async fn scan_keys(pad: &'static Pad, mut keys: Keys) {
     let queue = KEYS.get_or_init(|| Critical::new(core::cell::RefCell::new(Inbox::default())));
@@ -345,7 +306,6 @@ extern "C" fn board_power_pressed() -> bool {
     critical_section::with(|cs| KEYS.try_get().unwrap().borrow(cs).borrow().raw().power)
 }
 // Returned by value to HalGPIO::begin, before any display or input call.
-#[cfg(feature = "esp32c3")]
 #[repr(u8)]
 #[derive(Clone, Copy)]
 enum Model {
@@ -356,7 +316,6 @@ enum Model {
     Uc8279,
 }
 
-#[cfg(feature = "esp32c3")]
 #[repr(C)]
 #[derive(Clone, Copy)]
 struct Identity {
@@ -364,10 +323,8 @@ struct Identity {
     variant: u8,
 }
 
-#[cfg(feature = "esp32c3")]
 static IDENTITY: OnceLock<Identity> = OnceLock::new();
 
-#[cfg(feature = "esp32c3")]
 #[unsafe(no_mangle)]
 extern "C" fn board_identity() -> Identity {
     *IDENTITY.try_get().unwrap()
@@ -406,15 +363,9 @@ extern "C" fn board_calendar(t: &mut Calendar) -> bool {
     call(34, 0, core::ptr::from_mut(t).addr(), 0, 0) != 0
 }
 // SDCardManager chooses 40 MHz for both Xteink boards after init.
-#[cfg(feature = "esp32c3")]
 fn sd_config() -> Config {
     Config::default().with_frequency(Rate::from_mhz(40))
 }
-#[cfg(feature = "buffered")]
-fn sd_config() -> Config {
-    Config::default().with_frequency(Rate::from_mhz(20))
-}
-
 impl Panel {
     async fn operation(&mut self, r: Request, bus: &mut Spi<'static, Async>) -> u64 {
         use embedded_hal_async::spi::SpiBus;
@@ -422,12 +373,8 @@ impl Panel {
             40 => {
                 // BoardConfig::XTEINK_DISPLAY_SPI_HZ. Only change clocks
                 // with both chip selects high and no transfer in flight.
-                #[cfg(feature = "esp32c3")]
-                let clock = Rate::from_mhz(16);
-                #[cfg(feature = "buffered")]
-                let clock = Rate::from_hz(preview::PANEL_HZ);
                 if bus
-                    .apply_config(&Config::default().with_frequency(clock))
+                    .apply_config(&Config::default().with_frequency(Rate::from_mhz(16)))
                     .is_err()
                 {
                     return 0;
@@ -461,54 +408,10 @@ impl Panel {
                     return 0;
                 }
             }
-            #[cfg(feature = "buffered")]
-            45 => {
-                if let Some(reset) = &mut self.reset {
-                    reset.set_level(if r.arg == 0 { Level::Low } else { Level::High });
-                }
-            }
-            #[cfg(feature = "esp32c3")]
             45 => self
                 .reset
                 .set_level(if r.arg == 0 { Level::Low } else { Level::High }),
             46 => return self.busy.is_high() as u64,
-            #[cfg(feature = "buffered")]
-            47 | 48 => {
-                let plan = crust_drivers::panel::ready::Plan::new(
-                    r.op == 48,
-                    r.arg as u8,
-                    (r.arg >> 8) as u8,
-                );
-                let wait = async {
-                    if plan.settle > 0 {
-                        Timer::after_millis(u64::from(plan.settle)).await;
-                    }
-                    if plan.assertion > 0 {
-                        let working = async {
-                            if plan.active_high {
-                                self.busy.wait_for_high().await;
-                            } else {
-                                self.busy.wait_for_low().await;
-                            }
-                        };
-                        if with_timeout(Duration::from_millis(u64::from(plan.assertion)), working)
-                            .await
-                            .is_err()
-                        {
-                            return;
-                        }
-                    }
-                    if plan.active_high {
-                        self.busy.wait_for_low().await;
-                    } else {
-                        self.busy.wait_for_high().await;
-                    }
-                };
-                return with_timeout(Duration::from_millis(u64::from(plan.timeout)), wait)
-                    .await
-                    .is_ok() as u64;
-            }
-            #[cfg(feature = "esp32c3")]
             47 | 48 => {
                 let timeout = Duration::from_millis(r.arg);
                 match IDENTITY.try_get().unwrap().model {
@@ -546,7 +449,6 @@ impl Panel {
     }
 }
 
-#[cfg(feature = "esp32c3")]
 #[embassy_executor::task]
 pub async fn serve(mut b: Board, spawner: embassy_executor::Spawner) {
     GATE.get_or_init(|| Gate {
@@ -755,7 +657,27 @@ pub async fn serve(mut b: Board, spawner: embassy_executor::Spawner) {
                 }
             }
             34 => 0,
-            35..=38 => settings_request(&mut r, &mut floor),
+            35 => updates::settings(|_| ()).is_some() as u64,
+            36 => match updates::settings(|s| s.device_secret()).and_then(Result::ok) {
+                Some(Some(bytes)) => {
+                    r.output().copy_from_slice(&bytes);
+                    0
+                }
+                Some(None) => 1,
+                None => 2,
+            },
+            37 => updates::settings(|s| s.provision(r.input().try_into().unwrap()))
+                .is_some_and(|r| r.is_ok()) as u64,
+            38 if r.slot == 1 => floor.observe(r.arg as i64) as u64,
+            38 => {
+                if !floor.save(r.arg as i64, |seconds| {
+                    updates::settings(|nvs| nvs.raise_clock_floor(seconds))
+                        .is_some_and(|result| result.is_ok())
+                }) {
+                    esp_println::println!("Clock floor write failed");
+                }
+                floor.saved() as u64
+            }
             39 if x3 => {
                 let Battery::Gauge(sensors) = &mut battery else {
                     unreachable!()
@@ -849,7 +771,6 @@ pub(super) fn confirm_start() {
     }
 }
 
-#[cfg(feature = "esp32c3")]
 fn stored_board(nvs: &mut updates::Nvs<'_>) -> (Option<sensors::Board>, bool) {
     let mut valid = true;
     let mut read = |value: Result<Option<u8>, _>| match value {
@@ -919,31 +840,4 @@ extern "C" fn board_set_calendar(t: &Calendar, weekday: u8) -> bool {
 #[unsafe(no_mangle)]
 unsafe extern "C" fn board_font(op: u32, offset: u32, address: usize, length: u32) -> u32 {
     call(op + 50, offset as usize, address, length as usize, 0) as u32
-}
-
-fn settings_request(r: &mut Request, floor: &mut crust_board::clock_floor::ClockFloor) -> u64 {
-    match r.op {
-        35 => updates::settings(|_| ()).is_some() as u64,
-        36 => match updates::settings(|s| s.device_secret()).and_then(Result::ok) {
-            Some(Some(bytes)) => {
-                r.output().copy_from_slice(&bytes);
-                0
-            }
-            Some(None) => 1,
-            None => 2,
-        },
-        37 => updates::settings(|s| s.provision(r.input().try_into().unwrap()))
-            .is_some_and(|r| r.is_ok()) as u64,
-        38 if r.slot == 1 => floor.observe(r.arg as i64) as u64,
-        38 => {
-            if !floor.save(r.arg as i64, |seconds| {
-                updates::settings(|nvs| nvs.raise_clock_floor(seconds))
-                    .is_some_and(|result| result.is_ok())
-            }) {
-                esp_println::println!("Clock floor write failed");
-            }
-            floor.saved() as u64
-        }
-        _ => unreachable!(),
-    }
 }

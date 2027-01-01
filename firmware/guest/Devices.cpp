@@ -112,8 +112,13 @@ unsigned long HalGPIO::getHeldTime() const { return frame.held; }
 unsigned long HalGPIO::getPowerButtonHeldTime() const { return frame.power; }
 bool HalGPIO::isUsbConnected() const { return board_usb(); }
 bool HalGPIO::wasUsbStateChanged() const { return state.usb_changed; }
-bool HalGPIO::isXteinkDevice() const { return FREEINK_MCU_C3; }
+#if FREEINK_MCU_C3
+bool HalGPIO::isXteinkDevice() const { return true; }
+bool HalGPIO::hasEdgeSideButtons() const { return deviceIsX3(); }
+#else
+bool HalGPIO::isXteinkDevice() const { return false; }
 bool HalGPIO::hasEdgeSideButtons() const { return deviceIsX3() || BoardConfig::isX4Pro() || BoardConfig::isX4Classic(); }
+#endif
 #if FREEINK_MCU_S3
 bool HalGPIO::hasToggleSwitch() const { return BoardConfig::ACTIVE.input.toggleSwitch >= 0; }
 bool HalGPIO::isToggleSwitchOn() const { return contact.flags & 2048; }

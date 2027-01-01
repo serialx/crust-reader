@@ -3,7 +3,7 @@
 #![no_std]
 #![forbid(unsafe_code)]
 
-#[cfg(all(feature = "adapter", target_os = "none"))]
+#[cfg(all(feature = "c3", target_arch = "riscv32"))]
 pub mod c3;
 mod format;
 mod nvs;
@@ -51,3 +51,8 @@ extern crate std;
 
 #[cfg(test)]
 mod tests;
+
+// The installed Picco layout has a factory recovery slot in place of OTA1.
+#[cfg(all(feature = "adapter", target_os = "none"))]
+#[path = "preview.rs"]
+pub mod c3;

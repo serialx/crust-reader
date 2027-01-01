@@ -3,7 +3,6 @@ mod bluetooth;
 mod client_probe;
 mod codec;
 mod console;
-#[cfg(feature = "esp32c3")]
 mod font;
 mod hardware;
 mod heap;
@@ -13,11 +12,9 @@ mod heap;
     feature = "client_probe"
 ))]
 mod marks;
-#[cfg(feature = "esp32c3")]
 mod power;
 #[cfg(feature = "power-trace")]
 mod power_trace;
-#[cfg(feature = "esp32c3")]
 mod probe;
 mod protection;
 mod radio;
@@ -40,7 +37,6 @@ use esp_rtos::{
 use static_cell::{ConstStaticCell, StaticCell};
 
 use esp_bootloader_esp_idf as bootloader;
-#[cfg(feature = "esp32c3")]
 bootloader::esp_app_desc!(
     match option_env!("CRUST_BUILD_VERSION") {
         Some(version) => version,
@@ -54,25 +50,6 @@ bootloader::esp_app_desc!(
     0,
     u16::MAX,
     bootloader::SECURE_VERSION
-);
-
-// Keep the installed descriptor contract, including the maximum eFuse
-// block revision (1.99). The builder supplies a reproducible timestamp.
-#[cfg(feature = "buffered")]
-esp_bootloader_esp_idf::esp_app_desc!(
-    "2.1.0-crust.11",
-    if cfg!(feature = "drive") {
-        "arduino-lib-builder"
-    } else {
-        "crust-reader"
-    },
-    esp_bootloader_esp_idf::BUILD_TIME,
-    esp_bootloader_esp_idf::BUILD_DATE,
-    esp_bootloader_esp_idf::ESP_IDF_COMPATIBLE_VERSION,
-    esp_bootloader_esp_idf::MMU_PAGE_SIZE,
-    0,
-    199,
-    esp_bootloader_esp_idf::SECURE_VERSION
 );
 
 unsafe extern "C" {
@@ -102,16 +79,9 @@ fn main() -> ! {
         // SAFETY: runtime.x places _stack_end at the base of this executor stack.
         unsafe { marks::IO.start((&raw const _stack_end).addr()) };
     }
-    #[cfg(feature = "esp32c3")]
     esp_println::println!(
         "Crust C3 ABI {} CROSSPOINT-BOARD-V1:x4;",
         crust_board::xp_abi_version()
-    );
-    #[cfg(feature = "buffered")]
-    esp_println::println!(
-        "Crust ABI {} {}",
-        crust_board::xp_abi_version(),
-        services::updates::BOARD_TAG
     );
     let (io, timer) = hardware::prepare(peripherals);
     #[cfg(not(feature = "power-trace"))]
@@ -136,9 +106,6 @@ fn main() -> ! {
 // The application ABI is synchronous. Give each of its two independent
 // call stacks a thread, so a borrowed buffer can outlive an awaited transfer.
 fn start_guest(mounted: bool) {
-    #[cfg(feature = "buffered")]
-    static APP: ConstStaticCell<Stack<24576>> = ConstStaticCell::new(Stack::new());
-    #[cfg(feature = "esp32c3")]
     static APP: ConstStaticCell<Stack<16384>> = ConstStaticCell::new(Stack::new());
     let stack = APP.take();
     #[cfg(any(
@@ -179,9 +146,9 @@ fn start_guest(mounted: bool) {
             let crash = protection::crust_boot_crash();
             // SAFETY: the table is bound and the render executor is running.
             unsafe { guest_launch(mounted, crash) };
+            let mut first = mounted && !crash;
             #[cfg(feature = "power-trace")]
             let mut start = 0;
-            let mut first = mounted && !crash;
             loop {
                 #[cfg(feature = "power-trace")]
                 power_trace::frame(&mut start);
@@ -199,20 +166,6 @@ fn start_guest(mounted: bool) {
         .detach();
 }
 
-// ESP-IDF startup.c:101-108 visits Xtensa GCC's .ctors in reverse.
-#[cfg(feature = "esp32s3")]
-fn constructors() {
-    let mut end = (&raw const __init_array_end).cast::<unsafe extern "C" fn()>();
-    while end.addr() > (&raw const __init_array_start).addr() {
-        end = end.wrapping_sub(1);
-        // SAFETY: the script retains aligned function pointers and omits CRT sentinels.
-        let run = unsafe { end.read() };
-        // SAFETY: each global constructor runs once before the guest starts.
-        unsafe { run() };
-    }
-}
-
-#[cfg(not(feature = "esp32s3"))]
 fn constructors() {
     let mut init = (&raw const __init_array_start).cast::<unsafe extern "C" fn()>();
     while init.addr() < (&raw const __init_array_end).addr() {
@@ -352,10 +305,6 @@ unsafe extern "C" fn board_write(p: *const u8, len: usize) {
     }
     // SAFETY: the guest retains this readable span for the synchronous write.
     let bytes = unsafe { core::slice::from_raw_parts(p, len) };
-    #[cfg(feature = "drive")]
-    if hardware::drive_active() {
-        return;
-    }
     esp_println::Printer::write_bytes(bytes);
 }
 #[unsafe(no_mangle)]
@@ -373,23 +322,17 @@ unsafe extern "C" fn board_fill_random(p: *mut u8, n: usize) {
 extern "C" fn board_restart() -> ! {
     esp_hal::system::software_reset()
 }
-#[cfg(target_arch = "riscv32")]
 #[unsafe(naked)]
 #[unsafe(no_mangle)]
 extern "C" fn abort() -> ! {
     core::arch::naked_asm!("mv a0, ra", "tail {report}", report = sym abort_at);
 }
-#[cfg_attr(target_arch = "xtensa", unsafe(no_mangle))]
 extern "C" fn abort_at(caller: usize) -> ! {
     protection::remember(crust_drivers::restart::Record {
         cause: crust_drivers::restart::Cause::Abort,
         location: caller as u32,
         line: 0,
     });
-    #[cfg(feature = "drive")]
-    if hardware::drive_active() {
-        board_restart();
-    }
     esp_println::println!("Crust abort at {caller:08x}");
     board_restart()
 }
@@ -398,10 +341,6 @@ extern "C" fn abort_at(caller: usize) -> ! {
 fn panic(info: &core::panic::PanicInfo<'_>) -> ! {
     let (file, line) = info.location().map_or(("", 0), |at| (at.file(), at.line()));
     protection::remember(crust_drivers::restart::Record::panic(file, line));
-    #[cfg(feature = "drive")]
-    if hardware::drive_active() {
-        board_restart();
-    }
     if let Some(location) = info.location() {
         esp_println::println!("Crust panic at {}:{}", location.file(), location.line());
     }

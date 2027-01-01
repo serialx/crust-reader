@@ -5,16 +5,11 @@ edition = "2024"
 publish = false
 
 [features]
-sdmmc = ["dep:aligned", "dep:block-device-driver"]
-drive = ["dep:embassy-usb"]
-
+preview = []
 card-check = ["dep:sha2"]
 
 [dependencies]
 sha2 = { version = "0.10.9", default-features = false, optional = true }
-aligned = { version = "=0.4.3", optional = true }
-block-device-driver = { version = "=0.2.0", optional = true }
-embassy-usb = { version = "=0.7.0", default-features = false, features = ["device"], optional = true }
 embassy-sync = "0.8"
 embedded-hal = "1"
 embedded-storage = "0.3"
@@ -24,4 +19,6 @@ sdmmc-async = { version = "=0.3.2", features = ["write"] }
 [dev-dependencies]
 sdmmc-async = { version = "=0.3.2", features = ["test-support", "write"] }
 embassy-futures = "0.1"
-critical-section = { version = "1.2", features = ["std"] }
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(feature, values("sdmmc", "drive"))'] }

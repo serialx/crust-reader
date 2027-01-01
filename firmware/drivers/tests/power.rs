@@ -193,6 +193,7 @@ fn failure_timeout_and_interrupted_load_exit_and_seal() {
     );
 }
 
+#[cfg(feature = "preview")]
 #[test]
 fn preview_wake_checks_the_physical_button_and_usb_boot_exceptions() {
     use crust_drivers::power::{Boot, PreviewWake::*, Start, Wake};

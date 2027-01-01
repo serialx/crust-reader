@@ -15,7 +15,7 @@ sha2 = { version = "0.11", default-features = false }
 
 [features]
 picco-nvs = []
-c3 = ["adapter", "esp-hal/esp32c3", "esp-bootloader-esp-idf/esp32c3"]
+c3 = ["dep:esp-hal", "dep:esp-bootloader-esp-idf", "esp-hal/esp32c3", "esp-bootloader-esp-idf/esp32c3"]
 adapter = ["dep:esp-hal", "dep:esp-bootloader-esp-idf"]
 probe = ["c3"]
 reader-test = ["probe"]

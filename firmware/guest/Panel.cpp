@@ -59,14 +59,14 @@ uint32_t plane(void* p, uint8_t cmd, const uint8_t* bytes, uint32_t n, uint16_t 
   endTx(p);
   return XP_DISPLAY_OK;
 }
-#if !FREEINK_BAND_ONLY
+#if FREEINK_BAND_ONLY
+void waitPanel(unsigned op, unsigned tag) {
+  const auto start = board_millis();
+  if (!board_panel(op, nullptr, 0, 30000)) {
+#else
 extern bool packedPanel;
-#endif
 void waitPanel(unsigned op, unsigned tag, unsigned polarity = 2) {
   const auto start = board_millis();
-#if FREEINK_BAND_ONLY
-  const auto argument = 30000u;
-#else
   if (op == 8) {
     const auto controller = display.getController();
     if (controller == HalDisplay::Controller::UC8179 || controller == HalDisplay::Controller::UC8279)
@@ -77,8 +77,8 @@ void waitPanel(unsigned op, unsigned tag, unsigned polarity = 2) {
       polarity = 0;
   }
   const auto argument = polarity | (tag << 8);
-#endif
   if (!board_panel(op, nullptr, 0, argument)) {
+#endif
     LOG_ERR("EPD", "Panel wait timed out (tag %u)", tag);
     return;
   }
@@ -113,7 +113,11 @@ const XpDisplayBus bus{
     [](void* p, uint8_t b) { sendData(p, &b, 1); }, sendData, sendPair,
     beginTx, command, byteTx, span, endTx, reset, resetLevel,
     [](void*) -> uint8_t { return board_panel(6, nullptr, 0, 0); },
+#if FREEINK_BAND_ONLY
+    [](void*, uint32_t, uint32_t tag) { waitPanel(7, tag); },
+#else
     [](void*, uint32_t polarity, uint32_t tag) { waitPanel(7, tag, polarity); },
+#endif
     [](void*, uint32_t tag) { waitPanel(8, tag); },
     [](void*, uint32_t ms) { board_delay(ms); },
     [](void*, uint32_t us) { board_panel(9, nullptr, 0, us); },
@@ -342,6 +346,10 @@ uint8_t Panel::calibrateVcom() {
   return valid;
 }
 #endif
+#elif FREEINK_BAND_ONLY
+void Panel::refreshVcom() {
+  // C3 panels use their own VCOM. Only the Pro, Classic and A4 use history.
+}
 #else
 void Panel::refreshVcom() { run(XP_DISPLAY_OP_REFRESH_VCOM); }
 #endif
@@ -410,14 +418,14 @@ bool HalDisplay::supportsAsyncRefresh() const {
 void HalDisplay::displayWindow(uint16_t x, uint16_t y, uint16_t w, uint16_t h, bool off) {
   finish();
 #if FREEINK_BAND_ONLY
-  const bool window = supportsProgressWindow();
+  if (dirty || !supportsProgressWindow()) return displayBuffer(FAST_REFRESH, off);
 #else
   // HalDisplay.cpp:91-98. The Pro and Classic can hold the rest of the
   // image on UC8179 or limit the scan on UC8279.
   const bool window = getController() == Controller::UC8279 || BoardConfig::isEegoA4() ||
                       (getController() == Controller::UC8179 && (BoardConfig::isX4Pro() || BoardConfig::isX4Classic()));
-#endif
   if (dirty || !window) return displayBuffer(FAST_REFRESH, off);
+#endif
   console.printf("[EPD] displayWindow %u,%u %ux%u\n", x, y, w, h);
   execute({sizeof(XpDisplayRequest), XP_DISPLAY_OP_DISPLAY_WINDOW, 0, unsigned(off), 0, x, y, w, h});
 }
@@ -496,7 +504,7 @@ void HalDisplay::cleanupGrayscaleBuffers(const uint8_t* pixels) {
 }
 #endif
 void HalDisplay::displayGrayBuffer(bool off) {
-  console.printf("%s", "[EPD] displayGrayBuffer\n");
+  console.printf("[EPD] displayGrayBuffer\n");
   if (inverted) return;
   finish();
   run(XP_DISPLAY_OP_GRAY_DISPLAY, 0, off);

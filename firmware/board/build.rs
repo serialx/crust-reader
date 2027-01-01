@@ -1,6 +1,6 @@
 use std::{env, fs, path::PathBuf, process::Command};
 
-fn main() {
+pub fn main() {
     let chip = env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("none");
     if chip || cfg!(feature = "tls-host") {
         for input in [
@@ -26,7 +26,7 @@ fn main() {
     }
     println!("cargo:rerun-if-env-changed=CRUST_NATIVE");
     let native = env::var("CRUST_NATIVE").unwrap_or_else(|_| "../target/native".into());
-    if env::var_os("CARGO_FEATURE_BUFFERED").is_some() {
+    if env::var_os("CRUST_NATIVE").is_some() {
         let profile = std::path::Path::new(&native)
             .file_name()
             .unwrap()
@@ -34,7 +34,7 @@ fn main() {
             .unwrap();
         println!("cargo:rustc-env=CRUST_PROFILE={profile}");
     }
-    if cfg!(all(feature = "power-trace", feature = "esp32c3")) {
+    if cfg!(feature = "power-trace") {
         println!("cargo:rustc-link-arg=--wrap=handle_interrupts");
     }
     let recipe = format!("{native}/link.txt");
@@ -42,10 +42,10 @@ fn main() {
     for input in [
         recipe,
         "runtime.x",
-        "mapped.x",
-        "c61.x",
-        "s3.x",
-        "order.py",
+        "../board/mapped.x",
+        "../board/c61.x",
+        "../board/s3.x",
+        "../board/order.py",
         "../../scripts/c3_jump_layout.py",
     ] {
         println!("cargo:rerun-if-changed={input}");

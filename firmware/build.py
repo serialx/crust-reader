@@ -28,18 +28,23 @@ CARGO = ["rustup", "run", "1.101.0", "cargo"]
 sys.path[:0] = [str(ROOT / "rust/crates/crust-sim"), str(ROOT / "scripts")]
 
 
+def workspace():
+    # Native Cargo builds on C3 retain their own manifest, lock and crate IDs.
+    return WORK if CHIP == "esp32c3" else WORK / "preview"
+
+
 def offline_sources():
     # Cargo replaces the registry as a whole. Combine the cached
     # dependencies with rust-src's own vendored sysroot dependencies.
     sysroot = subprocess.check_output([*CARGO[:3], "rustc", "--print", "sysroot"], text=True).strip()
     library = Path(sysroot) / "lib/rustlib/src/rust/library"
-    locks = (WORK / "Cargo.lock").read_bytes() + (library / "Cargo.lock").read_bytes()
+    locks = (workspace() / "Cargo.lock").read_bytes() + (library / "Cargo.lock").read_bytes()
     dest = WORK / "target" / ("vendor-" + hashlib.sha256(locks).hexdigest()[:16])
     if not dest.exists():
         with tempfile.TemporaryDirectory(dir=dest.parent) as tmp:
             vendor = Path(tmp) / "vendor"
             subprocess.run([*CARGO, "vendor", "--offline", "--locked", "--versioned-dirs", vendor],
-                           stdout=subprocess.DEVNULL, check=True)
+                           stdout=subprocess.DEVNULL, cwd=workspace(), check=True)
             for package in (library / "vendor").iterdir():
                 if package.is_dir() and not (vendor / package.name).exists():
                     (vendor / package.name).symlink_to(package)
@@ -54,8 +59,9 @@ def link(objects, image, flags, scripts):
     # keeps trailing zeroes and changes JSON on the card and over HTTP.
     # Resolve the guest's formatters to newlib as on the product.
     formatters = ("snprintf", "vsnprintf", "sprintf", "vsprintf")
+    runtime_script = (HERE if CHIP == "esp32c3" else workspace()) / "runtime.x"
     args = [*objects, "--wrap=__atomic_compare_exchange_1", *("--wrap=" + f for f in formatters),
-            "-Tlinkall.x", "-T" + str(HERE / "runtime.x"),
+            "-Tlinkall.x", "-T" + str(runtime_script),
             "-Map=" + str(image / "firmware.map"), "--error-limit=0", "--no-demangle"]
     if CHIP == "esp32s3":
         # rustc drives the Xtensa linker through GCC. Pass ld options
@@ -70,7 +76,7 @@ def link(objects, image, flags, scripts):
         text = text.replace(pools, pools + "\n" + (HERE / "s3.x").read_text())
         chip = (scripts / "esp32s3.x").read_text().replace('INCLUDE "text.x"', text)
         # GNU ld needs INSERT before its target sections, after the aliases.
-        runtime = (HERE / "runtime.x").read_text().replace(
+        runtime = runtime_script.read_text().replace(
             "KEEP(*(.init_array))", "KEEP(*(.init_array)) KEEP(*(.ctors SORT(.ctors.*)))")
         layout = (scripts / "linkall.x").read_text().replace(
             'INCLUDE "esp32s3.x"', runtime + (HERE / "mapped.x").read_text() + chip)
@@ -80,8 +86,8 @@ def link(objects, image, flags, scripts):
         args[args.index("-Tlinkall.x"):args.index("-Tlinkall.x") + 2] = ["-T" + str(script)]
         args = ["-nostartfiles", *["-Wl," + a if str(a).startswith(("--wrap=", "-Map=")) else a
                                   for a in args if a not in ("--error-limit=0", "--no-demangle")]]
-    else:
-        args.append("-T" + str(HERE / ("c61.x" if CHIP == "esp32c61" else "mapped.x")))
+    elif CHIP == "esp32c61":
+        args.append("-T" + str(HERE / "c61.x"))
     for name in ["stdc++", "supc++", "c", "m", "gcc", "nosys"]:
         archive = subprocess.check_output([PREFIX + "g++", *ARCH, f"-print-file-name=lib{name}.a"],
                                           text=True).strip()
@@ -190,7 +196,7 @@ def main():
              *offline_sources()]
     if args.profile in BOARDS:
         write_wiring(args.profile, OUT)
-        flags.append("--no-default-features")
+        flags += ["--manifest-path", str(workspace() / "Cargo.toml"), "--target-dir", str(WORK / "target")]
     if CHIP == "esp32s3":
         # Limit duplication when LLVM inlines futures into the Xtensa executor.
         # The release image includes USB, BLE and both network services.
@@ -205,9 +211,10 @@ def main():
     from guest import compile_guest
     profile = "device_control" if args.profile == "card_check" else args.profile
     # The oracle uses the recorded product version on screens and in requests.
-    version = None if profile == "ui_oracle" else development_version(ROOT)
     if profile in BOARDS:
         version = "2.1.0-crust.11"
+    else:
+        version = None if profile == "ui_oracle" else development_version(ROOT)
     if version:
         os.environ["CRUST_BUILD_VERSION"] = version
     else:

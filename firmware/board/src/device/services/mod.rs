@@ -55,4 +55,5 @@ mod plugin;
 pub(super) mod release;
 pub(super) mod server;
 mod sync_client;
+#[cfg_attr(feature = "buffered", path = "updates/preview.rs")]
 pub(super) mod updates;

@@ -1,4 +1,6 @@
 """Installed preview profiles. No bootloader or partition table is emitted."""
+import json
+from pathlib import Path
 from dataclasses import dataclass
 
 
@@ -27,3 +29,24 @@ BOARDS = {
     "picco": Board("PICCO", 5575472),
     "onepage": Board("ONEPAGE", 5636448, "esp32c61"),
 }
+
+def write_wiring(profile, out):
+    """Only the selected GPIO tokens are moved. Duplicate claims fail in rustc."""
+    values = json.loads(Path(__file__).with_name("wiring.json").read_text())[profile]
+    lines = ["macro_rules! fact {"]
+    for field, value in values.items():
+        lines.append(f'    ("{field}") => {{ {value} }};')
+    lines += ["}", "macro_rules! pin {"]
+    for field, value in values.items():
+        if isinstance(value, int) and 0 <= value <= 48:
+            lines.append(f'    ($p:ident, "{field}") => {{ $p.GPIO{value} }};')
+    lines += ["}", "#[allow(unused_macros)]", "macro_rules! optional_pin {"]
+    for field, value in values.items():
+        if isinstance(value, int) and -1 <= value <= 48:
+            expr = "None" if value == -1 else f"Some(esp_hal::gpio::AnyPin::from($p.GPIO{value}))"
+            lines.append(f'    ($p:ident, "{field}") => {{ {expr} }};')
+    lines.append("}")
+    path = out / "wiring.rs"
+    text = "\n".join(lines) + "\n"
+    if not path.exists() or path.read_text() != text:
+        path.write_text(text)

@@ -183,57 +183,11 @@ unsafe extern "C" fn board_lock_give(slot: &Handle) {
     unsafe { Sem::ref_from_ptr(slot) }.give();
 }
 
-// GCC emits these libatomic calls for the RV32IMC guest. Disabling
-// preemption on this single core orders the access with both guest threads.
-macro_rules! atomics {
-    ($width:ty, $exchange:ident,$compare_exchange:ident) => {
-        #[unsafe(no_mangle)]
-        unsafe extern "C" fn $exchange(p: *mut $width, value: $width, _order: i32) -> $width {
-            critical_section::with(|_| {
-                // SAFETY: guest supplies a live aligned atomic of this width.
-                unsafe { p.replace(value) }
-            })
-        }
-        #[unsafe(no_mangle)]
-        unsafe extern "C" fn $compare_exchange(
-            p: *mut $width,
-            expected: &mut $width,
-            value: $width,
-            _success: i32,
-            _failure: i32,
-        ) -> bool {
-            critical_section::with(|_| {
-                // SAFETY: guest supplies a live atomic disjoint from expected.
-                let old = unsafe { p.read() };
-                if old == *expected {
-                    // SAFETY: still exclusive inside this same critical section.
-                    unsafe { p.write(value) };
-                    true
-                } else {
-                    *expected = old;
-                    false
-                }
-            })
-        }
-    };
-}
-atomics!(u8, __atomic_exchange_1, __atomic_compare_exchange_1);
-atomics!(u32, __atomic_exchange_4, __atomic_compare_exchange_4);
-
-#[unsafe(no_mangle)]
-unsafe extern "C" fn __atomic_fetch_add_4(p: *mut u32, value: u32, _order: i32) -> u32 {
-    critical_section::with(|_| {
-        // SAFETY: guest passes an aligned, initialized 32-bit atomic.
-        let old = unsafe { p.read() };
-        // SAFETY: no other guest operation can intervene before this write.
-        unsafe { p.write(old.wrapping_add(value)) };
-        old
-    })
-}
-#[unsafe(no_mangle)]
-unsafe extern "C" fn __atomic_fetch_sub_4(p: *mut u32, value: u32, order: i32) -> u32 {
-    // SAFETY: same contract as fetch_add, with the inverse increment.
-    unsafe { __atomic_fetch_add_4(p, value.wrapping_neg(), order) }
+// esp-radio provides the exchanges and fetches. Its compare-exchange
+// entry points include a sixth argument (weak), unlike the five-argument
+// GCC library calls from the guest and the shared font lease.
+unsafe extern "C" {
+    fn __atomic_fetch_add_4(p: *mut u32, value: u32, order: i32) -> u32;
 }
 
 #[unsafe(no_mangle)]
@@ -245,6 +199,46 @@ unsafe extern "C" fn xp_display_platform_increment(generation: *mut u32) -> u32 
 #[unsafe(no_mangle)]
 extern "C" fn board_signal(slot: &mut Option<Handle>) {
     *slot = Some(binary().leak());
+}
+
+macro_rules! guest_compare {
+    ($name:ident, $width:ty) => {
+        #[unsafe(no_mangle)]
+        unsafe extern "C" fn $name(
+            p: *mut $width,
+            expected: &mut $width,
+            value: $width,
+            _success: i32,
+            _failure: i32,
+        ) -> bool {
+            critical_section::with(|_| {
+                // SAFETY: a guest atomic is aligned and separate from expected.
+                let old = unsafe { p.read() };
+                if old == *expected {
+                    // SAFETY: this section excludes other writers on C3.
+                    unsafe { p.write(value) };
+                    true
+                } else {
+                    *expected = old;
+                    false
+                }
+            })
+        }
+    };
+}
+guest_compare!(__wrap___atomic_compare_exchange_1, u8);
+guest_compare!(board_compare_exchange_4, u32);
+
+// Wi-Fi binary calls the POSIX entry points. Yield its task to esp-rtos.
+#[unsafe(no_mangle)]
+extern "C" fn usleep(us: u32) -> i32 {
+    esp_radio_rtos_driver::usleep(us);
+    0
+}
+#[unsafe(no_mangle)]
+extern "C" fn sleep(seconds: u32) -> u32 {
+    super::delay(seconds.saturating_mul(1000));
+    0
 }
 
 #[cfg(feature = "device_control")]

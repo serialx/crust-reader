@@ -1,5 +1,6 @@
 #include <HalMemory.h>
 #include <cstdarg>
+#include <cstring>
 #include <new>
 #include "activities/ActivityManager.h"
 #include "activities/RenderLock.h"
@@ -32,6 +33,12 @@ void fiFontFree(void* ptr) { free(ptr); }
 }
 
 void logPrintf(const char* level, const char* module, const char* format, ...) {
+  // Shared diagnostics may include the selected network or an authenticated
+  // URL. Drop those arguments before they can be formatted or queued.
+  if (!strcmp(module, "WiFi") || !strcmp(module, "WIFI") || strstr(format, "SSID")) return;
+#ifndef CROSSPOINT_UI_ORACLE
+  if (!strcmp(module, "HTTP") && strstr(format, "%s")) return;
+#endif
   char text[256];
   int used = snprintf(text, sizeof(text), "[%lu] [%s] [%s] ", (unsigned long)board_millis(), level, module);
   if (used < 0 || used >= int(sizeof(text))) return;

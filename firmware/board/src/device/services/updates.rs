@@ -1,4 +1,4 @@
-use super::*;
+use super::Handle;
 use crust_board::c3::{FLASH, FlashPort};
 use crust_flash::{Settings, c3::ReaderFlash, update};
 use esp_bootloader_esp_idf::partitions::{FlashRegion, FlashStorage, PARTITION_TABLE_MAX_LEN};
@@ -39,27 +39,6 @@ extern "C" fn xp_update_partition() -> u32 {
 }
 
 mod card;
-
-// NETC supplies the release lookup, HTTP stream and remote font catalogue.
-unavailable! {
-    xp_update_active(*const c_char) -> bool = false;
-    xp_update_check(Handle,Handle,Handle);
-    xp_update_close_manifest(Handle,Handle);
-    xp_update_crc(*const c_char,*mut u32) -> bool = false;
-    xp_update_delete(*const c_char,*mut bool) -> bool = false;
-    xp_update_directory(*const c_char,*const c_char) -> bool = false;
-    xp_update_end_ota(Handle);
-    xp_update_filename(*const c_char,*const c_char,*const c_char,*mut c_char);
-    xp_update_install(Handle,Handle,Handle,ReadOnly,Handle);
-    xp_update_magic(*const c_char) -> bool = false;
-    xp_update_matches(*const c_char,u32) -> bool = false;
-    xp_update_newer(Handle) -> bool = false;
-    xp_update_open_manifest(Handle,Handle,Handle) -> bool = false;
-    xp_update_ota_url(Handle,bool) -> ReadOnly = Default::default();
-    xp_update_sizes(Handle,*mut u32,*mut u32);
-    xp_update_station();
-    xp_update_url() -> *const c_char = Default::default();
-}
 
 #[unsafe(no_mangle)]
 extern "C" fn xp_update_restart() -> ! {

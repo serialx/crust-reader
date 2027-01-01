@@ -1,12 +1,34 @@
 #pragma once
 // C++ resources must be live before binding the application's one platform table.
+namespace {
+bool retainScreen, recovery;
+uint8_t networkBoot;
+enum class WifiExit : uint8_t { Home = 1, Join = 2, Reader = 16, Settings = 32 };
+constexpr uint8_t SuppressPower = 4, LightOn = 8;
+bool returningTo(WifiExit page) { return networkBoot & static_cast<uint8_t>(page); }
+}
+extern "C" uint8_t board_network_boot();
+extern "C" void board_network_arm(uint8_t, bool, bool);
+
+static bool prepareNetworkRestart(WifiExit target) {
+  if (sleepInProgress) return false;
+  board_network_arm(static_cast<uint8_t>(target), mappedInputManager.suppressPowerAfterRestart(), Frontlight.isOn());
+  return true;
+}
+
+bool prepareSilentRestartToHome() { return prepareNetworkRestart(WifiExit::Home); }
+extern "C" bool xp_prepare_join_network() { return prepareNetworkRestart(WifiExit::Join); }
+bool prepareSilentRestartToSettings() { return prepareNetworkRestart(WifiExit::Settings); }
+bool prepareSilentRestartToReader() { return prepareNetworkRestart(WifiExit::Reader); }
+
 extern "C" void guest_bind(bool mounted) {
+  networkBoot = board_network_boot();
   gpio.begin();
   powerManager.begin();
   halClock.begin();
-  xp_hal_time_init(trustedtime::readerServices());
   halTiltSensor.begin();
   if (mounted) {
+    recovery = board_button_wake() && mappedInputManager.isPressed(MappedInputManager::Button::Up);
     APP_STATE.loadFromFile();
     SETTINGS.loadFromFile();
     timezones::applyToClock();
@@ -23,12 +45,14 @@ extern "C" void guest_bind(bool mounted) {
     if (halClock.utcNow(rtc)) trustedtime::adopt(rtc);
     trustedtime::init();
     bleturner::begin(pageturner::host, SETTINGS.ble);
-    Frontlight.begin(SETTINGS.frontlightBrightness, SETTINGS.frontlightWarmth, false);
+    retainScreen = !networkBoot && board_retain(SETTINGS.shortPwrBtn == CrossPointSettings::SHORT_PWRBTN::SLEEP,
+                                APP_STATE.showBootScreen);
+    Frontlight.begin(SETTINGS.frontlightBrightness, SETTINGS.frontlightWarmth, (networkBoot & LightOn) != 0);
     if (!Frontlight.present() && SETTINGS.doublePwrBtn == CrossPointSettings::PWR_FRONTLIGHT) {
       SETTINGS.doublePwrBtn = CrossPointSettings::IGNORE;
     }
   }
-  setupDisplayAndFonts();
+  setupDisplayAndFonts(retainScreen || networkBoot);
 }
 
 extern "C" void guest_launch(bool mounted, bool crash) {
@@ -36,34 +60,69 @@ extern "C" void guest_launch(bool mounted, bool crash) {
     activityManager.goToFullScreenMessage("SD card error", EpdFontFamily::BOLD);
     return;
   }
-  activityManager.goToBoot();
-  if (crash) {
+  bool cleanHome = false;
+  if (retainScreen) {
+    APP_STATE.showBootScreen = true;
+    APP_STATE.saveToFile();
+    cleanHome = !Storage.exists(SLEEP_FRAME_FILE) || !loadSleepFrameBuffer();
+  } else if (!networkBoot) {
+    activityManager.goToBoot();
+  }
+  if (recovery) {
+    xp_app_sd_recovery();
+  } else if (crash) {
     activityManager.goToCrashReport();
+  } else if (returningTo(WifiExit::Reader) && !APP_STATE.openEpubPath.empty()) {
+    activityManager.goToReader(APP_STATE.openEpubPath);
+  } else if (returningTo(WifiExit::Settings)) {
+    activityManager.goToSettings(SettingsSection::Network);
+  } else if (returningTo(WifiExit::Join)) {
+    activityManager.goToJoinNetwork();
+  } else if (networkBoot) {
+    activityManager.goHome();
   } else if (APP_STATE.openEpubPath.empty() || !APP_STATE.lastSleepFromReader ||
              mappedInputManager.isPressed(MappedInputManager::Button::Back) || APP_STATE.readerActivityLoadCount) {
-    activityManager.goHome();
+    activityManager.goHome(HomeMenuItem::NONE, cleanHome);
   } else {
     auto path = std::move(APP_STATE.openEpubPath);
     APP_STATE.openEpubPath.clear();
     ++APP_STATE.readerActivityLoadCount;
     APP_STATE.saveToFile();
-    activityManager.goToReader(std::move(path));
+    activityManager.goToReader(std::move(path), retainScreen && !cleanHome && gpio.deviceIsX3());
   }
+  if (networkBoot) {
+    // Consume a held key after the first real paint, as in src/main.cpp.
+    activityManager.requestUpdateAndWait();
+    gpio.update();
+    board_delay(10);
+    gpio.update();
+  }
+  const bool suppress = !networkBoot || (networkBoot & SuppressPower);
   const bool held = mappedInputManager.isPowerHeld();
-  mappedInputManager.setPowerSuppressed(held);
+  mappedInputManager.setPowerSuppressed(held && suppress);
   XpAppEvent input{.kind = XP_APP_BOOT_INPUT_STATE};
-  input.value.boot_input = {board_millis() + 2000, 1, static_cast<uint8_t>(held)};
+  input.value.boot_input = {board_millis() + (networkBoot ? 0u : 2000u), static_cast<uint8_t>(suppress), static_cast<uint8_t>(held)};
   xp_app_event(&input);
 #ifdef CROSSPOINT_UI_ORACLE
   uiOracleEnter(renderer, mappedInputManager);
 #endif
 }
 
+extern "C" bool board_network_oom();
+extern "C" void guest_clock_note();
 extern "C" void guest_frame() {
+  guest_clock_note();
 #ifdef ENABLE_SERIAL_CONTROL
   SerialControl::beginFrame();
 #endif
   activityManager.loop();
+  if (board_network_oom()) {
+    // Leaving an update or catalog with the station active requests a silent
+    // reboot. Return the radio heap before replacing that screen, or the
+    // reboot consumes the error message before its first paint.
+    if (board_wifi_active()) board_disconnect(true);
+    activityManager.goToFullScreenMessage(tr(STR_MEMORY_ERROR));
+  }
 #ifdef ENABLE_SERIAL_CONTROL
   SerialControl::endFrame();
 #endif

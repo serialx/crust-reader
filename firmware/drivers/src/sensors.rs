@@ -32,6 +32,12 @@ impl<I: I2c> Sensors<I> {
     pub async fn gauge(&mut self, reg: u8) -> Option<u16> {
         Some(u16::from_le_bytes(self.read(0x55, reg).await?))
     }
+    pub async fn percent(&mut self) -> Option<u16> {
+        self.gauge(0x2c).await.map(|soc| soc.min(100))
+    }
+    pub async fn charging(&mut self) -> bool {
+        self.gauge(0x0c).await.is_some_and(|ma| ma as i16 > 0)
+    }
     pub async fn probe(&mut self) -> u8 {
         let gauge = matches!(self.gauge(0x2c).await, Some(0..=100))
             && matches!(self.gauge(8).await, Some(2500..=5000));
@@ -77,6 +83,18 @@ impl<I: I2c> Sensors<I> {
     pub async fn start_clock(&mut self) -> bool {
         self.read::<1>(0x68, 15).await.is_some() && self.0.write(0x68, &[14, 4]).await.is_ok()
     }
+    pub async fn set_calendar(&mut self, date: Calendar, weekday: u8) -> bool {
+        let Some(data) = date.registers(weekday) else {
+            return false;
+        };
+        if self.0.write(0x68, &data).await.is_err() {
+            return false;
+        }
+        if let Some([status]) = self.read::<1>(0x68, 15).await {
+            let _ = self.0.write(0x68, &[15, status & !128]).await;
+        }
+        true
+    }
     pub async fn calendar(&mut self) -> Option<Calendar> {
         if self.read::<1>(0x68, 15).await?[0] & 128 != 0 {
             return None;
@@ -100,6 +118,30 @@ pub struct Calendar {
     pub second: u8,
 }
 impl Calendar {
+    fn registers(self, weekday: u8) -> Option<[u8; 8]> {
+        if self.second >= 60
+            || self.minute >= 60
+            || self.hour >= 24
+            || self.day > 31
+            || self.month > 12
+            || weekday > 6
+            || !(2000..2100).contains(&self.year)
+        {
+            return None;
+        }
+        let bcd = |v: u8| (v / 10) * 16 + v % 10;
+        let data = [
+            0,
+            bcd(self.second),
+            bcd(self.minute),
+            bcd(self.hour),
+            if weekday == 0 { 7 } else { weekday },
+            bcd(self.day),
+            bcd(self.month),
+            bcd((self.year % 100) as u8),
+        ];
+        (Self::decode(data[1..].try_into().ok()?) == Some(self)).then_some(data)
+    }
     pub fn decode(bytes: [u8; 7]) -> Option<Self> {
         let [ss, mm, hh, _, dd, mon, yy] = bytes;
         let hour = if hh & 64 == 0 {
@@ -187,6 +229,24 @@ mod tests {
         assert_eq!(identify(2, 3), Some(Board::X3));
         assert_eq!(identify(3, 1), None);
         assert_eq!(identify(0, 1), None);
+    }
+    #[test]
+    fn write_sunday_and_reject_invalid_dates() {
+        let mut date = Calendar {
+            year: 2026,
+            month: 12,
+            day: 27,
+            hour: 18,
+            minute: 34,
+            second: 12,
+        };
+        assert_eq!(
+            date.registers(0),
+            Some([0, 0x12, 0x34, 0x18, 7, 0x27, 0x12, 0x26])
+        );
+        assert!(date.registers(7).is_none());
+        date.hour = 24;
+        assert!(date.registers(1).is_none());
     }
     #[test]
     fn reject_bad_bcd_and_convert_am_pm() {

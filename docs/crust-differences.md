@@ -1321,9 +1321,23 @@ logs that the page behind the picture is unavailable.
 
 ## The esp-hal firmware (in development)
 
+On the X3 the [Wi-Fi client](esp-hal.md#wi-fi-client) uses a different
+radio driver and TCP stack. Connecting and scanning can take a different
+amount of time. An HTTPS service can see differences in the TLS handshake.
+The reader still accepts TLS 1.2 and 1.3. As before, it does not verify the
+server certificate. Saved networks and sign-in values stay in their
+existing files.
+
 The [new platform](decisions/07-platform.md) has a different idle state.
 When no task has work, the processor waits for an interrupt. It skips the
-10 MHz clock step. Battery life needs a check in daily use.
+10 MHz clock step. Battery life needs a check in daily use. This does not
+change the automatic sleep setting. In [deep sleep](esp-hal.md#sleep-and-wake)
+the picture stays on the screen. Use Power to wake the reader.
+
+On the X3, the new firmware reads the battery and the charging current
+one at a time. This avoids the overlapping reads described above. As
+before, the charging symbol can disappear when the battery is full
+even with the cable connected.
 
 On the ESP32-C3 there is no low-voltage protection in this firmware.
 The watchdog restarts a stalled reader. After a crash, the reader uses its

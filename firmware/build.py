@@ -45,7 +45,7 @@ def offline_sources():
 
 def link(objects, image, flags):
     image.mkdir(parents=True, exist_ok=True)
-    args = [*objects, "-Tlinkall.x", "-T" + str(HERE / "runtime.x"),
+    args = [*objects, "--wrap=__atomic_compare_exchange_1", "-Tlinkall.x", "-T" + str(HERE / "runtime.x"),
             "-Map=" + str(image / "firmware.map"), "--error-limit=0", "--no-demangle"]
     for name in ["stdc++", "supc++", "c", "m", "gcc", "nosys"]:
         archive = subprocess.check_output([PREFIX + "g++", *ARCH, f"-print-file-name=lib{name}.a"],
@@ -79,8 +79,11 @@ def link(objects, image, flags):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("profile", choices=["default", "device_control", "ui_oracle", "card_check"], nargs="?", default="default")
+    parser.add_argument("profile", choices=["client_probe", "client_loopback", "default", "device_control", "ui_oracle", "card_check"], nargs="?", default="default")
+    parser.add_argument("--power-trace", action="store_true", help="Count idle wakes in a test image")
     args = parser.parse_args()
+    if args.power_trace and args.profile == "default":
+        parser.error("--power-trace needs a test profile")
     os.chdir(WORK)
     os.environ.update(CARGO_HOME=str(SLOTS / "slot-embassy/cargo"), PYTHON=sys.executable,
                       CARGO_BUILD_JOBS="3", RUSTC_BOOTSTRAP="1", PYTHONDONTWRITEBYTECODE="1")
@@ -93,7 +96,7 @@ def main():
     flags = ["--offline", "--locked", "--target", TARGET, "--release", "-Zbuild-std=core,alloc",
              *offline_sources()]
     if args.profile != "default":
-        flags += ["--features", args.profile]
+        flags += ["--features", args.profile + (",power-trace" if args.power_trace else "")]
     messages = subprocess.check_output([*CARGO, "build", *flags, "-p", "crust-board", "--lib",
                                         "--message-format=json-render-diagnostics"], text=True)
     keys, = (Path(m["out_dir"]) for m in map(json.loads, messages.splitlines())

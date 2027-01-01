@@ -9,7 +9,7 @@ use core::{ffi::CStr, mem, ptr};
 use storage::{Files, Use};
 use xp_core::web_wire::{
     self as wire,
-    response::Reply,
+    response::Reply as WireReply,
     session::{Http, Service, Sockets},
     websocket as ws, Application as A, Output as Write, Route,
 };
@@ -522,3 +522,11 @@ impl Context<'_> {
 fn xp_web_memory_error() -> *const c_char {
     crate::app::web_services::tr(xp_core::i18n::ids::STR_MEMORY_ERROR)
 }
+
+#[cfg(not(all(crust_board, crust_shipping)))]
+use WireReply as Reply;
+#[cfg(all(crust_board, crust_shipping))]
+#[path = "../../../../../../firmware/crates/application/reply.rs"]
+mod reply;
+#[cfg(all(crust_board, crust_shipping))]
+use reply::Reply;

@@ -22,9 +22,10 @@ src/*.cpp src/activities/*.cpp src/activities/library/*.cpp
 src/activities/reader/*.cpp src/activities/util/*.cpp src/activities/settings/UpdateCanvas.cpp src/activities/settings/UpdateStorage.cpp
 src/activities/settings/SettingsUiAbi.cpp src/components/**/*.cpp src/util/BookmarkUtil.cpp
 src/util/NothrowAllocation.cpp src/util/ButtonNavigator.cpp src/util/StringUtils.cpp
-lib/HttpHeader/HttpText.cpp src/network/OpdsHttpPhysical.cpp src/sync/SyncEngine.cpp src/vocabulary/VocabularyStore.cpp src/util/Dict*.cpp
+src/sync/SyncEngine.cpp src/vocabulary/VocabularyStore.cpp src/util/Dict*.cpp
 src/util/PluginEventIo.cpp src/activities/network/NetworkModeAssets.cpp
-lib/Memory/*.cpp lib/Epub/Epub.cpp lib/Epub/BookKey.cpp lib/Epub/ProtectionHal.cpp src/sync/BookmarkSync.cpp
+src/network/WebPages.cpp src/network/WebPhysical.cpp src/network/TransferRadio.cpp
+lib/HttpHeader/HttpText.cpp lib/Memory/*.cpp lib/Epub/Epub.cpp lib/Epub/BookKey.cpp lib/Epub/ProtectionHal.cpp src/sync/BookmarkSync.cpp
 src/activities/plugins/PluginPhysical.cpp lib/*ToBmpConverter/*.cpp lib/ImageOps/src/*.cpp
 lib/miniz/src/InflateStream.cpp lib/GfxRenderer/*.cpp lib/EpdFont/*.cpp lib/LibraryIndex/*.cpp
 lib/hal/WebStorage.cpp lib/hal/SdFontPhysical.cpp lib/Epub/Epub/**/*.cpp
@@ -85,6 +86,8 @@ def translate(path, source):
         # callbacks. Startup, scheduler and sleep belong to the board crate.
         source = (source[:source.index("// Definitions for SilentRestart")] +
                   section(source, "namespace pageturner {", "#if !FREEINK_BAND_ONLY") +
+                  section(source, '#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3\nextern "C" bool xp_screen_restore', 'class SleepNetwork') +
+                  '#include "Sleep.h"\n' +
                   section(source, "namespace {\nvoid mappedSnapshot", "uint8_t serviceConsole") +
                   '#include "Console.h"\n' +
                   section(source, "uint8_t serviceConsole", "const XpAppRuntime& appRuntime()") +
@@ -110,8 +113,9 @@ def translate(path, source):
         # Keep the card loans. Firmware installation and connectivity are
         # separate services with no SDK or OTA headers in the guest.
         source = ('#include <HalStorage.h>\n#include "UpdateCanvas.h"\n#include "util/BookCacheUtils.h"\n'
-                  'extern "C" {\n' + section(source, "bool xp_update_probe", "uint32_t xp_update_partition") +
-                  section(source, "bool xp_update_cache_open", 'extern "C" {\nconst char* xp_update_url'))
+                  '#include "CrossPointSettings.h"\n#include "FontManifestReader.h"\n'
+                  'extern "C" {\n' + section(source, "void xp_update_check", "uint32_t xp_update_partition") +
+                  source[source.index("bool xp_update_cache_open"):])
     elif path.name == "SerialControl.cpp":
         source = '#include "Console.h"\n' + source
         source = source.replace("RTC_NOINIT_ATTR uint32_t sleepGuard;", "uint32_t sleepGuard;")
@@ -134,6 +138,24 @@ def translate(path, source):
                                 "            return board_wrap(call);\n")
         source = source.replace(section(source, "bool write(const std::string&", "struct ReaderContext"), "")
         source = source.replace("context{this->path, {}, {}, {}}", "context{this->path, {}, {}}")
+    elif path.name == "WebPhysical.cpp":
+        # Keep the application-owned settings, manifest storage, font registry
+        # and identity expressions. The board owns sockets and cryptography.
+        source = (section(source, "#include <BoardConfig.h>", "#include <MD5Builder.h>") +
+                  '#include <VectorFontSupport.h>\n#include <xp_web_physical.h>\n' +
+                  section(source, '#include "CrossPointSettings.h"', '#include "util/PluginHttp.h"') +
+                  section(source, "namespace {", "XpWebText span(const String&") +
+                  section(source, "XpWebText view(", "std::string copy(") +
+                  '}\nextern "C" {\n' +
+                  section(source, "bool xp_web_show_hidden(", "void xp_web_sha1(") +
+                  section(source, "XpWebText xp_web_version(", "int32_t xp_web_rssi(") +
+                  section(source, "bool xp_web_vectors(", "bool xp_web_sha256(") +
+                  section(source, "const XpLoadedFonts* xp_web_font_registry(", "bool xp_web_file_digest(") +
+                  section(source, "void xp_web_fetch_directory(", "XpWebFetchResult xp_web_fetch_run(") +
+                  '}\n')
+    elif path.name == "TransferRadio.cpp":
+        source = ('#include <BoardConfig.h>\n#include "SdCardFontSystem.h"\nextern "C" {\n' +
+                  source[source.index("bool xp_web_usb_supported("):])
     elif path.name == "PluginPhysical.cpp":
         source = re.sub(r"#include <(MD5Builder|SecureHttpClient).h>", "", source)
         source = source.replace(section(source, "    .radio_off =", "    .open ="), "    .radio_off = [] { board_disconnect(true); },\n")
@@ -142,10 +164,6 @@ def translate(path, source):
     elif path.name == "KOReaderCredentialStore.cpp":
         source = source.replace("#include <MD5Builder.h>", "").replace("#include <base64.h>", "")
         source = source.replace(section(source, "std::string View::getMd5Password()", "std::string View::getBaseUrl()"), "")
-    elif path.name == "OpdsHttpPhysical.cpp":
-        # The transport owns response headers. Offline there is no
-        # response, but the account and browser still borrow the loan.
-        source = source.replace(section(source, "  if (index == 0) {", "  if (index >= s.headers.size())"), "")
     elif path.name == "HttpTransfer.h":
         source = source.replace("#include <SecureHttpClient.h>", "").replace(
             "alignas(freeink::SecureHttpClient) std::byte bytes[sizeof(freeink::SecureHttpClient)];", "void* session;")
@@ -232,10 +250,14 @@ def compile_guest(keys, profile, prefix, arch):
     for pattern in ("src/**/*.h", "src/**/*.inc", "rust/crates/*/include/*.h", "lib/**/*.inc", "lib/**/*.h", "test/ui_screens/firmware/*.h",
                     "freeink-sdk/libs/hardware/BoardConfig/include/*.h"):
         for path in ROOT.glob(pattern):
-            if "builtinFonts" not in path.parts and "vendor" not in path.parts:
+            if "builtinFonts" not in path.parts and "vendor" not in path.parts and not ("html" in path.parts and path.name.endswith(".generated.h")):
                 stage(path)
+    subprocess.run([Path.home() / "pio-slots/slot-hybrid/penv/bin/python3",
+                    "scripts/build_html.py", "--output-root", VIEW],
+                   cwd=ROOT, stdout=subprocess.DEVNULL, check=True)
     staged = [stage(p) for p in dict.fromkeys(paths)]
-    staged += sorted(HERE.glob("*.cpp"))
+    staged += [p for p in sorted(HERE.glob("*.cpp"))
+               if p.name != "ClientProbe.cpp" or profile in ("client_probe", "client_loopback")]
     staged.append(decoder())
     flags = [f"-I{HERE}/include", f"-I{JPEG}/src", "-DNO_SIMD", "-DCRUST_DEVICE", "-D__MCUXPRESSO",
              "-DFLASH_BLOB_CACHE_EXTERNAL_BACKEND", "-include", "Guest.h"]

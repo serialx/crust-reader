@@ -5,7 +5,16 @@ pub use crust_application::xp_abi_version;
 
 pub mod clock_floor;
 pub mod content;
+pub mod http;
+pub mod ntp;
+#[cfg(any(target_os = "none", feature = "tls-host"))]
+pub mod pairing;
 pub mod ports;
+pub mod radio;
+pub mod server;
+pub mod socket_wait;
+#[cfg(any(target_os = "none", feature = "tls-host"))]
+pub mod tls;
 
 #[cfg(target_os = "none")]
 pub mod c3 {

@@ -153,6 +153,50 @@ ownership in a deferred baseline. Raw wake sampling must leave key edges
 for the next application poll. Time uses the monotonic clock for intervals
 and a calendar read plus the application's timezone for local time.
 
+## Sleep and wake
+
+The [application driver](../rust/crates/xp-ffi/src/app/driver.rs) owns the
+idle deadline, Power gestures and sleep phases. During a 10 ms input wait,
+the guest blocks until the next key sample. It shares the scanner's timer.
+The scheduler waits for an interrupt when all threads are blocked. There
+is no 10 MHz clock step.
+
+[Sleep callbacks](../firmware/guest/include/Sleep.h) keep the power lock
+while the application stops the page turner, saves reader state and draws
+the selected sleep screen. Quick resume keeps the existing
+`/.crosspoint/sleep_frame.bin`. Other screens remove an old frame. After
+any upload, stop Wi-Fi and motion sensing and finish the panel sleep
+command. Only then can the hardware task drain the card, stop the console
+and disarm the watchdog. A held Power key can delay sleep indefinitely.
+
+[C3 power control](../firmware/board/src/device/power.rs) holds GPIO13
+low (X3 card rail or X4 latch) and panel RESET high. It waits for release
+before arming the active-low Power contact on GPIO3 for deep sleep.
+The other keys modify startup after waking. They do not wake the chip.
+The control image restarts in place of deep sleep and skips parking at
+startup. Use the emulator or a supervised manual check for real sleep.
+
+The [wake check](../firmware/drivers/src/power.rs) samples the keys
+before mounting the card. A Power hold must last until 400 ms of uptime.
+The saved short-press setting can also admit a click. A USB power-on or a
+rejected click goes back to sleep. A valid Power wake can skip the splash
+and [restore the saved frame](../firmware/guest/include/Application.h).
+Other resets take the normal startup path.
+
+The X3 reads charge and signed current through the same [I²C
+owner](../firmware/drivers/src/sensors.rs) as the clock and tilt sensor.
+The [capacity check](../firmware/drivers/src/capacity.rs) runs on that
+owner too. The X4 uses calibrated ADC1 on GPIO0 and a separate USB input.
+Both feed the [shared battery policy](../rust/crates/xp-ffi/src/hal/power.rs).
+
+For idle measurements add `--power-trace` to a `ui_oracle` or
+`device_control` build. The [test hook](../firmware/board/src/device/power_trace.rs)
+counts returns from the wait instruction before interrupt dispatch. Each
+return counts once, under the first pending source. Divide the sum of the
+source counts by the reported interval in seconds. Scans, application
+frames and delays are work counts. Exclude intervals containing input,
+painting or boot when measuring idle.
+
 ## Recovery
 
 TIMG1's [watchdog](../firmware/board/src/device/protection.rs) resets the
@@ -165,6 +209,48 @@ card replacement and routes the launch to the shared crash page. Keep the
 record if storage fails. The in-memory boot cause remains available for the
 page after the card write. A `ui_oracle` debugger may set `CRUST_FAULT`
 to 1 for a stalled frame or 2 for a panic.
+
+## Wi-Fi client
+
+The [Wi-Fi activity](../rust/crates/xp-ffi/src/app/wifi) still owns the
+keyboard, selection, forgetting a network and the saved entries on the
+card. The [station task](../firmware/board/src/device/radio.rs) gives the
+application a connected result after association and a DHCP lease. It
+starts the DHCP client when the link comes up. A disconnect can keep the
+controller for another scan. A power-off request drops the network runner,
+socket buffers and controller before the next radio user can start.
+
+[HTTP](../firmware/board/src/http.rs) runs over the same stream interface
+in the host tests and on the C3. The application makes one outbound call at
+a time. Its [transfer owner](../rust/crates/xp-ffi/src/http_transfer/transfer.rs)
+selects headers and credentials, resolves redirects, retries and resumes a
+partial file. The [socket task](../firmware/board/src/device/radio/socket.rs)
+runs DNS and TCP. It borrows a caller buffer until the operation completes
+or times out. The connection closes when the request ends. The board also
+has separate adapters for [sync](../firmware/board/src/device/services/sync_client.rs)
+and [plugins](../firmware/board/src/device/services/plugin.rs).
+
+[TLS sessions](../firmware/board/src/tls.rs) use the product's wolfSSL
+source from the offline kit. The [port](../firmware/tls/client.c) supplies
+I/O and allocation callbacks. The first connection offers TLS 1.3 and
+1.2 with SNI. A failed handshake gets one fresh connection limited to
+TLS 1.2. As in the product, the client does **not** verify the server
+certificate. The port uses one session at a time. It needs no Arduino
+networking code. To run the loopback peers, from `firmware` run
+`cargo test --offline --locked -p crust-board --features tls-host`.
+
+[Time sync](../firmware/board/src/device/radio/time_service.rs) uses
+`pool.ntp.org`. Foreground clock setup also tries `time.nist.gov`. A
+sample updates the system clock. The application records the trusted time
+floor through [the flash store](../firmware/board/src/clock_floor.rs).
+Foreground setup also sets the X3 clock chip.
+
+A [release download](../firmware/board/src/device/services/release.rs)
+lends each body block to the same [installer](../flash/src/update/mod.rs)
+as an update from the card. A short write stops the download. Only the
+final selection operation sends the installer an end of stream. Dropping
+an unfinished job instead signals an error, so a partial download cannot
+select an update slot.
 
 ## Adding a service
 
@@ -189,33 +275,34 @@ the final interrupt and release before signalling completion.
 
 ## Attachments
 
-**NETC** owns the Wi-Fi controller, station and Embassy network runner.
-[The radio ports](../firmware/board/src/ports.rs) receive WIFI and BT
-once at boot. Acquire `crust_board::c3::RADIO` and its Wi-Fi lease,
-reborrow WIFI to start esp-radio on demand, and own the controller until
-shutdown. Allocate packet pools and sockets from internal memory only for
-the active service. Put client leaves in
-[client.rs](../firmware/board/src/device/services/client.rs) and the
-guest tables in [Client.cpp](../firmware/guest/Client.cpp). Read the
-saved network only through the application.
+**NETC** runs [the radio task](../firmware/board/src/device/radio.rs)
+on the main executor. A guest thread starts station mode with
+`board_station()` and stops it with `board_disconnect(true)`. The shared
+Wi-Fi owner still selects credentials and drives the scan and join screens.
+A scan returns the driver's order. A joined station reports connected only
+after DHCP. The radio task holds the WIFI loan, controller, socket pool and
+network runner through the last socket. The application thread can block
+on a network reply while the main executor serves hardware and TCP.
 
-**NETS** uses the same Wi-Fi owner for a station or access point.
-[server.rs](../firmware/board/src/device/services/server.rs) owns
-listeners, UDP, page data and server jobs. Lend a network stack to the
-server for its lifetime. Shut down sockets, runners and their pools
-before releasing the radio. Use `Shutdown` for a fallible drain.
+**NETS** selects a hotspot with `device::radio::access_point(config, net)`
+or uses the joined station. Run the listeners in
+[`services::server::serve(stack, mode)`](../firmware/board/src/device/services/server.rs).
+The stack has fourteen slots including DNS and DHCP. Stop work and drain
+pending guest calls before changing modes. Keep all sockets in the borrowed
+future. A mode change drops the future, runner, controller and pool before
+releasing the radio. `device::radio::network()` returns an address snapshot.
+The radio owns `xp_web_address`.
 
-**BLE** borrows BT from the same radio mutex for the page turner's
-lifetime. Quiesce Bluetooth and release its controller, task resources
-and memory before Wi-Fi starts. Resume after Wi-Fi releases its lease.
-`PageTurner::take_edges` feeds a single input frame. The existing
-restart callback lives in [Services.cpp](../firmware/guest/Services.cpp).
+**BLE** owns BT under `crust_board::c3::RADIO.get().await.bluetooth().await`.
+Use [`crust_board::radio::WIFI_DEMAND`](../firmware/board/src/radio.rs)
+from one task. Wait for false before acquiring BT, check again after the
+loan and select `wait_for(true)` against input while active. Quiesce and
+release BT when requested. Wi-Fi waits for that release. After Wi-Fi
+teardown the signal clears. `PageTurner::take_edges` feeds a single input
+frame. The restart callback lives in [Services.cpp](../firmware/guest/Services.cpp).
 
-**PWR** owns the `Sleep` transition after the last refresh and file
-flush. The power callback enters through Services.cpp. Coordinate rail,
-button and RTC operations in the hardware task. Preserve the X4 latch
-through any ordinary card operation. The normal idle path has no
-frequency change.
+**PWR** owns [sleep and wake](#sleep-and-wake). Only the hardware task
+can release the X4 latch. Keep it high through ordinary card operations.
 
 **BOARDS** adds board pin constructors, probes and controller choices in
 the hardware module. Supply an async block device for SDMMC instead of

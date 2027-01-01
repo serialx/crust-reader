@@ -1,46 +1,39 @@
-use super::*;
+//! Guest diagnostics do not print names or radio addresses, even on a debug build.
+use super::c_char;
 
-unavailable! {
-    xp_clip_auth(Handle,bool);
-    xp_clip_begin(Handle,Span) -> bool = false;
-    xp_clip_close(Handle);
-    xp_clip_custom(Handle,usize) -> Span = Default::default();
-    xp_clip_headers() -> usize = 0;
-    xp_clip_log(*const c_char,i32,bool);
-    xp_clip_open(Handle,Handle) -> *mut u8 = Default::default();
-    xp_clip_send(Handle,*const c_char,usize,*mut usize,*mut bool) -> i32 = -1;
-    xp_clip_url(Handle,ReadOnly,usize);
-    xp_event_header(Handle,Span,Span);
-    xp_event_prepare(Handle,Span,*const c_char,Span,*const c_char,u32,u32,Handle) -> bool = false;
-    xp_event_release(Handle);
-    xp_event_request(Handle,usize);
-    xp_extension_account() -> Account = Default::default();
-    xp_extension_begin(Handle,Span) -> bool = false;
-    xp_extension_close(Handle);
-    xp_extension_credential(Handle,Span,bool);
-    xp_extension_custom(usize,bool) -> Span = Default::default();
-    xp_extension_header(Handle,Span,Span);
-    xp_extension_heap(*mut usize,*mut usize);
-    xp_extension_open() -> Handle = Default::default();
-    xp_extension_send(Handle,*const c_char,*mut u8,usize,usize) -> Reply = Reply { status:-1, ..Default::default() };
-    xp_ko_account() -> Account = Default::default();
-    xp_ko_begin(Handle) -> bool = false;
-    xp_ko_body(Handle,Span);
-    xp_ko_close(Handle);
-    xp_ko_custom(usize) -> Header = Default::default();
-    xp_ko_end(Handle);
-    xp_ko_get(Handle) -> i32 = -1;
-    xp_ko_header(Handle,Span,Span);
-    xp_ko_heap(Handle) -> Heap = Default::default();
-    xp_ko_log(Handle,u32,i32,ReadOnly);
-    xp_ko_open(Handle);
-    xp_ko_response(Handle) -> Span = Default::default();
-    xp_ko_secret(Handle,bool) -> Span = Default::default();
-    xp_ko_send(Handle,*const c_char) -> i32 = -1;
-    xp_ko_status(i32);
-    xp_ko_url(Handle,Span);
-    xp_net_addresses(bool,*const c_char,*const c_char);
-    xp_net_connected(*const c_char);
-    xp_plugin_catalog_prepare(Handle,Handle,Span,Span,Span,usize,*const c_char,Handle);
-    xp_prepare_join_network() -> bool = false;
+#[unsafe(no_mangle)]
+extern "C" fn xp_net_addresses(ap: bool, _: *const c_char, _: *const c_char) {
+    esp_println::println!("Web server ready ap={}", ap);
+}
+#[unsafe(no_mangle)]
+extern "C" fn xp_net_connected(_: *const c_char) {
+    esp_println::println!("WiFi connected");
+}
+
+// Software reset reclaims the radio heap on entry and exit. The one-hot
+// target bits match WifiExit. The two intervening bits carry input flags.
+// No flash or SD write is involved, and we consume the tag once at boot.
+const TAG: u32 = 0x4e455400;
+#[esp_hal::ram(unstable(rtc_fast, persistent))]
+static RESUME: portable_atomic::AtomicU32 = portable_atomic::AtomicU32::new(0);
+
+#[unsafe(no_mangle)]
+extern "C" fn board_network_arm(target: u8, suppress: bool, light: bool) {
+    let target = u32::from(target);
+    let flags = (u32::from(suppress) << 2) | (u32::from(light) << 3);
+    RESUME.store(TAG | target | flags, portable_atomic::Ordering::Release);
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn board_network_boot() -> u8 {
+    use esp_hal::rtc_cntl::SocResetReason::{CoreSw, Cpu0Sw};
+    let value = RESUME.swap(0, portable_atomic::Ordering::AcqRel);
+    if !matches!(esp_hal::system::reset_reason(), Some(CoreSw | Cpu0Sw))
+        || value & !63 != TAG
+        || !matches!(value & 0x33, 1 | 2 | 16 | 32)
+        || super::super::protection::crust_boot_crash()
+    {
+        return 0;
+    }
+    value as u8
 }

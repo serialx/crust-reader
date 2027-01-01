@@ -413,6 +413,10 @@ pub async fn serve(mut b: Board, spawner: embassy_executor::Spawner) {
     Timer::after_millis(2).await;
     let detect = sensors::identify(a, b.sensors.probe().await);
     let mut slots = crust_drivers::font::Slots::default();
+    let saved = nvs(&mut b.flash)
+        .and_then(|mut s| s.clock_floor().ok().flatten())
+        .unwrap_or(0);
+    let mut floor = crust_board::clock_floor::ClockFloor::new(saved);
     let x3 = nvs(&mut b.flash)
         .as_mut()
         .map_or(detect == Some(sensors::Board::X3), |s| {
@@ -431,7 +435,7 @@ pub async fn serve(mut b: Board, spawner: embassy_executor::Spawner) {
     let card = sd::SpiSdCard::new(SpiDevice::new(&bus, b.sd_cs), Delay).await;
     bus.lock().await.apply_config(&sd_config()).unwrap();
     let mut storage = match card {
-        Ok(device) => match Card::mount(device).await {
+        Ok(device) => match crust_drivers::card::mount(device).await {
             Ok(card) => Some(card),
             Err(e) => {
                 esp_println::println!("SD mount {e:?}");
@@ -474,7 +478,16 @@ pub async fn serve(mut b: Board, spawner: embassy_executor::Spawner) {
                 }
             }
             34 => 0,
-            35..=38 => settings_request(&mut r, nvs(&mut b.flash)),
+            35..=37 => settings_request(&mut r, nvs(&mut b.flash)),
+            38 if r.slot != 0 => floor.observe(r.arg as i64) as u64,
+            38 => {
+                if !floor.save(r.arg as i64, |seconds| {
+                    nvs(&mut b.flash).is_some_and(|mut s| s.raise_clock_floor(seconds).is_ok())
+                }) {
+                    esp_println::println!("Clock floor write failed");
+                }
+                floor.saved() as u64
+            }
             39 if x3 => {
                 let ok = match (r.slot, imu) {
                     (0, _) => {
@@ -598,8 +611,8 @@ extern "C" fn xp_secret_commit(handle: u32) -> bool {
 extern "C" fn xp_secret_close(_handle: u32) {}
 
 #[unsafe(no_mangle)]
-extern "C" fn board_clock_floor(raise: i64) -> i64 {
-    call(38, 0, 0, 0, raise as u64) as i64
+extern "C" fn board_clock_floor(seconds: i64, ram: bool) -> i64 {
+    call(38, usize::from(ram), 0, 0, seconds as u64) as i64
 }
 
 fn settings_request(r: &mut Request, mut settings: Option<Nvs<'_>>) -> u64 {
@@ -617,16 +630,6 @@ fn settings_request(r: &mut Request, mut settings: Option<Nvs<'_>>) -> u64 {
             .as_mut()
             .is_some_and(|s| s.provision(r.input().try_into().unwrap()).is_ok())
             as u64,
-        38 => {
-            if let Some(nvs) = settings.as_mut() {
-                if r.arg > 0 && nvs.raise_clock_floor(r.arg as i64).is_err() {
-                    esp_println::println!("Clock floor write failed");
-                }
-                nvs.clock_floor().ok().flatten().unwrap_or(0) as u64
-            } else {
-                0
-            }
-        }
         _ => ERROR,
     }
 }

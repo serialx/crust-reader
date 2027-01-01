@@ -4,6 +4,7 @@ use crate::device::{
     font,
     power::{Battery, Contacts},
     probe::BusPins,
+    services::updates,
     sync,
 };
 use core::{cell::Cell, ffi::CStr};
@@ -41,7 +42,6 @@ pub(super) struct Panel {
     pub(super) busy: Input<'static>,
 }
 pub struct Board {
-    flash: esp_hal::flash::Flash<'static, esp_hal::Blocking>,
     #[cfg_attr(feature = "device_control", allow(dead_code))]
     sd_power: Output<'static>,
     sd_cs: Output<'static>,
@@ -59,6 +59,7 @@ pub struct Board {
     lpwr: LPWR<'static>,
 }
 pub fn prepare(p: Peripherals) -> (Board, TIMG0<'static>) {
+    updates::bind(esp_hal::flash::Flash::new(p.FLASH, Default::default()).unwrap());
     crust_board::c3::RADIO.get_or_init(|| crust_board::c3::RadioPorts::new(p.WIFI, p.BT));
     let out = OutputConfig::default();
     let sd_power = Output::new(p.GPIO13, Level::High, out);
@@ -78,7 +79,6 @@ pub fn prepare(p: Peripherals) -> (Board, TIMG0<'static>) {
     };
     (
         Board {
-            flash: esp_hal::flash::Flash::new(p.FLASH, Default::default()).unwrap(),
             sd_power,
             sd_cs,
             panel,
@@ -203,7 +203,13 @@ fn call(op: u32, slot: usize, ptr: usize, len: usize, arg: u64) -> u64 {
 }
 
 #[unsafe(no_mangle)]
-unsafe extern "C" fn board_file(op: u32, id: usize, ptr: usize, len: usize, arg: u64) -> u64 {
+pub(super) unsafe extern "C" fn board_file(
+    op: u32,
+    id: usize,
+    ptr: usize,
+    len: usize,
+    arg: u64,
+) -> u64 {
     call(op, id, ptr, len, arg)
 }
 #[unsafe(no_mangle)]
@@ -401,13 +407,11 @@ pub async fn serve(mut b: Board, spawner: embassy_executor::Spawner) {
         ready: sync::binary(),
         result: Critical::new(Cell::new(0)),
     });
-    let saved = nvs(&mut b.flash)
-        .and_then(|mut s| s.clock_floor().ok().flatten())
-        .unwrap_or(0);
-    let mut floor = crust_board::clock_floor::ClockFloor::new(saved);
+    let (stored, read_ok) = updates::settings(stored_board).unwrap_or((None, false));
+    let saved = updates::settings(|s| s.clock_floor()).and_then(Result::ok);
+    let settings_ready = read_ok && saved.is_some();
+    let mut floor = crust_board::clock_floor::ClockFloor::new(saved.flatten().unwrap_or(0));
     let config = I2cConfig::default().with_frequency(Rate::from_khz(400));
-    let mut settings = nvs(&mut b.flash);
-    let stored = settings.as_mut().and_then(stored_board);
     let board = if let Some(board) = stored {
         board
     } else {
@@ -426,8 +430,8 @@ pub async fn serve(mut b: Board, spawner: embassy_executor::Spawner) {
         let a = probe.probe().await;
         Timer::after_millis(2).await;
         let detected = sensors::identify(a, probe.probe().await);
-        if let (Some(nvs), Some(board)) = (&mut settings, detected)
-            && nvs.cache_device(board.code()).is_err()
+        if let Some(board) = detected
+            && !updates::settings(|nvs| nvs.cache_device(board.code())).is_some_and(|r| r.is_ok())
         {
             esp_println::println!("Board cache unavailable");
         }
@@ -510,7 +514,7 @@ pub async fn serve(mut b: Board, spawner: embassy_executor::Spawner) {
     let card = sd::SpiSdCard::new(SpiDevice::new(&bus, b.sd_cs), Delay).await;
     bus.lock().await.apply_config(&sd_config()).unwrap();
     let mut storage = match card {
-        Ok(device) => match crust_drivers::card::mount(device).await {
+        Ok(device) => match Card::mount(device).await {
             Ok(card) => Some(card),
             Err(e) => {
                 esp_println::println!("SD mount {e:?}");
@@ -542,10 +546,19 @@ pub async fn serve(mut b: Board, spawner: embassy_executor::Spawner) {
                 Some(c) => r.file(c).await.unwrap_or(ERROR),
                 None => ERROR,
             },
+            CONFIRM_START => (settings_ready && updates::confirm()) as u64,
             33 => battery
                 .percent(&mut pad.lock().await.adc)
                 .await
                 .map_or(ERROR, u64::from),
+            34 if x3 && r.slot == 1 => {
+                let Battery::Gauge(sensors) = &mut battery else {
+                    unreachable!()
+                };
+                // SAFETY: board_set_calendar lends this initialized value until reply.
+                let date = unsafe { *(r.ptr as *const Calendar) };
+                sensors.set_calendar(date, r.arg as u8).await as u64
+            }
             34 if x3 => {
                 if let Battery::Gauge(gauge) = &mut battery
                     && let Some(date) = gauge.calendar().await
@@ -558,11 +571,22 @@ pub async fn serve(mut b: Board, spawner: embassy_executor::Spawner) {
                 }
             }
             34 => 0,
-            35..=37 => settings_request(&mut r, nvs(&mut b.flash)),
-            38 if r.slot != 0 => floor.observe(r.arg as i64) as u64,
+            35 => updates::settings(|_| ()).is_some() as u64,
+            36 => match updates::settings(|s| s.device_secret()).and_then(Result::ok) {
+                Some(Some(bytes)) => {
+                    r.output().copy_from_slice(&bytes);
+                    0
+                }
+                Some(None) => 1,
+                None => 2,
+            },
+            37 => updates::settings(|s| s.provision(r.input().try_into().unwrap()))
+                .is_some_and(|r| r.is_ok()) as u64,
+            38 if r.slot == 1 => floor.observe(r.arg as i64) as u64,
             38 => {
                 if !floor.save(r.arg as i64, |seconds| {
-                    nvs(&mut b.flash).is_some_and(|mut s| s.raise_clock_floor(seconds).is_ok())
+                    updates::settings(|nvs| nvs.raise_clock_floor(seconds))
+                        .is_some_and(|result| result.is_ok())
                 }) {
                     esp_println::println!("Clock floor write failed");
                 }
@@ -595,19 +619,26 @@ pub async fn serve(mut b: Board, spawner: embassy_executor::Spawner) {
             }
             39 => 0,
             40..=49 => b.panel.operation(r, &mut *bus.lock().await).await,
-            50..=54 => match font::region(&mut b.flash) {
-                Some(mut region) => {
-                    let offset = r.slot as u32;
-                    match r.op {
-                        50 => region.capacity() as u64,
-                        51 => u64::from(slots.read(&mut region, offset, r.output())),
-                        52 => u64::from(slots.erase(&mut region, offset, r.len as u32)),
-                        53 => u64::from(slots.write(&mut region, offset, r.input())),
-                        _ => u64::from(font::map(&mut slots, offset, r.len as u32)),
+            50..=54 => {
+                let mut device = crust_board::c3::FLASH
+                    .try_get()
+                    .and_then(|f| f.try_lock().ok());
+                match device.as_mut().and_then(|d| {
+                    d.font_cache(crust_drivers::font::BASE, crust_drivers::font::CAPACITY)
+                }) {
+                    Some(mut region) => {
+                        let offset = r.slot as u32;
+                        match r.op {
+                            50 => region.capacity() as u64,
+                            51 => u64::from(slots.read(&mut region, offset, r.output())),
+                            52 => u64::from(slots.erase(&mut region, offset, r.len as u32)),
+                            53 => u64::from(slots.write(&mut region, offset, r.input())),
+                            _ => u64::from(font::map(&mut slots, offset, r.len as u32)),
+                        }
                     }
+                    None => 0,
                 }
-                None => 0,
-            },
+            }
             55 => u64::from(font::unmap(&mut slots, r.slot as u32)),
             60 => battery.usb().await as u64,
             61 => (boot.cause == Wake::Power) as u64,
@@ -656,31 +687,26 @@ pub async fn serve(mut b: Board, spawner: embassy_executor::Spawner) {
     }
 }
 
-type Nvs<'a> = crust_flash::Settings<esp_bootloader_esp_idf::partitions::FlashRegion<'a, 'static>>;
-fn nvs<'a>(flash: &'a mut esp_hal::flash::Flash<'static, esp_hal::Blocking>) -> Option<Nvs<'a>> {
-    use esp_bootloader_esp_idf::partitions::{
-        DataPartitionSubType, PARTITION_TABLE_MAX_LEN, PartitionType, read_partition_table,
-    };
-    let mut buf = [0; PARTITION_TABLE_MAX_LEN];
-    let table = read_partition_table(flash, &mut buf).ok()?;
-    let entry = table
-        .find_partition(PartitionType::Data(DataPartitionSubType::Nvs))
-        .ok()??;
-    if (entry.offset(), entry.len()) != (0x9000, 0x5000) {
-        return None;
+const CONFIRM_START: u32 = 30;
+
+pub(super) fn confirm_start() {
+    if call(CONFIRM_START, 0, 0, 0, 0) != 1 {
+        esp_println::println!("Startup confirmation failed");
     }
-    Some(crust_flash::Settings(entry.as_flash_region(flash).ok()?))
 }
 
-fn stored_board(nvs: &mut Nvs<'_>) -> Option<sensors::Board> {
-    let read = |value: Result<Option<u8>, _>| match value {
+fn stored_board(nvs: &mut updates::Nvs<'_>) -> (Option<sensors::Board>, bool) {
+    let mut valid = true;
+    let mut read = |value: Result<Option<u8>, _>| match value {
         Ok(code) => code,
         Err(_) => {
             esp_println::println!("Board setting unavailable");
+            valid = false;
             None
         }
     };
-    sensors::Board::stored(read(nvs.device_override()), || read(nvs.detected_device()))
+    let board = sensors::Board::stored(read(nvs.device_override()), || read(nvs.detected_device()));
+    (board, valid)
 }
 
 #[unsafe(no_mangle)]
@@ -730,23 +756,9 @@ extern "C" fn board_clock_floor(seconds: i64, ram: bool) -> i64 {
     call(38, usize::from(ram), 0, 0, seconds as u64) as i64
 }
 
-fn settings_request(r: &mut Request, mut settings: Option<Nvs<'_>>) -> u64 {
-    match r.op {
-        35 => settings.is_some() as u64,
-        36 => match settings.as_mut().and_then(|s| s.device_secret().ok()) {
-            Some(Some(bytes)) => {
-                r.output().copy_from_slice(&bytes);
-                0
-            }
-            Some(None) => 1,
-            None => 2,
-        },
-        37 => settings
-            .as_mut()
-            .is_some_and(|s| s.provision(r.input().try_into().unwrap()).is_ok())
-            as u64,
-        _ => ERROR,
-    }
+#[unsafe(no_mangle)]
+extern "C" fn board_set_calendar(t: &Calendar, weekday: u8) -> bool {
+    call(34, 1, core::ptr::from_ref(t).addr(), 0, u64::from(weekday)) == 1
 }
 
 #[unsafe(no_mangle)]

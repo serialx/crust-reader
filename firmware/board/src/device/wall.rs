@@ -11,7 +11,7 @@ extern "C" fn board_wall_time() -> i64 {
 }
 
 #[unsafe(no_mangle)]
-extern "C" fn board_set_wall_time(seconds: i64) {
+pub(super) extern "C" fn board_set_wall_time(seconds: i64) {
     if let Some(us) = seconds.checked_mul(1_000_000) {
         critical_section::with(|cs| {
             OFFSET

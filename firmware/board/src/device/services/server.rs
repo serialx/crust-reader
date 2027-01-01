@@ -14,7 +14,6 @@ unavailable! {
     hal_web_send_to(i32,*const u8,usize,ReadOnly) -> i32 = -1;
     hal_web_shutdown(i32) -> i32 = -1;
     hal_web_udp(u16) -> i32 = -1;
-    xp_web_address(bool) -> u32 = 0;
     xp_web_ap();
     xp_web_ap_begin() -> bool = false;
     xp_web_ap_end();
@@ -96,3 +95,9 @@ extern "C" fn xp_web_delay(ms: u32) {
 
 #[unsafe(no_mangle)]
 static XP_WEB_PAGES: [[usize; 4]; 12] = [[0; 4]; 12];
+
+/// NETS runs listeners inside this borrow. The radio owner drops the
+/// future (and every socket it owns) before changing modes or stopping.
+pub(crate) async fn serve(_stack: embassy_net::Stack<'_>, _mode: crust_board::radio::Mode) {
+    core::future::pending::<()>().await;
+}

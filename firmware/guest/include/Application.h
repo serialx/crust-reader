@@ -73,7 +73,9 @@ extern "C" void guest_launch(bool mounted, bool crash) {
 #endif
 }
 
+extern "C" void guest_clock_note();
 extern "C" void guest_frame() {
+  guest_clock_note();
 #ifdef ENABLE_SERIAL_CONTROL
   SerialControl::beginFrame();
 #endif

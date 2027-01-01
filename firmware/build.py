@@ -45,7 +45,7 @@ def offline_sources():
 
 def link(objects, image, flags):
     image.mkdir(parents=True, exist_ok=True)
-    args = [*objects, "-Tlinkall.x", "-T" + str(HERE / "runtime.x"),
+    args = [*objects, "--wrap=__atomic_compare_exchange_1", "-Tlinkall.x", "-T" + str(HERE / "runtime.x"),
             "-Map=" + str(image / "firmware.map"), "--error-limit=0", "--no-demangle"]
     for name in ["stdc++", "supc++", "c", "m", "gcc", "nosys"]:
         archive = subprocess.check_output([PREFIX + "g++", *ARCH, f"-print-file-name=lib{name}.a"],

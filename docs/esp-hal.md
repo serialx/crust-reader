@@ -130,27 +130,31 @@ the final interrupt and release before signalling completion.
 
 ## Attachments
 
-**NETC** owns the Wi-Fi controller, station and Embassy network runner.
-[The radio ports](../firmware/board/src/ports.rs) receive WIFI and BT
-once at boot. Acquire `crust_board::c3::RADIO` and its Wi-Fi lease,
-reborrow WIFI to start esp-radio on demand, and own the controller until
-shutdown. Allocate packet pools and sockets from internal memory only for
-the active service. Put client leaves in
-[client.rs](../firmware/board/src/device/services/client.rs) and the
-guest tables in [Client.cpp](../firmware/guest/Client.cpp). Read the
-saved network only through the application.
+**NETC** runs [the radio task](../firmware/board/src/device/radio.rs)
+on the main executor. A guest thread starts station mode with
+`board_station()` and stops it with `board_disconnect(true)`. The shared
+Wi-Fi owner still selects credentials and drives the scan and join screens.
+A scan returns the driver's order. A joined station reports connected only
+after DHCP. The radio task holds the WIFI loan, controller, socket pool and
+network runner through the last socket. The application thread can block
+on a network reply while the main executor serves hardware and TCP.
 
-**NETS** uses the same Wi-Fi owner for a station or access point.
-[server.rs](../firmware/board/src/device/services/server.rs) owns
-listeners, UDP, page data and server jobs. Lend a network stack to the
-server for its lifetime. Shut down sockets, runners and their pools
-before releasing the radio. Use `Shutdown` for a fallible drain.
+**NETS** selects a hotspot with `device::radio::access_point(config, net)`
+or uses the joined station. Run the listeners in
+[`services::server::serve(stack, mode)`](../firmware/board/src/device/services/server.rs).
+The stack has twelve slots including DNS and DHCP. Stop work and drain
+pending guest calls before changing modes. Keep all sockets in the borrowed
+future. A mode change drops the future, runner, controller and pool before
+releasing the radio. `device::radio::network()` returns an address snapshot.
+The radio owns `xp_web_address`.
 
-**BLE** borrows BT from the same radio mutex for the page turner's
-lifetime. Quiesce Bluetooth and release its controller, task resources
-and memory before Wi-Fi starts. Resume after Wi-Fi releases its lease.
-`PageTurner::take_edges` feeds a single input frame. The existing
-restart callback lives in [Services.cpp](../firmware/guest/Services.cpp).
+**BLE** owns BT under `crust_board::c3::RADIO.get().await.bluetooth().await`.
+Use [`crust_board::radio::WIFI_DEMAND`](../firmware/board/src/radio.rs)
+from one task. Wait for false before acquiring BT, check again after the
+loan and select `wait_for(true)` against input while active. Quiesce and
+release BT when requested. Wi-Fi waits for that release. After Wi-Fi
+teardown the signal clears. `PageTurner::take_edges` feeds a single input
+frame. The restart callback lives in [Services.cpp](../firmware/guest/Services.cpp).
 
 **PWR** owns the `Sleep` transition after the last refresh and file
 flush. The power callback enters through Services.cpp. Coordinate rail,
@@ -164,9 +168,11 @@ the SPI transport and give USB exclusive use only after storage drains.
 Keep one mounted volume and one owner of each bus. The current test
 target is the X3.
 
-**FLASH** gets FLASH once in `prepare`. Keep partition discovery in
-the board. Supply short mutually exclusive partition loans to the flash
-crate. The [update bindings](../firmware/board/src/device/services/updates.rs)
-belong to FLASH. The blob cache backend in Services.cpp uses offsets
-relative to the existing data partition. A missing mapping must fall
-back to the card. Never format an unknown partition.
+**FLASH** binds the peripheral once in `prepare`. The
+[update bindings](../firmware/board/src/device/services/updates.rs)
+open the installed table and lend the driver through `crust_board::c3::FLASH`.
+Use the [streaming installer](flash-updates.md) for both card and HTTP
+updates. The [clock floor](../firmware/board/src/clock_floor.rs) separates
+time observed this boot from time saved by the application. The blob cache
+backend in Services.cpp declines mappings so the reader uses the card.
+Keep both the [font cache and ESP-IDF dump](flash-inventory.md) intact.

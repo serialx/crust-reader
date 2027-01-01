@@ -15,6 +15,9 @@ ble_scan = []
 device_control = ["crust-application/serial-control"]
 ui_oracle = ["crust-application/ui-oracle"]
 
+[dev-dependencies]
+embassy-futures = "=0.1.2"
+
 [dependencies]
 sha1 = { version = "0.10.7", default-features = false }
 embassy-futures = "0.1.2"

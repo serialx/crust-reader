@@ -15,6 +15,7 @@ mod marks;
 mod power;
 #[cfg(feature = "power-trace")]
 mod power_trace;
+mod probe;
 mod protection;
 mod radio;
 mod services;

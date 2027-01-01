@@ -3,6 +3,7 @@
 use crate::device::{
     font,
     power::{Battery, Contacts},
+    probe::BusPins,
     services::updates,
     sync,
 };
@@ -14,6 +15,7 @@ use crust_drivers::{
     power::{Start, Wake},
     sd,
     sensors::{self, Calendar, Sensors},
+    x4::Controller,
 };
 use embassy_embedded_hal::shared_bus::asynch::spi::SpiDevice;
 use embassy_sync::{
@@ -24,74 +26,27 @@ use embassy_time::{Delay, Duration, Timer, with_timeout};
 use esp_hal::{
     Async,
     analog::adc::{Adc, AdcConfig, Attenuation},
-    gpio::{Flex, Input, InputConfig, Level, Output, OutputConfig, Pull},
+    gpio::{Input, InputConfig, Level, Output, OutputConfig, Pull},
     i2c::master::{Config as I2cConfig, I2c},
-    peripherals::{
-        ADC1, GPIO0, GPIO1, GPIO2, GPIO7, GPIO8, GPIO10, GPIO20, I2C0, LPWR, Peripherals, SPI2,
-        TIMG0,
-    },
+    peripherals::{ADC1, GPIO0, GPIO1, GPIO2, GPIO20, I2C0, LPWR, Peripherals, TIMG0},
     spi::master::{Config, Spi},
     time::Rate,
     usb::usb_serial_jtag::UsbSerialJtag,
 };
 use esp_radio_rtos_driver::semaphore::{SemaphoreHandle as Sem, SemaphoreKind};
 
-struct Socket {
-    peripheral: SPI2<'static>,
-    clock: GPIO8<'static>,
-    data: GPIO10<'static>,
-    miso: GPIO7<'static>,
-}
-impl Socket {
-    fn start(self) -> Spi<'static, Async> {
-        Spi::new(
-            self.peripheral,
-            Config::default().with_frequency(Rate::from_khz(400)),
-        )
-        .unwrap()
-        .with_sck(self.clock)
-        .with_miso(self.miso)
-        .with_mosi(self.data)
-        .into_async()
-    }
-}
-
-struct Probe<'a> {
-    dc: &'a mut Output<'static>,
-    data: Flex<'a>,
-    clock: Output<'a>,
-}
-impl crust_drivers::panel::VersionBus for Probe<'_> {
-    fn clock(&mut self, high: bool) {
-        self.clock.set_level(Level::from(high));
-    }
-    fn data(&mut self, high: bool) {
-        self.data.set_level(Level::from(high));
-    }
-    fn command(&mut self, active: bool) {
-        self.dc.set_level(Level::from(!active));
-    }
-    fn read(&self) -> bool {
-        self.data.is_high()
-    }
-    fn release(&mut self) {
-        self.data.set_output_enable(false);
-        self.data.set_input_enable(true);
-    }
-}
-
-struct Panel {
-    cs: Output<'static>,
-    dc: Output<'static>,
-    reset: Output<'static>,
-    busy: Input<'static>,
+pub(super) struct Panel {
+    pub(super) cs: Output<'static>,
+    pub(super) dc: Output<'static>,
+    pub(super) reset: Output<'static>,
+    pub(super) busy: Input<'static>,
 }
 pub struct Board {
     #[cfg_attr(feature = "device_control", allow(dead_code))]
     sd_power: Output<'static>,
     sd_cs: Output<'static>,
     panel: Panel,
-    spi: Socket,
+    spi: BusPins,
     i2c: I2C0<'static>,
     sda: GPIO20<'static>,
     scl: GPIO0<'static>,
@@ -103,11 +58,29 @@ pub struct Board {
     side: GPIO2<'static>,
     lpwr: LPWR<'static>,
 }
+
+impl Board {
+    // Each pass releases both pins, including after a bus error. X4 later
+    // uses GPIO20 for USB and GPIO0 for the battery divider.
+    async fn probe_score(&mut self, config: I2cConfig) -> u8 {
+        let timeout = esp_hal::i2c::master::SoftwareTimeout::Transaction(
+            esp_hal::time::Duration::from_millis(6),
+        );
+        let bus = I2c::new(self.i2c.reborrow(), config.with_software_timeout(timeout))
+            .unwrap()
+            .with_sda(self.sda.reborrow())
+            .with_scl(self.scl.reborrow())
+            .into_async();
+        Sensors(bus).probe().await
+    }
+}
+
 pub fn prepare(p: Peripherals) -> (Board, TIMG0<'static>) {
-    updates::bind(esp_hal::flash::Flash::new(p.FLASH, Default::default()).unwrap());
-    crust_board::c3::RADIO.get_or_init(|| crust_board::c3::RadioPorts::new(p.WIFI, p.BT));
+    // Some X4 boards lose power when Power is released without this latch.
     let out = OutputConfig::default();
     let sd_power = Output::new(p.GPIO13, Level::High, out);
+    updates::bind(esp_hal::flash::Flash::new(p.FLASH, Default::default()).unwrap());
+    crust_board::c3::RADIO.get_or_init(|| crust_board::c3::RadioPorts::new(p.WIFI, p.BT));
     let sd_cs = Output::new(p.GPIO12, Level::High, out);
     let panel = Panel {
         cs: Output::new(p.GPIO21, Level::High, out),
@@ -116,10 +89,10 @@ pub fn prepare(p: Peripherals) -> (Board, TIMG0<'static>) {
         busy: Input::new(p.GPIO6, InputConfig::default()),
     };
     let power = Input::new(p.GPIO3, InputConfig::default().with_pull(Pull::Up));
-    let spi = Socket {
-        peripheral: p.SPI2,
+    let spi = BusPins {
+        spi: p.SPI2,
         clock: p.GPIO8,
-        miso: p.GPIO7,
+        input: p.GPIO7,
         data: p.GPIO10,
     };
     (
@@ -332,9 +305,29 @@ extern "C" fn board_sample(frame: &mut Frame, advance: bool) -> u32 {
 extern "C" fn board_power_pressed() -> bool {
     critical_section::with(|cs| KEYS.try_get().unwrap().borrow(cs).borrow().raw().power)
 }
+// Returned by value to HalGPIO::begin, before any display or input call.
+#[repr(u8)]
+#[derive(Clone, Copy)]
+enum Model {
+    X3,
+    X3Uc8279,
+    Ssd1677,
+    Uc8179,
+    Uc8279,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct Identity {
+    model: Model,
+    variant: u8,
+}
+
+static IDENTITY: OnceLock<Identity> = OnceLock::new();
+
 #[unsafe(no_mangle)]
-extern "C" fn board_model() -> u8 {
-    call(32, 0, 0, 0, 0) as u8
+extern "C" fn board_identity() -> Identity {
+    *IDENTITY.try_get().unwrap()
 }
 #[unsafe(no_mangle)]
 extern "C" fn board_battery() -> i32 {
@@ -374,26 +367,6 @@ fn sd_config() -> Config {
     Config::default().with_frequency(Rate::from_mhz(40))
 }
 impl Panel {
-    async fn probe(&mut self, pins: &mut Socket) -> bool {
-        let mut probe = Probe {
-            dc: &mut self.dc,
-            data: Flex::new(pins.data.reborrow()),
-            clock: Output::new(pins.clock.reborrow(), Level::Low, OutputConfig::default()),
-        };
-        probe.data.set_output_enable(true);
-        self.reset.set_high();
-        Timer::after_millis(10).await;
-        self.reset.set_low();
-        Timer::after_millis(50).await;
-        self.reset.set_high();
-        Timer::after_millis(50).await;
-        let _ = with_timeout(Duration::from_millis(300), self.busy.wait_for_high()).await;
-        self.cs.set_low();
-        let alternate = crust_drivers::panel::uc8279(&mut probe, esp_hal::delay::Delay::new());
-        self.cs.set_high();
-        alternate
-    }
-
     async fn operation(&mut self, r: Request, bus: &mut Spi<'static, Async>) -> u64 {
         use embedded_hal_async::spi::SpiBus;
         match r.op {
@@ -441,13 +414,33 @@ impl Panel {
             46 => return self.busy.is_high() as u64,
             47 | 48 => {
                 let timeout = Duration::from_millis(r.arg);
-                if r.op == 47 {
-                    let _ =
-                        with_timeout(Duration::from_millis(1000), self.busy.wait_for_low()).await;
+                match IDENTITY.try_get().unwrap().model {
+                    Model::Ssd1677 => {
+                        if r.op == 48 {
+                            let _ =
+                                with_timeout(Duration::from_millis(20), self.busy.wait_for_high())
+                                    .await;
+                        }
+                        return with_timeout(timeout, self.busy.wait_for_low())
+                            .await
+                            .is_ok() as u64;
+                    }
+                    Model::Uc8179 | Model::Uc8279 => {
+                        // A late BUSY_N assertion must not lose the next RAM write.
+                        Timer::after_millis(1).await;
+                        self.busy.wait_for_high().await;
+                    }
+                    Model::X3 | Model::X3Uc8279 => {
+                        if r.op == 47 {
+                            let _ =
+                                with_timeout(Duration::from_millis(1000), self.busy.wait_for_low())
+                                    .await;
+                        }
+                        return with_timeout(timeout, self.busy.wait_for_high())
+                            .await
+                            .is_ok() as u64;
+                    }
                 }
-                return with_timeout(timeout, self.busy.wait_for_high())
-                    .await
-                    .is_ok() as u64;
             }
             49 => Timer::after_micros(r.arg).await,
             _ => return 0,
@@ -465,28 +458,27 @@ pub async fn serve(mut b: Board, spawner: embassy_executor::Spawner) {
         ready: sync::binary(),
         result: Critical::new(Cell::new(0)),
     });
+    let (stored, read_ok) = updates::settings(stored_board).unwrap_or((None, false));
+    let saved = updates::settings(|s| s.clock_floor()).and_then(Result::ok);
+    let settings_ready = read_ok && saved.is_some();
+    let mut floor = crust_board::clock_floor::ClockFloor::new(saved.flatten().unwrap_or(0));
     let config = I2cConfig::default().with_frequency(Rate::from_khz(400));
-    // The same pins become the divider and USB input on the X4. Borrow
-    // them for the two probes, then give them to the selected driver.
-    let detect = {
-        let mut probe = Sensors(
-            I2c::new(b.i2c.reborrow(), config)
-                .unwrap()
-                .with_sda(b.sda.reborrow())
-                .with_scl(b.scl.reborrow())
-                .into_async(),
-        );
-        let a = probe.probe().await;
+    let board = if let Some(board) = stored {
+        board
+    } else {
+        let a = b.probe_score(config).await;
         Timer::after_millis(2).await;
-        sensors::identify(a, probe.probe().await)
+        let detected = sensors::identify(a, b.probe_score(config).await);
+        if let Some(board) = detected
+            && !cfg!(feature = "client_probe")
+            && !updates::settings(|nvs| nvs.cache_device(board.code())).is_some_and(|r| r.is_ok())
+        {
+            esp_println::println!("Board cache unavailable");
+        }
+        detected.unwrap_or(sensors::Board::X4)
     };
-    let mut slots = crust_drivers::font::Slots::default();
-    let identified = updates::settings(|s| select_board(s, detect)).and_then(Result::ok);
-    let x3 = identified.unwrap_or(detect == Some(sensors::Board::X3));
-    let stored = updates::settings(|s| s.clock_floor()).and_then(Result::ok);
-    let settings_ready = identified.is_some() && stored.is_some();
-    let mut floor = crust_board::clock_floor::ClockFloor::new(stored.flatten().unwrap_or(0));
-    esp_println::println!("Board {:?}", detect);
+    let x3 = board == sensors::Board::X3;
+    esp_println::println!("Board {:?}", board);
     let mut adc = AdcConfig::new();
     let front = adc.enable_pin(b.front, Attenuation::_11dB);
     let side = adc.enable_pin(b.side, Attenuation::_11dB);
@@ -530,14 +522,37 @@ pub async fn serve(mut b: Board, spawner: embassy_executor::Spawner) {
     KEYS.get_or_init(|| Critical::new(core::cell::RefCell::new(inbox)));
     if let Battery::Gauge(gauge) = &mut battery {
         gauge.start_clock().await;
+        #[cfg(feature = "device_control")]
+        if let (Some(soc), Some(mv)) = (gauge.gauge(0x2c).await, gauge.gauge(8).await) {
+            esp_println::println!("Gauge percent={soc} millivolts={mv}");
+        }
     }
     static PAD: static_cell::StaticCell<Pad> = static_cell::StaticCell::new();
     let pad: &'static Pad = PAD.init(Mutex::new(contacts));
     spawner.spawn(scan_keys(pad, keys).unwrap());
     spawner.spawn(super::console::receive(b.usb).unwrap());
+    let (model, variant) = if x3 {
+        (
+            if b.spi.detect_x3(&mut b.panel).await {
+                Model::X3Uc8279
+            } else {
+                Model::X3
+            },
+            0,
+        )
+    } else {
+        let controller = b.spi.detect(&mut b.panel).await;
+        esp_println::println!("X4 panel {:?}", controller);
+        match controller {
+            Controller::Ssd1677 => (Model::Ssd1677, 0),
+            Controller::Uc8179(id) => (Model::Uc8179, id),
+            Controller::Uc8279(id) => (Model::Uc8279, id),
+        }
+    };
+    IDENTITY.get_or_init(|| Identity { model, variant });
+    let mut slots = crust_drivers::font::Slots::default();
     let mut imu = None;
     let mut capacity = crust_drivers::capacity::Capacity::default();
-    let alternate = x3 && b.panel.probe(&mut b.spi).await;
     let bus = Mutex::<CriticalSectionRawMutex, _>::new(b.spi.start());
     sd::send_init_clocks(&mut *bus.lock().await).await.unwrap();
     let card = sd::SpiSdCard::new(SpiDevice::new(&bus, b.sd_cs), Delay).await;
@@ -617,7 +632,6 @@ pub async fn serve(mut b: Board, spawner: embassy_executor::Spawner) {
                 None => ERROR,
             },
             CONFIRM_START => (settings_ready && updates::confirm()) as u64,
-            32 => u64::from(x3) + u64::from(alternate),
             33 => battery
                 .percent(&mut pad.lock().await.adc)
                 .await
@@ -690,6 +704,18 @@ pub async fn serve(mut b: Board, spawner: embassy_executor::Spawner) {
                 u64::from(ok)
             }
             39 => 0,
+            40..=49 => b.panel.operation(r, &mut *bus.lock().await).await,
+            50..=54 => font::access(|mut region| {
+                let offset = r.slot as u32;
+                match r.op {
+                    50 => region.capacity() as u64,
+                    51 => u64::from(slots.read(&mut region, offset, r.output())),
+                    52 => u64::from(slots.erase(&mut region, offset, r.len as u32)),
+                    53 => u64::from(slots.write(&mut region, offset, r.input())),
+                    _ => u64::from(font::map(&mut slots, offset, r.len as u32)),
+                }
+            }),
+            55 => u64::from(font::unmap(&mut slots, r.slot as u32)),
             60 => battery.usb().await as u64,
             61 => (boot.cause == Wake::Power) as u64,
             62 if boot.start(r.slot != 0, r.arg != 0) != Start::Park => {
@@ -729,18 +755,6 @@ pub async fn serve(mut b: Board, spawner: embassy_executor::Spawner) {
                     .await
                 }
             }
-            40..=49 => b.panel.operation(r, &mut *bus.lock().await).await,
-            50..=54 => font::access(|mut region| {
-                let offset = r.slot as u32;
-                match r.op {
-                    50 => region.capacity() as u64,
-                    51 => u64::from(slots.read(&mut region, offset, r.output())),
-                    52 => u64::from(slots.erase(&mut region, offset, r.len as u32)),
-                    53 => u64::from(slots.write(&mut region, offset, r.input())),
-                    _ => u64::from(font::map(&mut slots, offset, r.len as u32)),
-                }
-            }),
-            55 => u64::from(font::unmap(&mut slots, r.slot as u32)),
             _ => ERROR,
         };
         let gate = GATE.try_get().unwrap();
@@ -757,29 +771,18 @@ pub(super) fn confirm_start() {
     }
 }
 
-fn select_board(
-    nvs: &mut updates::Nvs<'_>,
-    detected: Option<sensors::Board>,
-) -> Result<bool, crust_flash::Error> {
-    let forced = nvs.device_override()?;
-    let cached = nvs.detected_device()?;
-    Ok(match forced {
-        Some(1) => false,
-        Some(2) => true,
-        _ => match detected {
-            None => cached == Some(2),
-            Some(board) => {
-                let code = if board == sensors::Board::X3 { 2 } else { 1 };
-                if !cfg!(feature = "client_probe")
-                    && cached != Some(code)
-                    && nvs.cache_device(code).is_err()
-                {
-                    esp_println::println!("Board cache unavailable");
-                }
-                code == 2
-            }
-        },
-    })
+fn stored_board(nvs: &mut updates::Nvs<'_>) -> (Option<sensors::Board>, bool) {
+    let mut valid = true;
+    let mut read = |value: Result<Option<u8>, _>| match value {
+        Ok(code) => code,
+        Err(_) => {
+            esp_println::println!("Board setting unavailable");
+            valid = false;
+            None
+        }
+    };
+    let board = sensors::Board::stored(read(nvs.device_override()), || read(nvs.detected_device()));
+    (board, valid)
 }
 
 #[unsafe(no_mangle)]

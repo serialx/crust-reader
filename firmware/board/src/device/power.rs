@@ -34,11 +34,13 @@ impl Battery {
     pub async fn percent(&mut self, adc: &mut Adc<'static, Analog, Async>) -> Option<u16> {
         match self {
             Self::Gauge(gauge) => gauge.percent().await,
-            Self::Divider { pin, .. } => adc
-                .read_oneshot(pin.as_mut()?)
-                .await
-                .ok()
-                .map(crust_drivers::power::divider_percent),
+            Self::Divider { pin, .. } => {
+                let mv = match pin {
+                    Some(pin) => adc.read_oneshot(pin).await.ok(),
+                    None => None,
+                };
+                Some(crust_drivers::power::divider_percent(mv))
+            }
         }
     }
 

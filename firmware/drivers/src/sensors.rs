@@ -7,6 +7,27 @@ pub enum Board {
     X4,
 }
 
+impl Board {
+    pub fn code(self) -> u8 {
+        match self {
+            Self::X4 => 1,
+            Self::X3 => 2,
+        }
+    }
+
+    /// cphw/dev_ovr and dev_det use the same codes. Invalid values mean automatic.
+    pub fn stored(forced: Option<u8>, cached: impl FnOnce() -> Option<u8>) -> Option<Self> {
+        let decode = |value| match value {
+            1 => Some(Self::X4),
+            2 => Some(Self::X3),
+            _ => None,
+        };
+        forced
+            .and_then(decode)
+            .or_else(|| cached().and_then(decode))
+    }
+}
+
 pub fn identify(a: u8, b: u8) -> Option<Board> {
     match (a, b) {
         (2.., 2..) => Some(Board::X3),
@@ -221,11 +242,58 @@ mod tests {
         });
     }
     #[test]
+    fn stored_selection_precedes_the_bus() {
+        for board in [Board::X3, Board::X4] {
+            assert_eq!(
+                Board::stored(Some(board.code()), || panic!("cache read")),
+                Some(board)
+            );
+            for invalid in [None, Some(0), Some(3), Some(255)] {
+                assert_eq!(Board::stored(invalid, || Some(board.code())), Some(board));
+                assert_eq!(Board::stored(invalid, || invalid), None);
+            }
+        }
+    }
+
+    #[test]
     fn require_two_independent_passes() {
-        assert_eq!(identify(0, 0), Some(Board::X4));
-        assert_eq!(identify(2, 3), Some(Board::X3));
-        assert_eq!(identify(3, 1), None);
-        assert_eq!(identify(0, 1), None);
+        use embedded_hal_async::i2c::{ErrorKind, ErrorType, Operation};
+        struct Chips(u8);
+        impl ErrorType for Chips {
+            type Error = ErrorKind;
+        }
+        impl I2c for Chips {
+            async fn transaction(
+                &mut self,
+                address: u8,
+                ops: &mut [Operation<'_>],
+            ) -> Result<(), Self::Error> {
+                let [Operation::Write([register]), Operation::Read(out)] = ops else {
+                    return Err(ErrorKind::Other);
+                };
+                match (address, *register) {
+                    (0x55, 0x2c) if self.0 & 1 != 0 => out.copy_from_slice(&100u16.to_le_bytes()),
+                    (0x55, 8) if self.0 & 1 != 0 => out.copy_from_slice(&2500u16.to_le_bytes()),
+                    (0x68, 0) if self.0 & 2 != 0 => out[0] = 0xd9,
+                    (0x6a, 0) if self.0 & 4 != 0 => out[0] = 5,
+                    _ => return Err(ErrorKind::Bus),
+                }
+                Ok(())
+            }
+        }
+        let score = |mask| embassy_futures::block_on(Sensors(Chips(mask)).probe());
+        for a in 0u8..8 {
+            for b in 0u8..8 {
+                let expected = if a == 0 && b == 0 {
+                    Some(Board::X4)
+                } else if a.count_ones() >= 2 && b.count_ones() >= 2 {
+                    Some(Board::X3)
+                } else {
+                    None
+                };
+                assert_eq!(identify(score(a), score(b)), expected);
+            }
+        }
     }
     #[test]
     fn write_sunday_and_reject_invalid_dates() {

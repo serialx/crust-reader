@@ -27,14 +27,26 @@ void event(void*, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t) {}
 extern "C" uint32_t board_sample(Frame*, bool);
 extern "C" int32_t board_battery();
 extern "C" bool board_usb();
-extern "C" uint8_t board_model();
+enum class Model : uint8_t { X3, X3Uc8279, Ssd1677, Uc8179, Uc8279 };
+struct Identity {
+  Model model;
+  uint8_t variant;
+};
+extern "C" Identity board_identity();
 extern "C" bool board_calendar(XpHalCalendar*);
 
 void HalGPIO::begin() {
-  const auto model = board_model();
-  _deviceType = model ? DeviceType::X3 : DeviceType::X4;
-  BoardConfig::ACTIVE = model == 2 ? BoardConfig::XTEINK_X3_UC8279 :
-                        model == 1 ? BoardConfig::XTEINK_X3 : BoardConfig::XTEINK_X4;
+  const auto id = board_identity();
+  _deviceType = (id.model == Model::X3 || id.model == Model::X3Uc8279) ? DeviceType::X3 : DeviceType::X4;
+  BoardConfig::ACTIVE = deviceIsX3() ? BoardConfig::XTEINK_X3 : BoardConfig::XTEINK_X4;
+  switch (id.model) {
+    case Model::X3Uc8279: BoardConfig::ACTIVE = BoardConfig::XTEINK_X3_UC8279; break;
+    case Model::X3:
+    case Model::Ssd1677: break;
+    case Model::Uc8179: BoardConfig::ACTIVE.displayController = BoardConfig::DisplayController::UC8179; break;
+    case Model::Uc8279: BoardConfig::ACTIVE.displayController = BoardConfig::DisplayController::UC8279; break;
+  }
+  BoardConfig::ACTIVE.displayControllerVariant = id.variant;
   update();
 }
 void HalGPIO::update() {
@@ -76,7 +88,7 @@ unsigned long HalGPIO::getPowerButtonHeldTime() const { return frame.power; }
 bool HalGPIO::isUsbConnected() const { return board_usb(); }
 bool HalGPIO::wasUsbStateChanged() const { return state.usb_changed; }
 bool HalGPIO::isXteinkDevice() const { return true; }
-bool HalGPIO::hasEdgeSideButtons() const { return true; }
+bool HalGPIO::hasEdgeSideButtons() const { return deviceIsX3(); }
 bool HalGPIO::hasToggleSwitch() const { return false; }
 bool HalGPIO::isToggleSwitchOn() const { return false; }
 bool HalGPIO::hasHomeKey() const { return false; }

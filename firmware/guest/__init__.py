@@ -257,7 +257,17 @@ def compile_guest(keys, profile, prefix, arch):
                     "freeink-sdk/libs/hardware/BoardConfig/include/*.h"):
         for path in ROOT.glob(pattern):
             if "builtinFonts" not in path.parts and "vendor" not in path.parts:
+                if profile in BOARDS and path.name in ("I18nKeys.h", "I18nStrings.h"):
+                    continue
                 stage(path)
+    if profile in BOARDS:
+        # A previous product build can leave a different board's stripped
+        # enum beside I18n.h. Quoted includes search that directory first.
+        for name in ("I18nKeys.h", "I18nStrings.h"):
+            header = VIEW / "lib/I18n" / name
+            data = (keys / name).read_bytes()
+            if not header.exists() or header.read_bytes() != data:
+                header.write_bytes(data)
     staged = [stage(p) for p in dict.fromkeys(paths) if p.name != "BookFontSystem.cpp" and not p.match("**/Epub/converters/PortraitImage*.cpp")]
     staged += [p for p in sorted(HERE.glob("*.cpp"))
                if p.name != "ClientProbe.cpp" or profile in ("client_probe", "client_loopback")]

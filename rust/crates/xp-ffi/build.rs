@@ -147,8 +147,6 @@ fn main() {
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("none") {
         println!("cargo:rustc-cfg=crust_shipping");
     }
-    // Only the crust-application manifest offers this adapter.
-    println!(r#"cargo:rustc-check-cfg=cfg(feature, values("board-card"))"#);
     println!("cargo:rustc-check-cfg=cfg(crust_board)");
     if env::var("CARGO_PKG_NAME").as_deref() == Ok("crust-application") {
         println!("cargo:rustc-cfg=crust_board");

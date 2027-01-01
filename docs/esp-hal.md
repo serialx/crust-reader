@@ -83,7 +83,7 @@ reset, crash page, memory error or sleep.
   same xp-ffi source, headers and build script as an rlib. The source
   links keep the two builds on one app, one platform table and the same
   xp-display controller programs. Only the board build supplies the panic
-  handler. Its `board-card` feature connects the SD picker to the
+  handler. The `crust_board` build flag connects the SD picker to the
   [flash stream](../firmware/board/src/device/services/updates/card.rs).
   The product keeps its own update callbacks. Cargo builds the portable dependencies from the existing
   [Rust workspace](../rust/Cargo.toml).

@@ -16,6 +16,8 @@ use esp_radio::ble::controller::BleConnector;
 use esp_sync::NonReentrantMutex;
 
 mod guest;
+#[cfg(feature = "ble_scan")]
+pub(super) mod probe;
 
 #[derive(Clone, Copy, Default, PartialEq)]
 enum Phase {
@@ -144,28 +146,31 @@ impl Port for Keyboard<'_, '_> {
     }
 }
 
-pub(super) async fn serve(settings: &RefCell<Option<Nvs<'_>>>) {
+async fn session(port: &impl Port) -> Result<(), Failure> {
     let ports = RADIO.get().await;
+    let mut lease = ports.try_bluetooth().map_err(|_| Failure::Controller)?;
+    if WIFI_DEMAND.requested() {
+        return Err(Failure::Controller);
+    }
+    let connector =
+        BleConnector::new(lease.reborrow(), Default::default()).map_err(|_| Failure::Controller)?;
+    // The GATT tables, SMP state and packet queues have a radio
+    // lifetime. Return the future's storage before releasing BT.
+    let host = Box::try_new(crust_bluetooth::run(connector, port)).map_err(|_| Failure::Memory)?;
+    match select(WIFI_DEMAND.wait_for(true), Box::into_pin(host)).await {
+        Either::First(()) => Ok(()),
+        Either::Second(result) => result,
+    }
+}
+
+pub(super) async fn serve(settings: &RefCell<Option<Nvs<'_>>>) {
     let keyboard = Keyboard(settings);
     loop {
         START.wait().await;
         let result = async {
             let bonds = keyboard.load().ok_or(Failure::Storage)?;
             edit(|s| s.bonds = bonds);
-            let mut lease = ports.try_bluetooth().map_err(|_| Failure::Controller)?;
-            if WIFI_DEMAND.requested() {
-                return Err(Failure::Controller);
-            }
-            let connector = BleConnector::new(lease.reborrow(), Default::default())
-                .map_err(|_| Failure::Controller)?;
-            // The GATT tables, SMP state and packet queues have a radio
-            // lifetime. Return the future's storage before releasing BT.
-            let host = Box::try_new(crust_bluetooth::run(connector, &keyboard))
-                .map_err(|_| Failure::Memory)?;
-            match select(WIFI_DEMAND.wait_for(true), Box::into_pin(host)).await {
-                Either::First(()) => Ok(()),
-                Either::Second(result) => result,
-            }
+            session(&keyboard).await
         }
         .await;
         keyboard.forget();

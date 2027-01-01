@@ -45,6 +45,11 @@ fn main() -> ! {
     sync::init();
     static EXECUTOR: StaticCell<Executor> = StaticCell::new();
     EXECUTOR.init_with(Executor::new).run(|spawner| {
+        if cfg!(feature = "ble_scan") {
+            #[cfg(feature = "ble_scan")]
+            spawner.spawn(bluetooth::probe::scan().unwrap());
+            return;
+        }
         spawner.spawn(radio::serve().unwrap());
         spawner.spawn(hardware::serve(io, spawner).unwrap());
     })

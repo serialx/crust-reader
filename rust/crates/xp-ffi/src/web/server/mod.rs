@@ -178,7 +178,7 @@ impl<'a> Context<'a> {
             }
     }
     fn send(&mut self, status: u16, mime: &[u8], body: &[u8]) {
-        #[cfg(crust_board)]
+        #[cfg(all(crust_board, crust_shipping))]
         let (status, mime, body) = if crate::take_web_allocation_failure() {
             (
                 503,

@@ -449,7 +449,9 @@ pub async fn serve(mut b: Board, spawner: embassy_executor::Spawner) {
         }
     };
     esp_println::println!("SD mounted {}", storage.is_some());
-    if let Some(report) = super::protection::previous() {
+    if !cfg!(feature = "client_probe")
+        && let Some(report) = super::protection::previous()
+    {
         esp_println::println!("Previous failure {:?}", report.cause);
         let mut data = [0; 128];
         if let Some(card) = storage.as_mut()
@@ -463,6 +465,16 @@ pub async fn serve(mut b: Board, spawner: embassy_executor::Spawner) {
     loop {
         let mut r = QUEUE.receive().await;
         let value = match r.op {
+            // The measurement image cannot create, replace or modify card
+            // files, provision a secret, save a clock floor or confirm OTA.
+            #[cfg(feature = "client_probe")]
+            0 if r.arg != 0 => ERROR,
+            #[cfg(feature = "client_probe")]
+            3..=6 | 11 | 14 | 21 | CONFIRM_START | 37 | 38 | 52 | 53
+                if cfg!(feature = "client_probe") =>
+            {
+                0
+            }
             0..=29 => match storage.as_mut() {
                 Some(c) => r.file(c).await.unwrap_or(ERROR),
                 None => ERROR,
@@ -579,7 +591,10 @@ fn select_board(
             None => cached == Some(2),
             Some(board) => {
                 let code = if board == sensors::Board::X3 { 2 } else { 1 };
-                if cached != Some(code) && nvs.cache_device(code).is_err() {
+                if !cfg!(feature = "client_probe")
+                    && cached != Some(code)
+                    && nvs.cache_device(code).is_err()
+                {
                     esp_println::println!("Board cache unavailable");
                 }
                 code == 2

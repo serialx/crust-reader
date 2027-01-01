@@ -1,3 +1,5 @@
+#[cfg(feature = "client_probe")]
+mod client_probe;
 mod codec;
 mod console;
 mod font;
@@ -66,6 +68,10 @@ fn start_guest(mounted: bool, mut watchdog: protection::Guard) {
         .spawn(move || {
             constructors();
             esp_println::println!("Guest initialized");
+            #[cfg(feature = "client_probe")]
+            if cfg!(feature = "client_probe") {
+                client_probe::run(mounted, &mut watchdog);
+            }
             // SAFETY: C++ objects are initialized and this thread owns app startup.
             unsafe { guest_bind(mounted) };
             esp_println::println!("Application bound");

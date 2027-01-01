@@ -79,7 +79,7 @@ def link(objects, image, flags):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("profile", choices=["default", "device_control", "ui_oracle"], nargs="?", default="default")
+    parser.add_argument("profile", choices=["client_probe", "client_loopback", "default", "device_control", "ui_oracle"], nargs="?", default="default")
     args = parser.parse_args()
     os.chdir(WORK)
     os.environ.update(CARGO_HOME=str(SLOTS / "slot-embassy/cargo"), PYTHON=sys.executable,

@@ -6,6 +6,8 @@ publish = false
 
 [features]
 tls-host = []
+client_probe = []
+client_loopback = ["client_probe"]
 device_control = ["crust-application/serial-control"]
 ui_oracle = ["crust-application/ui-oracle"]
 

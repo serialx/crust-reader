@@ -99,6 +99,11 @@ def translate(path, source):
                                 "    if (!board_screenshot_requested()) return 0;\n")
         source = source.replace('BatteryMonitor::loadDesignCapacity()', 'board_capacity()')
         source = source.replace('#include <XteinkDetect.h>', '').replace('#include "platform/UsbSerialJtagHandoff.h"', '')
+    elif path.name == "NoRadio.cpp":
+        # The shared settings table uses this bit to expose the page turner
+        # on both C3 boards. The radio port still refuses a scan until BLE
+        # replaces NoRadio with its transport.
+        source = source.replace("bool compiledIn() { return false; }", "bool compiledIn() { return true; }")
     elif path.name == "UpdateStorage.cpp":
         # Keep the card loans. Firmware installation and connectivity are
         # separate services with no SDK or OTA headers in the guest.

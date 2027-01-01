@@ -183,6 +183,7 @@ async fn run(
         Either3::Third(r) => r,
         _ => unreachable!("runner and listeners must run until cancelled"),
     };
+    time_service::stop();
     drop(runner);
     if wifi.is_connected() {
         let _ = with_timeout(Duration::from_secs(2), wifi.disconnect_async()).await;

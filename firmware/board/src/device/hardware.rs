@@ -251,6 +251,7 @@ impl Request {
 }
 static QUEUE: Channel<CriticalSectionRawMutex, Request, 1> = Channel::new();
 struct Gate {
+    scanned: Sem,
     secret: Sem,
     owner: Sem,
     ready: Sem,
@@ -301,6 +302,15 @@ unsafe extern "C" fn board_panel(op: u32, ptr: usize, len: usize, arg: u32) -> u
 }
 static KEYS: OnceLock<Critical<core::cell::RefCell<Inbox>>> = OnceLock::new();
 
+// The application is the only waiter. Drop an old notification, then
+// block until the next complete pair of ladder samples and Power state.
+// The key task publishes even when no contact changed.
+pub fn next_sample() {
+    let scanned = &GATE.try_get().unwrap().scanned;
+    scanned.try_take();
+    assert!(scanned.take(None));
+}
+
 #[cfg(feature = "esp32c3")]
 type Pad = Mutex<CriticalSectionRawMutex, Contacts>;
 #[cfg(feature = "esp32c3")]
@@ -313,6 +323,7 @@ async fn scan_keys(pad: &'static Pad, mut keys: Keys) {
         let raw = pad.lock().await.sample().await;
         let frame = keys.sample(raw, super::millis());
         critical_section::with(|cs| queue.borrow(cs).borrow_mut().push(raw, frame));
+        GATE.try_get().unwrap().scanned.give();
         Timer::after_millis(10).await;
     }
 }
@@ -484,6 +495,7 @@ impl Panel {
 #[embassy_executor::task]
 pub async fn serve(mut b: Board, spawner: embassy_executor::Spawner) {
     GATE.get_or_init(|| Gate {
+        scanned: sync::binary(),
         secret: Sem::new(SemaphoreKind::Mutex),
         owner: Sem::new(SemaphoreKind::RecursiveMutex),
         ready: sync::binary(),

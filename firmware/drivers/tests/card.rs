@@ -105,13 +105,26 @@ fn cache_identity_preserves_dos_time_and_first_cluster() {
 }
 
 #[cfg(not(feature = "sdmmc"))]
-fn blank() -> RamCard {
-    fixture()
+type Media = RamCard;
+#[cfg(feature = "sdmmc")]
+type Media = crust_drivers::native_sd::Slot<Model>;
+
+fn media(disk: RamCard) -> Media {
+    #[cfg(feature = "sdmmc")]
+    return crust_drivers::native_sd::Slot(Model(disk));
+    #[cfg(not(feature = "sdmmc"))]
+    disk
 }
 
-#[cfg(feature = "sdmmc")]
-fn blank() -> crust_drivers::native_sd::Slot<Model> {
-    crust_drivers::native_sd::Slot(Model(fixture()))
+fn image(disk: &Media) -> &[u8] {
+    #[cfg(feature = "sdmmc")]
+    return disk.0.0.image();
+    #[cfg(not(feature = "sdmmc"))]
+    disk.image()
+}
+
+fn blank() -> Media {
+    media(fixture())
 }
 
 #[cfg(feature = "sdmmc")]
@@ -129,7 +142,7 @@ impl block_device_driver::BlockDevice<512> for Model {
         lba: u32,
         data: &mut [aligned::Aligned<Self::Align, [u8; 512]>],
     ) -> Result<(), Self::Error> {
-        if lba >= 512 {
+        if lba as usize >= self.0.image().len() / 512 {
             return Err(());
         }
         assert_eq!(data.len(), 1);
@@ -141,7 +154,7 @@ impl block_device_driver::BlockDevice<512> for Model {
         lba: u32,
         data: &[aligned::Aligned<Self::Align, [u8; 512]>],
     ) -> Result<(), Self::Error> {
-        if lba >= 512 {
+        if lba as usize >= self.0.image().len() / 512 {
             return Err(());
         }
         assert_eq!(data.len(), 1);
@@ -166,6 +179,62 @@ fn raw_owner_sees_the_drained_writer_and_block_errors() {
         let file = card.open("/file", 0).await.unwrap();
         assert_eq!(card.read(file, &mut sector).await.unwrap(), 6);
         assert_eq!(&sector[..6], b"writer");
+    });
+}
+
+// Keep the medium alive across unmount so the next boot sees only flushed data.
+struct Shared<'a> {
+    disk: &'a mut Media,
+    reject: &'a std::cell::Cell<bool>,
+    writes: &'a std::cell::Cell<usize>,
+}
+impl BlockDevice for Shared<'_> {
+    type Error = ();
+    async fn num_blocks(&mut self) -> Result<u32, ()> {
+        self.disk.num_blocks().await.map_err(|_| ())
+    }
+    async fn read_block(&mut self, block: u32, data: &mut [u8; 512]) -> Result<(), ()> {
+        self.disk.read_block(block, data).await.map_err(|_| ())
+    }
+}
+impl BlockWrite for Shared<'_> {
+    async fn write_block(&mut self, block: u32, data: &[u8; 512]) -> Result<(), ()> {
+        self.writes.set(self.writes.get() + 1);
+        if self.reject.replace(false) {
+            return Err(());
+        }
+        self.disk.write_block(block, data).await.map_err(|_| ())
+    }
+}
+
+#[test]
+fn sleep_drains_open_writers_and_reports_the_first_failure() {
+    block_on(async {
+        for fail in [false, true] {
+            let mut disk = blank();
+            let reject = std::cell::Cell::new(false);
+            let writes = std::cell::Cell::new(0);
+            let mut card = Card::mount(Shared {
+                disk: &mut disk,
+                reject: &reject,
+                writes: &writes,
+            })
+            .await
+            .unwrap();
+            let first = card.open("/state", CREATE | WRITE).await.unwrap();
+            let second = card.open("/frame", CREATE | WRITE).await.unwrap();
+            card.write(first, b"state").await.unwrap();
+            card.write(second, b"frame").await.unwrap();
+            writes.set(0);
+            reject.set(fail);
+            assert_eq!(card.shutdown().await.is_err(), fail);
+            assert!(writes.get() >= 2);
+            let mut boot = Card::mount(disk).await.unwrap();
+            let second = boot.open("/frame", 0).await.unwrap();
+            let mut data = [0; 5];
+            assert_eq!(boot.read(second, &mut data).await.unwrap(), 5);
+            assert_eq!(&data, b"frame");
+        }
     });
 }
 
@@ -200,8 +269,8 @@ fn fat16_keeps_physical_clusters_and_both_mirrors_across_remount() {
     use crust_drivers::card::mount;
     block_on(async {
         for start in [0, 63] {
-            let mut disk = fat16(start);
-            let boot = disk.image()[..(start + 1) * 512].to_vec();
+            let mut disk = media(fat16(start));
+            let boot = image(&disk)[..(start + 1) * 512].to_vec();
             let mut card = mount(&mut disk).await.unwrap();
             assert_eq!(card.bytes(), (8192 - 97) * 512);
             assert_eq!(card.used().await.unwrap(), 0);
@@ -212,8 +281,8 @@ fn fat16_keeps_physical_clusters_and_both_mirrors_across_remount() {
             card.atomic("/book/folder/cache", b"second").await.unwrap();
             assert!(card.remove("/book", true).await.is_err());
             drop(card);
-            assert_eq!(&disk.image()[..boot.len()], boot);
-            let physical = &disk.image()[start * 512..];
+            assert_eq!(&image(&disk)[..boot.len()], boot);
+            let physical = &image(&disk)[start * 512..];
             assert_eq!(&physical[512..33 * 512], &physical[33 * 512..65 * 512]);
             assert_eq!(&physical[97 * 512..97 * 512 + bytes.len()], bytes);
             assert!(physical[8192 * 512..].iter().all(|&b| b == 0x96));
@@ -236,8 +305,8 @@ fn fat16_rejects_bad_geometry_without_a_write() {
     block_on(async {
         let mut bytes = fat16(63).into_image();
         bytes[458..462].copy_from_slice(&10u32.to_le_bytes());
-        let mut disk = RamCard::new(bytes.clone());
+        let mut disk = media(RamCard::new(bytes.clone()));
         assert!(crust_drivers::card::mount(&mut disk).await.is_err());
-        assert_eq!(disk.image(), bytes);
+        assert_eq!(image(&disk), bytes);
     });
 }

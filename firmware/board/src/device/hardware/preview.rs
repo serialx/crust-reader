@@ -88,6 +88,7 @@ async fn scan(pad: &'static Pad) {
             power: buttons & 64 != 0,
         };
         critical_section::with(|cs| queue.borrow(cs).borrow_mut().push(raw, frame));
+        GATE.try_get().unwrap().scanned.give();
         Timer::after_millis(10).await;
     }
 }
@@ -173,6 +174,7 @@ pub async fn serve(mut b: Board, spawner: embassy_executor::Spawner) {
         secret: Sem::new(SemaphoreKind::Mutex),
         owner: Sem::new(SemaphoreKind::RecursiveMutex),
         ready: sync::binary(),
+        scanned: sync::binary(),
         result: Critical::new(Cell::new(0)),
     });
     #[cfg(feature = "drive")]

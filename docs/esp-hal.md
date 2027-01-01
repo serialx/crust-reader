@@ -107,6 +107,50 @@ ownership in a deferred baseline. Raw wake sampling must leave key edges
 for the next application poll. Time uses the monotonic clock for intervals
 and a calendar read plus the application's timezone for local time.
 
+## Sleep and wake
+
+The [application driver](../rust/crates/xp-ffi/src/app/driver.rs) owns the
+idle deadline, Power gestures and sleep phases. During a 10 ms input wait,
+the guest blocks until the next key sample. It shares the scanner's timer.
+The scheduler waits for an interrupt when all threads are blocked. There
+is no 10 MHz clock step.
+
+[Sleep callbacks](../firmware/guest/include/Sleep.h) keep the power lock
+while the application stops the page turner, saves reader state and draws
+the selected sleep screen. Quick resume keeps the existing
+`/.crosspoint/sleep_frame.bin`. Other screens remove an old frame. After
+any upload, stop Wi-Fi and motion sensing and finish the panel sleep
+command. Only then can the hardware task drain the card, stop the console
+and disarm the watchdog. A held Power key can delay sleep indefinitely.
+
+[C3 power control](../firmware/board/src/device/power.rs) holds GPIO13
+low (X3 card rail or X4 latch) and panel RESET high. It waits for release
+before arming the active-low Power contact on GPIO3 for deep sleep.
+The other keys modify startup after waking. They do not wake the chip.
+The control image restarts in place of deep sleep and skips parking at
+startup. Use the emulator or a supervised manual check for real sleep.
+
+The [wake check](../firmware/drivers/src/power.rs) samples the keys
+before mounting the card. A Power hold must last until 400 ms of uptime.
+The saved short-press setting can also admit a click. A USB power-on or a
+rejected click goes back to sleep. A valid Power wake can skip the splash
+and [restore the saved frame](../firmware/guest/include/Application.h).
+Other resets take the normal startup path.
+
+The X3 reads charge and signed current through the same [I²C
+owner](../firmware/drivers/src/sensors.rs) as the clock and tilt sensor.
+The [capacity check](../firmware/drivers/src/capacity.rs) runs on that
+owner too. The X4 uses calibrated ADC1 on GPIO0 and a separate USB input.
+Both feed the [shared battery policy](../rust/crates/xp-ffi/src/hal/power.rs).
+
+For idle measurements add `--power-trace` to a `ui_oracle` or
+`device_control` build. The [test hook](../firmware/board/src/device/power_trace.rs)
+counts returns from the wait instruction before interrupt dispatch. Each
+return counts once, under the first pending source. Divide the sum of the
+source counts by the reported interval in seconds. Scans, application
+frames and delays are work counts. Exclude intervals containing input,
+painting or boot when measuring idle.
+
 ## Adding a service
 
 Put the portable algorithm beside the other drivers, parameterized by
@@ -156,11 +200,8 @@ release BT when requested. Wi-Fi waits for that release. After Wi-Fi
 teardown the signal clears. `PageTurner::take_edges` feeds a single input
 frame. The restart callback lives in [Services.cpp](../firmware/guest/Services.cpp).
 
-**PWR** owns the `Sleep` transition after the last refresh and file
-flush. The power callback enters through Services.cpp. Coordinate rail,
-button and RTC operations in the hardware task. Preserve the X4 latch
-through any ordinary card operation. The normal idle path has no
-frequency change.
+**PWR** owns [sleep and wake](#sleep-and-wake). Only the hardware task
+can release the X4 latch. Keep it high through ordinary card operations.
 
 **BOARDS** adds board pin constructors, probes and controller choices in
 the hardware module. Supply an async block device for SDMMC instead of

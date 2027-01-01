@@ -24,6 +24,10 @@ pub(super) struct Panel {
     pub(super) busy: Input<'static>,
 }
 
+fn sd_config() -> Config {
+    Config::default().with_frequency(Rate::from_mhz(20))
+}
+
 impl Panel {
     async fn operation(&mut self, r: Request, bus: &mut Spi<'static, Async>) -> u64 {
         use embedded_hal_async::spi::SpiBus;

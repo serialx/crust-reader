@@ -3,7 +3,7 @@
 use embassy_sync::{
     blocking_mutex::raw::CriticalSectionRawMutex, channel::Channel, signal::Signal,
 };
-use esp_hal::{Async, usb::usb_serial_jtag::UsbSerialJtag};
+use esp_hal::{self as hal, Async, usb::usb_serial_jtag::UsbSerialJtag};
 
 static RX: Channel<CriticalSectionRawMutex, u8, 192> = Channel::new();
 
@@ -23,7 +23,7 @@ pub async fn receive(port: UsbSerialJtag<'static, Async>) {
     STOPPED.signal(());
 }
 
-async fn packets(mut port: UsbSerialJtag<'_, Async>) {
+async fn packets(mut port: UsbSerialJtag<'_, hal::Async>) {
     let mut bytes = [0u8; 64];
     loop {
         match port.read_async(&mut bytes).await {

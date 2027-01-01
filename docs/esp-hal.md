@@ -14,21 +14,43 @@ application, ELF, map and copies of the installed bootloader and partitions
 for the emulator.
 
 ```sh
+python3.13 firmware/build.py default
 python3.13 firmware/build.py ui_oracle
-(cd firmware && CARGO_HOME="$HOME/pio-slots/slot-embassy/cargo" rustup run 1.101.0 cargo test --locked --offline)
+(cd firmware && CARGO_HOME="$HOME/pio-slots/slot-embassy/cargo" rustup run 1.101.0 cargo test --workspace --locked --offline)
+python3.13 -m unittest discover -s firmware
 python3.13 firmware/cases.py --out /tmp/crust/found-home x3-o0-d0-home-theme-2
 ```
 
-The other build choices are `default` and `device_control`. The build
-outputs go to `firmware/target/<profile>`. For a list, use `--list FILE`
+Use `device_control` for the product's USB commands and screenshots.
+The build outputs go to `firmware/target/<profile>`. For a list, use `--list FILE`
 with one case per line. Use a fresh output directory. Each child takes one
 of slots 1 to 4, with a maximum of two children. It runs the product
 steps, compares every screenshot and the card inventory with step 81 and
 records panel counts. A failed capture or missing reference fails the case.
+Waits for a large picture or a directory scan can be longer than on
+Arduino. A wait must preserve every key edge, capture and card comparison.
 During development run a release link under the shared heavy lock and
 measure commands with [cost.py](../scripts/cost.py).
 
+Run `python3.13 firmware/report.py firmware/target/ui_oracle --log FILE`
+on a single serial log from startup through the last paint. The report
+counts static data, BSS and no-init bytes like the product build. It
+reports instruction RAM and the main stack separately. The two test
+profiles print the free heap and largest free block after painting.
+The [stack probe](../firmware/board/src/device/marks.rs) fills only the
+unused area above each guard on entry and reports the minimum untouched
+bytes for each stack. Tasks sharing the main executor share its mark.
+A null field means the build or log did not provide a measurement.
+
 Hardware work needs a scheduled session under the common device lock.
+The separate `card_check` profile is destructive to a prepared test file
+during the check. Use it only for bring-up in a supervised session. It
+prints the detected format, checks eight reads of the 1 MiB public
+`/emb1/check.bin` fixture and checks its eight raw sectors against the
+file prefix. It then writes distinct patterns, reads them, restores every
+sector and checks the full digest again. It stops before starting the app
+if any check fails. See [the fixture and failure tests](../firmware/drivers/src/card/check.rs).
+
 First exercise writes and check the file systems on disposable card images.
 Read the device's card type, verify reads and restore the eight test sectors
 before allowing the application to write. Verify the reference state on
@@ -43,9 +65,14 @@ reset, crash page, memory error or sleep.
 * [crust-drivers](../firmware/drivers/src/lib.rs) is portable, safe Rust.
   It depends on embedded-hal, embedded-hal-async, sdmmc-async, embassy-sync and alloc.
   Keys take two ADC samples, a physical power contact and a millisecond
-  timestamp. Sensors take an async I²C bus. The card takes an async
+  timestamp. Sensors take an async I²C bus. The X3's
+  [gauge profile](../firmware/drivers/src/sensors/capacity.rs) advances
+  one step per available frame and leaves custom capacities unchanged. The card takes an async
   `BlockWrite` device. A file handle belongs to that mount until close.
   A directory cursor belongs to its handle. A replacement is one request.
+  FAT16 presents its fixed root and 16-bit allocation entries to the same
+  async FAT32 client. exFAT uses the native sdmmc-async implementation.
+  Only the qualification feature imports sha2 for the test digest.
 * [crust-flash](../flash/src/lib.rs) is independent. Its `Settings` borrows
   an embedded-storage `MultiwriteNorFlash` region. An I/O error must stay
   distinct from an absent key.
@@ -151,6 +178,19 @@ source counts by the reported interval in seconds. Scans, application
 frames and delays are work counts. Exclude intervals containing input,
 painting or boot when measuring idle.
 
+## Recovery
+
+TIMG1's [watchdog](../firmware/board/src/device/protection.rs) resets the
+system after 45 seconds without application progress. A stuck paint also
+stops the feed. During a blocking SD installation each successful read
+counts as progress. Five RTC words retain the cause and location of a
+panic or an abort. A watchdog reset uses the hardware reset reason. The
+next boot checks the record, tries to store `/crash_report.txt` with a
+card replacement and routes the launch to the shared crash page. Keep the
+record if storage fails. The in-memory boot cause remains available for the
+page after the card write. A `ui_oracle` debugger may set `CRUST_FAULT`
+to 1 for a stalled frame or 2 for a panic.
+
 ## Adding a service
 
 Put the portable algorithm beside the other drivers, parameterized by
@@ -214,6 +254,10 @@ target is the X3.
 open the installed table and lend the driver through `crust_board::c3::FLASH`.
 Use the [streaming installer](flash-updates.md) for both card and HTTP
 updates. The [clock floor](../firmware/board/src/clock_floor.rs) separates
-time observed this boot from time saved by the application. The blob cache
-backend in Services.cpp declines mappings so the reader uses the card.
-Keep both the [font cache and ESP-IDF dump](flash-inventory.md) intact.
+time observed this boot from time saved by the application. The [SD picker](../firmware/board/src/device/services/updates/card.rs)
+reopens the file after confirmation. It releases the card between reads so
+rendering can proceed while the installer holds its flash loan.
+The [font adapter](../firmware/board/src/device/font.rs) lends only the
+installed spiffs font cache. It maps unused C3 data windows and refuses
+overlap. Keep the [font format and ESP-IDF dump](flash-inventory.md)
+intact when adding other flash clients.

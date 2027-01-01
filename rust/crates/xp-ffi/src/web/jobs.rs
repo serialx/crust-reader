@@ -1,5 +1,7 @@
 //! Fixed browser-executed job queue. Storage is acquired on the first valid submission.
-use super::{c_bytes, component, Output, Request, Services, Span};
+#[cfg(not(crust_shipping))]
+use super::Services;
+use super::{c_bytes, component, Output, Request, Span};
 use core::ffi::{c_char, c_ulong, c_void, CStr};
 
 #[repr(u8)]
@@ -47,6 +49,7 @@ const _: () = assert!(core::mem::align_of::<Queue>() == 4);
 
 #[repr(C)]
 pub struct JobServices {
+    #[cfg(not(crust_shipping))]
     pub(super) files: *const Services,
     pub(super) time: unsafe extern "C" fn(*mut c_void) -> u32,
     pub(super) send: unsafe extern "C" fn(*mut c_void, u16, *const c_char),
@@ -61,8 +64,8 @@ pub(crate) enum Event {
     Done,
     Failed,
 }
-struct JobRequest<'a> {
-    r: Request<'a>,
+struct JobRequest<'a, 's> {
+    r: Request<'a, 's>,
     s: &'a JobServices,
 }
 fn copy_text(out: &mut [u8], bytes: &[u8]) {
@@ -101,9 +104,9 @@ fn status_id(mut bytes: &[u8]) -> u32 {
         value as u32
     }
 }
-impl JobRequest<'_> {
+impl JobRequest<'_, '_> {
     fn send(&self, code: u16, text: &CStr) {
-        unsafe { (self.s.send)(self.r.ctx, code, text.as_ptr()) }
+        unsafe { (self.s.send)(self.r.ptr(), code, text.as_ptr()) }
     }
     fn event(&self, event: Event, job: &Job) {
         #[cfg(crust_shipping)]
@@ -114,7 +117,7 @@ impl JobRequest<'_> {
         if let Some(diagnostic) = self.s.diagnostic {
             unsafe {
                 diagnostic(
-                    self.r.ctx,
+                    self.r.ptr(),
                     event as u32,
                     job.id,
                     Span::new(c_bytes(&job.plugin)),
@@ -124,10 +127,10 @@ impl JobRequest<'_> {
         }
     }
     fn time(&self) -> u32 {
-        unsafe { (self.s.time)(self.r.ctx) }
+        unsafe { (self.s.time)(self.r.ptr()) }
     }
     fn arg(&self, key: &CStr) -> Span {
-        unsafe { (self.r.services.argument)(self.r.ctx, key.as_ptr()) }
+        self.r.argument(key)
     }
     fn document(&self) -> Option<crate::json::Value<'_>> {
         // The server argument remains borrowed until another argument is requested.
@@ -189,7 +192,7 @@ impl JobRequest<'_> {
             self.send(400, c"{\"error\":\"bad plugin/action/args\"}");
             return;
         }
-        let Some(q) = (unsafe { allocate(self.r.ctx).as_mut() }) else {
+        let Some(q) = (unsafe { allocate(self.r.ptr()).as_mut() }) else {
             self.send(503, c"{\"error\":\"out of memory\"}");
             return;
         };
@@ -222,7 +225,7 @@ impl JobRequest<'_> {
         out.add(b"{\"id\":");
         out.number(job.id as usize);
         out.add(b"}\0");
-        unsafe { (self.s.send)(self.r.ctx, 200, bytes.as_ptr().cast()) }
+        unsafe { (self.s.send)(self.r.ptr(), 200, bytes.as_ptr().cast()) }
     }
     fn claim(&self, q: Option<&mut Queue>) {
         let plugin = self.arg(c"plugin");
@@ -318,7 +321,7 @@ impl JobRequest<'_> {
         out.add(b"{\"id\":");
         out.number(id as usize);
         out.add(b",\"state\":\"unknown\",\"result\":null}\0");
-        unsafe { (self.s.send)(self.r.ctx, 200, bytes.as_ptr().cast()) }
+        unsafe { (self.s.send)(self.r.ptr(), 200, bytes.as_ptr().cast()) }
     }
     #[inline(never)]
     fn describe(&self, job: &Job, claim: bool) {
@@ -350,7 +353,7 @@ impl JobRequest<'_> {
         };
         out.add(value);
         out.add(b"}\0");
-        unsafe { (self.s.send)(self.r.ctx, 200, bytes.as_ptr().cast()) }
+        unsafe { (self.s.send)(self.r.ptr(), 200, bytes.as_ptr().cast()) }
     }
 }
 #[unsafe(no_mangle)]
@@ -366,7 +369,7 @@ pub unsafe extern "C" fn xp_web_job_init(q: *mut Queue) {
 }
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn xp_web_job_route(
-    ctx: *mut c_void,
+    ctx: super::Entry<'_, '_>,
     services: *const JobServices,
     queue: *mut Queue,
     allocate: unsafe extern "C" fn(*mut c_void) -> *mut Queue,
@@ -375,12 +378,14 @@ pub unsafe extern "C" fn xp_web_job_route(
     let Some(s) = (unsafe { services.as_ref() }) else {
         return;
     };
+    #[cfg(not(crust_shipping))]
     let Some(files) = (unsafe { s.files.as_ref() }) else {
         return;
     };
     let r = JobRequest {
         r: Request {
             ctx,
+            #[cfg(not(crust_shipping))]
             services: files,
         },
         s,

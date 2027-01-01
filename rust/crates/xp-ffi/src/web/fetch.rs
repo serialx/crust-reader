@@ -1,7 +1,7 @@
 //! Endpoint policy over the SDK resumable transport; no downloader or retained state.
 #[cfg(not(crust_shipping))]
 use super::rpc::Header;
-use super::rpc::{Rpc, RpcRequest};
+use super::rpc::{Rpc, RpcCall};
 use super::{Io, Request, Span};
 #[cfg(not(crust_shipping))]
 use core::ffi::c_char;
@@ -49,11 +49,11 @@ pub(crate) enum Diagnostic {
     Failed,
     Done,
 }
-struct Transfer<'a> {
+struct Transfer<'a, 's> {
     // The frozen host transport reads this field when configuring HTTP.
     #[cfg(not(crust_shipping))]
     ctx: *mut c_void,
-    r: &'a Request<'a>,
+    r: &'a Request<'a, 's>,
     s: &'a Fetch,
     offset: usize,
     limit: usize,
@@ -65,21 +65,13 @@ struct Transfer<'a> {
     sd_full: bool,
     segment_boundary: bool,
 }
-impl Transfer<'_> {
+impl Transfer<'_, '_> {
     fn path(&self, slot: u32) -> Span {
-        unsafe { self.s.path(self.r.ctx, slot) }
+        unsafe { self.s.path(self.r.ptr(), slot) }
     }
     fn io(&self, op: Io, path: u32) -> usize {
-        unsafe {
-            (self.r.services.io)(
-                self.r.ctx,
-                op,
-                0,
-                self.path(path).data.cast(),
-                core::ptr::null_mut(),
-                0,
-            )
-        }
+        self.r
+            .io(op, 0, self.path(path).data.cast(), core::ptr::null_mut(), 0)
     }
     fn connected(&self) -> bool {
         self.r.flags() & 16 != 0
@@ -110,7 +102,7 @@ impl Transfer<'_> {
     }
     fn now(&self) -> u32 {
         // SAFETY: this visit retains the time service and context.
-        unsafe { self.s.time(self.r.ctx) }
+        unsafe { self.s.time(self.r.ptr()) }
     }
     fn diagnostic(&self, event: Diagnostic, text: &CStr, connected: bool) {
         #[cfg(crust_shipping)]
@@ -128,7 +120,7 @@ impl Transfer<'_> {
         if let Some(diagnostic) = self.s.diagnostic {
             unsafe {
                 diagnostic(
-                    self.r.ctx,
+                    self.r.ptr(),
                     event as u32,
                     self.written,
                     self.now().wrapping_sub(self.started),
@@ -140,8 +132,8 @@ impl Transfer<'_> {
     }
 }
 unsafe extern "C" fn write(ctx: *mut c_void, bytes: Span) -> bool {
-    let t = unsafe { &mut *ctx.cast::<Transfer<'_>>() };
-    unsafe { (t.r.services.watchdog)(t.r.ctx) };
+    let t = unsafe { &mut *ctx.cast::<Transfer<'_, '_>>() };
+    t.r.watchdog();
     let len = if t.limit > 0 {
         bytes
             .len
@@ -149,16 +141,8 @@ unsafe extern "C" fn write(ctx: *mut c_void, bytes: Span) -> bool {
     } else {
         bytes.len
     };
-    let wrote = unsafe {
-        (t.r.services.io)(
-            t.r.ctx,
-            Io::Write,
-            0,
-            core::ptr::null(),
-            bytes.data.cast_mut(),
-            len,
-        )
-    };
+    let wrote =
+        t.r.io(Io::Write, 0, core::ptr::null(), bytes.data.cast_mut(), len);
     if wrote != len {
         t.sd_full = true;
         return false;
@@ -181,7 +165,7 @@ unsafe extern "C" fn write(ctx: *mut c_void, bytes: Span) -> bool {
         if let Some(diagnostic) = t.s.diagnostic {
             unsafe {
                 diagnostic(
-                    t.r.ctx,
+                    t.r.ptr(),
                     Diagnostic::Progress as u32,
                     t.written,
                     0,
@@ -200,7 +184,7 @@ unsafe extern "C" fn write(ctx: *mut c_void, bytes: Span) -> bool {
     true
 }
 unsafe extern "C" fn rewind(ctx: *mut c_void) -> bool {
-    let t = unsafe { &mut *ctx.cast::<Transfer<'_>>() };
+    let t = unsafe { &mut *ctx.cast::<Transfer<'_, '_>>() };
     if t.offset > 0 {
         // An ignored range restarts at zero. Finish this response in one pass.
         t.limit = 0;
@@ -211,8 +195,8 @@ unsafe extern "C" fn rewind(ctx: *mut c_void) -> bool {
     t.io(Io::CreatePlugin, 2) != 0
 }
 unsafe extern "C" fn poll(ctx: *mut c_void) -> bool {
-    let t = unsafe { &mut *ctx.cast::<Transfer<'_>>() };
-    unsafe { (t.r.services.watchdog)(t.r.ctx) };
+    let t = unsafe { &mut *ctx.cast::<Transfer<'_, '_>>() };
+    t.r.watchdog();
     t.keep_alive();
     // Browser disconnect and upload cancellation have never cancelled this endpoint.
     false
@@ -222,17 +206,20 @@ unsafe extern "C" fn poll(ctx: *mut c_void) -> bool {
 /// The context and RPC descriptor live through the synchronous request.
 /// The SDK borrows the transfer exclusively during its callbacks.
 #[inline(never)]
-pub(super) unsafe fn fetch(ctx: *mut c_void, rpc: &Rpc, s: &Fetch) {
+pub(super) unsafe fn fetch(ctx: super::Entry<'_, '_>, rpc: &Rpc, s: &Fetch) {
+    #[cfg(not(crust_shipping))]
     let Some(files) = (unsafe { rpc.files.as_ref() }) else {
         return;
     };
-    let r = RpcRequest {
+    let r = RpcCall {
         r: Request {
             ctx,
+            #[cfg(not(crust_shipping))]
             services: files,
         },
         s: rpc,
     };
+    let ctx = r.r.ptr();
     let (offset, limit, method, body) = {
         let Some(root) = r.begin() else {
             return;
@@ -413,24 +400,19 @@ pub(super) unsafe fn fetch(ctx: *mut c_void, rpc: &Rpc, s: &Fetch) {
             }
             .as_ptr();
         } else if complete {
-            let replaced = unsafe {
-                (files.io)(
-                    ctx,
-                    Io::Replace,
-                    0,
-                    t.path(2).data.cast(),
-                    t.path(1).data.cast_mut(),
-                    0,
-                )
-            };
+            let replaced = t.r.io(
+                Io::Replace,
+                0,
+                t.path(2).data.cast(),
+                t.path(1).data.cast_mut(),
+                0,
+            );
             if replaced == 0 {
                 t.io(Io::Remove, 2);
                 complete = false;
                 error = c"sd write failed".as_ptr();
             } else {
-                unsafe {
-                    (files.book)(ctx, 3, t.path(1).data.cast(), core::ptr::null());
-                }
+                t.r.book_paths(3, t.path(1).data.cast(), core::ptr::null());
             }
         }
         let mut out = super::json_output::Object::default();

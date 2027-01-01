@@ -1,5 +1,7 @@
 //! Relay/crypto validation and response policy over synchronous platform leaves.
-use super::{c_bytes, component, Output, Request, Services, Span};
+#[cfg(not(crust_shipping))]
+use super::Services;
+use super::{c_bytes, component, Output, Request, Span};
 use crate::json::Value;
 use core::ffi::{c_char, c_void, CStr};
 use xp_core::json::reader::{Error, Kind};
@@ -7,6 +9,7 @@ use xp_core::web_wire::{self as wire, response};
 
 #[repr(C)]
 pub struct Rpc {
+    #[cfg(not(crust_shipping))]
     pub(super) files: *const Services,
     pub(super) send: unsafe extern "C" fn(*mut c_void, u16, *const c_char),
     pub(super) release: unsafe extern "C" fn(*mut c_void, bool),
@@ -45,17 +48,17 @@ pub(super) struct RelaySink {
     relay: *const Relay,
     phase: Phase,
 }
-pub(super) struct RpcRequest<'a> {
-    pub(super) r: Request<'a>,
+pub(super) struct RpcCall<'a, 's> {
+    pub(super) r: Request<'a, 's>,
     pub(super) s: &'a Rpc,
 }
-impl RpcRequest<'_> {
+impl RpcCall<'_, '_> {
     pub(super) fn begin(&self) -> Option<Value<'_>> {
         if self.r.flags() & 32 == 0 {
             self.r.send(403, b"plugin system disabled");
             return None;
         }
-        let body = unsafe { (self.r.services.argument)(self.r.ctx, c"plain".as_ptr()) };
+        let body = self.r.argument(c"plain");
         if body.data.is_null() {
             self.send(400, c"{\"error\":\"missing body\"}");
             return None;
@@ -77,7 +80,7 @@ impl RpcRequest<'_> {
                 let value = v.string_or_empty().map_err(|_| Error::Sink)?;
                 unsafe {
                     sink(
-                        self.r.ctx,
+                        self.r.ptr(),
                         Header {
                             name: Span::new(c_bytes(&name)),
                             value: Span::new(c_bytes(&value)),
@@ -89,23 +92,26 @@ impl RpcRequest<'_> {
             .is_ok()
     }
     pub(super) fn send(&self, code: u16, body: &CStr) {
-        unsafe { (self.s.send)(self.r.ctx, code, body.as_ptr()) }
+        unsafe { (self.s.send)(self.r.ptr(), code, body.as_ptr()) }
     }
 }
 /// # Safety
 /// The descriptor and its context remain valid for the call. Callbacks cannot reenter.
 #[inline(never)]
-pub(super) unsafe fn relay(ctx: *mut c_void, rpc: &Rpc, s: &Relay) {
+pub(super) unsafe fn relay(ctx: super::Entry<'_, '_>, rpc: &Rpc, s: &Relay) {
+    #[cfg(not(crust_shipping))]
     let Some(files) = (unsafe { rpc.files.as_ref() }) else {
         return;
     };
-    let r = RpcRequest {
+    let r = RpcCall {
         r: Request {
             ctx,
+            #[cfg(not(crust_shipping))]
             services: files,
         },
         s: rpc,
     };
+    let ctx = r.r.ptr();
     {
         let Some(root) = r.begin() else {
             return;
@@ -263,6 +269,8 @@ pub(super) unsafe extern "C" fn relay_push(
 
 // The historical C++ server in test/web_wire still supplies the NETD table.
 #[cfg(feature = "app-test")]
+type RpcRequest<'a> = RpcCall<'a, 'a>;
+#[cfg(feature = "app-test")]
 #[path = "../../../../test/web_crypto_legacy.rs"]
 mod legacy;
 
@@ -329,15 +337,15 @@ const EMPTY: Span = Span {
     data: b"".as_ptr(),
     len: 0,
 };
-struct CryptoRequest<'a> {
-    r: RpcRequest<'a>,
+struct CryptoRequest<'a, 's> {
+    r: RpcCall<'a, 's>,
     sdk: NonNull<c_void>,
     loans: Loans,
     encode_failed: bool,
     output: super::json_output::Object,
 }
 type CryptoResult = core::result::Result<(), &'static CStr>;
-impl CryptoRequest<'_> {
+impl CryptoRequest<'_, '_> {
     fn oom(&self, reason: &CStr) {
         #[cfg(crust_shipping)]
         {
@@ -345,7 +353,7 @@ impl CryptoRequest<'_> {
         }
         #[cfg(not(crust_shipping))]
         unsafe {
-            xp_web_crypto_oom(self.r.r.ctx, reason.as_ptr());
+            xp_web_crypto_oom(self.r.r.ptr(), reason.as_ptr());
         }
         self.r.send(503, c"{\"error\":\"out of memory\"}");
     }
@@ -563,7 +571,7 @@ impl CryptoRequest<'_> {
                         .string_or_empty()
                         .map_err(|_| c"input")?;
                     xp_web_crypto_password(self.sdk.as_ptr(), Span::new(c_bytes(&password)));
-                    (self.r.s.release)(self.r.r.ctx, false);
+                    (self.r.s.release)(self.r.r.ptr(), false);
                 }
                 if data.len == 0 {
                     self.error(c"pkcs12 failed: bundle missing, invalid, or out of memory");
@@ -590,12 +598,14 @@ impl CryptoRequest<'_> {
 }
 /// # Safety
 /// The session and RPC services are exclusively borrowed through the final send.
-pub(super) unsafe fn crypto(ctx: *mut c_void, rpc: &Rpc) -> super::Result<()> {
+pub(super) unsafe fn crypto(ctx: super::Entry<'_, '_>, rpc: &Rpc) -> super::Result<()> {
     let sdk = NonNull::new(xp_web_crypto_new()).ok_or(())?;
+    #[cfg(not(crust_shipping))]
     let files = &*rpc.files;
-    let r = RpcRequest {
+    let r = RpcCall {
         r: Request {
             ctx,
+            #[cfg(not(crust_shipping))]
             services: files,
         },
         s: rpc,
@@ -603,13 +613,7 @@ pub(super) unsafe fn crypto(ctx: *mut c_void, rpc: &Rpc) -> super::Result<()> {
     if let Some(root) = r.begin() {
         xp_web_crypto_init(sdk.as_ptr());
         let mut c = CryptoRequest {
-            r: RpcRequest {
-                r: Request {
-                    ctx,
-                    services: files,
-                },
-                s: rpc,
-            },
+            r: RpcCall { r: r.r, s: rpc },
             sdk,
             loans: Loans::default(),
             encode_failed: false,
@@ -626,7 +630,7 @@ pub(super) unsafe fn crypto(ctx: *mut c_void, rpc: &Rpc) -> super::Result<()> {
                     c.output.finish()
                 };
                 if let Ok(bytes) = result {
-                    (files.send)(ctx, 200, c"application/json".as_ptr(), Span::new(bytes));
+                    r.r.response(200, c"application/json", Some(bytes));
                 } else {
                     c.oom(c"response");
                 }

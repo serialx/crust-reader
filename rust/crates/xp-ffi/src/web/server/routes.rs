@@ -37,12 +37,11 @@ impl<S: Sockets> Client for Http<'_, S> {
 impl Context<'_> {
     #[inline(never)]
     fn route(&mut self, route: Route) -> Result<()> {
-        let p = self.ptr();
         let action = match route {
             Route::Application(action) => action,
             Route::Dav(method) => return self.dav(method),
             Route::Fallback => {
-                unsafe { xp_web_files(p, &FILES, 6) }
+                self.route_request().files(6);
                 return Ok(());
             }
         };
@@ -60,12 +59,12 @@ impl Context<'_> {
                 A::PagePluginHost => self.page(PluginHost),
                 A::PagePlugins => self.page(Plugins),
                 A::Status => self.status(),
-                A::Download => xp_web_files(p, &FILES, 0),
-                A::CreateFolder => xp_web_files(p, &FILES, 1),
-                A::Rename => xp_web_files(p, &FILES, 2),
-                A::Move => xp_web_files(p, &FILES, 3),
-                A::Delete => xp_web_files(p, &FILES, 4),
-                A::FileListData => xp_web_files(p, &FILES, 5),
+                A::Download => self.route_request().files(0),
+                A::CreateFolder => self.route_request().files(1),
+                A::Rename => self.route_request().files(2),
+                A::Move => self.route_request().files(3),
+                A::Delete => self.route_request().files(4),
+                A::FileListData => self.route_request().files(5),
                 A::UploadPost => self.upload(4, EMPTY, &[]),
                 A::SettingsPage => self.config(8)?,
                 A::GetSettings => self.config(0)?,

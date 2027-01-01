@@ -43,12 +43,12 @@ const EMPTY: Span = Span {
     data: core::ptr::null(),
     len: 0,
 };
-struct PluginRequest<'a> {
-    t: Transfer<'a>,
+struct PluginRequest<'a, 's> {
+    t: Transfer<'a, 's>,
     p: &'a Plugins,
 }
-impl PluginRequest<'_> {
-    fn r(&self) -> &Request<'_> {
+impl<'s> PluginRequest<'_, 's> {
+    fn r(&self) -> &Request<'_, 's> {
         &self.t.r
     }
     fn event(&self, event: Plugin, a: &[u8], b: &[u8]) {
@@ -58,7 +58,7 @@ impl PluginRequest<'_> {
         }
         #[cfg(not(crust_shipping))]
         unsafe {
-            (self.p.diagnostic)(self.r().ctx, event as u32, Span::new(a), Span::new(b))
+            (self.p.diagnostic)(self.r().ptr(), event as u32, Span::new(a), Span::new(b))
         }
     }
     fn json(&self, code: u16, body: &[u8]) {
@@ -97,7 +97,7 @@ impl PluginRequest<'_> {
         #[cfg(crust_shipping)]
         let count = list.entries().len();
         #[cfg(not(crust_shipping))]
-        let count = unsafe { (self.p.scan)(self.r().ctx) };
+        let count = unsafe { (self.p.scan)(self.r().ptr()) };
         let mut out = Text::new(b"[")?;
         let mut comma = false;
         for index in 0..count {
@@ -116,7 +116,7 @@ impl PluginRequest<'_> {
                     device: false,
                 };
                 unsafe {
-                    (self.p.entry)(self.r().ctx, index, &mut entry);
+                    (self.p.entry)(self.r().ptr(), index, &mut entry);
                 }
                 let name = unsafe { entry.name.bytes() };
                 let dir = unsafe { entry.dir.bytes() };
@@ -143,7 +143,7 @@ impl PluginRequest<'_> {
                     },
                 );
                 #[cfg(not(crust_shipping))]
-                let data = unsafe { (self.p.read)(self.r().ctx, path.ptr()).bytes() };
+                let data = unsafe { (self.p.read)(self.r().ptr(), path.ptr()).bytes() };
                 if let Ok(root) = crate::json::Value::parse(data, xp_core::json::reader::MAX_DEPTH)
                 {
                     for (key, slot) in keys.iter().zip(&mut fields) {
@@ -157,7 +157,7 @@ impl PluginRequest<'_> {
                 scratch.release();
                 #[cfg(not(crust_shipping))]
                 unsafe {
-                    (self.p.read)(self.r().ctx, core::ptr::null());
+                    (self.p.read)(self.r().ptr(), core::ptr::null());
                 }
             }
             if comma {
@@ -198,7 +198,7 @@ impl PluginRequest<'_> {
             self.r().send(400, b"bad plugin path");
             return Ok(());
         }
-        let dir = unsafe { (self.p.find)(self.r().ctx, name.ptr()) };
+        let dir = unsafe { (self.p.find)(self.r().ptr(), name.ptr()) };
         if dir.len == 0 {
             self.r().send(404, b"not found");
             return Ok(());
@@ -214,7 +214,7 @@ impl PluginRequest<'_> {
             return Ok(());
         }
         let mut tag = [0u8; 35];
-        let matched = unsafe { (self.p.file_tag)(self.r().ctx, tag.as_mut_ptr().cast()) };
+        let matched = unsafe { (self.p.file_tag)(self.r().ptr(), tag.as_mut_ptr().cast()) };
         if matched < 0 {
             self.r().send(500, b"Failed to read file");
             return Ok(());
@@ -361,14 +361,8 @@ impl PluginRequest<'_> {
                 {
                     self.fail(s, 500, c"sd write failed");
                 } else {
-                    unsafe {
-                        (self.r().services.book)(
-                            self.r().ctx,
-                            3,
-                            path.as_ptr().cast(),
-                            core::ptr::null(),
-                        );
-                    }
+                    self.r()
+                        .book_paths(3, path.as_ptr().cast(), core::ptr::null());
                 }
             }
             3 => self.fail(s, 400, c"upload aborted"),
@@ -403,13 +397,18 @@ impl PluginRequest<'_> {
 /// # Safety
 /// Descriptors and context are exclusive synchronous loans as specified in xp_web.h.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn xp_web_plugins(ctx: *mut c_void, plugins: *const Plugins, route: u32) {
+pub unsafe extern "C" fn xp_web_plugins(
+    ctx: super::Entry<'_, '_>,
+    plugins: *const Plugins,
+    route: u32,
+) {
     let p = unsafe { &*plugins };
     let api = unsafe { &*p.transfers };
     let r = PluginRequest {
         t: Transfer {
             r: Request {
                 ctx,
+                #[cfg(not(crust_shipping))]
                 services: unsafe { &*api.files },
             },
             t: api,
@@ -441,7 +440,7 @@ pub unsafe extern "C" fn xp_web_plugins(ctx: *mut c_void, plugins: *const Plugin
 /// State and payload are exclusive loans; response event 4 needs no multipart data.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn xp_web_plugin_upload(
-    ctx: *mut c_void,
+    ctx: super::Entry<'_, '_>,
     plugins: *const Plugins,
     state: *mut Upload,
     event: u32,
@@ -454,6 +453,7 @@ pub unsafe extern "C" fn xp_web_plugin_upload(
         t: Transfer {
             r: Request {
                 ctx,
+                #[cfg(not(crust_shipping))]
                 services: unsafe { &*api.files },
             },
             t: api,

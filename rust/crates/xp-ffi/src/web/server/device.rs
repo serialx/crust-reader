@@ -61,7 +61,7 @@ unsafe extern "C" fn read(p: *mut c_void, field: status::Text, ap: bool) -> Span
         Version => xp_web_version(),
         Family => xp_web_family(),
         Capabilities => xp_web_capabilities(),
-        Plugin => argument(p, c"plugin".as_ptr()),
+        Plugin => context(p).argument(c"plugin"),
         Device => xp_web_board(),
         Ip => {
             let bytes = &mut context(p).ip;
@@ -226,23 +226,19 @@ fn plugins() -> plugins::Plugins {
 }
 impl Context<'_> {
     pub(super) fn page(&mut self, id: Page) {
-        Request {
-            ctx: self.ptr(),
-            services: &FILES,
-        }
-        .page(&asset(id))
+        self.route_request().page(&asset(id))
     }
     pub(super) fn status(&mut self) {
         unsafe { status::xp_web_status(self.ptr(), &STATUS, self.app.ap) }
     }
     pub(super) fn fonts(&mut self, route: u32) {
-        unsafe { fonts::xp_web_fonts(self.ptr(), &fonts(), route) }
+        unsafe { fonts::xp_web_fonts(self.entry(), &fonts(), route) }
     }
     pub(super) fn font_upload(&mut self, event: u32, name: Span, bytes: &[u8]) {
         let mut state = mem::take(&mut self.app.font);
         unsafe {
             fonts::xp_web_font_upload(
-                self.ptr(),
+                self.entry(),
                 &fonts(),
                 &mut state,
                 event,
@@ -256,13 +252,13 @@ impl Context<'_> {
     #[cfg(crust_shipping)]
     pub(super) fn plugins(&mut self, route: u32) {
         // SAFETY: the loop task lends its context and routes until return.
-        unsafe { plugins::xp_web_plugins(self.ptr(), &plugins(), route) };
+        unsafe { plugins::xp_web_plugins(self.entry(), &plugins(), route) };
     }
     pub(super) fn plugin_upload(&mut self, event: u32, bytes: &[u8]) {
         let mut state = mem::take(&mut self.app.plugin);
         unsafe {
             plugins::xp_web_plugin_upload(
-                self.ptr(),
+                self.entry(),
                 &plugins(),
                 &mut state,
                 event,

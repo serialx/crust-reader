@@ -84,6 +84,7 @@ unsafe extern "C" fn memory_ws(p: *mut c_void, client: u8) -> bool {
     send_ws(p, client, Span::new(&message[..6 + n]))
 }
 pub(super) const TRANSFERS: Transfers = Transfers {
+    #[cfg(not(crust_shipping))]
     files: &FILES,
     get,
     set,
@@ -104,7 +105,7 @@ impl Context<'_> {
             let mut state = mem::take(&mut self.app.upload);
             unsafe {
                 xp_web_upload(
-                    self.ptr(),
+                    self.entry(),
                     &TRANSFERS,
                     &mut state,
                     event,
@@ -126,12 +127,13 @@ impl Context<'_> {
     }
     pub(super) fn websocket(&mut self, event: u32, bytes: &[u8]) -> wire::Result<()> {
         let mut state = mem::take(&mut self.app.ws);
+        let client = self.app.client;
         unsafe {
             xp_web_ws(
-                self.ptr(),
+                self.entry(),
                 &TRANSFERS,
                 &mut state,
-                self.app.client,
+                client,
                 event,
                 bytes.as_ptr(),
                 bytes.len(),

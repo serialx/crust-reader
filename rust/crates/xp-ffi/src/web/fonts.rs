@@ -85,18 +85,18 @@ enum Install {
     BuildPath,
     RemoveFamily,
 }
-struct FontRequest<'a> {
-    transfer: Transfer<'a>,
+struct FontRequest<'a, 's> {
+    transfer: Transfer<'a, 's>,
     fonts: &'a Fonts,
 }
-impl FontRequest<'_> {
-    fn r(&self) -> &Request<'_> {
+impl<'s> FontRequest<'_, 's> {
+    fn r(&self) -> &Request<'_, 's> {
         &self.transfer.r
     }
     #[cfg(feature = "sd-font-catalog")]
     fn owner(&self) -> (*const crate::font_registry::Owner, bool) {
         let mut vectors = false;
-        let owner = unsafe { (self.fonts.registry)(self.r().ctx, &mut vectors) };
+        let owner = unsafe { (self.fonts.registry)(self.r().ptr(), &mut vectors) };
         (owner, vectors)
     }
     fn registry(&self, op: u32) -> usize {
@@ -120,7 +120,7 @@ impl FontRequest<'_> {
         }
         #[cfg(not(feature = "sd-font-catalog"))]
         unsafe {
-            (self.fonts.registry)(self.r().ctx, op)
+            (self.fonts.registry)(self.r().ptr(), op)
         }
     }
     fn event(&self, event: Event, a: &[u8], b: &[u8], bytes: usize, valid: bool) {
@@ -131,7 +131,7 @@ impl FontRequest<'_> {
         #[cfg(not(crust_shipping))]
         unsafe {
             (self.fonts.diagnostic)(
-                self.r().ctx,
+                self.r().ptr(),
                 event as u32,
                 Span::new(a),
                 Span::new(b),
@@ -188,7 +188,7 @@ impl FontRequest<'_> {
                         filename: name,
                         root,
                     };
-                    (self.fonts.install)(self.r().ctx, op as u32, &request)
+                    (self.fonts.install)(self.r().ptr(), op as u32, &request)
                 };
             }
         }
@@ -199,12 +199,12 @@ impl FontRequest<'_> {
                 filename: name,
                 root: core::ptr::null(),
             };
-            (self.fonts.install)(self.r().ctx, op as u32, &request)
+            (self.fonts.install)(self.r().ptr(), op as u32, &request)
         }
         #[cfg(not(feature = "sd-font-catalog"))]
         unsafe {
             (self.fonts.install)(
-                self.r().ctx,
+                self.r().ptr(),
                 op as u32,
                 family,
                 name,
@@ -297,7 +297,7 @@ impl FontRequest<'_> {
             };
             #[cfg(not(feature = "sd-font-catalog"))]
             unsafe {
-                (self.fonts.family)(self.r().ctx, index, &mut family);
+                (self.fonts.family)(self.r().ptr(), index, &mut family);
             }
             #[cfg(feature = "sd-font-catalog")]
             let mut sizes = [0u8; 256];
@@ -341,7 +341,7 @@ impl FontRequest<'_> {
             let mut comma = false;
             for i in 0..family.files {
                 #[cfg(not(feature = "sd-font-catalog"))]
-                let path = unsafe { (self.fonts.file)(self.r().ctx, index, i) };
+                let path = unsafe { (self.fonts.file)(self.r().ptr(), index, i) };
                 #[cfg(feature = "sd-font-catalog")]
                 let mut path_bytes = [0u8; 160];
                 #[cfg(feature = "sd-font-catalog")]
@@ -397,15 +397,13 @@ impl FontRequest<'_> {
         request.chunk(b"");
     }
     fn delete(&self) {
-        let body = unsafe { (self.r().services.argument)(self.r().ctx, c"plain".as_ptr()) };
+        let body = self.r().argument(c"plain");
         let name =
             crate::json::Value::parse(unsafe { body.bytes() }, xp_core::json::reader::MAX_DEPTH)
                 .ok()
                 .and_then(|root| root.member(b"family").decoded().ok())
                 .and_then(|name| super::Text::new(super::c_bytes(&name)).ok());
-        unsafe {
-            (self.r().services.argument)(self.r().ctx, core::ptr::null());
-        }
+        self.r().release_argument();
         let Some(name) = name else {
             self.json(400, b"{\"error\":\"Invalid request\"}");
             return;
@@ -439,7 +437,7 @@ impl FontRequest<'_> {
     }
     fn release(&self, state: &mut Upload) {
         state.buffer_pos = 0;
-        state.buffer = unsafe { (self.r().services.buffer)(self.r().ctx, false) };
+        state.buffer = self.r().buffer(false);
     }
     fn remove(&self) {
         let path = self.path();
@@ -501,7 +499,7 @@ impl FontRequest<'_> {
             self.event(Event::DirFailed, b"", b"", 0, false);
             return Ok(());
         }
-        state.buffer = unsafe { (self.r().services.buffer)(self.r().ctx, true) };
+        state.buffer = self.r().buffer(true);
         if state.buffer.is_null() {
             self.event(Event::Oom, b"", b"", 0, false);
             return Ok(());
@@ -546,7 +544,7 @@ impl FontRequest<'_> {
         true
     }
     fn write(&self, state: &mut Upload, mut data: &[u8]) {
-        if unsafe { (self.transfer.t.cancel)(self.r().ctx) } || !state.valid {
+        if unsafe { (self.transfer.t.cancel)(self.r().ptr()) } || !state.valid {
             return;
         }
         self.r().watchdog();
@@ -633,13 +631,21 @@ impl FontRequest<'_> {
         Ok(())
     }
 }
-unsafe fn request<'a>(ctx: *mut c_void, fonts: *const Fonts) -> Option<FontRequest<'a>> {
+unsafe fn request<'a, 's>(
+    ctx: super::Entry<'a, 's>,
+    fonts: *const Fonts,
+) -> Option<FontRequest<'a, 's>> {
     let fonts = unsafe { fonts.as_ref() }?;
     let t = unsafe { fonts.transfers.as_ref() }?;
+    #[cfg(not(crust_shipping))]
     let services = unsafe { t.files.as_ref() }?;
     Some(FontRequest {
         transfer: Transfer {
-            r: Request { ctx, services },
+            r: Request {
+                ctx,
+                #[cfg(not(crust_shipping))]
+                services,
+            },
             t,
         },
         fonts,
@@ -648,7 +654,7 @@ unsafe fn request<'a>(ctx: *mut c_void, fonts: *const Fonts) -> Option<FontReque
 /// # Safety
 /// All descriptors and callback loans must remain valid for this serialized call.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn xp_web_fonts(ctx: *mut c_void, fonts: *const Fonts, route: u32) {
+pub unsafe extern "C" fn xp_web_fonts(ctx: super::Entry<'_, '_>, fonts: *const Fonts, route: u32) {
     let Some(r) = (unsafe { request(ctx, fonts) }) else {
         return;
     };
@@ -666,7 +672,7 @@ pub unsafe extern "C" fn xp_web_fonts(ctx: *mut c_void, fonts: *const Fonts, rou
 /// State and input loans must remain live and exclusive until this call returns.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn xp_web_font_upload(
-    ctx: *mut c_void,
+    ctx: super::Entry<'_, '_>,
     fonts: *const Fonts,
     state: *mut Upload,
     event: u32,

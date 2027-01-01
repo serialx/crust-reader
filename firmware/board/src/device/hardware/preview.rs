@@ -245,7 +245,23 @@ pub async fn serve(mut b: Board, spawner: embassy_executor::Spawner) {
             CONFIRM_START => (stored.is_some() && updates::confirm()) as u64,
             32 => 0,
             33 => pad.lock().await.battery().await.map_or(ERROR, u64::from),
+            #[cfg(feature = "esp32s3")]
+            34 => {
+                if let Some(date) = pad.lock().await.calendar().await {
+                    // SAFETY: board_calendar lends a unique Calendar until reply.
+                    unsafe { (r.ptr as *mut Calendar).write(date) };
+                    1
+                } else {
+                    0
+                }
+            }
+            #[cfg(feature = "esp32s3")]
+            39 => pad.lock().await.imu(&r).await as u64,
             35..=38 => settings_request(&mut r, &mut floor),
+            #[cfg(any(feature = "sticky", feature = "metalio_eink4"))]
+            63 => pad.lock().await.load_capacity().await as u64,
+            #[cfg(feature = "papermono")]
+            45 => pad.lock().await.panel_reset(r.arg != 0).await.is_some() as u64,
             40..=49 => b.panel.operation(r, &mut *bus.lock().await).await,
             60 => pad.lock().await.usb().await as u64,
             61 => (boot.cause == Wake::Power) as u64,
@@ -268,6 +284,8 @@ pub async fn serve(mut b: Board, spawner: embassy_executor::Spawner) {
                     drop(storage);
                     b.native.park();
                 }
+                #[cfg(not(feature = "drive"))]
+                console::shutdown().await;
                 super::super::protection::disarm();
                 pad.lock().await.park(&mut b.panel).await;
                 LowPower::new(b.lpwr).sleep_deep(RtcSleepConfig::deep())

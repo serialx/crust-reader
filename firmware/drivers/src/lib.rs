@@ -8,6 +8,7 @@ pub mod console;
 pub mod font;
 pub mod keys;
 pub mod panel;
+pub mod peripherals;
 pub mod power;
 pub mod restart;
 pub mod sensors;

@@ -1,5 +1,8 @@
 """Installed preview profiles. No bootloader or partition table is emitted."""
 import json
+import re
+import hashlib
+import struct
 from pathlib import Path
 from dataclasses import dataclass
 
@@ -50,3 +53,30 @@ def write_wiring(profile, out):
     text = "\n".join(lines) + "\n"
     if not path.exists() or path.read_text() != text:
         path.write_text(text)
+
+    # Keep the licensed vendor tables in the pinned SDK. The firmware uses
+    # only the profile's original bytes. No C or C++ driver is linked.
+    sdk = Path(__file__).resolve().parents[1] / "freeink-sdk/libs/hardware"
+    if profile == "papermono":
+        header = (sdk / "Imu/src/Bmi270ConfigFile.h").read_text()
+        body = header.split("CONFIG_FILE[] = {")[1].split("};")[0]
+        data = bytes(int(x, 16) for x in re.findall(r"0x[0-9a-fA-F]+", body))
+        if len(data) != 8192:
+            raise ValueError("unexpected BMI270 configuration length")
+        (out / "bmi.bin").write_bytes(data)
+    if profile == "eego_a4":
+        header = (sdk / "InputManager/src/gsl/EegoA4GslFirmware.h").read_text()
+        entries = [(int(k,16),int(v,16)) for k,v in re.findall(r"\{(0x[0-9a-fA-F]+), (0x[0-9a-fA-F]+)\}",header)]
+        raw = b"".join(struct.pack("<II", *row) for row in entries)
+        if hashlib.sha256(raw).hexdigest() != "076ac8cb283d055660f79f7ea0e10a33533563065d6866c095ad3e74537f3051":
+            raise ValueError("unexpected GSLX680 program")
+        (out / "gsl.bin").write_bytes(b"".join(struct.pack("<BI", *row) for row in entries))
+
+    if profile in {"x4pro","x4c","eego_a4"}:
+        kind, size = ("CW2015",64) if profile=="eego_a4" else ("CW2017",80)
+        source=(sdk/"BatteryMonitor/src/BatteryMonitor.cpp").read_text()
+        body=source.split(f"{kind}_BATINFO[{size}] = {{")[1].split("};")[0]
+        table=bytes(int(x,16) for x in re.findall(r"0x[0-9a-fA-F]+",body))
+        if len(table)!=size:
+            raise ValueError(f"unexpected {kind} battery profile length")
+        (out/"battery.bin").write_bytes(table)

@@ -138,7 +138,7 @@ XpHalPowerServices HalPowerManager::services() {
   }, state.normal_freq};
 }
 XpHalBattery* HalPowerManager::batteryContext(XpHalBatteryServices& s, bool& gauge) const {
-  gauge = gpio.deviceIsX3();
+  gauge = gpio.deviceIsX3() || (FREEINK_MCU_S3 && !BoardConfig::isPicco());
   s = {nullptr, board_millis,
        [](void*, uint16_t* out) {
          auto percent = board_battery();
@@ -161,10 +161,10 @@ bool HalPowerManager::readBatteryPercentage(uint16_t& out) const {
   return true;
 }
 bool HalPowerManager::cachedGaugePercentage(uint16_t& out) const {
-  return gpio.deviceIsX3() && xp_hal_power_cached_gauge(&batteryState, board_millis(), &out);
+  return (gpio.deviceIsX3() || (FREEINK_MCU_S3 && !BoardConfig::isPicco())) && xp_hal_power_cached_gauge(&batteryState, board_millis(), &out);
 }
 
-void HalClock::begin() { state.available = gpio.deviceIsX3(); }
+void HalClock::begin() { state.available = FREEINK_MCU_C3 ? gpio.deviceIsX3() : BoardConfig::ACTIVE.sensors.rtcAddr != 0; }
 XpHalClock* HalClock::readContext(XpHalClockServices& s) const {
   s = {const_cast<HalClock*>(this), [](void* ctx, XpHalCalendar* out) {
     if (!board_calendar(out)) return false;

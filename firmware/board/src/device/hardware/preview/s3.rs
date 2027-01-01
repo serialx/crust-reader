@@ -1,5 +1,17 @@
 //! Fixed S3 wiring. Shared functions (GPIO0 and GPIO4) have one owner.
 use super::*;
+use crust_drivers::peripherals::supply;
+#[cfg(any(feature = "eego_a4", feature = "picco"))]
+use esp_hal::analog::adc::{AdcCalCurve, AdcPin};
+#[cfg(feature = "picco")]
+type Voltage = esp_hal::peripherals::GPIO1<'static>;
+#[cfg(feature = "eego_a4")]
+type Voltage = esp_hal::peripherals::GPIO10<'static>;
+use crust_drivers::peripherals::{Bus as Registers, Chip, Clock, Motion};
+#[cfg(feature = "papermono")]
+const BMI: &[u8] = include_bytes!(concat!(env!("CRUST_NATIVE"), "/bmi.bin"));
+#[cfg(not(feature = "papermono"))]
+const BMI: &[u8] = &[];
 use esp_hal::{
     gpio::AnyPin,
     i2c::master::{Config as I2cConfig, I2c},
@@ -12,12 +24,26 @@ pub(super) struct Devices {
     buttons: [Option<Input<'static>>; 7],
     charge: Option<Input<'static>>,
     _charge_enable: Rail,
-    _hold: [Rail; 2],
+    hold: [Rail; 2],
     display: Rail,
     card: Rail,
     touch: Rail,
     mic: Rail,
     bus: Wire,
+    #[cfg(any(feature = "eego_a4", feature = "picco"))]
+    cell: Option<AdcPin<Voltage, ADC1<'static>, AdcCalCurve<ADC1<'static>>>>,
+    #[cfg(any(feature = "eego_a4", feature = "picco"))]
+    adc: Adc<'static, ADC1<'static>, Async>,
+    #[cfg(feature = "picco")]
+    charger: Option<u8>,
+    #[cfg(feature = "papermono")]
+    ioe: Option<u8>,
+    #[cfg(any(feature = "sticky", feature = "metalio_eink4"))]
+    capacity: crust_drivers::capacity::Capacity,
+    #[cfg(any(feature = "x4pro", feature = "x4c"))]
+    calibrated: bool,
+    clock: Option<Clock>,
+    motion: Option<Motion>,
     #[cfg(feature = "sticky")]
     digitizer: Wire,
 }
@@ -86,7 +112,23 @@ pub(super) fn connect(p: Peripherals) -> (Board, TIMG0<'static>) {
     let confirm = None;
     #[cfg(not(feature = "sticky"))]
     let confirm = key(optional_pin!(p, "input.confirm"));
+    #[cfg(any(feature = "picco", feature = "eego_a4"))]
+    let mut adc = AdcConfig::new();
     let devices = Devices {
+        #[cfg(any(feature = "picco", feature = "eego_a4"))]
+        cell: adc
+            .enable_pin_with_cal(pin!(p, "batteryAdc"), Attenuation::_11dB)
+            .ok(),
+        #[cfg(any(feature = "picco", feature = "eego_a4"))]
+        adc: Adc::new(p.ADC1, adc).unwrap().into_async(),
+        #[cfg(feature = "picco")]
+        charger: None,
+        #[cfg(feature = "papermono")]
+        ioe: None,
+        #[cfg(any(feature = "sticky", feature = "metalio_eink4"))]
+        capacity: Default::default(),
+        #[cfg(any(feature = "x4pro", feature = "x4c"))]
+        calibrated: false,
         buttons: [
             back,
             confirm,
@@ -97,7 +139,7 @@ pub(super) fn connect(p: Peripherals) -> (Board, TIMG0<'static>) {
             power,
         ],
         charge: key(optional_pin!(p, "batteryChargeStatus")),
-        _hold: latch,
+        hold: latch,
         _charge_enable: rail(
             optional_pin!(p, "power.chargeEnable"),
             fact!("power.chargeEnableActiveHigh") != 0,
@@ -116,6 +158,8 @@ pub(super) fn connect(p: Peripherals) -> (Board, TIMG0<'static>) {
             fact!("mic.enableActiveHigh") == 0,
         ),
         bus,
+        clock: None,
+        motion: None,
         #[cfg(feature = "sticky")]
         digitizer,
     };
@@ -188,7 +232,99 @@ pub(super) fn connect(p: Peripherals) -> (Board, TIMG0<'static>) {
 }
 
 impl Devices {
+    pub async fn calendar(&mut self) -> Option<Calendar> {
+        self.clock?
+            .now(&mut Registers(&mut self.bus), fact!("sensors.rtcAddr"))
+            .await
+    }
+    pub async fn imu(&mut self, r: &Request) -> bool {
+        let bus = &mut Registers(&mut self.bus);
+        match r.slot {
+            0 => {
+                self.motion = Motion::begin(
+                    bus,
+                    &mut Delay,
+                    fact!("sensors.imuType"),
+                    fact!("sensors.imuAddr"),
+                )
+                .await;
+                self.motion.is_some()
+            }
+            _ => {
+                let Some(imu) = self.motion.as_mut() else {
+                    return false;
+                };
+                match r.slot {
+                    1 => imu.sleep(bus).await.is_some(),
+                    2 => imu.wake(bus, &mut Delay).await.is_some(),
+                    3 => imu.chip != Chip::Sc7a20,
+                    4 => {
+                        let axes = [
+                            fact!("sensors.imuSwapXY") != 0,
+                            fact!("sensors.imuFlipX") != 0,
+                            fact!("sensors.imuFlipY") != 0,
+                        ];
+                        let Some(xy) = imu.tilt(bus, &mut Delay, BMI, axes).await else {
+                            return false;
+                        };
+                        // SAFETY: board_imu lends two writable floats until the reply.
+                        unsafe {
+                            (r.ptr as *mut [f32; 2]).write(xy);
+                        }
+                        true
+                    }
+                    _ => false,
+                }
+            }
+        }
+    }
+    #[cfg(any(feature = "sticky", feature = "metalio_eink4"))]
+    pub async fn load_capacity(&mut self) -> bool {
+        self.capacity
+            .poll(
+                &mut crust_drivers::sensors::Sensors(&mut self.bus),
+                &mut Delay,
+                super::super::super::millis(),
+            )
+            .await
+    }
     pub async fn begin(&mut self) {
+        #[cfg(feature = "papermono")]
+        {
+            self.ioe = supply::paper(&mut Registers(&mut self.bus), &mut Delay).await;
+        }
+        #[cfg(feature = "metalio_eink4")]
+        supply::metalio(&mut Registers(&mut self.bus), &mut Delay).await;
+        #[cfg(feature = "ws397")]
+        supply::axp2101(&mut Registers(&mut self.bus), true).await;
+        #[cfg(feature = "picco")]
+        {
+            self.charger = supply::charger(
+                &mut Registers(&mut self.bus),
+                fact!("batteryGauge.chargerAddr"),
+            )
+            .await;
+        }
+        #[cfg(feature = "eego_a4")]
+        supply::cw2015(
+            &mut Registers(&mut self.bus),
+            &mut Delay,
+            fact!("batteryGauge.gaugeAddr"),
+            include_bytes!(concat!(env!("CRUST_NATIVE"), "/battery.bin")),
+        )
+        .await;
+        if let Some(clock) = Clock::from_board(fact!("sensors.rtcType"))
+            && clock
+                .begin(
+                    &mut Registers(&mut self.bus),
+                    fact!("sensors.rtcAddr"),
+                    &mut Delay,
+                )
+                .await
+                .is_some()
+        {
+            self.clock = Some(clock);
+        }
         #[cfg(feature = "sticky")]
         Timer::after_millis(80).await;
     }
@@ -211,30 +347,98 @@ impl Devices {
                 down |= 1 << i;
             }
         }
+        #[cfg(feature = "ws397")]
+        if down & 64 != 0 {
+            down |= 1;
+        }
+        #[cfg(feature = "metalio_eink4")]
+        if let Some(raw) = Registers(&mut self.bus).read(32, 0).await {
+            let pins = u16::from_le_bytes(raw);
+            down |= u8::from(pins & 256 == 0) << 4 | u8::from(pins & 128 == 0) << 5;
+        }
         down
     }
     pub async fn battery(&mut self) -> Option<u16> {
-        let mut data = [0; 2];
-        let (register, len) = match fact!("batteryGauge.gaugeType") {
-            0 => (0x2c, 2),
-            2 => (0xa4, 1),
-            _ => (0x04, 1),
-        };
-        self.bus
-            .write_read_async(
-                (fact!("batteryGauge.gaugeAddr") as i16) as u8,
-                &[register],
-                &mut data[..len],
-            )
-            .await
-            .ok()?;
-        let percent = u16::from_le_bytes(data);
-        (percent <= 100).then_some(percent)
+        let bus = &mut Registers(&mut self.bus);
+        #[cfg(feature = "picco")]
+        {
+            let mut mv = [0; 3];
+            for v in &mut mv {
+                *v = self.adc.read_oneshot(self.cell.as_mut()?).await.ok()?;
+            }
+            let status = bus
+                .byte(self.charger.unwrap_or(3), 8)
+                .await
+                .unwrap_or_default();
+            Some(supply::picco(mv, status))
+        }
+        #[cfg(feature = "papermono")]
+        {
+            let v = bus.read::<8>(supply::PM, 0x20).await?;
+            Some(crust_drivers::power::divider_percent(
+                u16::from_le_bytes([v[2], v[3]]) / 2,
+            ))
+        }
+        #[cfg(not(any(feature = "papermono", feature = "picco")))]
+        {
+            let addr = fact!("batteryGauge.gaugeAddr");
+            #[cfg(any(feature = "x4pro", feature = "x4c"))]
+            if !self.calibrated {
+                supply::cw2017(
+                    bus,
+                    &mut Delay,
+                    addr,
+                    include_bytes!(concat!(env!("CRUST_NATIVE"), "/battery.bin")),
+                )
+                .await?;
+                self.calibrated = true;
+            }
+            let pct = supply::percentage(bus, addr, fact!("batteryGauge.gaugeType")).await;
+            #[cfg(any(feature = "x4pro", feature = "x4c"))]
+            {
+                self.calibrated = pct.is_some();
+            }
+            #[cfg(feature = "eego_a4")]
+            if pct.is_none() {
+                let mv = self.adc.read_oneshot(self.cell.as_mut()?).await.ok()?;
+                return Some(crust_drivers::power::divider_percent(
+                    (u32::from(mv) * 1559 / 2000) as u16,
+                ));
+            }
+            pct
+        }
     }
     pub async fn usb(&mut self) -> bool {
+        #[cfg(feature = "ws397")]
+        if let Some(v) = Registers(&mut self.bus).byte(0x34, 0).await {
+            return v & 32 != 0;
+        }
+        #[cfg(feature = "papermono")]
+        if let Some(v) = Registers(&mut self.bus).byte(supply::PM, 4).await {
+            return v & 3 != 0;
+        }
+        #[cfg(feature = "picco")]
+        if let Some(a) = self.charger
+            && let Some(v) = Registers(&mut self.bus).byte(a, 8).await
+        {
+            return v & 2 != 0;
+        }
+        #[cfg(any(feature = "sticky", feature = "metalio_eink4"))]
+        if let Some(v) = Registers(&mut self.bus)
+            .read(fact!("batteryGauge.gaugeAddr"), 0xc)
+            .await
+        {
+            return i16::from_le_bytes(v) > 0;
+        }
         self.charge
             .as_ref()
             .is_some_and(|pin| pin.is_high() == (fact!("batteryChargeStatusActiveHigh") != 0))
+    }
+    #[cfg(feature = "papermono")]
+    pub async fn panel_reset(&mut self, high: bool) -> Option<()> {
+        Registers(&mut self.bus)
+            .expander(self.ioe?, 5, 16, high)
+            .await
     }
     pub async fn park(&mut self, panel: &mut Panel) {
         hold(
@@ -245,6 +449,24 @@ impl Devices {
         hold(&mut self.card, fact!("sd.powerActiveHigh") == 0);
         hold(&mut self.touch, fact!("touch.powerEnableActiveHigh") == 0);
         hold(&mut self.mic, fact!("mic.enableActiveHigh") == 0);
+        for latch in &mut self.hold {
+            hold(latch, true);
+        }
+        #[cfg(feature = "ws397")]
+        supply::axp2101(&mut Registers(&mut self.bus), false).await;
+        #[cfg(feature = "metalio_eink4")]
+        supply::metalio_off(&mut Registers(&mut self.bus), &mut Delay).await;
+        #[cfg(feature = "papermono")]
+        {
+            let b = &mut Registers(&mut self.bus);
+            if let Some(a) = self.ioe {
+                b.expander(a, 5, 0x3034, false).await;
+            }
+            Timer::after_millis(120).await;
+            if b.write(supply::PM, &[0xc, 0xa1]).await.is_some() {
+                Timer::after_millis(1000).await;
+            }
+        }
         if let Some(pin) = &mut self.buttons[6] {
             wake(pin, fact!("input.powerActiveHigh") != 0).await;
         } else {

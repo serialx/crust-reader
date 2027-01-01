@@ -43,12 +43,6 @@ pub trait Sleep {
     ) -> impl Future<Output = Result<core::convert::Infallible, Self::Error>>;
 }
 
-/// A radio supplies physical button bits to the same frame that owns the
-/// local contacts. Each release is consumed once by the application.
-pub trait PageTurner {
-    fn take_edges(&mut self) -> crust_drivers::keys::Frame;
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

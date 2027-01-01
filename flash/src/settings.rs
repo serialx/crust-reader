@@ -123,3 +123,15 @@ impl<F: MultiwriteNorFlash> Settings<F> {
         db.remove(b"freeink_epd", b"vcom_prev")
     }
 }
+
+impl<F: MultiwriteNorFlash> Settings<F> {
+    /// Only the esp-hal keyboard host owns this versioned blob. NimBLE and
+    /// the SDK keep their own records when switching firmware.
+    pub fn keyboard_bonds<const N: usize>(&mut self) -> Result<Option<[u8; N]>> {
+        self.read(b"crust-ble", b"bonds-v1", INDEX)
+    }
+
+    pub fn save_keyboard_bonds(&mut self, image: &[u8]) -> Result<()> {
+        Store::open(&mut self.0)?.set(b"crust-ble", b"bonds-v1", INDEX, image)
+    }
+}

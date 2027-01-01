@@ -95,6 +95,9 @@ reset, crash page, memory error or sleep.
 * [crust-flash](../flash/src/lib.rs) is independent. Its `Settings` borrows
   an embedded-storage `MultiwriteNorFlash` region. An I/O error must stay
   distinct from an absent key.
+* [crust-bluetooth](../firmware/bluetooth/src/lib.rs) runs the HID central
+  over a Bluetooth HCI transport. A [keyboard model](../firmware/bluetooth/tests/keyboard.rs)
+  exercises discovery, pairing, stored keys and input without a board.
 * [crust-application](../firmware/crates/application/Cargo.toml) builds the
   same xp-ffi source, headers and build script as an rlib. The source
   links keep the two builds on one app, one platform table and the same
@@ -326,13 +329,40 @@ repository root. The [clients](../firmware/loopback/clients.py) use
 loopback sockets and public in-memory files. The [UDP tests](../firmware/board/tests/names.rs)
 exercise the same packet handlers as the board.
 
-**BLE** owns BT under `crust_board::c3::RADIO.get().await.bluetooth().await`.
-Use [`crust_board::radio::WIFI_DEMAND`](../firmware/board/src/radio.rs)
-from one task. Wait for false before acquiring BT, check again after the
-loan and select `wait_for(true)` against input while active. Quiesce and
-release BT when requested. Wi-Fi waits for that release. After Wi-Fi
-teardown the signal clears. `PageTurner::take_edges` feeds a single input
-frame. The restart callback lives in [Services.cpp](../firmware/guest/Services.cpp).
+**BLE** uses [one central and one GATT client](../firmware/bluetooth/src/host.rs).
+The [hardware executor](../firmware/board/src/device/bluetooth.rs)
+borrows BT through `RADIO.try_bluetooth()`. It checks
+[`WIFI_DEMAND`](../firmware/board/src/radio.rs) and stops on a Wi-Fi request.
+Dropping the host releases its packet queues and esp-radio controller before
+returning the loan. The shared runtime stops Bluetooth on screen changes,
+when storage is exclusive and after 30 seconds idle without a link.
+
+Trouble 0.8 supports both legacy pairing and LE Secure Connections.
+The central requests encryption, finds HID input reports and enables
+notifications. A [transport adapter](../firmware/bluetooth/src/security.rs)
+handles a duplicate Just Works request during encryption. Keep the esp-hal
+Bluetooth address on the C3. A remote can distinguish this host from
+the Arduino host whose pairing keys it cannot use.
+
+The Bluetooth task borrows [Settings](../flash/src/settings.rs) through
+[the shared flash owner](../firmware/board/src/device/services/updates.rs).
+It releases the partition before awaiting more work. The [bond table](../firmware/bluetooth/src/bonds.rs)
+holds up to four peers in `crust-ble/bonds-v1`. The new host leaves NimBLE
+and the SDK's paired list alone. A new bond is saved only after an encrypted
+input subscription succeeds. See [switching firmware](crust-differences.md#bluetooth-page-turners).
+
+The [guest bridge](../firmware/guest/Bluetooth.cpp) implements
+[`RadioPort`](../lib/BlePageTurner/src/RadioPort.h). It supplies raw edges
+and keyboard usages to the [shared router](../rust/crates/xp-ffi/src/ble_runtime.rs).
+That router owns button mapping, holds and page actions. The Bluetooth
+settings screen uses the same table and the existing settings file.
+
+For a scheduled device check, build `python3.13 firmware/build.py ble_scan`.
+This [diagnostic](../firmware/board/src/device/bluetooth/probe.rs) skips the
+guest and card, starts the controller twice and scans for five seconds each
+time. It counts up to 256 distinct advertisers per pass and never connects.
+It prints the count, a local address check, free heap, largest block and
+sampled stack space. It prints no names or addresses.
 
 **PWR** owns [sleep and wake](#sleep-and-wake). Only the hardware task
 can release the X4 latch. Keep it high through ordinary card operations.

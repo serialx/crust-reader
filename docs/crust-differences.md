@@ -1363,6 +1363,21 @@ two valid entries for `state.json`, the Arduino firmware failed to save
 once and deleted the second file while undoing that save. The esp-hal
 firmware saved the first file and kept the second one unchanged.
 
+### Bluetooth page turners
+
+Pair the remote once more after switching from the Arduino firmware.
+The reader keeps the remote name, address and button mappings in settings.
+It uses a different Bluetooth address and a separate set of pairing keys.
+The old keys stay in flash for a return to the Arduino build.
+
+Open **Bluetooth Page Turner** in Settings. Even if the switch is on,
+**Paired Remotes** shows **No paired remotes** on first use. Turn on
+Bluetooth if needed, put the remote in pairing mode, choose **Scan for
+Remotes** and select it. Its name appears under the switch when connected.
+Open a book and press a page key. On later visits the reader reconnects
+to the selected remote. A remote that remembers only one reader may need
+pairing again when you switch back.
+
 ## Known gaps
 
 - On the JPEG page we tested, Crust showed the page 911 ms earlier than

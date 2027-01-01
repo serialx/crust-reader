@@ -33,6 +33,7 @@ device secret.
 | `a4_hardware` | `power_profile` | u8 1 | Board provisioning, SDK `SDCardManager/src/SDCardManager.cpp:32–36` reads it on A4 | Read only |
 | `freeink_epd` | `vcom_hist` | blob 4, count then three readings, newest first | SDK `FreeInkDisplay/src/driver/UcVcom.cpp:20–43,80–121` reads and saves history | Read/write. Wrong size or count above three means empty history. |
 | `freeink_epd` | `vcom_prev` | u32 4, same four bytes | Same driver saves the old history before replacing the blob, removes it after commit | Read first if present. Keep the backup until the new history commits. Invalid backup blocks saving. |
+| `crust-ble` | `bonds-v1` | blob 361, count then four 90-byte slots | The Arduino product does not use this namespace. | The [keyboard host](../firmware/bluetooth/src/bonds.rs) reads, replaces and forgets bonds through Settings. |
 | `freeink-hid` | `n`, `b` | u8 1 and blob `51 × n`, up to four records | SDK `BleKeyboardHost/src/BleKeyboardHost.cpp:1652–1675` via Preferences. Each has 18 address bytes, 32 name bytes, 1 type byte (`include/BleKeyboardHost.h:104–114`). Zero count can leave the old blob. | Leave both. Pair again on the new host. |
 | `phy` | `cal_version`, `cal_mac`, `cal_data` | u32 4, blob 6, blob 1904 | IDF `esp_phy/src/phy_init.c:731–734,804–875,947–971` loads calibration and stores it after full calibration. C3 size in `esp_phy_init.h:47`. | Leave all three. |
 | `nimble_bond` | `our_sec_N`, `peer_sec_N` | blob 88 each | NimBLE bond store, local and peer records | Leave |

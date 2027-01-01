@@ -595,6 +595,8 @@ pub async fn serve(mut b: Board, spawner: embassy_executor::Spawner) {
             super::protection::stored();
         }
     }
+    super::bluetooth::init();
+    spawner.spawn(super::bluetooth::serve().unwrap());
     super::protection::arm(b.watchdog);
     super::start_guest(storage.is_some());
     loop {

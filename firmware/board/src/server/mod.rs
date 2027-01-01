@@ -5,6 +5,7 @@ pub mod codec;
 mod dhcp;
 mod dns;
 pub mod fetch;
+pub mod nearby;
 
 pub use dhcp::Leases;
 pub use dns::{Destination, captive, mdns};

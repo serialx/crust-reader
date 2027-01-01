@@ -160,6 +160,7 @@ impl EpubSession {
         if settings.remove_read_recents != 0 {
             if at_end && !self.model(|state| state.recents_removed) {
                 let removed =
+                    // SAFETY: The store reads the owned path synchronously during this visit.
                     with_book_text(book, super::session_book::Field::Path, |path| unsafe {
                         super::stores::remove(self.leaves, super::app_abi::Text::from_bytes(path))
                     })

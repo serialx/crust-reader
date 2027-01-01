@@ -432,16 +432,16 @@ enum Source<'a> {
 // The session owns the handle throughout a synchronous visit. Only the test
 // factory can wrap it in Loaded. The caller cannot return a borrow of Source.
 fn visit<R>(raw: NonNull<c_void>, use_book: impl FnOnce(Source<'_>) -> R) -> R {
-    let book = unsafe {
-        #[cfg(feature = "app-test")]
-        let raw = match &*raw.cast::<Loaded>().as_ptr() {
-            Loaded::Reader(book) => *book,
-            Loaded::Legacy {
-                handle, services, ..
-            } => return use_book(Source::Legacy(*handle, services)),
-        };
-        queries::owner(raw.as_ptr())
+    #[cfg(feature = "app-test")]
+    // SAFETY: The test factory stores a live Loaded wrapper until session close.
+    let raw = match unsafe { &*raw.cast::<Loaded>().as_ptr() } {
+        Loaded::Reader(book) => *book,
+        Loaded::Legacy {
+            handle, services, ..
+        } => return use_book(Source::Legacy(*handle, services)),
     };
+    // SAFETY: Only a real session handle reaches here and the visit cannot retain it.
+    let book = unsafe { queries::owner(raw.as_ptr()) };
     use_book(Source::Reader(book))
 }
 
@@ -461,7 +461,9 @@ pub(super) fn with_book_text<R>(
                 Field::Path => services.book_path,
             };
             super::book::with_text(
+                // SAFETY: The test service uses the live sink only during this read.
                 |sink, context| unsafe { read(handle.as_ptr(), sink, context) },
+                // SAFETY: The text loan is consumed before the sink returns.
                 |text| unsafe { text.bytes() }.map(use_text),
             )
             .flatten()
@@ -501,11 +503,15 @@ pub(super) fn with_toc(
                 context: *mut c_void,
                 row: *const abi::XpEpubToc,
             ) -> u8 {
-                let Some(row) = row.as_ref() else { return 0 };
-                let visit = (*context.cast::<Option<F>>()).take().expect("one TOC row");
+                // SAFETY: The test visitor receives a null or a row lent for this call.
+                let Some(row) = (unsafe { row.as_ref() }) else { return 0 };
+                // SAFETY: The synchronous call below passes exclusive access to this slot.
+                let visit = unsafe { &mut *context.cast::<Option<F>>() }.take().expect("one TOC row");
                 u8::from(visit(Toc {
-                    title: row.title.bytes(),
-                    anchor: row.anchor.bytes(),
+                    // SAFETY: The test row owns its title for this visit.
+                    title: unsafe { row.title.bytes() },
+                    // SAFETY: The anchor loan ends when the visitor returns.
+                    anchor: unsafe { row.anchor.bytes() },
                     spine: row.spine,
                     level: row.level,
                 }))
@@ -517,6 +523,7 @@ pub(super) fn with_toc(
                 visit: F,
             ) -> bool {
                 let mut visit = Some(visit);
+                // SAFETY: The test book calls receive synchronously with the live slot.
                 unsafe {
                     (services.book_toc)(
                         handle.as_ptr(),
@@ -541,11 +548,16 @@ pub(super) fn with_spine_href(book: NonNull<c_void>, index: i32, mut use_href: i
         #[cfg(feature = "app-test")]
         Source::Legacy(handle, services) => {
             unsafe extern "C" fn receive(context: *mut c_void, row: *const abi::XpEpubSpine) -> u8 {
-                let visit = &mut *context.cast::<&mut dyn FnMut(&[u8])>();
-                visit((*row).href.bytes().unwrap_or_default());
+                // SAFETY: book_spine receives this exclusive visitor slot below.
+                let visit = unsafe { &mut *context.cast::<&mut dyn FnMut(&[u8])>() };
+                // SAFETY: The test spine sink requires a live row for this call.
+                let href = unsafe { (*row).href };
+                // SAFETY: Its bytes remain borrowed only through the visitor.
+                visit(unsafe { href.bytes() }.unwrap_or_default());
                 1
             }
             let mut visit: &mut dyn FnMut(&[u8]) = &mut use_href;
+            // SAFETY: The test handle and visitor stay live for the synchronous read.
             unsafe {
                 (services.book_spine)(
                     handle.as_ptr(),

@@ -523,10 +523,10 @@ fn xp_web_memory_error() -> *const c_char {
     crate::app::web_services::tr(xp_core::i18n::ids::STR_MEMORY_ERROR)
 }
 
-#[cfg(not(crust_board))]
+#[cfg(not(all(crust_board, crust_shipping)))]
 use WireReply as Reply;
-#[cfg(crust_board)]
+#[cfg(all(crust_board, crust_shipping))]
 #[path = "../../../../../../firmware/crates/application/reply.rs"]
 mod reply;
-#[cfg(crust_board)]
+#[cfg(all(crust_board, crust_shipping))]
 use reply::Reply;

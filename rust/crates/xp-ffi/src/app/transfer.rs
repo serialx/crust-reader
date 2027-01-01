@@ -550,7 +550,7 @@ fn activity_log(message: &core::ffi::CStr, value: u32) {
 
 // The bare board can run out of radio memory after reserving the listeners.
 // Report that failure before announcing a running server to either owner.
-#[cfg(crust_board)]
+#[cfg(all(crust_board, target_os = "none"))]
 impl Run<'_> {
     #[inline(never)]
     fn start(&mut self) {

@@ -7,7 +7,7 @@ use embedded_storage::nor_flash::MultiwriteNorFlash;
 
 /// The only settings exposed to the application. Use an exclusive borrow of
 /// the NVS region for each operation. A flash error never becomes "missing".
-pub struct Settings<F>(pub F);
+pub struct Settings<F>(pub(crate) F);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Vcom {
@@ -28,6 +28,10 @@ impl Vcom {
 }
 
 impl<F: MultiwriteNorFlash> Settings<F> {
+    pub fn new(partition: F) -> Self {
+        Self(partition)
+    }
+
     fn read<const N: usize>(&mut self, ns: &[u8], key: &[u8], kind: u8) -> Result<Option<[u8; N]>> {
         let mut bytes = [0; N];
         match Store::open(&mut self.0)?.get(ns, key, kind, &mut bytes)? {
@@ -89,7 +93,12 @@ impl<F: MultiwriteNorFlash> Settings<F> {
         let previous = self.read::<4>(b"freeink_epd", b"vcom_prev", U32)?;
         let bytes = match previous {
             Some(b) => Some(b),
-            None => self.read(b"freeink_epd", b"vcom_hist", INDEX)?,
+            // The SDK discards an incorrectly sized or overfull history.
+            // An invalid transaction backup, however, must block a save.
+            None => match self.read::<4>(b"freeink_epd", b"vcom_hist", INDEX) {
+                Ok(Some([4..=255, ..])) | Err(Error::Length) => None,
+                other => other?,
+            },
         };
         let Some([count, a, b, c]) = bytes else {
             return Ok(None);

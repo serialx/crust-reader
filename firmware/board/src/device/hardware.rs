@@ -529,19 +529,26 @@ pub async fn serve(mut b: Board, spawner: embassy_executor::Spawner) {
                 u64::from(ok)
             }
             40..=49 => b.panel.operation(r, &mut *bus.lock().await).await,
-            50..=54 => match font::region(&mut b.flash) {
-                Some(mut region) => {
-                    let offset = r.slot as u32;
-                    match r.op {
-                        50 => region.capacity() as u64,
-                        51 => u64::from(slots.read(&mut region, offset, r.output())),
-                        52 => u64::from(slots.erase(&mut region, offset, r.len as u32)),
-                        53 => u64::from(slots.write(&mut region, offset, r.input())),
-                        _ => u64::from(font::map(&mut slots, offset, r.len as u32)),
+            50..=54 => {
+                let mut device = crust_board::c3::FLASH
+                    .try_get()
+                    .and_then(|f| f.try_lock().ok());
+                match device.as_mut().and_then(|d| {
+                    d.font_cache(crust_drivers::font::BASE, crust_drivers::font::CAPACITY)
+                }) {
+                    Some(mut region) => {
+                        let offset = r.slot as u32;
+                        match r.op {
+                            50 => region.capacity() as u64,
+                            51 => u64::from(slots.read(&mut region, offset, r.output())),
+                            52 => u64::from(slots.erase(&mut region, offset, r.len as u32)),
+                            53 => u64::from(slots.write(&mut region, offset, r.input())),
+                            _ => u64::from(font::map(&mut slots, offset, r.len as u32)),
+                        }
                     }
+                    None => 0,
                 }
-                None => 0,
-            },
+            }
             55 => u64::from(font::unmap(&mut slots, r.slot as u32)),
             _ => ERROR,
         };
@@ -631,35 +638,6 @@ extern "C" fn board_clock_floor(seconds: i64, ram: bool) -> i64 {
 #[unsafe(no_mangle)]
 extern "C" fn board_set_calendar(t: &Calendar, weekday: u8) -> bool {
     call(34, 1, core::ptr::from_ref(t).addr(), 0, u64::from(weekday)) == 1
-}
-
-fn settings_request(r: &mut Request, mut settings: Option<Nvs<'_>>) -> u64 {
-    match r.op {
-        35 => settings.is_some() as u64,
-        36 => match settings.as_mut().and_then(|s| s.device_secret().ok()) {
-            Some(Some(bytes)) => {
-                r.output().copy_from_slice(&bytes);
-                0
-            }
-            Some(None) => 1,
-            None => 2,
-        },
-        37 => settings
-            .as_mut()
-            .is_some_and(|s| s.provision(r.input().try_into().unwrap()).is_ok())
-            as u64,
-        38 => {
-            if let Some(nvs) = settings.as_mut() {
-                if r.arg > 0 && nvs.raise_clock_floor(r.arg as i64).is_err() {
-                    esp_println::println!("Clock floor write failed");
-                }
-                nvs.clock_floor().ok().flatten().unwrap_or(0) as u64
-            } else {
-                0
-            }
-        }
-        _ => ERROR,
-    }
 }
 
 #[unsafe(no_mangle)]

@@ -1,0 +1,154 @@
+#include <HalClock.h>
+#include <HalGPIO.h>
+#include <HalPowerManager.h>
+#include <HalSystem.h>
+#include <HalTiltSensor.h>
+#include <BoardConfig.h>
+#ifdef ENABLE_SERIAL_CONTROL
+#include <SerialInput.h>
+#endif
+
+HalGPIO gpio;
+HalPowerManager powerManager;
+HalClock halClock;
+HalTiltSensor halTiltSensor;
+namespace {
+struct Frame {
+  uint8_t down, pressed, released;
+  uint32_t held, power;
+};
+Frame frame;
+void event(void*, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t) {}
+}
+extern "C" uint32_t board_sample(Frame*, bool);
+extern "C" int32_t board_battery(uint8_t);
+extern "C" bool board_x3();
+extern "C" bool board_calendar(XpHalCalendar*);
+
+void HalGPIO::begin() {
+  _deviceType = board_x3() ? DeviceType::X3 : DeviceType::X4;
+  BoardConfig::ACTIVE = deviceIsX3() ? BoardConfig::XTEINK_X3 : BoardConfig::XTEINK_X4;
+  update();
+}
+void HalGPIO::update() {
+  auto input = pollRaw();
+  xp_hal_input_update(input.state, input.buttons, input.usb);
+}
+XpHalInputPoll HalGPIO::pollRaw() {
+  board_sample(&frame, true);
+#ifdef ENABLE_SERIAL_CONTROL
+  frame.down |= serialInput.down();
+  frame.pressed |= serialInput.pressed();
+  frame.released |= serialInput.released();
+#endif
+  return {&state, 0, isUsbConnected()};
+}
+XpHalRawInput HalGPIO::rawInputSample() {
+  if (board_power_pressed()) return {1, 0, 0, 0};
+  Frame discard;
+  const auto v = board_sample(&discard, false);
+  return {0, 0, int(v & 65535), int(v >> 16)};
+}
+bool HalGPIO::rawInputActive() {
+  auto s = rawInputSample();
+  return s.power || s.auxiliary || xp_hal_input_adc(s.first, s.second);
+}
+bool HalGPIO::isPressed(uint8_t i) const { return i <= BTN_POWER && (frame.down & (1 << i)); }
+bool HalGPIO::wasPressed(uint8_t i) const { return i <= BTN_POWER && (frame.pressed & (1 << i)); }
+bool HalGPIO::wasReleased(uint8_t i) const { return i <= BTN_POWER && (frame.released & (1 << i)); }
+bool HalGPIO::wasAnyPressed() const { return frame.pressed; }
+bool HalGPIO::wasAnyReleased() const { return frame.released; }
+unsigned long HalGPIO::getHeldTime() const { return frame.held; }
+unsigned long HalGPIO::getPowerButtonHeldTime() const { return frame.power; }
+bool HalGPIO::isUsbConnected() const { return deviceIsX3() && int16_t(board_battery(0x14)) > 0; }
+bool HalGPIO::wasUsbStateChanged() const { return state.usb_changed; }
+bool HalGPIO::isXteinkDevice() const { return true; }
+bool HalGPIO::hasEdgeSideButtons() const { return true; }
+bool HalGPIO::hasToggleSwitch() const { return false; }
+bool HalGPIO::isToggleSwitchOn() const { return false; }
+bool HalGPIO::hasHomeKey() const { return false; }
+bool HalGPIO::wasHomeKeyPressed() const { return false; }
+bool HalGPIO::wasHomeKeyTapped() const { return false; }
+bool HalGPIO::wasHomeKeyLongPressed() const { return false; }
+bool HalGPIO::hasTouch() const { return false; }
+bool HalGPIO::wasTouchDown(float&, float&) const { return false; }
+bool HalGPIO::wasTouchTap(float&, float&) const { return false; }
+bool HalGPIO::wasTouchLongPress(float&, float&) const { return false; }
+bool HalGPIO::isTouchTapCandidate(float&, float&, unsigned long&) const { return false; }
+bool HalGPIO::isTouchHeldAt(float&, float&) const { return false; }
+bool HalGPIO::wasSwipe(float&, float&, float&, float&) const { return false; }
+bool HalGPIO::wasTouchActivity() const { return false; }
+bool HalGPIO::wasTouchReleased() const { return false; }
+unsigned long HalGPIO::lastTouchHeldMs() const { return 0; }
+void HalGPIO::suppressTouchContact() {}
+void HalGPIO::setSharedConfirmPowerShortPressEmitsPower(bool) {}
+
+XpHalPowerServices HalPowerManager::services() {
+  return {nullptr, [](void*, XpHalPowerOp op, int32_t) -> int32_t {
+    return op == XP_HAL_POWER_WIFI ? board_wifi_active() : 1;
+  }, event, 0};
+}
+XpHalBattery* HalPowerManager::batteryContext(XpHalBatteryServices& s, bool& gauge) const {
+  gauge = gpio.deviceIsX3();
+  s = {nullptr, board_millis,
+       [](void*, uint16_t* out) {
+         auto percent = board_battery(0x2c);
+         if (percent < 0 || percent > 100) return false;
+         *out = percent;
+         return true;
+       }, [](void*) -> uint16_t { return 0; }};
+  return &batteryState;
+}
+uint16_t HalPowerManager::getBatteryPercentage() const {
+  XpHalBatteryServices s;
+  bool gauge;
+  batteryContext(s, gauge);
+  return xp_hal_power_battery(&batteryState, &s, gauge);
+}
+extern "C" uint8_t board_capacity() { return powerManager.getBatteryPercentage(); }
+
+void HalClock::begin() { state.available = gpio.deviceIsX3(); }
+XpHalClock* HalClock::readContext(XpHalClockServices& s) const {
+  s = {const_cast<HalClock*>(this), [](void* ctx, XpHalCalendar* out) {
+    if (!board_calendar(out)) return false;
+    static_cast<HalClock*>(ctx)->lastReadMs = board_millis();
+    return true;
+  }, board_millis};
+  return &state;
+}
+void HalClock::setTimezone(const char* rule) {
+  setenv("TZ", rule && *rule ? rule : "UTC0", 1);
+  tzset();
+  state.last_poll_ms = 0;
+}
+bool HalClock::cachedUtc(time_t& out, bool cachedOnly) const {
+  XpHalClockServices s;
+  readContext(s);
+  if (cachedOnly) s.read = nullptr;
+  int64_t utc;
+  if (!xp_hal_clock_read(&state, &s, &utc)) return false;
+  out = utc;
+  return true;
+}
+bool HalClock::utcNow(time_t& out) const {
+  if (!cachedUtc(out, false) || readAgeMs() >= 30000) return false;
+  out += readAgeMs() / 1000;
+  return true;
+}
+bool HalClock::localTime(struct tm& out, bool cachedOnly) const {
+  time_t value;
+  return cachedUtc(value, cachedOnly) && localtime_r(&value, &out);
+}
+bool HalClock::formatTime(char* buf, size_t n, bool use12, bool cachedOnly) const {
+  struct tm t;
+  return n >= (use12 ? 9u : 6u) && localTime(t, cachedOnly) && xp_hal_clock_format(buf, n, use12, t.tm_hour, t.tm_min);
+}
+XpHalTiltServices HalTiltSensor::services() {
+  return {nullptr, [](void*, XpHalImuOp) { return false; },
+          [](void*, float*, float*) { return false; }, board_millis, event};
+}
+void HalTiltSensor::begin() {
+  const auto s = services();
+  xp_hal_tilt_begin(&state, &s);
+}
+const char* HalSystem::panicReason() { return ""; }

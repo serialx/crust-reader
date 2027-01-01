@@ -1,0 +1,81 @@
+#include <HalClock.h>
+#include <HalStorage.h>
+#include <TrustedTime.h>
+#include <xp_http_transfer.h>
+#include "network/HttpTransfer.h"
+#include "network/OtaUpdater.h"
+#include "SilentRestart.h"
+
+extern "C" int64_t board_clock_floor(int64_t);
+namespace trustedtime {
+namespace {
+int64_t epoch;
+uint32_t acquired;
+}
+const XpHalTimeServices* readerServices() {
+  static constexpr XpHalTimeServices table{
+      []() -> int64_t {
+        time_t t;
+        if (halClock.utcNow(t)) return t;
+        return epoch ? epoch + (board_millis() - acquired) / 1000 : 0;
+      },
+      [] { return board_clock_floor(0); },
+      [](int64_t t) { board_clock_floor(t); },
+      [](int64_t t) { return board_clock_floor(t); },
+      [](int64_t t) { epoch = t; acquired = board_millis(); }};
+  return &table;
+}
+XpHalSyncServices readerStartSync() { return {[] { return false; }, board_millis, board_delay}; }
+}
+namespace httptransfer {
+const XpHttpLeaves& leaves() {
+  static constexpr XpHttpLeaves offline{};
+  return offline;
+}
+}
+const std::string& OtaUpdater::getLatestVersion() const { return latestVersion; }
+bool prepareSilentRestartToHome() { return false; }
+bool prepareSilentRestartToSettings() { return false; }
+bool prepareSilentRestartToReader() { return false; }
+void finishSilentRestart() { board_restart(); }
+
+namespace FlashBlobCache::backend {
+bool open(uint32_t*) { return false; }
+bool read(uint32_t, void*, uint32_t) { return false; }
+bool erase(uint32_t, uint32_t) { return false; }
+bool write(uint32_t, const void*, uint32_t) { return false; }
+const uint8_t* map(uint32_t, uint32_t, uint32_t*) { return nullptr; }
+void unmap(uint32_t) {}
+}
+
+extern "C" {
+bool board_connected() { return false; }
+bool board_has_address() { return false; }
+bool board_wifi_active() { return false; }
+void board_wifi_awake() {}
+void board_disconnect(bool) {}
+uint8_t board_ble_restart(uint8_t, uint8_t) { return 0; }
+bool board_sleep(bool, uintptr_t*, uint8_t) { return false; }
+int32_t xp_net_status() { return 6; }
+uint32_t xp_net_largest() { return heap_caps_get_largest_free_block(0); }
+void xp_mode_scroll(const char* format, int32_t delta, uint16_t count) { LOG_DBG("RUI", format, int(delta), count); }
+void xp_mode_scene_error(const char* format) { LOG_ERR("RUI", format, "NetworkModeSelection"); }
+bool xp_opds_ensure(const char* path) { return Storage.ensureDirectoryExists(path); }
+bool xp_opds_open(void* slot, const char* path) { return Storage.openFileForRead("OPDS", path, *new(slot) HalFile); }
+bool xp_opds_clear_directory(const char* path) { return Storage.removeDir(path); }
+}
+extern "C" void* board_client_open(bool) { return nullptr; }
+extern "C" void board_client_close(void*) {}
+void board_md5_hex(const uint8_t* data, size_t n, char* out) {
+  constexpr char hex[] = "0123456789abcdef";
+  uint8_t digest[16];
+  md5_context_t md5;
+  esp_rom_md5_init(&md5);
+  esp_rom_md5_update(&md5, data, n);
+  esp_rom_md5_final(digest, &md5);
+  for (size_t i = 0; i < sizeof(digest); ++i) {
+    out[2*i] = hex[digest[i] >> 4];
+    out[2*i+1] = hex[digest[i] & 15];
+  }
+  out[32] = 0;
+}

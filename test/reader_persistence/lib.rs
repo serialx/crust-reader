@@ -310,6 +310,73 @@ mod tests {
         }
     }
     #[test]
+    fn xtc_progress_releases_the_temporary_file_on_both_paths() {
+        unsafe extern "C" fn xtc_release(file: *mut c_void) -> u8 {
+            record("xtc-release".into());
+            // Use the fixture's common file teardown, including its single-close check.
+            unsafe { close(file) }
+        }
+        let bytes = 257u32.to_le_bytes();
+        for failure in ["", "write", "rename"] {
+            STATE.with_borrow_mut(|s| {
+                *s = State {
+                    saved: b"old".to_vec(),
+                    failure,
+                    ..Default::default()
+                }
+            });
+            let ok = persistence::save_with_close(&LEAVES, cache().bytes(), &bytes, xtc_release);
+            STATE.with_borrow(|s| {
+                let expected: &[&str] = match failure {
+                    "write" => &[
+                        "open",
+                        "write",
+                        "error:Short write saving progress to /cache/progress.bin.tmp: 3/4 bytes",
+                        "xtc-release",
+                        "close",
+                    ],
+                    "rename" => &[
+                        "open",
+                        "write",
+                        "flush",
+                        "xtc-release",
+                        "close",
+                        "remove",
+                        "rename",
+                        "error:Failed to rename temp progress into place: /cache/progress.bin",
+                    ],
+                    _ => &[
+                        "open",
+                        "write",
+                        "flush",
+                        "xtc-release",
+                        "close",
+                        "remove",
+                        "rename",
+                    ],
+                };
+                assert_eq!(s.events, expected, "{failure}");
+                assert!(!s.open);
+                assert_eq!(ok, failure.is_empty());
+                let saved: &[u8] = match failure {
+                    "write" => b"old",
+                    "rename" => b"",
+                    _ => &bytes,
+                };
+                assert_eq!(s.saved, saved);
+                assert_eq!(
+                    s.temporary,
+                    match failure {
+                        "write" => &bytes[..3],
+                        "rename" => &bytes[..],
+                        _ => &[],
+                    }
+                );
+            });
+        }
+    }
+
+    #[test]
     fn storage_borrow_ends_before_release_and_empty_is_not_consumed() {
         for bytes in [&b""[..], &b"{\"bookmarks\":[]}"[..]] {
             STATE.with_borrow_mut(|s| {

@@ -109,13 +109,91 @@ pub unsafe extern "C" fn xp_ui_reader_refresh(remaining: *mut i32, frequency: i3
     u8::from(reader::refresh(remaining, frequency))
 }
 
+#[cfg(not(crust_shipping))]
+pub(crate) mod progress {
+    use core::ffi::c_void;
+    use xp_ui::reader::{self, ProgressStatus, ProgressWriter};
+
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    pub struct ProgressIo {
+        pub context: *mut c_void,
+        pub open_temp: Option<unsafe extern "C" fn(*mut c_void) -> u8>,
+        pub write_temp: Option<unsafe extern "C" fn(*mut c_void, *const u8, u32) -> u32>,
+        pub flush_temp: Option<unsafe extern "C" fn(*mut c_void)>,
+        pub close_temp: Option<unsafe extern "C" fn(*mut c_void)>,
+        pub remove_final: Option<unsafe extern "C" fn(*mut c_void)>,
+        pub rename_temp: Option<unsafe extern "C" fn(*mut c_void) -> u8>,
+    }
+
+    const _: () = {
+        use core::mem::{align_of, offset_of, size_of};
+        assert!(size_of::<ProgressIo>() == 7 * size_of::<usize>());
+        assert!(align_of::<ProgressIo>() == align_of::<usize>());
+        assert!(offset_of!(ProgressIo, context) == 0);
+        assert!(offset_of!(ProgressIo, open_temp) == size_of::<usize>());
+        assert!(offset_of!(ProgressIo, write_temp) == 2 * size_of::<usize>());
+        assert!(offset_of!(ProgressIo, flush_temp) == 3 * size_of::<usize>());
+        assert!(offset_of!(ProgressIo, close_temp) == 4 * size_of::<usize>());
+        assert!(offset_of!(ProgressIo, remove_final) == 5 * size_of::<usize>());
+        assert!(offset_of!(ProgressIo, rename_temp) == 6 * size_of::<usize>());
+    };
+
+    struct Legacy {
+        io: ProgressIo,
+        data: *const u8,
+        len: u32,
+    }
+
+    impl ProgressWriter for Legacy {
+        fn byte_count(&self) -> u32 {
+            self.len
+        }
+        fn open_temp(&mut self) -> bool {
+            unsafe { (self.io.open_temp.unwrap())(self.io.context) != 0 }
+        }
+        fn write_temp(&mut self) -> u32 {
+            unsafe { (self.io.write_temp.unwrap())(self.io.context, self.data, self.len) }
+        }
+        fn flush_temp(&mut self) {
+            unsafe { (self.io.flush_temp.unwrap())(self.io.context) }
+        }
+        fn close_temp(&mut self) {
+            unsafe { (self.io.close_temp.unwrap())(self.io.context) }
+        }
+        fn remove_final(&mut self) {
+            unsafe { (self.io.remove_final.unwrap())(self.io.context) }
+        }
+        fn rename_temp(&mut self) -> bool {
+            unsafe { (self.io.rename_temp.unwrap())(self.io.context) != 0 }
+        }
+    }
+
+    /// # Safety
+    /// All callbacks borrow a live context and data for the duration of this call.
+    pub(crate) unsafe fn write(io: ProgressIo, data: *const u8, len: u32) -> (ProgressStatus, u32) {
+        if io.open_temp.is_none()
+            || io.write_temp.is_none()
+            || io.flush_temp.is_none()
+            || io.close_temp.is_none()
+            || io.remove_final.is_none()
+            || io.rename_temp.is_none()
+            || (len != 0 && data.is_null())
+        {
+            return (ProgressStatus::Invalid, 0);
+        }
+        reader::write_progress(&mut Legacy { io, data, len })
+    }
+}
+
 /// # Safety
 /// Services and byte ranges follow xp_ui_reader.h; written must be writable and
 /// callbacks must neither retain bytes nor reenter this operation.
+#[cfg(not(crust_shipping))]
 #[no_mangle]
 #[inline(never)]
 pub unsafe extern "C" fn xp_ui_reader_write_progress(
-    io: *const reader::ProgressIo,
+    io: *const progress::ProgressIo,
     data: *const u8,
     len: u32,
     written: *mut u32,
@@ -127,7 +205,7 @@ pub unsafe extern "C" fn xp_ui_reader_write_progress(
     let Some(io) = io.as_ref().copied() else {
         return reader::ProgressStatus::Invalid as u8;
     };
-    let (status, count) = reader::write_progress(io, data, len);
+    let (status, count) = progress::write(io, data, len);
     written.write(count);
     status as u8
 }

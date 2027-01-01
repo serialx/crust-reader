@@ -1,4 +1,5 @@
 //! Compatibility bridge for the frozen native lifecycle oracle.
+use crate::ui_reader::progress::{self, ProgressIo};
 use core::{
     ffi::{c_char, c_void},
     mem::MaybeUninit,
@@ -8,7 +9,6 @@ use xp_ui::reader::{
     self,
     base::{Command, Effects, Field, Query, Services},
     input::{self, Turn},
-    ProgressIo,
 };
 
 #[repr(C)]
@@ -79,7 +79,7 @@ impl<'a> XtcEffects<'a> {
         ptr::addr_of_mut!((*p).page).write(paint.page);
         self.call(Command::Progress, 0, 0, p.cast());
         let bytes = paint.page.to_le_bytes();
-        let (status, written) = reader::write_progress((*p).io, bytes.as_ptr(), 4);
+        let (status, written) = progress::write((*p).io, bytes.as_ptr(), 4);
         ptr::addr_of_mut!((*p).written).write(written);
         self.call(Command::Progress, 1, status as i32, p.cast());
     }

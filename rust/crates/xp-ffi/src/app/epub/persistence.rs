@@ -1,18 +1,56 @@
 use super::{abi::XpEpubLeaves, app_abi, book_owner::log, Text};
 use core::{ffi::c_void, ptr};
-use xp_ui::reader::{write_progress, ProgressIo, ProgressStatus};
+use xp_ui::reader::{write_progress, ProgressStatus, ProgressWriter};
 
 struct Progress<'a> {
     leaves: &'a XpEpubLeaves,
+    bytes: &'a [u8],
     close: unsafe extern "C" fn(*mut c_void) -> u8,
     final_path: Text,
     temporary: Text,
     file: *mut c_void,
 }
+impl ProgressWriter for Progress<'_> {
+    fn byte_count(&self) -> u32 {
+        self.bytes.len() as u32
+    }
+
+    fn open_temp(&mut self) -> bool {
+        self.file = unsafe {
+            (self.leaves.file_open_write)(
+                self.temporary.wire(),
+                app_abi::Text::from_terminated(c"PRG".to_bytes_with_nul()),
+            )
+        };
+        !self.file.is_null()
+    }
+
+    fn write_temp(&mut self) -> u32 {
+        unsafe { (self.leaves.file_write)(self.file, self.bytes.as_ptr(), self.byte_count()) }
+    }
+
+    fn flush_temp(&mut self) {
+        unsafe { (self.leaves.file_flush)(self.file) };
+    }
+
+    fn close_temp(&mut self) {
+        unsafe { (self.close)(self.file) };
+        self.file = ptr::null_mut();
+    }
+
+    fn remove_final(&mut self) {
+        unsafe { (self.leaves.path_remove)(self.final_path.wire()) };
+    }
+
+    fn rename_temp(&mut self) -> bool {
+        unsafe { (self.leaves.path_rename)(self.temporary.wire(), self.final_path.wire()) != 0 }
+    }
+}
+
 impl Drop for Progress<'_> {
     fn drop(&mut self) {
         if !self.file.is_null() {
-            unsafe { (self.close)(self.file) };
+            self.close_temp();
         }
     }
 }
@@ -30,6 +68,7 @@ pub(super) fn save_with_close(
 ) -> bool {
     let mut progress = Progress {
         leaves,
+        bytes,
         close: release,
         final_path: Text::default(),
         temporary: Text::default(),
@@ -46,50 +85,7 @@ pub(super) fn save_with_close(
     {
         return false;
     }
-    unsafe fn context<'a>(raw: *mut c_void) -> &'a mut Progress<'a> {
-        unsafe { &mut *raw.cast::<Progress<'a>>() }
-    }
-    unsafe extern "C" fn open(raw: *mut c_void) -> u8 {
-        let p = unsafe { context(raw) };
-        p.file = unsafe {
-            (p.leaves.file_open_write)(
-                p.temporary.wire(),
-                app_abi::Text::from_terminated(c"PRG".to_bytes_with_nul()),
-            )
-        };
-        u8::from(!p.file.is_null())
-    }
-    unsafe extern "C" fn write(raw: *mut c_void, data: *const u8, len: u32) -> u32 {
-        let p = unsafe { context(raw) };
-        unsafe { (p.leaves.file_write)(p.file, data, len) }
-    }
-    unsafe extern "C" fn flush(raw: *mut c_void) {
-        let p = unsafe { context(raw) };
-        unsafe { (p.leaves.file_flush)(p.file) };
-    }
-    unsafe extern "C" fn close(raw: *mut c_void) {
-        let p = unsafe { context(raw) };
-        unsafe { (p.close)(p.file) };
-        p.file = ptr::null_mut();
-    }
-    unsafe extern "C" fn remove(raw: *mut c_void) {
-        let p = unsafe { context(raw) };
-        unsafe { (p.leaves.path_remove)(p.final_path.wire()) };
-    }
-    unsafe extern "C" fn rename(raw: *mut c_void) -> u8 {
-        let p = unsafe { context(raw) };
-        unsafe { (p.leaves.path_rename)(p.temporary.wire(), p.final_path.wire()) }
-    }
-    let io = ProgressIo {
-        context: (&mut progress as *mut Progress<'_>).cast(),
-        open_temp: Some(open),
-        write_temp: Some(write),
-        flush_temp: Some(flush),
-        close_temp: Some(close),
-        remove_final: Some(remove),
-        rename_temp: Some(rename),
-    };
-    let (status, written) = unsafe { write_progress(io, bytes.as_ptr(), bytes.len() as u32) };
+    let (status, written) = write_progress(&mut progress);
     match status {
         ProgressStatus::Ok => return true,
         ProgressStatus::OpenFailed => log::with_tail(

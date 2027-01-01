@@ -380,7 +380,12 @@ dependencies = [
 name = "crust-flash"
 version = "0.1.0"
 dependencies = [
+ "embassy-futures",
+ "embedded-io-async 0.7.0",
  "embedded-storage",
+ "esp-bootloader-esp-idf",
+ "esp-hal",
+ "sha2 0.11.3",
 ]
 
 [[package]]

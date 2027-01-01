@@ -166,9 +166,9 @@ handles a duplicate Just Works request during encryption. Keep the esp-hal
 Bluetooth address on the C3. A remote can distinguish this host from
 the Arduino host whose pairing keys it cannot use.
 
-Only the hardware executor borrows flash. It opens
-[Settings](../flash/src/settings.rs) for each synchronous operation and
-releases the partition before awaiting more work. The [bond table](../firmware/bluetooth/src/bonds.rs)
+The Bluetooth task borrows [Settings](../flash/src/settings.rs) through
+[the shared flash owner](../firmware/board/src/device/services/updates.rs).
+It releases the partition before awaiting more work. The [bond table](../firmware/bluetooth/src/bonds.rs)
 holds up to four peers in `crust-ble/bonds-v1`. The new host leaves NimBLE
 and the SDK's paired list alone. A new bond is saved only after an encrypted
 input subscription succeeds. See [switching firmware](crust-differences.md#bluetooth-page-turners).
@@ -198,9 +198,11 @@ the SPI transport and give USB exclusive use only after storage drains.
 Keep one mounted volume and one owner of each bus. The current test
 target is the X3.
 
-**FLASH** gets FLASH once in `prepare`. Keep partition discovery in
-the board. Supply short mutually exclusive partition loans to the flash
-crate. The [update bindings](../firmware/board/src/device/services/updates.rs)
-belong to FLASH. The blob cache backend in Services.cpp uses offsets
-relative to the existing data partition. A missing mapping must fall
-back to the card. Never format an unknown partition.
+**FLASH** binds the peripheral once in `prepare`. The
+[update bindings](../firmware/board/src/device/services/updates.rs)
+open the installed table and lend the driver through `crust_board::c3::FLASH`.
+Use the [streaming installer](flash-updates.md) for both card and HTTP
+updates. The [clock floor](../firmware/board/src/clock_floor.rs) separates
+time observed this boot from time saved by the application. The blob cache
+backend in Services.cpp declines mappings so the reader uses the card.
+Keep both the [font cache and ESP-IDF dump](flash-inventory.md) intact.

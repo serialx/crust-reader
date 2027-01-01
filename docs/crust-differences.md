@@ -1330,6 +1330,13 @@ The watchdog restarts a stalled reader. After a crash, the reader uses its
 own record to show the crash page and save a report on the card. The
 details in the report can differ from the Arduino firmware.
 
+The X3 and X4 keep the installed bootloader and both update slots. The
+esp-hal firmware confirms a new image after startup checks. Arduino usually
+confirms it earlier. If the reader restarts before confirmation, the
+bootloader returns to the previous working image. After confirmation you
+can still install the earlier release from the SD card. Both directions
+keep saved settings. See [updates and return](flash-updates.md).
+
 ### Bluetooth page turners
 
 Pair the remote once more after switching from the Arduino firmware.

@@ -1,7 +1,7 @@
 //! Device check. No guest, no storage and no possible Connect command.
 //! Count distinct addresses only for the duration of a scan. Never log them.
 use super::*;
-use core::cell::Cell;
+use core::cell::{Cell, RefCell};
 use embassy_time::Timer;
 use esp_hal::efuse::{InterfaceMacAddress, interface_mac_address};
 use esp_println::println;

@@ -4,6 +4,7 @@ extern "C" void guest_bind(bool mounted) {
   gpio.begin();
   powerManager.begin();
   halClock.begin();
+  xp_hal_time_init(trustedtime::readerServices());
   halTiltSensor.begin();
   if (mounted) {
     APP_STATE.loadFromFile();

@@ -13,7 +13,7 @@ const WS: i32 = 81;
 const DISCOVERY: i32 = 8134;
 const HTTP_SLOTS: usize = 4;
 // Two clients plus one socket on which to accept and reject an excess client.
-const COUNT: usize = HTTP_SLOTS + 3;
+pub(super) const COUNT: usize = HTTP_SLOTS + 3;
 const WINDOW: usize = 1536;
 pub const BYTES: usize = COUNT * WINDOW * 2 + 512;
 
@@ -53,7 +53,7 @@ impl Slot<'_> {
 
     async fn release(&mut self) {
         self.stream.close();
-        let _ = with_timeout(Duration::from_millis(1000), self.stream.flush()).await;
+        let _ = timed(1000, self.stream.flush()).await;
         self.loaned = false;
     }
 }
@@ -72,9 +72,12 @@ async fn timed<T>(timeout: u32, operation: impl Future<Output = T>) -> Option<T>
             Poll::Ready(value) => Some(value),
         }
     } else {
-        with_timeout(Duration::from_millis(timeout.into()), operation)
-            .await
-            .ok()
+        with_timeout(
+            Duration::from_millis(timeout.into()),
+            super::WAIT.run(operation),
+        )
+        .await
+        .ok()
     }
 }
 

@@ -155,7 +155,7 @@ impl Names<'_> {
         if let Some(len) = len {
             let _ = embassy_time::with_timeout(
                 embassy_time::Duration::from_millis(20),
-                socket.send_to(&self.output[..len], to),
+                super::WAIT.run(socket.send_to(&self.output[..len], to)),
             )
             .await;
         }

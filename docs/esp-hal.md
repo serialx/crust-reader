@@ -267,9 +267,10 @@ on a network reply while the main executor serves hardware and TCP.
 
 **NETS** uses the joined station or starts the hotspot with
 [`device::radio::access_point`](../firmware/board/src/device/radio.rs).
-The radio task owns the controller and all fourteen socket slots. Two
+The radio task owns the controller and all fifteen socket slots. Two
 are for the station's DNS and DHCP clients. The server can use seven TCP
-sockets and four UDP sockets. One slot remains for an outbound request.
+sockets and four UDP sockets. Time sync and a simultaneous outbound
+request use the two remaining slots.
 A mode change drops the listeners, runner and stack before releasing
 the radio. Only a snapshot of the current address leaves the owner.
 

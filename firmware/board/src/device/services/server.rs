@@ -107,6 +107,11 @@ mod socket;
 pub(crate) use runner::serve;
 use runner::{Action, submit};
 
+// TCP plus discovery, captive DNS, mDNS and the DHCP server.
+pub(crate) const SOCKETS: usize = listeners::COUNT + 4;
+// The server loop handles one operation at a time, including UDP replies.
+static WAIT: crust_board::socket_wait::SocketWait = crust_board::socket_wait::SocketWait::new();
+
 const NO_MEMORY: i32 = -4;
 
 fn call(op: socket::Op<'_>) -> i32 {

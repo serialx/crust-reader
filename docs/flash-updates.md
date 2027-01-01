@@ -32,6 +32,8 @@ The test images below have no reader interface.
    selector in place. A partial install can overwrite the previous
    contents of the inactive slot.
 5. After success, restart. Call `confirm` **after startup succeeds**.
+   The reader requires successful board and clock settings reads, a card
+   mount and a first return from the application loop.
    The installed bootloader changes new to pending on the first boot.
    A restart with that state still pending marks it aborted and selects
    the previous usable image. The writer refuses another install while
@@ -55,6 +57,16 @@ Product paths for comparison are `src/activities/settings/UpdateStorage.cpp:12â€
 `src/network/OtaUpdater.cpp:33â€“44`. ESP-IDF does the final verification
 there. The release lookup and the storage and HTTP readers are outside
 this writer.
+
+The [C3 board](../firmware/board/src/lib.rs) owns the driver. In a card or
+download task, get the port with `crust_board::c3::FLASH.try_get()`. Treat
+`None` as a layout or initialization failure. For a port named `port`, use
+`let mut device = port.lock().await;` and
+`crust_flash::update::install(&mut *device, source, size, buffer, progress).await`.
+Drop the guard before requesting a restart. The hardware task can still
+serve SD reads. Other settings requests fail while the port is busy.
+The source callbacks in the development build stay unavailable until the
+file and network services supply their readers.
 
 ## Reproducing the checks
 

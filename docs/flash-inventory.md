@@ -107,6 +107,13 @@ from a reset while copying live rows out of a freeing page. See IDF
 Never auto-format NVS. In particular the Arduino recovery path can erase a
 store without a spare page (`cores/esp32/esp32-hal-misc.c:331–339`).
 
+IDF `nvs_flash/src/nvs_page.cpp:734–746` looks for duplicates of the last
+item on an active page. It can mistake a chunk of the older, committed
+blob for a duplicate of a replacement chunk before the new index exists.
+The writer marks a following row erased in the same bitmap word that
+publishes the replacement. This keeps the chunk out of that last position.
+Page collection can reclaim the erased row after the replacement commits.
+
 ## Selectors, cache and crash records
 
 - `otadata` holds one 32-byte record at relative offsets `0` and `0x1000`.

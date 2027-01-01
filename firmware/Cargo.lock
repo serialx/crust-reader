@@ -288,6 +288,8 @@ dependencies = [
  "embassy-futures",
  "embedded-io-async 0.7.0",
  "embedded-storage",
+ "esp-bootloader-esp-idf",
+ "esp-hal",
  "sha2 0.11.3",
 ]
 

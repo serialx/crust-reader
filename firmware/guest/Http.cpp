@@ -94,3 +94,5 @@ const XpOpdsHttp XP_OPDS_HTTP{
       return board_http_at(slot(client).session, i, name, value);
     },
     [](void*) {}, [](void* client) -> void* { return &loan(client).file; }};
+
+extern "C" const XpHttpLeaves* board_http_leaves() { return &services; }

@@ -1,6 +1,6 @@
 //! The C3's two clients share SPI2. A single Embassy task owns the bus,
 //! pins and open files. Reply before the calling thread releases its borrow.
-use crate::device::{services::updates, sync};
+use crate::device::{font, services::updates, sync};
 use core::{cell::Cell, ffi::CStr};
 use critical_section::Mutex as Critical;
 use crust_drivers::{
@@ -18,14 +18,58 @@ use embassy_time::{Delay, Duration, Timer, with_timeout};
 use esp_hal::{
     Async,
     analog::adc::{Adc, AdcConfig, AdcPin, Attenuation},
-    gpio::{Input, InputConfig, Level, Output, OutputConfig, Pull},
+    gpio::{Flex, Input, InputConfig, Level, Output, OutputConfig, Pull},
     i2c::master::{Config as I2cConfig, I2c},
-    peripherals::{ADC1, GPIO1, GPIO2, Peripherals, TIMG0},
+    peripherals::{ADC1, GPIO1, GPIO2, GPIO7, GPIO8, GPIO10, Peripherals, SPI2, TIMG0},
     spi::master::{Config, Spi},
     time::Rate,
     usb::usb_serial_jtag::UsbSerialJtag,
 };
 use esp_radio_rtos_driver::semaphore::{SemaphoreHandle as Sem, SemaphoreKind};
+
+struct Socket {
+    peripheral: SPI2<'static>,
+    clock: GPIO8<'static>,
+    data: GPIO10<'static>,
+    miso: GPIO7<'static>,
+}
+impl Socket {
+    fn start(self) -> Spi<'static, Async> {
+        Spi::new(
+            self.peripheral,
+            Config::default().with_frequency(Rate::from_khz(400)),
+        )
+        .unwrap()
+        .with_sck(self.clock)
+        .with_miso(self.miso)
+        .with_mosi(self.data)
+        .into_async()
+    }
+}
+
+struct Probe<'a> {
+    dc: &'a mut Output<'static>,
+    data: Flex<'a>,
+    clock: Output<'a>,
+}
+impl crust_drivers::panel::VersionBus for Probe<'_> {
+    fn clock(&mut self, high: bool) {
+        self.clock.set_level(Level::from(high));
+    }
+    fn data(&mut self, high: bool) {
+        self.data.set_level(Level::from(high));
+    }
+    fn command(&mut self, active: bool) {
+        self.dc.set_level(Level::from(!active));
+    }
+    fn read(&self) -> bool {
+        self.data.is_high()
+    }
+    fn release(&mut self) {
+        self.data.set_output_enable(false);
+        self.data.set_input_enable(true);
+    }
+}
 
 struct Panel {
     cs: Output<'static>,
@@ -37,8 +81,9 @@ pub struct Board {
     _sd_power: Output<'static>,
     sd_cs: Output<'static>,
     panel: Panel,
-    spi: Spi<'static, Async>,
+    spi: Socket,
     sensors: Sensors<I2c<'static, Async>>,
+    watchdog: esp_hal::peripherals::TIMG1<'static>,
     keypad: Keypad,
     usb: UsbSerialJtag<'static, Async>,
 }
@@ -61,15 +106,12 @@ pub fn prepare(p: Peripherals) -> (Board, TIMG0<'static>) {
         busy: Input::new(p.GPIO6, InputConfig::default()),
     };
     let power = Input::new(p.GPIO3, InputConfig::default().with_pull(Pull::Up));
-    let spi = Spi::new(
-        p.SPI2,
-        Config::default().with_frequency(Rate::from_khz(400)),
-    )
-    .unwrap()
-    .with_sck(p.GPIO8)
-    .with_miso(p.GPIO7)
-    .with_mosi(p.GPIO10)
-    .into_async();
+    let spi = Socket {
+        peripheral: p.SPI2,
+        clock: p.GPIO8,
+        miso: p.GPIO7,
+        data: p.GPIO10,
+    };
     let sensors = Sensors(
         I2c::new(
             p.I2C0,
@@ -94,6 +136,7 @@ pub fn prepare(p: Peripherals) -> (Board, TIMG0<'static>) {
             usb: UsbSerialJtag::new(p.USB_DEVICE, p.GPIO19, p.GPIO18, Default::default())
                 .unwrap()
                 .into_async(),
+            watchdog: p.TIMG1,
             keypad: Keypad {
                 adc,
                 front,
@@ -206,7 +249,13 @@ fn call(op: u32, slot: usize, ptr: usize, len: usize, arg: u64) -> u64 {
 }
 
 #[unsafe(no_mangle)]
-unsafe extern "C" fn board_file(op: u32, id: usize, ptr: usize, len: usize, arg: u64) -> u64 {
+pub(super) unsafe extern "C" fn board_file(
+    op: u32,
+    id: usize,
+    ptr: usize,
+    len: usize,
+    arg: u64,
+) -> u64 {
     call(op, id, ptr, len, arg)
 }
 #[unsafe(no_mangle)]
@@ -255,8 +304,8 @@ extern "C" fn board_power_pressed() -> bool {
     critical_section::with(|cs| KEYS.try_get().unwrap().borrow(cs).borrow().raw().power)
 }
 #[unsafe(no_mangle)]
-extern "C" fn board_x3() -> bool {
-    call(32, 0, 0, 0, 0) != 0
+extern "C" fn board_model() -> u8 {
+    call(32, 0, 0, 0, 0) as u8
 }
 #[unsafe(no_mangle)]
 extern "C" fn board_battery(reg: u8) -> i32 {
@@ -275,6 +324,26 @@ fn sd_config() -> Config {
     Config::default().with_frequency(Rate::from_mhz(40))
 }
 impl Panel {
+    async fn probe(&mut self, pins: &mut Socket) -> bool {
+        let mut probe = Probe {
+            dc: &mut self.dc,
+            data: Flex::new(pins.data.reborrow()),
+            clock: Output::new(pins.clock.reborrow(), Level::Low, OutputConfig::default()),
+        };
+        probe.data.set_output_enable(true);
+        self.reset.set_high();
+        Timer::after_millis(10).await;
+        self.reset.set_low();
+        Timer::after_millis(50).await;
+        self.reset.set_high();
+        Timer::after_millis(50).await;
+        let _ = with_timeout(Duration::from_millis(300), self.busy.wait_for_high()).await;
+        self.cs.set_low();
+        let alternate = crust_drivers::panel::uc8279(&mut probe, esp_hal::delay::Delay::new());
+        self.cs.set_high();
+        alternate
+    }
+
     async fn operation(&mut self, r: Request, bus: &mut Spi<'static, Async>) -> u64 {
         use embedded_hal_async::spi::SpiBus;
         match r.op {
@@ -348,6 +417,7 @@ pub async fn serve(mut b: Board, spawner: embassy_executor::Spawner) {
     let a = b.sensors.probe().await;
     Timer::after_millis(2).await;
     let detect = sensors::identify(a, b.sensors.probe().await);
+    let mut slots = crust_drivers::font::Slots::default();
     let identified = updates::settings(|s| select_board(s, detect)).and_then(Result::ok);
     let x3 = identified.unwrap_or(detect == Some(sensors::Board::X3));
     let stored = updates::settings(|s| s.clock_floor()).and_then(Result::ok);
@@ -360,7 +430,8 @@ pub async fn serve(mut b: Board, spawner: embassy_executor::Spawner) {
     spawner.spawn(scan_keys(b.keypad).unwrap());
     spawner.spawn(super::console::receive(b.usb).unwrap());
     let mut imu = None;
-    let bus = Mutex::<CriticalSectionRawMutex, _>::new(b.spi);
+    let alternate = x3 && b.panel.probe(&mut b.spi).await;
+    let bus = Mutex::<CriticalSectionRawMutex, _>::new(b.spi.start());
     sd::send_init_clocks(&mut *bus.lock().await).await.unwrap();
     let card = sd::SpiSdCard::new(SpiDevice::new(&bus, b.sd_cs), Delay).await;
     bus.lock().await.apply_config(&sd_config()).unwrap();
@@ -378,7 +449,17 @@ pub async fn serve(mut b: Board, spawner: embassy_executor::Spawner) {
         }
     };
     esp_println::println!("SD mounted {}", storage.is_some());
-    super::start_guest(storage.is_some());
+    if let Some(report) = super::protection::previous() {
+        esp_println::println!("Previous failure {:?}", report.cause);
+        let mut data = [0; 128];
+        if let Some(card) = storage.as_mut()
+            && let Some(n) = report.report(&mut data)
+            && card.atomic("/crash_report.txt", &data[..n]).await.is_ok()
+        {
+            super::protection::stored();
+        }
+    }
+    super::start_guest(storage.is_some(), super::protection::Guard::new(b.watchdog));
     loop {
         let mut r = QUEUE.receive().await;
         let value = match r.op {
@@ -387,8 +468,13 @@ pub async fn serve(mut b: Board, spawner: embassy_executor::Spawner) {
                 None => ERROR,
             },
             CONFIRM_START => (settings_ready && updates::confirm()) as u64,
-            32 => x3 as u64,
+            32 => u64::from(x3) + u64::from(alternate),
             33 if x3 => b.sensors.gauge(r.slot as u8).await.map_or(ERROR, u64::from),
+            34 if x3 && r.slot == 1 => {
+                // SAFETY: board_set_calendar lends this initialized value until reply.
+                let date = unsafe { *(r.ptr as *const Calendar) };
+                b.sensors.set_calendar(date, r.arg as u8).await as u64
+            }
             34 if x3 => {
                 if let Some(date) = b.sensors.calendar().await {
                     // SAFETY: board_calendar lends a unique Calendar until reply.
@@ -442,7 +528,28 @@ pub async fn serve(mut b: Board, spawner: embassy_executor::Spawner) {
                 };
                 u64::from(ok)
             }
-            40.. => b.panel.operation(r, &mut *bus.lock().await).await,
+            40..=49 => b.panel.operation(r, &mut *bus.lock().await).await,
+            50..=54 => {
+                let mut device = crust_board::c3::FLASH
+                    .try_get()
+                    .and_then(|f| f.try_lock().ok());
+                match device.as_mut().and_then(|d| {
+                    d.font_cache(crust_drivers::font::BASE, crust_drivers::font::CAPACITY)
+                }) {
+                    Some(mut region) => {
+                        let offset = r.slot as u32;
+                        match r.op {
+                            50 => region.capacity() as u64,
+                            51 => u64::from(slots.read(&mut region, offset, r.output())),
+                            52 => u64::from(slots.erase(&mut region, offset, r.len as u32)),
+                            53 => u64::from(slots.write(&mut region, offset, r.input())),
+                            _ => u64::from(font::map(&mut slots, offset, r.len as u32)),
+                        }
+                    }
+                    None => 0,
+                }
+            }
+            55 => u64::from(font::unmap(&mut slots, r.slot as u32)),
             _ => ERROR,
         };
         let gate = GATE.try_get().unwrap();
@@ -526,4 +633,14 @@ extern "C" fn xp_secret_close(_handle: u32) {}
 #[unsafe(no_mangle)]
 extern "C" fn board_clock_floor(seconds: i64, ram: bool) -> i64 {
     call(38, usize::from(ram), 0, 0, seconds as u64) as i64
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn board_set_calendar(t: &Calendar, weekday: u8) -> bool {
+    call(34, 1, core::ptr::from_ref(t).addr(), 0, u64::from(weekday)) == 1
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn board_font(op: u32, offset: u32, address: usize, length: u32) -> u32 {
+    call(op + 50, offset as usize, address, length as usize, 0) as u32
 }

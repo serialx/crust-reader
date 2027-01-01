@@ -21,7 +21,7 @@ JPEG = OUT / "JPEGDEC"
 
 GUEST = """
 src/*.cpp src/activities/*.cpp src/activities/library/*.cpp
-src/activities/reader/*.cpp src/activities/util/*.cpp src/activities/settings/UpdateCanvas.cpp
+src/activities/reader/*.cpp src/activities/util/*.cpp src/activities/settings/UpdateCanvas.cpp src/activities/settings/UpdateStorage.cpp
 src/activities/settings/SettingsUiAbi.cpp src/components/**/*.cpp src/util/BookmarkUtil.cpp
 src/util/NothrowAllocation.cpp src/util/ButtonNavigator.cpp src/util/StringUtils.cpp
 src/sync/SyncEngine.cpp src/vocabulary/VocabularyStore.cpp src/util/Dict*.cpp
@@ -100,6 +100,21 @@ def translate(path, source):
                                 "    if (!board_screenshot_requested()) return 0;\n")
         source = source.replace('BatteryMonitor::loadDesignCapacity()', 'board_capacity()')
         source = source.replace('#include <XteinkDetect.h>', '').replace('#include "platform/UsbSerialJtagHandoff.h"', '')
+    elif path.name == "UiOracleEntry.cpp":
+        # Boot may still own the display when the test-only frontlight
+        # waits for Home. Process pending app events while it settles.
+        source = source.replace("        delay(1);", "        activityManager.loop();")
+    elif path.name == "NoRadio.cpp":
+        # The shared settings table uses this bit to expose the page turner
+        # on both C3 boards. The radio port still refuses a scan until BLE
+        # replaces NoRadio with its transport.
+        source = source.replace("bool compiledIn() { return false; }", "bool compiledIn() { return true; }")
+    elif path.name == "UpdateStorage.cpp":
+        # Keep the card loans. Firmware installation and connectivity are
+        # separate services with no SDK or OTA headers in the guest.
+        source = ('#include <HalStorage.h>\n#include "UpdateCanvas.h"\n#include "util/BookCacheUtils.h"\n'
+                  'extern "C" {\n' + section(source, "void xp_update_check", "bool xp_update_probe") +
+                  section(source, "bool xp_update_cache_open", 'extern "C" {\nconst char* xp_update_url'))
     elif path.name == "SerialControl.cpp":
         source = '#include "Console.h"\n' + source
         source = source.replace("RTC_NOINIT_ATTR uint32_t sleepGuard;", "uint32_t sleepGuard;")
@@ -227,6 +242,7 @@ def compile_guest(keys, profile, prefix, arch):
 
     if profile == "ui_oracle":
         paths.append(ROOT / "test/ui_screens/firmware/UiOracleEntry.cpp")
+        paths.append(ROOT / "test/ui_updates/UiUpdateOracle.cpp")
     if profile == "device_control":
         paths.append(ROOT / "src/util/SerialControl.cpp")
     for pattern in ("src/**/*.h", "src/**/*.inc", "rust/crates/*/include/*.h", "lib/**/*.inc", "lib/**/*.h", "test/ui_screens/firmware/*.h",
@@ -254,7 +270,7 @@ def compile_guest(keys, profile, prefix, arch):
                 flags.append(f"-I{mapped}")
             flags.append(flag)
     if profile == "ui_oracle":
-        flags += ["-DCROSSPOINT_UI_ORACLE=1", "-include", str(VIEW / "test/ui_screens/firmware/UiOracleOverride.h")]
+        flags += ["-DCROSSPOINT_UI_ORACLE=1", "-DCROSSPOINT_UPDATE_UI_ORACLE=1", "-include", str(VIEW / "test/ui_screens/firmware/UiOracleOverride.h")]
     if profile == "device_control":
         flags += ["-DENABLE_SERIAL_CONTROL"]
     cxx = [prefix + "g++", *arch, "-fno-rtti", "-std=gnu++20", "-Os", "-ffunction-sections",

@@ -1,8 +1,10 @@
 //! One mounted card. Only the storage task can access the volume or its
 //! cursors. Handles cross the guest boundary as positive integer indices.
+mod fat16;
 mod metadata;
 use crate::sd::{BlockWrite, Directory, Error, File, Volume};
 use alloc::{string::String, vec::Vec};
+pub use fat16::{Disk, Fault, mount};
 use metadata::{Geometry, Media};
 
 pub const CREATE: u32 = 1;
@@ -31,6 +33,7 @@ struct Entry {
 pub struct Card<D: BlockWrite> {
     volume: Volume<Media<D>>,
     slots: Vec<Option<Entry>>,
+    directory_bytes: u64,
     geometry: Geometry,
     media: Media<D>,
 }
@@ -55,15 +58,19 @@ impl<D: BlockWrite> Card<D> {
         Ok(Self {
             volume,
             slots: Vec::new(),
+            directory_bytes: 0,
             geometry,
             media,
         })
     }
     pub fn bytes(&self) -> u64 {
-        self.geometry.bytes()
+        self.geometry.bytes() - self.directory_bytes
     }
     pub async fn used(&mut self) -> Result<u64, D::Error> {
-        self.geometry.used(&mut self.media).await
+        self.geometry
+            .used(&mut self.media)
+            .await
+            .map(|n| n.saturating_sub(self.directory_bytes))
     }
     pub async fn metadata(&mut self, id: usize) -> Result<(u32, u32), D::Error> {
         let entry = self

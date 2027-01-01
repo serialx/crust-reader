@@ -1,12 +1,18 @@
-use super::*;
+//! Guest diagnostics do not print names or radio addresses, even on a debug build.
+use super::c_char;
 
-unavailable! {
-    xp_event_header(Handle,Span,Span);
-    xp_event_prepare(Handle,Span,*const c_char,Span,*const c_char,u32,u32,Handle) -> bool = false;
-    xp_event_release(Handle);
-    xp_event_request(Handle,usize);
-    xp_net_addresses(bool,*const c_char,*const c_char);
-    xp_net_connected(*const c_char);
-    xp_plugin_catalog_prepare(Handle,Handle,Span,Span,Span,usize,*const c_char,Handle);
-    xp_prepare_join_network() -> bool = false;
+#[unsafe(no_mangle)]
+extern "C" fn xp_net_addresses(ap: bool, _: *const c_char, _: *const c_char) {
+    esp_println::println!("Web server ready ap={}", ap);
+}
+#[unsafe(no_mangle)]
+extern "C" fn xp_net_connected(_: *const c_char) {
+    esp_println::println!("WiFi connected");
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn xp_prepare_join_network() -> bool {
+    // The board has no armed restart target. Continue through the application's
+    // in-process entry into Join Network.
+    false
 }

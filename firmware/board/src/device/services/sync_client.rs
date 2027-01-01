@@ -162,6 +162,10 @@ extern "C" fn xp_ko_end(s: &mut Session) {
 #[unsafe(no_mangle)]
 extern "C" fn xp_ko_log(_: &Session, event: u32, value: i32, _: ReadOnly) {
     let label = match event {
+        11 => {
+            esp_println::println!("JSON parse failed");
+            return;
+        }
         7 => "Auth",
         8 => "Create user",
         9 => "Get progress",
@@ -261,11 +265,13 @@ unsafe extern "C" fn xp_clip_open(slot: *mut Clippings, server: &mut Span) -> *m
     // SAFETY: allocate returned a unique non-null owner with Box layout.
     s.client = Some(unsafe { Box::from_raw(raw) });
     if s.data.try_reserve_exact(CLIPPING_BYTES).is_err() {
+        http::memory_error();
         return ptr::null_mut();
     }
     s.data.resize(CLIPPING_BYTES, 0);
     let h = heap();
     if h.available < 40000 || h.largest < 20000 {
+        http::memory_error();
         return ptr::null_mut();
     }
     *server = xp_ko_account().server;

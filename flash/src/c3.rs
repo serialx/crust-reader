@@ -55,6 +55,22 @@ impl<'a, 'd> ReaderFlash<'a, 'd> {
         })
     }
 
+    /// Loan the checked font cache while the board holds the shared flash lock.
+    #[inline(never)]
+    pub fn font_cache(&mut self, base: u32, capacity: u32) -> Option<FlashRegion<'_, 'd>> {
+        let mut bytes = [0; PARTITION_TABLE_MAX_LEN];
+        let table = read_partition_table(self.flash, &mut bytes).ok()?;
+        let entry = table
+            .find_partition(Data(
+                esp_bootloader_esp_idf::partitions::DataPartitionSubType::Spiffs,
+            ))
+            .ok()??;
+        if (entry.offset(), entry.len()) != (base, capacity) || entry.label_as_str() != "spiffs" {
+            return None;
+        }
+        entry.as_flash_region(self.flash).ok()
+    }
+
     pub fn settings(&mut self) -> Result<Settings<FlashRegion<'_, 'd>>> {
         Ok(Settings::new(
             self.nvs

@@ -7,25 +7,60 @@
 #include "SilentRestart.h"
 
 extern "C" int64_t board_clock_floor(int64_t, bool ram);
-namespace trustedtime {
-namespace {
-int64_t epoch;
-uint32_t acquired;
+extern "C" {
+void board_ntp_start(bool);
+bool board_ntp_done();
+bool board_ntp_dirty();
+bool board_set_calendar(const XpHalCalendar*,uint8_t);
 }
+extern "C" int64_t board_wall_time();
+extern "C" void board_set_wall_time(int64_t);
+extern "C" time_t time(time_t* out) {
+  const time_t now = board_wall_time();
+  if (out) *out = now;
+  return now;
+}
+
+namespace trustedtime {
 const XpHalTimeServices* readerServices() {
   static constexpr XpHalTimeServices table{
-      []() -> int64_t {
-        time_t t;
-        if (halClock.utcNow(t)) return t;
-        return epoch ? epoch + (board_millis() - acquired) / 1000 : 0;
-      },
+      board_wall_time,
       [] { return board_clock_floor(0, false); },
       [](int64_t t) { board_clock_floor(t, false); },
       [](int64_t t) { return board_clock_floor(t, true); },
-      [](int64_t t) { epoch = t; acquired = board_millis(); }};
+      board_set_wall_time};
   return &table;
 }
-XpHalSyncServices readerStartSync() { return {[] { return false; }, board_millis, board_delay}; }
+void init() { xp_hal_time_init(readerServices()); }
+void adopt(int64_t epoch) { xp_hal_time_adopt(readerServices(), epoch); }
+void startSync() { board_ntp_start(false); }
+XpHalSyncServices readerStartSync() {
+  startSync();
+  return {board_ntp_done, board_millis, board_delay};
+}
+bool syncNow(uint32_t timeout) {
+  const auto clock = readerStartSync();
+  return xp_hal_time_sync(readerServices(), &clock, timeout);
+}
+}
+extern "C" void guest_clock_note() {
+  if (board_ntp_dirty()) xp_hal_time_note(trustedtime::readerServices());
+}
+bool HalClock::syncFromNTP() {
+  const XpHalClockSyncServices s{
+      this, [](void*) { return board_connected(); }, [](void*) { board_ntp_start(true); },
+      board_ntp_done, board_delay,
+      [](void* raw, XpHalCalendar* out) {
+        const time_t now = board_wall_time();
+        struct tm utc{};
+        if (!gmtime_r(&now, &utc)) return false;
+        *out = {uint16_t(utc.tm_year + 1900), uint8_t(utc.tm_mon + 1), uint8_t(utc.tm_mday),
+                uint8_t(utc.tm_hour), uint8_t(utc.tm_min), uint8_t(utc.tm_sec)};
+        static_cast<HalClock*>(raw)->lastReadMs = board_millis();
+        return board_set_calendar(out, utc.tm_wday);
+      },
+      [](void*) {}, nullptr};
+  return xp_hal_clock_sync(&state, &s);
 }
 const std::string& OtaUpdater::getLatestVersion() const { return latestVersion; }
 bool prepareSilentRestartToHome() { return false; }
@@ -33,13 +68,20 @@ bool prepareSilentRestartToSettings() { return false; }
 bool prepareSilentRestartToReader() { return false; }
 void finishSilentRestart() { board_restart(); }
 
+extern "C" uint32_t board_font(uint32_t, uint32_t, const void*, uint32_t);
 namespace FlashBlobCache::backend {
-bool open(uint32_t*) { return false; }
-bool read(uint32_t, void*, uint32_t) { return false; }
-bool erase(uint32_t, uint32_t) { return false; }
-bool write(uint32_t, const void*, uint32_t) { return false; }
-const uint8_t* map(uint32_t, uint32_t, uint32_t*) { return nullptr; }
-void unmap(uint32_t) {}
+bool open(uint32_t* size) {
+  *size = board_font(0, 0, nullptr, 0);
+  return *size != 0;
+}
+bool read(uint32_t offset, void* data, uint32_t n) { return board_font(1, offset, data, n); }
+bool erase(uint32_t offset, uint32_t n) { return board_font(2, offset, nullptr, n); }
+bool write(uint32_t offset, const void* data, uint32_t n) { return board_font(3, offset, data, n); }
+const uint8_t* map(uint32_t offset, uint32_t n, uint32_t* handle) {
+  *handle = board_font(4, offset, nullptr, n);
+  return reinterpret_cast<const uint8_t*>(*handle);
+}
+void unmap(uint32_t handle) { board_font(5, handle, nullptr, 0); }
 }
 
 extern "C" {

@@ -175,7 +175,10 @@ fn start_render() {
     let bottom = core::ptr::from_mut(stack).addr();
     ThreadSpawner::from_static(stack)
         .with_name("render")
-        .with_priority(1)
+        // Let the application publish the rest of a transition before
+        // taking its paint signal. A synchronous request, I/O or the next
+        // input wait blocks that thread and lets this executor run.
+        .with_priority(0)
         .spawn(move || {
             #[cfg(any(
                 feature = "ui_oracle",

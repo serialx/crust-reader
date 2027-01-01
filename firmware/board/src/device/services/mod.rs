@@ -58,4 +58,4 @@ macro_rules! unavailable {
 }
 mod client;
 mod server;
-mod updates;
+pub(super) mod updates;

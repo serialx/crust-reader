@@ -33,7 +33,7 @@ with tempfile.TemporaryDirectory() as directory:
     (base / "in.csv").write_text("\n".join(rows) + "\n")
     subprocess.run([args.python, generator.resolve(), "generate", "in.csv", "idf.bin", "0x5000"],
                    check=True, cwd=base)
-    subprocess.run(["rustup", "run", "1.100", "cargo", "test", "--offline", "--locked",
+    subprocess.run(["rustup", "run", "1.101.0", "cargo", "test", "--offline", "--locked",
                     "-p", "crust-flash", "idf_interchange", "--", "--ignored"],
                    env=dict(os.environ, NVS_FIXTURES=directory), check=True,
                    cwd=Path(__file__).resolve().parents[1])

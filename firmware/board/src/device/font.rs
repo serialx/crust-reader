@@ -1,10 +1,7 @@
 //! Persistent read-only font mappings. esp-hal exposes encrypted reads
 //! with a temporary page but no mapping that survives return to the guest.
 use crust_drivers::font::{BASE, CAPACITY, SLOT, Slots};
-use esp_bootloader_esp_idf::partitions::{
-    DataPartitionSubType, FlashRegion, FlashStorage, PARTITION_TABLE_MAX_LEN, PartitionType,
-    read_partition_table,
-};
+use esp_bootloader_esp_idf::partitions::FlashRegion;
 use esp_hal::peripherals::MMU_TABLE;
 
 const PAGE: u32 = 0x10000;
@@ -16,17 +13,17 @@ unsafe extern "C" {
     fn Cache_Invalidate_Addr(address: u32, size: u32);
 }
 
-#[inline(never)]
-pub fn region<'a>(flash: &'a mut FlashStorage<'static>) -> Option<FlashRegion<'a, 'static>> {
-    let mut bytes = [0; PARTITION_TABLE_MAX_LEN];
-    let table = read_partition_table(flash, &mut bytes).ok()?;
-    let entry = table
-        .find_partition(PartitionType::Data(DataPartitionSubType::Spiffs))
-        .ok()??;
-    if (entry.offset(), entry.len()) != (BASE, CAPACITY) || entry.label_as_str() != "spiffs" {
-        return None;
+pub fn access(f: impl FnOnce(FlashRegion<'_, 'static>) -> u64) -> u64 {
+    let Some(mut flash) = crust_board::c3::FLASH
+        .try_get()
+        .and_then(|port| port.try_lock().ok())
+    else {
+        return 0;
+    };
+    match flash.font_cache() {
+        Ok((BASE, region)) if region.capacity() == CAPACITY as usize => f(region),
+        _ => 0,
     }
-    entry.as_flash_region(flash).ok()
 }
 
 fn invalidate(first: u32) {

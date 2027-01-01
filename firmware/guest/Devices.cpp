@@ -1,5 +1,6 @@
 #include <HalClock.h>
 #include <HalGPIO.h>
+#include <HalFrontlight.h>
 #include <HalPowerManager.h>
 #include <HalSystem.h>
 #include <HalTiltSensor.h>
@@ -18,6 +19,9 @@ struct Frame {
   uint32_t held, power;
 };
 Frame frame;
+#ifdef ENABLE_SERIAL_CONTROL
+bool physicalActive;
+#endif
 void event(void*, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t) {}
 }
 extern "C" uint32_t board_sample(Frame*, bool);
@@ -37,12 +41,18 @@ void HalGPIO::update() {
 XpHalInputPoll HalGPIO::pollRaw() {
   board_sample(&frame, true);
 #ifdef ENABLE_SERIAL_CONTROL
+  physicalActive = frame.down || frame.pressed || frame.released;
+  if (serialInput.down() || serialInput.released()) frame.held = serialInput.heldMs(board_millis());
+  if ((serialInput.down() | serialInput.released()) & (1 << BTN_POWER)) frame.power = frame.held;
   frame.down |= serialInput.down();
   frame.pressed |= serialInput.pressed();
   frame.released |= serialInput.released();
 #endif
   return {&state, 0, isUsbConnected()};
 }
+#ifdef ENABLE_SERIAL_CONTROL
+bool HalGPIO::physicalInputActive() const { return physicalActive; }
+#endif
 XpHalRawInput HalGPIO::rawInputSample() {
   if (board_power_pressed()) return {1, 0, 0, 0};
   Frame discard;
@@ -83,6 +93,20 @@ unsigned long HalGPIO::lastTouchHeldMs() const { return 0; }
 void HalGPIO::suppressTouchContact() {}
 void HalGPIO::setSharedConfirmPowerShortPressEmitsPower(bool) {}
 
+HalFrontlight HalFrontlight::instance;
+void HalFrontlight::begin(uint8_t, uint8_t, bool) {
+  // Neither Xteink board has a frontlight to probe.
+  assert(!present());
+}
+
+HalPowerManager::Lock::Lock() {
+  const auto ops = powerManager.services();
+  valid = xp_hal_power_lock(&powerManager.state, &ops);
+}
+HalPowerManager::Lock::~Lock() {
+  const auto ops = powerManager.services();
+  xp_hal_power_unlock(&powerManager.state, &ops, valid);
+}
 void HalPowerManager::begin() {
   static BoardLock idle;
   modeMutex = board_lock_init(&idle);

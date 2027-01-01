@@ -1,4 +1,5 @@
 mod codec;
+mod console;
 mod hardware;
 mod heap;
 mod services;

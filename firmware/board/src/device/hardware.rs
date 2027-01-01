@@ -23,6 +23,7 @@ use esp_hal::{
     peripherals::{ADC1, GPIO1, GPIO2, Peripherals, TIMG0},
     spi::master::{Config, Spi},
     time::Rate,
+    usb::usb_serial_jtag::UsbSerialJtag,
 };
 use esp_radio_rtos_driver::semaphore::{SemaphoreHandle as Sem, SemaphoreKind};
 
@@ -40,6 +41,7 @@ pub struct Board {
     spi: Spi<'static, Async>,
     sensors: Sensors<I2c<'static, Async>>,
     keypad: Keypad,
+    usb: UsbSerialJtag<'static, Async>,
 }
 struct Keypad {
     power: Input<'static>,
@@ -90,6 +92,9 @@ pub fn prepare(p: Peripherals) -> (Board, TIMG0<'static>) {
             panel,
             spi,
             sensors,
+            usb: UsbSerialJtag::new(p.USB_DEVICE, p.GPIO19, p.GPIO18, Default::default())
+                .unwrap()
+                .into_async(),
             keypad: Keypad {
                 adc,
                 front,
@@ -266,12 +271,31 @@ extern "C" fn board_imu(op: u32, xy: &mut [f32; 2]) -> bool {
 extern "C" fn board_calendar(t: &mut Calendar) -> bool {
     call(34, 0, core::ptr::from_mut(t).addr(), 0, 0) != 0
 }
+// SDCardManager chooses 40 MHz for both Xteink boards after init.
+fn sd_config() -> Config {
+    Config::default().with_frequency(Rate::from_mhz(40))
+}
 impl Panel {
     async fn operation(&mut self, r: Request, bus: &mut Spi<'static, Async>) -> u64 {
         use embedded_hal_async::spi::SpiBus;
         match r.op {
-            40 => self.cs.set_low(),
-            41 => self.cs.set_high(),
+            40 => {
+                // BoardConfig::XTEINK_DISPLAY_SPI_HZ. Only change clocks
+                // with both chip selects high and no transfer in flight.
+                if bus
+                    .apply_config(&Config::default().with_frequency(Rate::from_mhz(16)))
+                    .is_err()
+                {
+                    return 0;
+                }
+                self.cs.set_low();
+            }
+            41 => {
+                self.cs.set_high();
+                if bus.apply_config(&sd_config()).is_err() {
+                    return 0;
+                }
+            }
             42..=44 => {
                 self.dc
                     .set_level(if r.op == 42 { Level::Low } else { Level::High });
@@ -336,14 +360,12 @@ pub async fn serve(mut b: Board, spawner: embassy_executor::Spawner) {
         b.sensors.start_clock().await;
     }
     spawner.spawn(scan_keys(b.keypad).unwrap());
+    spawner.spawn(super::console::receive(b.usb).unwrap());
     let mut imu = None;
     let bus = Mutex::<CriticalSectionRawMutex, _>::new(b.spi);
     sd::send_init_clocks(&mut *bus.lock().await).await.unwrap();
     let card = sd::SpiSdCard::new(SpiDevice::new(&bus, b.sd_cs), Delay).await;
-    bus.lock()
-        .await
-        .apply_config(&Config::default().with_frequency(Rate::from_mhz(16)))
-        .unwrap();
+    bus.lock().await.apply_config(&sd_config()).unwrap();
     let mut storage = match card {
         Ok(device) => match Card::mount(device).await {
             Ok(card) => Some(card),

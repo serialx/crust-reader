@@ -1,5 +1,6 @@
 mod codec;
 mod console;
+mod font;
 mod hardware;
 mod heap;
 mod protection;

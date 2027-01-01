@@ -26,12 +26,14 @@ void event(void*, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t) {}
 }
 extern "C" uint32_t board_sample(Frame*, bool);
 extern "C" int32_t board_battery(uint8_t);
-extern "C" bool board_x3();
+extern "C" uint8_t board_model();
 extern "C" bool board_calendar(XpHalCalendar*);
 
 void HalGPIO::begin() {
-  _deviceType = board_x3() ? DeviceType::X3 : DeviceType::X4;
-  BoardConfig::ACTIVE = deviceIsX3() ? BoardConfig::XTEINK_X3 : BoardConfig::XTEINK_X4;
+  const auto model = board_model();
+  _deviceType = model ? DeviceType::X3 : DeviceType::X4;
+  BoardConfig::ACTIVE = model == 2 ? BoardConfig::XTEINK_X3_UC8279 :
+                        model == 1 ? BoardConfig::XTEINK_X3 : BoardConfig::XTEINK_X4;
   update();
 }
 void HalGPIO::update() {

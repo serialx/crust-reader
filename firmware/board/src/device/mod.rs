@@ -275,7 +275,14 @@ extern "C" fn board_delay(ms: u32) {
 }
 #[unsafe(export_name = "yield")]
 extern "C" fn yield_task() {
-    esp_radio_rtos_driver::yield_task()
+    // The update screens poll with yield instead of waiting for a key.
+    // esp-rtos only rotates peers on yield. Block for one tick when the
+    // lower-priority renderer has work or that paint can starve forever.
+    if PAINT.signaled() && !board_is_render() {
+        board_delay(1);
+    } else {
+        esp_radio_rtos_driver::yield_task()
+    }
 }
 #[unsafe(no_mangle)]
 extern "C" fn board_is_render() -> bool {

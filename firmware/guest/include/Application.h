@@ -12,6 +12,7 @@ extern "C" void board_network_arm(uint8_t, bool, bool);
 
 static bool prepareNetworkRestart(WifiExit target) {
   if (sleepInProgress) return false;
+  if (target == WifiExit::Home) LOG_DBG("MAIN", "Silent restart (target=home)");
   board_network_arm(static_cast<uint8_t>(target), mappedInputManager.suppressPowerAfterRestart(), Frontlight.isOn());
   return true;
 }

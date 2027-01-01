@@ -58,12 +58,16 @@ fn main() -> ! {
 
 // The application ABI is synchronous. Give each of its two independent
 // call stacks a thread, so a borrowed buffer can outlive an awaited transfer.
-fn start_guest(mounted: bool, mut watchdog: protection::Guard) {
+fn start_guest(mounted: bool) {
     static APP: ConstStaticCell<Stack<16384>> = ConstStaticCell::new(Stack::new());
     ThreadSpawner::from_static(APP.take())
         .with_name("application")
         .with_priority(1)
         .spawn(move || {
+            #[cfg(feature = "power-trace")]
+            let entry = 0;
+            #[cfg(feature = "power-trace")]
+            power_trace::start(0, &entry);
             constructors();
             esp_println::println!("Guest initialized");
             // SAFETY: C++ objects are initialized and this thread owns app startup.
@@ -81,7 +85,7 @@ fn start_guest(mounted: bool, mut watchdog: protection::Guard) {
                 unsafe { guest_frame() };
                 #[cfg(feature = "ui_oracle")]
                 protection::exercise();
-                watchdog.frame_completed();
+                protection::frame_completed();
             }
         })
         .detach();
@@ -105,6 +109,10 @@ fn start_render() {
         .with_name("render")
         .with_priority(1)
         .spawn(|| {
+            #[cfg(feature = "power-trace")]
+            let entry = 0;
+            #[cfg(feature = "power-trace")]
+            power_trace::start(1, &entry);
             EXECUTOR
                 .init_with(Executor::new)
                 .run(|spawner| spawner.spawn(render().unwrap()))

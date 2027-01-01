@@ -5,6 +5,7 @@
 // and state save. Upload and Release instead lend a separate XpSleepUpload.
 namespace {
 struct SleepResources {
+  HalPowerManager::Lock power;
   bool radioAllowed;
   bool attempted;
   bool quick;
@@ -54,11 +55,14 @@ extern "C" bool board_sleep(bool timeout, uintptr_t* slot, uint8_t phase) {
   enum Phase { Begin, Join, BeforeSave, BeforeSync, Finish, Upload, Release };
   switch (phase) {
     case Begin: {
+      auto& resources = *new (slot) SleepResources;
       APP_STATE.lastSleepFromReader = activityManager.isReaderActivity();
       xp_hal_time_note(trustedtime::readerServices());
       const bool stopped = bleturner::beforeSleep(2000);
       beginReaderSleepPage();
-      new (slot) SleepResources{stopped, false, false};
+      resources.radioAllowed = stopped;
+      resources.attempted = false;
+      resources.quick = false;
       return true;
     }
     case Join:

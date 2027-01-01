@@ -98,6 +98,8 @@ pub fn frame(start: &mut u32) {
     if elapsed < 5000 {
         return;
     }
+    let marks = critical_section::with(|cs| SPANS.borrow(cs).get());
+    esp_println::println!("PWR app_span={} render_span={}", marks[0].1, marks[1].1);
     let c = critical_section::with(|cs| COUNTS.borrow(cs).take());
     *start = now;
     esp_println::println!(
@@ -116,4 +118,32 @@ pub fn frame(start: &mut u32) {
         c.frames,
         c.delays
     );
+}
+
+// Measure from each guest thread's first local down to its deepest
+// sampled peripheral request. This is a lower bound, not a watermark.
+static SPANS: Mutex<Cell<[(usize, usize); 2]>> = Mutex::new(Cell::new([(0, 0); 2]));
+
+pub fn start(index: usize, entry: &u8) {
+    critical_section::with(|cs| {
+        let cell = SPANS.borrow(cs);
+        let mut marks = cell.get();
+        marks[index].0 = core::ptr::from_ref(entry).addr();
+        cell.set(marks);
+    });
+}
+
+pub fn request(local: &u32) {
+    let here = core::ptr::from_ref(local).addr();
+    critical_section::with(|cs| {
+        let cell = SPANS.borrow(cs);
+        let mut marks = cell.get();
+        for ((top, span), limit) in marks.iter_mut().zip([16384, 12288]) {
+            let used = top.wrapping_sub(here);
+            if used < limit {
+                *span = (*span).max(used);
+            }
+        }
+        cell.set(marks);
+    });
 }

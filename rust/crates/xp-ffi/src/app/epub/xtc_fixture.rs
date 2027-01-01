@@ -1,3 +1,4 @@
+// SAFETY(unsafe_code): The host lifecycle oracle lends its XTC services, paths and temporary writer through each synchronous progress save.
 //! Compatibility bridge for the frozen native lifecycle oracle.
 use crate::ui_reader::progress::{self, ProgressIo};
 use core::{

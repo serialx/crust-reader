@@ -11,6 +11,8 @@ fn files(path: &str) -> Vec<&'static str> {
     }
 }
 fn main() {
+    // Sampling Back one millisecond early is equivalent to delaying the threshold.
+    let early = u32::from(std::env::args().nth(1).as_deref() == Some("--early"));
     for picker in [0, 1] {
         for path in ["/", "/Books", "/Books/Child"] {
             for selection in [-1, 0, 1, 2, 3] {
@@ -30,7 +32,8 @@ fn main() {
                         2 => input.released = BACK,
                         3..=5 => {
                             input.released = BACK;
-                            input.held_ms = 996 + event;
+                            input.held_ms =
+                                996 + event - early * u32::from(picker == 0 && path != "/");
                         }
                         6 => input.pressed = NAV_NEXT,
                         7 => input.pressed = NAV_PREVIOUS,

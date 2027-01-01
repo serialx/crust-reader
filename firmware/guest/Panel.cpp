@@ -58,6 +58,8 @@ void waitPanel(unsigned op, unsigned tag) {
     case XP_DISPLAY_TAG_X3_PON: name = "X3_PON"; break;
     case XP_DISPLAY_TAG_X3_POF: name = "X3_POF"; break;
     case XP_DISPLAY_TAG_UC8279_X3_DRF: name = "8279_DRF"; break;
+    case XP_DISPLAY_TAG_UC8279_X3_PON: name = "8279_PON"; break;
+    case XP_DISPLAY_TAG_UC8279_X3_POF: name = "8279_POF"; break;
     case XP_DISPLAY_TAG_UC8279_X4_DRF: name = "8279x4_DRF"; break;
     case XP_DISPLAY_TAG_UC8179_DRF: name = "8179_DRF"; break;
     case XP_DISPLAY_TAG_SSD_REFRESH: name = "refresh"; break;

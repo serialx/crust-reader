@@ -34,8 +34,6 @@ const XpOpdsBrowser XP_OPDS_BROWSER{
     [](const uint8_t* data, size_t n, uint8_t* output) { board_sha256(data, n, output); },
     [](uint8_t*) -> size_t { return 0; },
     [](const uint8_t*, const uint8_t*, uint8_t*) { return false; }, "", "", "", ""};
-const XpOpdsHttp XP_OPDS_HTTP{
-    [](void*, size_t, const XpHttpLeaves**) -> void* { return nullptr; },
-    [](void*) {}, [](void*, bool) -> XpHttpBytes { return {}; },
-    [](void*, size_t, XpHttpBytes*, XpHttpBytes*) { return false; }, [](void*) {},
-    [](void*) -> void* { return nullptr; }};
+#include "activities/util/DetailsSurface.h"
+extern "C" bool xp_opds_cover_taken() { return takeDetailsCover(); }
+extern "C" const char* xp_opds_version() { return CROSSPOINT_VERSION; }

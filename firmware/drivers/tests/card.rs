@@ -573,14 +573,14 @@ fn sdfat_directory_dates_across_writes_and_renames() {
     let [lo, hi] = expected().to_le_bytes();
     let default = [0, 0, lo, hi];
     block_on(async {
-        for (mut disk, root) in [(blank(), 48), (fat16(0), 65)] {
+        for (mut disk, root) in [(blank(), 48), (media(fat16(0)), 65)] {
             {
                 let mut card = mount(&mut disk).await.unwrap();
                 card.mkdir("/DIR", false).await.unwrap();
                 let f = card.open("/OLD.TXT", WRITE | CREATE).await.unwrap();
                 card.close(f).await.unwrap();
             }
-            let mut bytes = disk.image().to_vec();
+            let mut bytes = image(&disk).to_vec();
             let dir = &mut bytes[root * 512..][..64];
             assert_eq!(&dir[14..18], &default);
             assert_eq!(&dir[18..20], &[lo, hi]);
@@ -591,7 +591,7 @@ fn sdfat_directory_dates_across_writes_and_renames() {
             file[14..18].copy_from_slice(&stamp);
             file[18..20].copy_from_slice(&[0x21, 0x58]);
             file[22..26].copy_from_slice(&[3, 0, 0x21, 0x50]);
-            let mut disk = RamCard::new(bytes);
+            let mut disk = media(RamCard::new(bytes));
             {
                 let mut card = mount(&mut disk).await.unwrap();
                 let f = card.open("/OLD.TXT", WRITE).await.unwrap();
@@ -601,7 +601,7 @@ fn sdfat_directory_dates_across_writes_and_renames() {
                 card.rename("/OLD.TXT", "/NEW.TXT").await.unwrap();
                 assert!(card.rename("/MISSING", "/NEW.TXT").await.is_err());
             }
-            let file = disk.image()[root * 512..]
+            let file = image(&disk)[root * 512..]
                 .as_chunks::<32>()
                 .0
                 .iter()
@@ -611,7 +611,7 @@ fn sdfat_directory_dates_across_writes_and_renames() {
             assert_eq!(&file[22..26], &[3, 0, 0x21, 0x50]);
         }
 
-        let mut disk = RamCard::new(exfat_image_writable(&[]));
+        let mut disk = media(RamCard::new(exfat_image_writable(&[])));
         {
             let mut volume = Volume::mount(&mut disk).await.unwrap();
             volume.set_clock(old);
@@ -620,9 +620,8 @@ fn sdfat_directory_dates_across_writes_and_renames() {
             volume.flush_file(&mut f).await.unwrap();
             volume.sync().await.unwrap();
         }
-        let entry = |disk: &RamCard| {
-            let raw = disk
-                .image()
+        let entry = |disk: &Media| {
+            let raw = image(disk)
                 .as_chunks::<32>()
                 .0
                 .iter()

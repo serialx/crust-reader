@@ -326,6 +326,45 @@ fn display_rails() {
 }
 
 #[test]
+fn metalio_disables_amplifier_before_the_full_shutdown_train() {
+    // MetalioEInk4Board.h:43-52,150-152,163-177. USB holds the board up
+    // for the full 5 s. Preserve unrelated bits on every latch write.
+    block_on(async {
+        let mut trace = vec![
+            r(32, 2, &[0x13, 2]),
+            w(32, &[2, 0x11, 2]),
+            r(32, 2, &[0x11, 2]),
+            w(32, &[2, 1, 2]),
+            r(32, 2, &[1, 2]),
+            w(32, &[2, 0x41, 2]),
+            r(32, 2, &[0x41, 2]),
+            w(32, &[2, 0x61, 2]),
+        ];
+        for _ in 0..25 {
+            trace.extend([
+                r(32, 2, &[0x61, 2]),
+                w(32, &[2, 0x61, 10]),
+                Wait(100_000),
+                r(32, 2, &[0x61, 10]),
+                w(32, &[2, 0x61, 2]),
+                Wait(100_000),
+            ]);
+        }
+        trace.extend([r(32, 2, &[0x61, 2]), w(32, &[2, 0x61, 10]), Error]);
+        let (mut wire, mut delay) = model(trace);
+        supply::metalio_off(&mut Bus(&mut wire), &mut delay)
+            .await
+            .unwrap();
+        assert!(
+            supply::metalio_off(&mut Bus(&mut wire), &mut delay)
+                .await
+                .is_none()
+        );
+        wire.done();
+    })
+}
+
+#[test]
 fn five_digitizers_read_acknowledge_and_fail_closed() {
     use crust_drivers::peripherals::touch::{Controller::*, *};
     block_on(async {

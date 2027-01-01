@@ -205,12 +205,15 @@ pub async fn metalio(b: &mut Bus<'_, impl I2c>, delay: &mut impl DelayNs) -> Opt
     Some(())
 }
 pub async fn metalio_off(b: &mut Bus<'_, impl I2c>, delay: &mut impl DelayNs) -> Option<()> {
-    for (mask, on) in [(16, false), (64, true), (32, true)] {
+    // MetalioEInk4Board.h:150-152,168-177. Clear both AMP_SELECT and
+    // AMP_ENABLE before holding the main and screen/card supplies up.
+    for (mask, on) in [(2, false), (16, false), (64, true), (32, true)] {
         b.expander(32, 2, mask, on).await?;
     }
     for _ in 0..25 {
         for level in [true, false] {
-            b.expander(32, 2, 2048, level).await?;
+            // A missed edge must not cancel the remaining power pulses.
+            let _ = b.expander(32, 2, 2048, level).await;
             delay.delay_ms(100).await;
         }
     }

@@ -11,29 +11,28 @@ extern "C" {
 void board_ntp_start(bool);
 bool board_ntp_done();
 bool board_ntp_dirty();
-int64_t board_ntp_now();
 bool board_set_calendar(const XpHalCalendar*,uint8_t);
 }
-namespace trustedtime {
-namespace {
-int64_t epoch;
-uint32_t acquired;
+extern "C" int64_t board_wall_time();
+extern "C" void board_set_wall_time(int64_t);
+extern "C" time_t time(time_t* out) {
+  const time_t now = board_wall_time();
+  if (out) *out = now;
+  return now;
 }
+
+namespace trustedtime {
 const XpHalTimeServices* readerServices() {
   static constexpr XpHalTimeServices table{
-      []() -> int64_t {
-        if (auto t = board_ntp_now()) return t;
-        if (epoch) return epoch + (board_millis() - acquired) / 1000;
-        time_t t;
-        if (halClock.utcNow(t)) return t;
-        return 0;
-      },
+      board_wall_time,
       [] { return board_clock_floor(0, false); },
       [](int64_t t) { board_clock_floor(t, false); },
       [](int64_t t) { return board_clock_floor(t, true); },
-      [](int64_t t) { epoch = t; acquired = board_millis(); }};
+      board_set_wall_time};
   return &table;
 }
+void init() { xp_hal_time_init(readerServices()); }
+void adopt(int64_t epoch) { xp_hal_time_adopt(readerServices(), epoch); }
 void startSync() { board_ntp_start(false); }
 XpHalSyncServices readerStartSync() {
   startSync();
@@ -52,7 +51,7 @@ bool HalClock::syncFromNTP() {
       this, [](void*) { return board_connected(); }, [](void*) { board_ntp_start(true); },
       board_ntp_done, board_delay,
       [](void* raw, XpHalCalendar* out) {
-        const time_t now = board_ntp_now();
+        const time_t now = board_wall_time();
         struct tm utc{};
         if (!gmtime_r(&now, &utc)) return false;
         *out = {uint16_t(utc.tm_year + 1900), uint8_t(utc.tm_mon + 1), uint8_t(utc.tm_mday),

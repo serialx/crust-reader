@@ -99,6 +99,10 @@ def translate(path, source):
                                 "    if (!board_screenshot_requested()) return 0;\n")
         source = source.replace('BatteryMonitor::loadDesignCapacity()', 'board_capacity()')
         source = source.replace('#include <XteinkDetect.h>', '').replace('#include "platform/UsbSerialJtagHandoff.h"', '')
+    elif path.name == "UiOracleEntry.cpp":
+        # Boot may still own the display when the test-only frontlight
+        # waits for Home. Process pending app events while it settles.
+        source = source.replace("        delay(1);", "        activityManager.loop();")
     elif path.name == "NoRadio.cpp":
         # The shared settings table uses this bit to expose the page turner
         # on both C3 boards. The radio port still refuses a scan until BLE

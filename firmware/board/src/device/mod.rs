@@ -7,6 +7,7 @@ mod protection;
 mod radio;
 mod services;
 mod sync;
+mod wall;
 
 use embassy_sync::{blocking_mutex::raw::CriticalSectionRawMutex, signal::Signal};
 use embassy_time::Timer;

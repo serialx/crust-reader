@@ -3,18 +3,16 @@
 use super::{CriticalSectionRawMutex, Duration, Mutex, Signal, Stack, socket, with_timeout};
 use crust_board::ntp::{self, Datagram};
 use embassy_net::udp::{PacketMetadata, UdpSocket};
-use embassy_time::{Instant, Timer};
+use embassy_time::Timer;
 
 #[derive(Default)]
 struct Clock {
     generation: u32,
-    sample: Option<(i64, Instant)>,
     completed: bool,
     dirty: bool,
 }
 static CLOCK: Mutex<Clock> = Mutex::new(Clock {
     generation: 0,
-    sample: None,
     completed: false,
     dirty: false,
 });
@@ -28,13 +26,6 @@ extern "C" fn board_ntp_start(rtc: bool) {
         c.generation
     });
     START.signal((generation, rtc));
-}
-#[unsafe(no_mangle)]
-extern "C" fn board_ntp_now() -> i64 {
-    CLOCK.with(|c| {
-        c.sample
-            .map_or(0, |(t, start)| t + start.elapsed().as_secs() as i64)
-    })
 }
 #[unsafe(no_mangle)]
 extern "C" fn board_ntp_done() -> bool {
@@ -81,7 +72,7 @@ pub(super) async fn run(stack: Stack<'_>) {
                 {
                     CLOCK.with(|c| {
                         if generation == c.generation {
-                            c.sample = Some((t, Instant::now()));
+                            super::super::wall::board_set_wall_time(t);
                             c.completed = true;
                             c.dirty = true;
                         }

@@ -2,6 +2,7 @@
 //! interrupt handler. Only the short model update masks interrupts.
 use core::{cell::Cell, ffi::c_void, ptr::NonNull};
 use critical_section::{Mutex, RestoreState};
+use crust_board::paint::Paint;
 use embassy_sync::{
     blocking_mutex::raw::CriticalSectionRawMutex, once_lock::OnceLock, signal::Signal,
 };
@@ -19,16 +20,12 @@ static LOCKS: OnceLock<Locks> = OnceLock::new();
 #[derive(Default, Clone, Copy)]
 struct State {
     owner: Option<bool>,
-    requested: u32,
-    completed: u32,
-    waiting: Option<u32>,
+    paint: Paint,
     model: Option<RestoreState>,
 }
 static STATE: Mutex<Cell<State>> = Mutex::new(Cell::new(State {
     owner: None,
-    requested: 0,
-    completed: 0,
-    waiting: None,
+    paint: Paint::new(),
     model: None,
 }));
 fn edit<T>(f: impl FnOnce(&mut State) -> T) -> T {
@@ -49,38 +46,31 @@ pub fn init() {
 fn locks() -> &'static Locks {
     LOCKS.try_get().unwrap()
 }
-pub fn pending() -> u32 {
-    edit(|s| s.requested)
+pub fn accept() {
+    edit(|s| s.paint.accept());
+}
+pub fn begin() -> Option<u32> {
+    edit(|s| s.paint.begin())
 }
 pub fn complete(ticket: u32) {
-    let wake = edit(|s| {
-        s.completed = ticket;
-        if let Some(target) = s.waiting
-            && ticket.wrapping_sub(target) < 1 << 31
-        {
-            s.waiting = None;
-            return true;
-        }
-        false
-    });
+    let (wake, more) = edit(|s| s.paint.finish(ticket));
     if wake {
         locks().done.give();
+    }
+    if more {
+        super::PAINT.signal(());
     }
 }
 
 #[unsafe(no_mangle)]
 extern "C" fn xp_platform_notify_render() {
-    edit(|s| s.requested = s.requested.wrapping_add(1));
+    edit(|s| s.paint.request(false));
     super::PAINT.signal(());
 }
 #[unsafe(no_mangle)]
 extern "C" fn board_wait_paint() {
     assert!(!super::board_is_render() && xp_platform_render_owned() == 0);
-    edit(|s| {
-        assert!(s.waiting.is_none());
-        s.requested = s.requested.wrapping_add(1);
-        s.waiting = Some(s.requested);
-    });
+    edit(|s| s.paint.request(true));
     super::PAINT.signal(());
     assert!(locks().done.take(None));
 }
@@ -244,10 +234,10 @@ extern "C" fn sleep(seconds: u32) -> u32 {
 #[cfg(feature = "device_control")]
 #[unsafe(no_mangle)]
 extern "C" fn board_requested() -> u32 {
-    pending()
+    edit(|s| s.paint.requested)
 }
 #[cfg(feature = "device_control")]
 #[unsafe(no_mangle)]
 extern "C" fn board_completed() -> u32 {
-    edit(|s| s.completed)
+    edit(|s| s.paint.completed)
 }

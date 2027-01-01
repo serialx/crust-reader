@@ -218,7 +218,9 @@ fn start_render() {
 async fn render() {
     loop {
         PAINT.wait().await;
-        let ticket = sync::pending();
+        let Some(ticket) = sync::begin() else {
+            continue;
+        };
         protection::painting(true);
         loop {
             // UITheme sets its pending flag before taking the scene lock,
@@ -294,6 +296,12 @@ static SERIAL_OPEN: AtomicBool = AtomicBool::new(false);
 unsafe extern "C" fn board_write(p: *const u8, len: usize) {
     if len == 0 || !SERIAL_OPEN.load(Ordering::Acquire) {
         return;
+    }
+    // A blocking serial transfer lets the product's peer task take a
+    // pending notification. Our polled writer runs to completion instead.
+    // Account for that handoff before the caller can post another batch.
+    if PAINT.signaled() && !board_is_render() {
+        sync::accept();
     }
     // SAFETY: the guest retains this readable span for the synchronous write.
     let bytes = unsafe { core::slice::from_raw_parts(p, len) };

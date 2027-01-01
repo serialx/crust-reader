@@ -1,4 +1,5 @@
 from launch import *
+import argparse,csv,os
 if __package__:
  from .settled import settle_tls
 else:
@@ -114,15 +115,29 @@ def test(q,mode,board,build,split,chunk):
  shots=[(e['name'],e['pixels_sha256'],activity_at(logs,e['t'])) for e in ev if e.get('step')=='shot']
  bus=panel(q)
  return dict(calls=rows,**({'forwarder_notes':notes} if notes else {}),shots=shots,wire=digest(bus),cs=len(bus)-1,files={n:sha(data)for n,data,_ in files35(q)})
-if __name__=='__main__':
- for i,r in enumerate(csv.DictReader(open(D/'inputs/handoff-35-final-web.tsv'),delimiter='\t')):
+def main(argv=None):
+ parser=argparse.ArgumentParser(description='Run the staged web cases')
+ parser.add_argument('output')
+ parser.add_argument('cases',nargs='*')
+ reference_only='REFONLY' in os.environ
+ parser.add_argument('--sides',type=int,choices=(1,3) if reference_only else (1,2,3,4),
+                     default=1 if reference_only else 2,
+                     help='one or three references, plus a candidate for even counts')
+ args=parser.parse_args(argv)
+ sides=['old']
+ if args.sides>=3:sides+=['ref2','ref3']
+ if args.sides%2==0:sides.append('new')
+ with (D/'inputs/handoff-35-final-web.tsv').open() as stream:
+  rows=list(csv.DictReader(stream,delimiter='\t'))
+ for i,r in enumerate(rows):
   name=r['case']
-  if len(sys.argv)>2 and name not in sys.argv[2:]:continue
-  b,m,k=name.split('-');root=D/sys.argv[1]/name
+  if args.cases and name not in args.cases:continue
+  b,m,k=name.split('-');root=D/args.output/name
   pair=[]
-  for side,repo in ([('old',D/'ref'),('ref2',D/'ref'),('ref3',D/'ref'),('new',Path.cwd())] if 'control' in sys.argv[1] else [('old',D/'ref'),('new',Path.cwd())]):
-   if 'REFONLY' in os.environ and side=='new':continue
-   v=test(root/side,m,b,D/'retained'/('ref-ui' if repo==D/'ref' else 'ui'),k.startswith('split'),i<17)
+  for side in sides:
+   v=test(root/side,m,b,D/'retained'/('ui' if side=='new' else 'ref-ui'),k.startswith('split'),i<17)
    pair.append(v);print(name,side,[x[2] for x in v['shots']],v['cs'],flush=True)
   (root/'pair.json').write_text(json.dumps(pair))
   if len(pair)>1: print(name,[a for a in pair[0]if a!='forwarder_notes' and pair[0][a]!=pair[1][a]],flush=True)
+
+if __name__=='__main__':main()

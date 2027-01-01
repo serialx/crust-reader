@@ -448,7 +448,9 @@ Reconcile results against the plan.
 
 The base sections and full inventory default to X3. Use `--machines x3 x4`
 for both. The card and recorded witnesses can add individual X4 and bar
-cases to an X3 step. These counts precede removal of overlaps.
+cases to an X3 step. Add `--x4-guards` to include every X4 guard in a step
+without expanding the X3 core or lane set. A guard also requested by the
+card or coverage appears once. These counts precede removal of overlaps.
 
 | Planned from | X3 (default) | X3 and X4 |
 | --- | --- | --- |
@@ -739,6 +741,11 @@ one-byte `progress.bin` intact. `exercise/x3-xtc-gray-full` turns
 between two 528 × 792 grayscale pages. `exercise/x3-epub-png-cover` waits
 for Home to make a BMP thumbnail from a PNG cover in a recent EPUB.
 Use `--record` for unit checks. Omit it for the batch heap judgement.
+
+In the staged kit, `python3 web.py OUT x3-calibre-held3` runs one reference
+and one candidate. Use `--sides 4` for three references and one candidate.
+Odd counts run only references. The kit's `REFONLY` mode defaults to one
+and allows `--sides 3`. The output directory name has no effect.
 
 **Derive again.** Record each supplement case under its case ID: the kit does this
 with `--records`, for the other runners use `attach` with the ID as label. Record the capture.py cases of the same commit too. A case that

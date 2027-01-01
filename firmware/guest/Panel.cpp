@@ -105,7 +105,7 @@ uint32_t execute(XpDisplayRequest r) {
 uint32_t run(uint32_t op, uint32_t mode = 0, bool off = false, uint32_t arg = 0) {
   return execute({sizeof(XpDisplayRequest), op, mode, unsigned(off), arg});
 }
-void finish(XpDisplaySource* replacement = nullptr) {
+void finish(XpDisplaySource* replacement = nullptr, bool cleanup = false) {
   if (!pending) return;
   auto* owner = std::exchange(baseline, nullptr);
   if (owner) {
@@ -113,6 +113,7 @@ void finish(XpDisplaySource* replacement = nullptr) {
     owner->transfer = nullptr;
   }
   run(XP_DISPLAY_OP_DISPLAY_FINISH);
+  if (cleanup) run(XP_DISPLAY_OP_GRAY_CLEANUP);
   pending = false;
   if (owner) {
     source = nullptr;
@@ -244,7 +245,15 @@ bool HalDisplay::displayGrayscaleBase(GrayscaleMode mode, RefreshMode fallback, 
 }
 void HalDisplay::copyGrayscaleLsbBuffers(const uint8_t*) { run(XP_DISPLAY_OP_GRAY_LSB); }
 void HalDisplay::copyGrayscaleMsbBuffers(const uint8_t*) { run(XP_DISPLAY_OP_GRAY_MSB); }
-void HalDisplay::cleanupGrayscaleBuffers(const uint8_t*) { finish(); run(XP_DISPLAY_OP_GRAY_CLEANUP); }
+void HalDisplay::cleanupGrayscaleBuffers(const uint8_t* pixels) {
+  // Dismissing the toolbar replays the pending page to both planes. Keep
+  // the band source installed through cleanup, before releasing its owner.
+  if (baseline && !inverted && !pixels && getController() == Controller::UC8253) {
+    return finish(nullptr, true);
+  }
+  finish();
+  run(XP_DISPLAY_OP_GRAY_CLEANUP);
+}
 void HalDisplay::displayGrayBuffer(bool off) { run(XP_DISPLAY_OP_GRAY_DISPLAY, 0, off); }
 void HalDisplay::writeGrayscalePlaneStrip(bool lsb, const uint8_t* data, uint16_t y, uint16_t rows) {
   execute({sizeof(XpDisplayRequest), XP_DISPLAY_OP_GRAY_STRIP, unsigned(!lsb), 0, 0,

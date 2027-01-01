@@ -63,22 +63,34 @@ extern "C" fn board_panic_reason() -> *const core::ffi::c_char {
     .as_ptr()
 }
 
-pub struct Guard(Wdt<TIMG1<'static>>);
-impl Guard {
-    pub fn new(timer: TIMG1<'static>) -> Self {
-        let mut wdt = TimerGroup::new(timer).wdt;
-        wdt.set_timeout(MwdtStage::Stage0, Duration::from_secs(45));
-        // enable sets stage 0 to system reset and stages 1..3 to off.
-        wdt.enable();
-        wdt.feed();
-        Self(wdt)
-    }
+// The hardware task takes the watchdog back when there can be no more
+// application frames. A held Power key may delay sleep indefinitely.
+static WATCHDOG: critical_section::Mutex<core::cell::RefCell<Option<Wdt<TIMG1<'static>>>>> =
+    critical_section::Mutex::new(core::cell::RefCell::new(None));
 
-    pub fn frame_completed(&mut self) {
-        let since = PAINT_START.load(Ordering::Acquire);
-        if since == 0 || super::millis().wrapping_sub(since) < 45000 {
-            self.0.feed();
-        }
+pub fn arm(timer: TIMG1<'static>) {
+    let mut wdt = TimerGroup::new(timer).wdt;
+    wdt.set_timeout(MwdtStage::Stage0, Duration::from_secs(45));
+    // enable sets stage 0 to system reset and stages 1..3 to off.
+    wdt.enable();
+    wdt.feed();
+    critical_section::with(|cs| WATCHDOG.borrow(cs).replace(Some(wdt)));
+}
+
+pub fn disarm() {
+    if let Some(mut wdt) = critical_section::with(|cs| WATCHDOG.borrow(cs).take()) {
+        wdt.disable();
+    }
+}
+
+pub fn frame_completed() {
+    let since = PAINT_START.load(Ordering::Acquire);
+    if since == 0 || super::millis().wrapping_sub(since) < 45000 {
+        critical_section::with(|cs| {
+            if let Some(wdt) = WATCHDOG.borrow(cs).borrow_mut().as_mut() {
+                wdt.feed();
+            }
+        });
     }
 }
 pub fn painting(active: bool) {

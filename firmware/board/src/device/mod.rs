@@ -3,6 +3,9 @@ mod console;
 mod font;
 mod hardware;
 mod heap;
+mod power;
+#[cfg(feature = "power-trace")]
+mod power_trace;
 mod protection;
 mod radio;
 mod services;
@@ -45,7 +48,10 @@ fn main() -> ! {
         crust_board::xp_abi_version()
     );
     let (io, timer) = hardware::prepare(peripherals);
+    #[cfg(not(feature = "power-trace"))]
     esp_rtos::start(TimerGroup::new(timer).timer0);
+    #[cfg(feature = "power-trace")]
+    esp_rtos::start_with_idle_hook(TimerGroup::new(timer).timer0, power_trace::idle);
     CurrentThreadHandle::get().set_priority(2);
     sync::init();
     static EXECUTOR: StaticCell<Executor> = StaticCell::new();
@@ -58,12 +64,16 @@ fn main() -> ! {
 
 // The application ABI is synchronous. Give each of its two independent
 // call stacks a thread, so a borrowed buffer can outlive an awaited transfer.
-fn start_guest(mounted: bool, mut watchdog: protection::Guard) {
+fn start_guest(mounted: bool) {
     static APP: ConstStaticCell<Stack<16384>> = ConstStaticCell::new(Stack::new());
     ThreadSpawner::from_static(APP.take())
         .with_name("application")
         .with_priority(1)
         .spawn(move || {
+            #[cfg(feature = "power-trace")]
+            let entry = 0;
+            #[cfg(feature = "power-trace")]
+            power_trace::start(0, &entry);
             constructors();
             esp_println::println!("Guest initialized");
             // SAFETY: C++ objects are initialized and this thread owns app startup.
@@ -72,13 +82,17 @@ fn start_guest(mounted: bool, mut watchdog: protection::Guard) {
             start_render();
             // SAFETY: the platform table is now bound and the renderer is ready.
             unsafe { guest_launch(mounted, protection::crust_boot_crash()) };
+            #[cfg(feature = "power-trace")]
+            let mut start = 0;
             let mut first = mounted;
             loop {
+                #[cfg(feature = "power-trace")]
+                power_trace::frame(&mut start);
                 // SAFETY: only this thread enters the shared application loop.
                 unsafe { guest_frame() };
                 #[cfg(feature = "ui_oracle")]
                 protection::exercise();
-                watchdog.frame_completed();
+                protection::frame_completed();
                 if first {
                     hardware::confirm_start();
                     first = false;
@@ -106,6 +120,10 @@ fn start_render() {
         .with_name("render")
         .with_priority(1)
         .spawn(|| {
+            #[cfg(feature = "power-trace")]
+            let entry = 0;
+            #[cfg(feature = "power-trace")]
+            power_trace::start(1, &entry);
             EXECUTOR
                 .init_with(Executor::new)
                 .run(|spawner| spawner.spawn(render().unwrap()))
@@ -147,11 +165,20 @@ extern "C" fn board_millis() -> u32 {
 }
 #[unsafe(no_mangle)]
 extern "C" fn delay(ms: u32) {
-    CurrentThreadHandle::get().delay(Duration::from_millis(ms as u64));
+    // Only crust_platform::delay_ms enters here. The 10 ms waits in
+    // app/driver.rs and runtime_ports.rs poll the same contact sampler.
+    // All timed guest operations use board_delay, including panel resets.
+    if ms == 10 {
+        hardware::next_sample();
+    } else {
+        board_delay(ms);
+    }
 }
 #[unsafe(no_mangle)]
 extern "C" fn board_delay(ms: u32) {
-    delay(ms)
+    #[cfg(feature = "power-trace")]
+    power_trace::delay();
+    CurrentThreadHandle::get().delay(Duration::from_millis(ms as u64));
 }
 #[unsafe(export_name = "yield")]
 extern "C" fn yield_task() {

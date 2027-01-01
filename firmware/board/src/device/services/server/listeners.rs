@@ -81,7 +81,7 @@ async fn timed<T>(timeout: u32, operation: impl Future<Output = T>) -> Option<T>
 impl<'a> Listeners<'a> {
     pub fn new(stack: Stack<'a>, data: &'a mut [u8], meta: &'a mut [PacketMetadata; 4]) -> Self {
         let (tcp, udp) = data.split_at_mut(COUNT * WINDOW * 2);
-        let mut windows = tcp.chunks_exact_mut(WINDOW * 2);
+        let mut windows = tcp.as_chunks_mut::<{ WINDOW * 2 }>().0.iter_mut();
         let slots = core::array::from_fn(|index| {
             let (rx, tx) = windows.next().unwrap().split_at_mut(WINDOW);
             Slot {

@@ -6,6 +6,7 @@ publish = false
 
 [features]
 tls-host = []
+power-trace = ["dep:riscv"]
 device_control = ["crust-application/serial-control"]
 ui_oracle = ["crust-application/ui-oracle"]
 
@@ -22,6 +23,7 @@ embedded-hal-async = "1"
 
 [target.'cfg(target_os = "none")'.dependencies]
 crust-flash = { path = "../../flash", features = ["c3"] }
+riscv = { version = "=0.15.0", optional = true, default-features = false }
 base64 = { version = "=0.13.1", default-features = false }
 esp-hal = { version = "=1.3.0", features = ["esp32c3", "unstable"] }
 esp-rtos = { version = "=0.5.0", features = ["esp32c3", "embassy", "esp-radio", "esp-alloc"] }
@@ -32,6 +34,7 @@ esp-sync = { version = "=0.4.0", features = ["esp32c3"] }
 esp-bootloader-esp-idf = { version = "=0.7.0", features = ["esp32c3","unstable-hal","embedded-storage"] }
 esp-println = { version = "=0.19.0", default-features = false, features = ["esp32c3", "jtag-serial", "critical-section"] }
 embassy-executor = "=0.10.0"
+embassy-futures = "=0.1.2"
 embassy-embedded-hal = "=0.6.0"
 embassy-time = "=0.5.2"
 static_cell = "2.1"

@@ -1,12 +1,29 @@
 //! USB receives in IRQ-driven packets. Backpressure preserves complete
 //! commands for the next application frame. esp-println owns all output.
-use embassy_sync::{blocking_mutex::raw::CriticalSectionRawMutex, channel::Channel};
+use embassy_sync::{
+    blocking_mutex::raw::CriticalSectionRawMutex, channel::Channel, signal::Signal,
+};
 use esp_hal::{Async, usb::usb_serial_jtag::UsbSerialJtag};
 
 static RX: Channel<CriticalSectionRawMutex, u8, 192> = Channel::new();
 
+static STOP: Signal<CriticalSectionRawMutex, ()> = Signal::new();
+static STOPPED: Signal<CriticalSectionRawMutex, ()> = Signal::new();
+
+pub async fn shutdown() {
+    STOP.signal(());
+    STOPPED.wait().await;
+}
+
 #[embassy_executor::task]
-pub async fn receive(mut port: UsbSerialJtag<'static, Async>) {
+pub async fn receive(port: UsbSerialJtag<'static, Async>) {
+    // Cancelling either pending read or queue backpressure releases both
+    // halves and their wake locks before the hardware task isolates pads.
+    embassy_futures::select::select(STOP.wait(), packets(port)).await;
+    STOPPED.signal(());
+}
+
+async fn packets(mut port: UsbSerialJtag<'static, Async>) {
     let mut bytes = [0u8; 64];
     loop {
         match port.read_async(&mut bytes).await {

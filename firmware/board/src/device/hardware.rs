@@ -1,11 +1,17 @@
 //! The C3's two clients share SPI2. A single Embassy task owns the bus,
 //! pins and open files. Reply before the calling thread releases its borrow.
-use crate::device::{font, services::updates, sync};
+use crate::device::{
+    font,
+    power::{Battery, Contacts},
+    services::updates,
+    sync,
+};
 use core::{cell::Cell, ffi::CStr};
 use critical_section::Mutex as Critical;
 use crust_drivers::{
     card::Card,
-    keys::{Frame, Inbox, Keys, Sample},
+    keys::{Frame, Inbox, Keys},
+    power::{Start, Wake},
     sd,
     sensors::{self, Calendar, Sensors},
 };
@@ -17,10 +23,13 @@ use embassy_sync::{
 use embassy_time::{Delay, Duration, Timer, with_timeout};
 use esp_hal::{
     Async,
-    analog::adc::{Adc, AdcConfig, AdcPin, Attenuation},
+    analog::adc::{Adc, AdcConfig, Attenuation},
     gpio::{Flex, Input, InputConfig, Level, Output, OutputConfig, Pull},
     i2c::master::{Config as I2cConfig, I2c},
-    peripherals::{ADC1, GPIO1, GPIO2, GPIO7, GPIO8, GPIO10, Peripherals, SPI2, TIMG0},
+    peripherals::{
+        ADC1, GPIO0, GPIO1, GPIO2, GPIO7, GPIO8, GPIO10, GPIO20, I2C0, LPWR, Peripherals, SPI2,
+        TIMG0,
+    },
     spi::master::{Config, Spi},
     time::Rate,
     usb::usb_serial_jtag::UsbSerialJtag,
@@ -78,20 +87,21 @@ struct Panel {
     busy: Input<'static>,
 }
 pub struct Board {
-    _sd_power: Output<'static>,
+    #[cfg_attr(feature = "device_control", allow(dead_code))]
+    sd_power: Output<'static>,
     sd_cs: Output<'static>,
     panel: Panel,
     spi: Socket,
-    sensors: Sensors<I2c<'static, Async>>,
+    i2c: I2C0<'static>,
+    sda: GPIO20<'static>,
+    scl: GPIO0<'static>,
     watchdog: esp_hal::peripherals::TIMG1<'static>,
-    keypad: Keypad,
     usb: UsbSerialJtag<'static, Async>,
-}
-struct Keypad {
     power: Input<'static>,
-    adc: Adc<'static, ADC1<'static>, Async>,
-    front: AdcPin<GPIO1<'static>, ADC1<'static>>,
-    side: AdcPin<GPIO2<'static>, ADC1<'static>>,
+    adc: ADC1<'static>,
+    front: GPIO1<'static>,
+    side: GPIO2<'static>,
+    lpwr: LPWR<'static>,
 }
 pub fn prepare(p: Peripherals) -> (Board, TIMG0<'static>) {
     updates::bind(esp_hal::flash::Flash::new(p.FLASH, Default::default()).unwrap());
@@ -112,37 +122,24 @@ pub fn prepare(p: Peripherals) -> (Board, TIMG0<'static>) {
         miso: p.GPIO7,
         data: p.GPIO10,
     };
-    let sensors = Sensors(
-        I2c::new(
-            p.I2C0,
-            I2cConfig::default().with_frequency(Rate::from_khz(400)),
-        )
-        .unwrap()
-        .with_sda(p.GPIO20)
-        .with_scl(p.GPIO0)
-        .into_async(),
-    );
-    let mut adc = AdcConfig::new();
-    let front = adc.enable_pin(p.GPIO1, Attenuation::_11dB);
-    let side = adc.enable_pin(p.GPIO2, Attenuation::_11dB);
-    let adc = Adc::new(p.ADC1, adc).unwrap().into_async();
     (
         Board {
-            _sd_power: sd_power,
+            sd_power,
             sd_cs,
             panel,
             spi,
-            sensors,
+            i2c: p.I2C0,
+            sda: p.GPIO20,
+            scl: p.GPIO0,
+            adc: p.ADC1,
+            front: p.GPIO1,
+            side: p.GPIO2,
+            lpwr: p.LPWR,
+            power,
             usb: UsbSerialJtag::new(p.USB_DEVICE, p.GPIO19, p.GPIO18, Default::default())
                 .unwrap()
                 .into_async(),
             watchdog: p.TIMG1,
-            keypad: Keypad {
-                adc,
-                front,
-                side,
-                power,
-            },
         },
         p.TIMG0,
     )
@@ -224,6 +221,7 @@ impl Request {
 }
 static QUEUE: Channel<CriticalSectionRawMutex, Request, 1> = Channel::new();
 struct Gate {
+    scanned: Sem,
     secret: Sem,
     owner: Sem,
     ready: Sem,
@@ -232,6 +230,8 @@ struct Gate {
 static GATE: OnceLock<Gate> = OnceLock::new();
 
 fn call(op: u32, slot: usize, ptr: usize, len: usize, arg: u64) -> u64 {
+    #[cfg(feature = "power-trace")]
+    super::power_trace::request(&op);
     let gate = GATE.try_get().unwrap();
     assert!(gate.owner.take(None));
     let transfer = Request {
@@ -272,18 +272,26 @@ unsafe extern "C" fn board_panel(op: u32, ptr: usize, len: usize, arg: u32) -> u
 }
 static KEYS: OnceLock<Critical<core::cell::RefCell<Inbox>>> = OnceLock::new();
 
+// The application is the only waiter. Drop an old notification, then
+// block until the next complete pair of ladder samples and Power state.
+// The key task publishes even when no contact changed.
+pub fn next_sample() {
+    let scanned = &GATE.try_get().unwrap().scanned;
+    scanned.try_take();
+    assert!(scanned.take(None));
+}
+
+type Pad = Mutex<CriticalSectionRawMutex, Contacts>;
 #[embassy_executor::task]
-async fn scan_keys(mut pad: Keypad) {
-    let mut keys = Keys::default();
+async fn scan_keys(pad: &'static Pad, mut keys: Keys) {
     let queue = KEYS.get_or_init(|| Critical::new(core::cell::RefCell::new(Inbox::default())));
     loop {
-        let raw = Sample {
-            first: pad.adc.read_oneshot(&mut pad.front).await.unwrap_or(4095),
-            second: pad.adc.read_oneshot(&mut pad.side).await.unwrap_or(4095),
-            power: pad.power.is_low(),
-        };
+        #[cfg(feature = "power-trace")]
+        super::power_trace::scan();
+        let raw = pad.lock().await.sample().await;
         let frame = keys.sample(raw, super::millis());
         critical_section::with(|cs| queue.borrow(cs).borrow_mut().push(raw, frame));
+        GATE.try_get().unwrap().scanned.give();
         Timer::after_millis(10).await;
     }
 }
@@ -308,8 +316,29 @@ extern "C" fn board_model() -> u8 {
     call(32, 0, 0, 0, 0) as u8
 }
 #[unsafe(no_mangle)]
-extern "C" fn board_battery(reg: u8) -> i32 {
-    call(33, reg as usize, 0, 0, 0) as i32
+extern "C" fn board_battery() -> i32 {
+    call(33, 0, 0, 0, 0) as i32
+}
+#[unsafe(no_mangle)]
+extern "C" fn board_capacity() -> u8 {
+    (call(63, 0, 0, 0, 0) == 1) as u8
+}
+#[unsafe(no_mangle)]
+extern "C" fn board_usb() -> bool {
+    call(60, 0, 0, 0, 0) == 1
+}
+#[unsafe(no_mangle)]
+extern "C" fn board_button_wake() -> bool {
+    call(61, 0, 0, 0, 0) == 1
+}
+#[unsafe(no_mangle)]
+extern "C" fn board_retain(click: bool, splash: bool) -> bool {
+    call(62, click as usize, 0, 0, splash as u64) == 1
+}
+#[unsafe(no_mangle)]
+extern "C" fn board_park() -> ! {
+    call(64, 0, 0, 0, 0);
+    unreachable!()
 }
 #[unsafe(no_mangle)]
 extern "C" fn board_imu(op: u32, xy: &mut [f32; 2]) -> bool {
@@ -409,14 +438,27 @@ impl Panel {
 #[embassy_executor::task]
 pub async fn serve(mut b: Board, spawner: embassy_executor::Spawner) {
     GATE.get_or_init(|| Gate {
+        scanned: sync::binary(),
         secret: Sem::new(SemaphoreKind::Mutex),
         owner: Sem::new(SemaphoreKind::RecursiveMutex),
         ready: sync::binary(),
         result: Critical::new(Cell::new(0)),
     });
-    let a = b.sensors.probe().await;
-    Timer::after_millis(2).await;
-    let detect = sensors::identify(a, b.sensors.probe().await);
+    let config = I2cConfig::default().with_frequency(Rate::from_khz(400));
+    // The same pins become the divider and USB input on the X4. Borrow
+    // them for the two probes, then give them to the selected driver.
+    let detect = {
+        let mut probe = Sensors(
+            I2c::new(b.i2c.reborrow(), config)
+                .unwrap()
+                .with_sda(b.sda.reborrow())
+                .with_scl(b.scl.reborrow())
+                .into_async(),
+        );
+        let a = probe.probe().await;
+        Timer::after_millis(2).await;
+        sensors::identify(a, probe.probe().await)
+    };
     let mut slots = crust_drivers::font::Slots::default();
     let identified = updates::settings(|s| select_board(s, detect)).and_then(Result::ok);
     let x3 = identified.unwrap_or(detect == Some(sensors::Board::X3));
@@ -424,12 +466,56 @@ pub async fn serve(mut b: Board, spawner: embassy_executor::Spawner) {
     let settings_ready = identified.is_some() && stored.is_some();
     let mut floor = crust_board::clock_floor::ClockFloor::new(stored.flatten().unwrap_or(0));
     esp_println::println!("Board {:?}", detect);
-    if x3 {
-        b.sensors.start_clock().await;
+    let mut adc = AdcConfig::new();
+    let front = adc.enable_pin(b.front, Attenuation::_11dB);
+    let side = adc.enable_pin(b.side, Attenuation::_11dB);
+    let mut battery = if x3 {
+        Battery::Gauge(Sensors(
+            I2c::new(b.i2c, config)
+                .unwrap()
+                .with_sda(b.sda)
+                .with_scl(b.scl)
+                .into_async(),
+        ))
+    } else {
+        Battery::Divider {
+            usb: Input::new(b.sda, InputConfig::default()),
+            pin: adc.enable_pin_with_cal(b.scl, Attenuation::_11dB).ok(),
+        }
+    };
+    let mut contacts = Contacts {
+        adc: Adc::new(b.adc, adc).unwrap().into_async(),
+        front,
+        side,
+        button: b.power,
+    };
+    let mut keys = Keys::default();
+    let usb = battery.usb().await;
+    let boot = contacts.boot(&mut keys, usb).await;
+    #[cfg(feature = "power-trace")]
+    esp_println::println!(
+        "PWR battery={:?} charging={}",
+        battery.percent(&mut contacts.adc).await,
+        usb
+    );
+    esp_println::println!("Wake {:?} held={}", boot.cause, boot.verified);
+    let mut inbox = Inbox::default();
+    if boot.cause == Wake::Power {
+        // The app's initial poll consumes the held wake chord, never a second press.
+        let mut initial = boot.keys;
+        initial.pressed = initial.down;
+        inbox.push(contacts.sample().await, initial);
     }
-    spawner.spawn(scan_keys(b.keypad).unwrap());
+    KEYS.get_or_init(|| Critical::new(core::cell::RefCell::new(inbox)));
+    if let Battery::Gauge(gauge) = &mut battery {
+        gauge.start_clock().await;
+    }
+    static PAD: static_cell::StaticCell<Pad> = static_cell::StaticCell::new();
+    let pad: &'static Pad = PAD.init(Mutex::new(contacts));
+    spawner.spawn(scan_keys(pad, keys).unwrap());
     spawner.spawn(super::console::receive(b.usb).unwrap());
     let mut imu = None;
+    let mut capacity = crust_drivers::capacity::Capacity::default();
     let alternate = x3 && b.panel.probe(&mut b.spi).await;
     let bus = Mutex::<CriticalSectionRawMutex, _>::new(b.spi.start());
     sd::send_init_clocks(&mut *bus.lock().await).await.unwrap();
@@ -459,7 +545,8 @@ pub async fn serve(mut b: Board, spawner: embassy_executor::Spawner) {
             super::protection::stored();
         }
     }
-    super::start_guest(storage.is_some(), super::protection::Guard::new(b.watchdog));
+    super::protection::arm(b.watchdog);
+    super::start_guest(storage.is_some());
     loop {
         let mut r = QUEUE.receive().await;
         let value = match r.op {
@@ -469,14 +556,23 @@ pub async fn serve(mut b: Board, spawner: embassy_executor::Spawner) {
             },
             CONFIRM_START => (settings_ready && updates::confirm()) as u64,
             32 => u64::from(x3) + u64::from(alternate),
-            33 if x3 => b.sensors.gauge(r.slot as u8).await.map_or(ERROR, u64::from),
+            33 => battery
+                .percent(&mut pad.lock().await.adc)
+                .await
+                .map_or(ERROR, u64::from),
             34 if x3 && r.slot == 1 => {
-                // SAFETY: board_set_calendar lends this initialized value until reply.
-                let date = unsafe { *(r.ptr as *const Calendar) };
-                b.sensors.set_calendar(date, r.arg as u8).await as u64
+                if let Battery::Gauge(gauge) = &mut battery {
+                    // SAFETY: board_set_calendar lends this initialized value until reply.
+                    let date = unsafe { *(r.ptr as *const Calendar) };
+                    gauge.set_calendar(date, r.arg as u8).await as u64
+                } else {
+                    0
+                }
             }
             34 if x3 => {
-                if let Some(date) = b.sensors.calendar().await {
+                if let Battery::Gauge(gauge) = &mut battery
+                    && let Some(date) = gauge.calendar().await
+                {
                     // SAFETY: board_calendar lends a unique Calendar until reply.
                     unsafe { (r.ptr as *mut Calendar).write(date) };
                     1
@@ -507,16 +603,19 @@ pub async fn serve(mut b: Board, spawner: embassy_executor::Spawner) {
                 floor.saved() as u64
             }
             39 if x3 => {
+                let Battery::Gauge(sensors) = &mut battery else {
+                    unreachable!()
+                };
                 let ok = match (r.slot, imu) {
                     (0, _) => {
-                        imu = b.sensors.begin_imu().await;
+                        imu = sensors.begin_imu().await;
                         imu.is_some()
                     }
-                    (1, Some(addr)) => b.sensors.sleep_imu(addr).await,
-                    (2, Some(addr)) => b.sensors.wake_imu(addr).await,
+                    (1, Some(addr)) => sensors.sleep_imu(addr).await,
+                    (2, Some(addr)) => sensors.wake_imu(addr).await,
                     (3, Some(_)) => true,
                     (4, Some(addr)) => {
-                        if let Some(xy) = b.sensors.rotation(addr).await {
+                        if let Some(xy) = sensors.rotation(addr).await {
                             // SAFETY: board_imu lends the caller's two floats to this request.
                             unsafe { (r.ptr as *mut [f32; 2]).write(xy) };
                             true
@@ -527,6 +626,46 @@ pub async fn serve(mut b: Board, spawner: embassy_executor::Spawner) {
                     _ => false,
                 };
                 u64::from(ok)
+            }
+            39 => 0,
+            60 => battery.usb().await as u64,
+            61 => (boot.cause == Wake::Power) as u64,
+            62 if boot.start(r.slot != 0, r.arg != 0) != Start::Park => {
+                (boot.start(r.slot != 0, r.arg != 0) == Start::Retain) as u64
+            }
+            63 => match &mut battery {
+                Battery::Gauge(gauge) => {
+                    capacity.poll(gauge, &mut Delay, super::millis()).await as u64
+                }
+                Battery::Divider { .. } => 0,
+            },
+            62 if cfg!(feature = "device_control") => 0, // Diagnostic resets must always get back to the control prompt.
+            62 | 64 => {
+                if let Some(card) = storage.take()
+                    && card.shutdown().await.is_err()
+                {
+                    esp_println::println!("SD shutdown failed, continuing to sleep");
+                }
+                super::console::shutdown().await;
+                super::protection::disarm();
+                #[cfg(feature = "device_control")]
+                {
+                    let _ = b.lpwr;
+                    esp_println::println!("[{}] [INF] [SLPD] restarting", super::millis());
+                    Timer::after_millis(50).await;
+                    super::board_restart()
+                }
+                #[cfg(not(feature = "device_control"))]
+                {
+                    esp_println::println!("[{}] [DBG] [MAIN] Entering deep sleep", super::millis());
+                    super::power::park(
+                        b.lpwr,
+                        &mut b.sd_power,
+                        &mut b.panel.reset,
+                        &mut pad.lock().await.button,
+                    )
+                    .await
+                }
             }
             40..=49 => b.panel.operation(r, &mut *bus.lock().await).await,
             50..=54 => {

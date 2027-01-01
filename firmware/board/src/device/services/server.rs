@@ -1,8 +1,12 @@
 use super::*;
 
-unavailable! {
-    xp_web_ticks() -> u32 = super::super::millis();
-    xp_web_watchdog();
+#[unsafe(no_mangle)]
+extern "C" fn xp_web_ticks() -> u32 {
+    super::super::millis()
+}
+#[unsafe(no_mangle)]
+extern "C" fn xp_web_watchdog() {
+    super::super::protection::frame_completed();
 }
 
 #[unsafe(no_mangle)]

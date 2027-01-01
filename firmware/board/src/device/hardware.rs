@@ -619,26 +619,16 @@ pub async fn serve(mut b: Board, spawner: embassy_executor::Spawner) {
             }
             39 => 0,
             40..=49 => b.panel.operation(r, &mut *bus.lock().await).await,
-            50..=54 => {
-                let mut device = crust_board::c3::FLASH
-                    .try_get()
-                    .and_then(|f| f.try_lock().ok());
-                match device.as_mut().and_then(|d| {
-                    d.font_cache(crust_drivers::font::BASE, crust_drivers::font::CAPACITY)
-                }) {
-                    Some(mut region) => {
-                        let offset = r.slot as u32;
-                        match r.op {
-                            50 => region.capacity() as u64,
-                            51 => u64::from(slots.read(&mut region, offset, r.output())),
-                            52 => u64::from(slots.erase(&mut region, offset, r.len as u32)),
-                            53 => u64::from(slots.write(&mut region, offset, r.input())),
-                            _ => u64::from(font::map(&mut slots, offset, r.len as u32)),
-                        }
-                    }
-                    None => 0,
+            50..=54 => font::access(|mut region| {
+                let offset = r.slot as u32;
+                match r.op {
+                    50 => region.capacity() as u64,
+                    51 => u64::from(slots.read(&mut region, offset, r.output())),
+                    52 => u64::from(slots.erase(&mut region, offset, r.len as u32)),
+                    53 => u64::from(slots.write(&mut region, offset, r.input())),
+                    _ => u64::from(font::map(&mut slots, offset, r.len as u32)),
                 }
-            }
+            }),
             55 => u64::from(font::unmap(&mut slots, r.slot as u32)),
             60 => battery.usb().await as u64,
             61 => (boot.cause == Wake::Power) as u64,

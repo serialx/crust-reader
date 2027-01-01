@@ -6,7 +6,7 @@ use crate::{
 };
 use esp_bootloader_esp_idf::partitions::{
     AppPartitionSubType::{Ota0, Ota1},
-    DataPartitionSubType::{Nvs, Ota},
+    DataPartitionSubType::{Nvs, Ota, Spiffs},
     FlashRegion, FlashStorage, PARTITION_TABLE_MAX_LEN, PartitionEntry,
     PartitionType::{App, Data},
     read_partition_table,
@@ -18,6 +18,7 @@ pub struct ReaderFlash<'a, 'd> {
     nvs: PartitionEntry,
     ota: PartitionEntry,
     inactive: PartitionEntry,
+    fonts: Option<PartitionEntry>,
 }
 
 impl<'a, 'd> ReaderFlash<'a, 'd> {
@@ -52,23 +53,21 @@ impl<'a, 'd> ReaderFlash<'a, 'd> {
             nvs,
             ota,
             inactive,
+            fonts: entry(Data(Spiffs), 0xc90000, 0x360000)
+                .ok()
+                .filter(|p| p.label_as_str() == "spiffs"),
         })
     }
 
-    /// Loan the checked font cache while the board holds the shared flash lock.
-    #[inline(never)]
-    pub fn font_cache(&mut self, base: u32, capacity: u32) -> Option<FlashRegion<'_, 'd>> {
-        let mut bytes = [0; PARTITION_TABLE_MAX_LEN];
-        let table = read_partition_table(self.flash, &mut bytes).ok()?;
-        let entry = table
-            .find_partition(Data(
-                esp_bootloader_esp_idf::partitions::DataPartitionSubType::Spiffs,
-            ))
-            .ok()??;
-        if (entry.offset(), entry.len()) != (base, capacity) || entry.label_as_str() != "spiffs" {
-            return None;
-        }
-        entry.as_flash_region(self.flash).ok()
+    /// Optional raw CPF2 storage. The application maps a slot only after
+    /// checking the physical offset and capacity returned with the loan.
+    pub fn font_cache(&mut self) -> Result<(u32, FlashRegion<'_, 'd>)> {
+        let fonts = self.fonts.as_ref().ok_or(Error::Layout)?;
+        let offset = fonts.offset();
+        let region = fonts
+            .as_flash_region(self.flash)
+            .map_err(|_| Error::Layout)?;
+        Ok((offset, region))
     }
 
     pub fn settings(&mut self) -> Result<Settings<FlashRegion<'_, 'd>>> {

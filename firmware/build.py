@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Offline C3 application build. Never writes a board or a product build tree."""
 import argparse
+import datetime
 import hashlib
 import json
 import os
@@ -77,10 +78,21 @@ def link(objects, image, flags):
         raise SystemExit("image exceeds application slot")
 
 
+def card_year(release, epoch):
+    # Match SdFat's __DATE__, including reproducible releases and the
+    # product's epoch-zero check builds. GCC uses UTC for an explicit epoch.
+    if not release:
+        return 1970
+    if epoch is None:
+        return datetime.date.today().year
+    return datetime.datetime.fromtimestamp(int(epoch), datetime.timezone.utc).year
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("profile", choices=["client_probe", "client_loopback", "default", "device_control", "ui_oracle", "card_check", "ble_scan"], nargs="?", default="default")
     parser.add_argument("--power-trace", action="store_true", help="Count idle wakes in a test image")
+    parser.add_argument("--release", action="store_true", help="stamp new files with 1 January of this build year")
     args = parser.parse_args()
     if args.power_trace and args.profile == "default":
         parser.error("--power-trace needs a test profile")
@@ -91,6 +103,7 @@ def main():
     os.environ.update(CARGO_HOME=str(SLOTS / "slot-embassy/cargo"), PYTHON=sys.executable,
                       CARGO_BUILD_JOBS="3", RUSTC_BOOTSTRAP="1", PYTHONDONTWRITEBYTECODE="1")
     # Match scripts/git_branch.py. esp_app_desc includes a UTC timestamp.
+    os.environ["CRUST_CARD_YEAR"] = str(card_year(args.release, os.environ.get("SOURCE_DATE_EPOCH")))
     os.environ["SOURCE_DATE_EPOCH"] = "0"
     OUT.mkdir(parents=True, exist_ok=True)
     # Cargo hashes rustflags into each crate identifier. Pass the checkout

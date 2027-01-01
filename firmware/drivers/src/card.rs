@@ -60,10 +60,22 @@ fn string<E>(parts: &[&str]) -> Result<String, E> {
     Ok(s)
 }
 
+// SdFat has no clock callback in this product. Its default date is
+// January 1 of the compile year, or zero for SOURCE_DATE_EPOCH=0.
+fn default_time() -> crate::sd::Timestamp {
+    crate::sd::Timestamp {
+        year: option_env!("CRUST_CARD_YEAR")
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(1970),
+        ..crate::sd::Timestamp::FAT_EPOCH
+    }
+}
+
 impl<D: BlockWrite> Card<D> {
     pub async fn mount(device: D) -> Result<Self, D::Error> {
         let mut media = Media::new(device);
         let mut volume = Volume::mount(media.reader()).await?;
+        volume.set_clock(default_time);
         let geometry = Geometry::load(&mut media).await?;
         geometry.inspect_names(&mut media, geometry.root).await?;
         let mut dir = volume.open_root();

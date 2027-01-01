@@ -449,3 +449,110 @@ fn repeated_fragments_are_recognized_across_a_cluster_boundary() {
         assert_eq!(next[..64], data[..64]);
     });
 }
+
+// Check through the raw directory entries, independently of Card::metadata.
+// Dates on existing files must not change on flush, even after truncation.
+#[test]
+fn sdfat_directory_dates_across_writes_and_renames() {
+    use crust_drivers::card::mount;
+    use crust_drivers::sd::{Timestamp, Volume, testing::exfat_image_writable};
+
+    fn old() -> Timestamp {
+        Timestamp {
+            year: 2024,
+            month: 6,
+            day: 19,
+            hour: 17,
+            minute: 3,
+            second: 12,
+        }
+    }
+    fn expected() -> u16 {
+        let year = option_env!("CRUST_CARD_YEAR")
+            .unwrap_or("1970")
+            .parse::<u16>()
+            .unwrap();
+        if (1980..=2107).contains(&year) {
+            ((year - 1980) << 9) | 33
+        } else {
+            0
+        }
+    }
+    let stamp = [6 | (3 << 5), 136, 211, 88];
+    let [lo, hi] = expected().to_le_bytes();
+    let default = [0, 0, lo, hi];
+    block_on(async {
+        for (mut disk, root) in [(blank(), 48), (fat16(0), 65)] {
+            {
+                let mut card = mount(&mut disk).await.unwrap();
+                card.mkdir("/DIR", false).await.unwrap();
+                let f = card.open("/OLD.TXT", WRITE | CREATE).await.unwrap();
+                card.close(f).await.unwrap();
+            }
+            let mut bytes = disk.image().to_vec();
+            let dir = &mut bytes[root * 512..][..64];
+            assert_eq!(&dir[14..18], &default);
+            assert_eq!(&dir[18..20], &[lo, hi]);
+            assert_eq!(&dir[22..26], &default);
+            let file = &mut dir[32..];
+            assert_eq!(&file[..11], b"OLD     TXT");
+            file[13] = 49;
+            file[14..18].copy_from_slice(&stamp);
+            file[18..20].copy_from_slice(&[0x21, 0x58]);
+            file[22..26].copy_from_slice(&[3, 0, 0x21, 0x50]);
+            let mut disk = RamCard::new(bytes);
+            {
+                let mut card = mount(&mut disk).await.unwrap();
+                let f = card.open("/OLD.TXT", WRITE).await.unwrap();
+                card.write(f, &[1, 2, 3]).await.unwrap();
+                card.truncate(f, 1).await.unwrap();
+                card.close(f).await.unwrap();
+                card.rename("/OLD.TXT", "/NEW.TXT").await.unwrap();
+                assert!(card.rename("/MISSING", "/NEW.TXT").await.is_err());
+            }
+            let file = disk.image()[root * 512..]
+                .as_chunks::<32>()
+                .0
+                .iter()
+                .find(|e| &e[..11] == b"NEW     TXT")
+                .unwrap();
+            assert_eq!(&file[13..20], &[49, 102, 136, 211, 88, 0x21, 0x58]);
+            assert_eq!(&file[22..26], &[3, 0, 0x21, 0x50]);
+        }
+
+        let mut disk = RamCard::new(exfat_image_writable(&[]));
+        {
+            let mut volume = Volume::mount(&mut disk).await.unwrap();
+            volume.set_clock(old);
+            let mut f = volume.create_file("/OLD.TXT").await.unwrap();
+            volume.write_file(&mut f, b"before").await.unwrap();
+            volume.flush_file(&mut f).await.unwrap();
+            volume.sync().await.unwrap();
+        }
+        let entry = |disk: &RamCard| {
+            let raw = disk
+                .image()
+                .as_chunks::<32>()
+                .0
+                .iter()
+                .find(|e| e[0] == 0x85 && e[1] == 2)
+                .unwrap();
+            raw[8..25].to_vec()
+        };
+        let original = entry(&disk);
+        assert_eq!(original[..12], stamp.repeat(3));
+        {
+            let mut card = Card::mount(&mut disk).await.unwrap();
+            let f = card.open("/OLD.TXT", WRITE).await.unwrap();
+            card.write(f, b"after").await.unwrap();
+            card.truncate(f, 3).await.unwrap();
+            card.close(f).await.unwrap();
+        }
+        assert_eq!(entry(&disk), original);
+        {
+            let mut card = Card::mount(&mut disk).await.unwrap();
+            card.rename("/OLD.TXT", "/NEW.TXT").await.unwrap();
+        }
+        assert_eq!(entry(&disk)[..12], default.repeat(3));
+    });
+}

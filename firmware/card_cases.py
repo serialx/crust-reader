@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Replay the DEV81 reading walk on clean FAT32 and two damaged directories."""
+"""Replay the DEV81 reading walk on clean FAT32 and four damaged directories."""
 import argparse
 import hashlib
 import json
@@ -13,6 +13,7 @@ import sys
 import tempfile
 
 import card_check
+from card_dates import dates, differences
 from cases import GDB, HERE, IDENTITY, ROOT, SCREENS
 
 sys.path.insert(0, str(SCREENS))
@@ -180,6 +181,18 @@ def inventory(image, case, after_product=False):
     return files
 
 
+def check_dates(reference, current, case, seed):
+    if case == "duplicate":
+        # The product deletes the second entry during its failed save.
+        # We preserve it, including its dates, and update the active entry.
+        current = current.copy()
+        if len(current[STATE]) != 2 or current[STATE][1:] != seed[STATE][1:]:
+            raise ValueError("the untouched duplicate has changed dates")
+        current[STATE] = current[STATE][:1]
+    if changed := differences(reference, current):
+        raise ValueError(f"different directory timestamps in {case}: {changed}")
+
+
 def steps():
     # One serial state reply per stop. Leave reading time before the turn
     # so that both emulators pass the threshold for a logged session.
@@ -282,9 +295,14 @@ def run(case, args, emulator):
         (target / "inventory.json").write_text(json.dumps(files, indent=2, sort_keys=True))
         if files[STATE] == initial[STATE]:
             raise ValueError("the visible state was not updated")
+        timestamps = dates(image)
+        (target / "dates.json").write_text(json.dumps(timestamps, sort_keys=True, indent=2))
         if side == "product":
             reference = files
-        elif files != reference:
+            original = timestamps
+        else:
+            check_dates(original, timestamps, case, dates(seed))
+        if files != reference:
             changed = sorted(k for k in files.keys() | reference.keys() if files.get(k) != reference.get(k))
             raise ValueError(f"different files in {case}: {changed}")
     print(f"{case} passed, 33 stops, {len(files)} files, {len(baseline)} inherited findings", flush=True)

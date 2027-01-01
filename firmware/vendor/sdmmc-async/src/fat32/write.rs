@@ -338,11 +338,11 @@ impl<D: BlockDevice + BlockWrite> Volume<D> {
         Ok(done)
     }
 
-    /// Writes the file's size, first cluster and times into its directory entry.
+    /// Writes the file's size and first cluster into its directory entry.
     pub(crate) async fn flush_file(
         &mut self,
         file: &mut File,
-        now: Timestamp,
+        _now: Timestamp,
     ) -> Result<(), Error<D::Error>> {
         if !file.dirty {
             return Ok(());
@@ -352,15 +352,10 @@ impl<D: BlockDevice + BlockWrite> Volume<D> {
         let first = file.first_cluster;
         let sector = self.cluster_sector(loc.short.cluster)? + loc.short.sector_in_cluster;
         let at = loc.short.entry_in_sector as usize * 32;
-        let date = now.fat_date().to_le_bytes();
-        let time = now.fat_time().to_le_bytes();
         self.modify_sector(sector, |block| {
             let entry = &mut block[at..at + 32];
             entry[11] |= ATTR_ARCHIVE;
-            entry[18..20].copy_from_slice(&date);
             entry[20..22].copy_from_slice(&((first >> 16) as u16).to_le_bytes());
-            entry[22..24].copy_from_slice(&time);
-            entry[24..26].copy_from_slice(&date);
             entry[26..28].copy_from_slice(&(first as u16).to_le_bytes());
             entry[28..32].copy_from_slice(&size.to_le_bytes());
         })

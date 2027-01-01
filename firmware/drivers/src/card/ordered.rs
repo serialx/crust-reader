@@ -20,6 +20,7 @@ impl<D: BlockWrite> Card<D> {
             self.volume.set_len(&mut dest, file.size()).await?;
         }
         self.volume.flush_file(&mut dest).await?;
+        self.volume.copy_times(&file, &dest).await?;
         self.volume.sync().await
     }
 

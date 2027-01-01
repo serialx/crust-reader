@@ -20,7 +20,8 @@ for the emulator.
 export PYTHONPATH="$HOME/pio-slots/crust-offline-kit/pylib:$PWD/test/ui_screens:$HOME/.platformio/penv/lib/python3.13/site-packages"
 python3.13 firmware/build.py default
 python3.13 firmware/build.py ui_oracle
-python3.13 firmware/build.py device_control
+# Match the archived device_control build from 2026 in the card walk.
+SOURCE_DATE_EPOCH=1767225600 python3.13 firmware/build.py device_control --release
 (cd firmware && CARGO_HOME="$HOME/pio-slots/slot-embassy/cargo" rustup run 1.101.0 cargo test --workspace --locked --offline)
 PYTHONPATH="$HOME/pio-slots/crust-offline-kit/pylib:rust/crates/crust-sim:scripts" python3.13 -m unittest discover -s firmware
 python3.13 firmware/cases.py --out /tmp/crust/found-home x3-o0-d0-home-theme-2
@@ -39,9 +40,20 @@ Arduino. A wait must preserve every key edge, capture and card comparison.
 During development run a release link under the shared heavy lock and
 measure commands with [cost.py](../scripts/cost.py).
 
+Check builds use zero directory dates. For a release run
+`python3.13 firmware/build.py default --release`. New files and directories
+get 1 January at midnight, in the local build year or in the UTC year of
+an explicit `SOURCE_DATE_EPOCH`. The application descriptor stays reproducible.
+The [filesystem patch](../firmware/vendor/sdmmc-async/CRUST.md) preserves
+the original fields through reads, writes and truncation. FAT renames
+preserve them too. An exFAT rename creates a newly dated entry, like SdFat.
+
 The [card walk](../firmware/card_cases.py) uses the serial control build
 and public books. It checks 33 stops, session records except their times,
 the other files byte for byte and the checker result before and after.
+It compares [raw creation, access and modification fields](../firmware/card_dates.py)
+for every entry on each pair of cards. The date of the reference build
+matters. The archived K81 UI oracle uses zero and its serial image used 2026.
 The five starting cards cover clean media, repeated and unattached long
 name records, two states with one name and two books with one name.
 Only the original malformed records may remain on the new image. The

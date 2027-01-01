@@ -663,6 +663,20 @@ impl<D: BlockDevice + BlockWrite> Volume<D> {
         Ok(())
     }
 
+    pub(crate) async fn copy_times(&mut self, from: &File, to: &File) -> Result<(), Error<D::Error>> {
+        let source = from.loc.fat32().ok_or(Error::InvalidOperation)?;
+        let target = to.loc.fat32().ok_or(Error::InvalidOperation)?;
+        let entry = self.raw_entry(&source.short).await?;
+        let sector = self.cluster_sector(target.short.cluster)? + target.short.sector_in_cluster;
+        let at = target.short.entry_in_sector as usize * 32;
+        self.mark_dirty().await?;
+        self.modify_sector(sector, |block| {
+            let dest = &mut block[at..at + 32];
+            dest[13..20].copy_from_slice(&entry[13..20]);
+            dest[22..26].copy_from_slice(&entry[22..26]);
+        }).await
+    }
+
     pub(crate) async fn rename(
         &mut self,
         from: &str,

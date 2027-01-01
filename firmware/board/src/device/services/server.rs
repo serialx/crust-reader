@@ -57,6 +57,47 @@ extern "C" fn xp_web_sha256(data: Span, out: &mut [u8; 32]) -> bool {
     true
 }
 
+unsafe extern "C" {
+    fn xp_native_sd_file_read(slot: Handle, data: *mut u8, len: usize) -> i32;
+    fn xp_native_sd_file_seek(slot: Handle, offset: u32) -> u8;
+}
+
+/// The HTTP ETag uses the product's lowercase MD5 of the open plugin file.
+/// Rewind before the same handler streams the response from this slot.
+#[unsafe(no_mangle)]
+unsafe extern "C" fn xp_web_file_digest(slot: Handle, hex: &mut [u8; 33]) -> bool {
+    let mut digest = esp_hal::rom::md5::Context::new();
+    let mut buffer = [0; 128];
+    loop {
+        // SAFETY: the handler lends its open file slot and the scratch array
+        // is writable through this synchronous read.
+        let n = unsafe { xp_native_sd_file_read(slot, buffer.as_mut_ptr(), buffer.len()) };
+        if n == 0 {
+            break;
+        }
+        let Some(data) = buffer.get(..n as usize) else {
+            return false;
+        };
+        digest.consume(data);
+    }
+    // SAFETY: the same open file is exclusively borrowed until we return.
+    if unsafe { xp_native_sd_file_seek(slot, 0) } == 0 {
+        return false;
+    }
+    const DIGITS: &[u8; 16] = b"0123456789abcdef";
+    for (pair, byte) in hex
+        .as_chunks_mut::<2>()
+        .0
+        .iter_mut()
+        .zip(digest.compute().0)
+    {
+        pair[0] = DIGITS[usize::from(byte >> 4)];
+        pair[1] = DIGITS[usize::from(byte & 15)];
+    }
+    hex[32] = 0;
+    true
+}
+
 mod crypto;
 mod listeners;
 mod network;
@@ -65,6 +106,11 @@ mod runner;
 mod socket;
 pub(crate) use runner::serve;
 use runner::{Action, submit};
+
+// TCP plus discovery, captive DNS, mDNS and the DHCP server.
+pub(crate) const SOCKETS: usize = listeners::COUNT + 4;
+// The server loop handles one operation at a time, including UDP replies.
+static WAIT: crust_board::socket_wait::SocketWait = crust_board::socket_wait::SocketWait::new();
 
 const NO_MEMORY: i32 = -4;
 

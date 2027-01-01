@@ -76,10 +76,12 @@ impl Network {
     };
 
     pub fn status(&self) -> Link {
-        if self.link == Link::Online && self.address == [0; 4] {
-            Link::Starting
-        } else {
-            self.link
+        match self.link {
+            Link::Online if self.address == [0; 4] => Link::Starting,
+            // Arduino retries a missing AP. The UI observes a disconnected
+            // station and lets its manual or saved-join timeout expire.
+            Link::Missing if self.mode == Some(Mode::Station) => Link::Disconnected,
+            other => other,
         }
     }
 
@@ -95,6 +97,19 @@ impl Network {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn absent_station_waits_for_the_application_timeout() {
+        let mut state = Network {
+            mode: Some(Mode::Station),
+            link: Link::Missing,
+            ..Network::OFF
+        };
+        assert_eq!(state.status(), Link::Disconnected);
+        assert_eq!(state.link, Link::Missing);
+        state.link = Link::Failed;
+        assert_eq!(state.status(), Link::Failed);
+    }
 
     #[test]
     fn association_needs_a_lease_and_is_not_an_access_point() {

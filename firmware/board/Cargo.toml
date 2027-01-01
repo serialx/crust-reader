@@ -6,6 +6,7 @@ publish = false
 
 [features]
 tls-host = []
+nearby = ["esp-radio/esp-now"]
 power-trace = ["dep:riscv"]
 client_probe = []
 client_loopback = ["client_probe"]

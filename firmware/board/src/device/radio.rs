@@ -181,11 +181,12 @@ async fn run(
     controller: ControllerConfig,
     config: embassy_net::Config,
 ) -> Result<Request> {
-    // DHCP and DNS, seven TCP listeners, four UDP ports and an outbound socket, allocated only
-    // while the radio is active. The runner borrows the entire allocation.
+    // A DHCP lease and the resolver keep two slots. Time sync can overlap
+    // an outbound fetch or relay while the server owns all its listeners.
+    const SOCKETS: usize = 2 + 1 + 1 + services::server::SOCKETS;
     let mut resources = Vec::new();
     resources.try_reserve_exact(1).map_err(|_| Error::Memory)?;
-    resources.push(StackResources::<14>::new());
+    resources.push(StackResources::<SOCKETS>::new());
     let mut wifi = WifiController::new(device, controller).map_err(error)?;
     let driver = match mode {
         Mode::Station => Interface::station(),

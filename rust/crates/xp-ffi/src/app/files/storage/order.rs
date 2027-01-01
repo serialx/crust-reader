@@ -2,13 +2,15 @@
 //! Keep the index permutation of the J5A GNU sort, including numeric ties.
 //! Files and the picture viewer both use this order to select the next row.
 use super::{Name, Names, Storage};
+use core::ffi::CStr;
+
+fn at<'a>(names: &Names<'a>, rows: &[Name], i: usize) -> Option<&'a CStr> {
+    names.get(*rows.get(i)?)
+}
 
 #[inline(never)]
-fn less(io: &impl Storage, names: &Names<'_>, rows: &[Name], i: usize, j: usize) -> bool {
-    let (Some(a), Some(b)) = (rows.get(i), rows.get(j)) else {
-        return false;
-    };
-    let (Some(a), Some(b)) = (names.get(*a), names.get(*b)) else {
+fn before(io: &impl Storage, a: Option<&CStr>, b: Option<&CStr>) -> bool {
+    let (Some(a), Some(b)) = (a, b) else {
         return false;
     };
     match (a.to_bytes(), b.to_bytes()) {
@@ -25,17 +27,18 @@ fn adjust(io: &impl Storage, names: &Names<'_>, rows: &mut [Name], top: usize) {
     while hole < rows.len() / 2 {
         let left = 2 * hole + 1;
         let right = left + 1;
-        let child = if right < rows.len() && !less(io, names, rows, right, left) {
-            right
-        } else {
-            left
-        };
+        let child =
+            if right < rows.len() && !before(io, at(names, rows, right), at(names, rows, left)) {
+                right
+            } else {
+                left
+            };
         rows.swap(hole, child);
         hole = child;
     }
     while hole > top {
         let parent = (hole - 1) / 2;
-        if !less(io, names, rows, parent, hole) {
+        if !before(io, at(names, rows, parent), at(names, rows, hole)) {
             break;
         }
         rows.swap(parent, hole);
@@ -95,16 +98,18 @@ impl Pending {
 
 fn partition(io: &impl Storage, names: &Names<'_>, rows: &mut [Name]) -> usize {
     // Break ties toward the middle entry when all three compare equal.
-    let mid = rows.len() / 2;
-    let c = rows.len() - 1;
-    let (a, b) = if less(io, names, rows, 1, mid) {
-        (1, mid)
+    let candidate = |i| (i, at(names, rows, i));
+    let first = candidate(1);
+    let middle = candidate(rows.len() / 2);
+    let c = candidate(rows.len() - 1);
+    let (a, b) = if before(io, first.1, middle.1) {
+        (first, middle)
     } else {
-        (mid, 1)
+        (middle, first)
     };
-    let median = if less(io, names, rows, b, c) {
+    let (median, pivot) = if before(io, b.1, c.1) {
         b
-    } else if less(io, names, rows, a, c) {
+    } else if before(io, a.1, c.1) {
         c
     } else {
         a
@@ -112,11 +117,11 @@ fn partition(io: &impl Storage, names: &Names<'_>, rows: &mut [Name]) -> usize {
     rows.swap(0, median);
     let (mut left, mut right) = (1, rows.len());
     loop {
-        while less(io, names, rows, left, 0) {
+        while before(io, at(names, rows, left), pivot) {
             left += 1;
         }
         right -= 1;
-        while less(io, names, rows, 0, right) {
+        while before(io, pivot, at(names, rows, right)) {
             right -= 1;
         }
         if left >= right {
@@ -169,8 +174,9 @@ pub(super) fn sort(io: &impl Storage, names: &Names<'_>, rows: &mut [Name]) -> O
     }
     // Strict insertion across the final short runs leaves ties in place.
     for end in 1..rows.len() {
+        let moving = names.get(rows[end]);
         let mut j = end;
-        while j > 0 && less(io, names, rows, j, j - 1) {
+        while j > 0 && before(io, moving, names.get(rows[j - 1])) {
             rows.swap(j, j - 1);
             j -= 1;
         }

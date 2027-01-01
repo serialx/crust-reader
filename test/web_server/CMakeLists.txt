@@ -33,6 +33,8 @@ add_test(NAME web_sdk_preconnected_retry
 
 add_test(NAME web_asset_loading COMMAND node ${CMAKE_CURRENT_SOURCE_DIR}/web_assets.mjs)
 
+set_property(TEST web_server_oracle_catalog_off web_server_catalog_shipping web_transfer_activity
+  web_sdk_preconnected_retry APPEND PROPERTY LABELS build:xp_test_web_assets)
 set_property(TEST web_server_oracle_catalog_off web_sdk_preconnected_retry APPEND PROPERTY ENVIRONMENT
   "XP_TEST_CATALOG_OFF_ARCHIVE=${XP_READER_ARCHIVE_catalog_off}")
 

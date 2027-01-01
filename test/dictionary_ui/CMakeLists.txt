@@ -16,3 +16,5 @@ add_test(NAME replay_ownership_koreader COMMAND ${Python3_EXECUTABLE} ${REPO_ROO
   ${dictionary_target}/debug)
 add_test(NAME replay_ownership_reader_actions COMMAND ${Python3_EXECUTABLE}
   ${REPO_ROOT}/test/replay_ownership/p19/check.py ${dictionary_target}/debug --faults)
+set_property(TEST dictionary_ui_geometry dictionary_ui_selection_pixels popup_recording replay_row_trace
+  replay_ownership_koreader replay_ownership_reader_actions APPEND PROPERTY LABELS build:dictionary_test_examples)

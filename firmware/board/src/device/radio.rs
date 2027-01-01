@@ -271,7 +271,12 @@ fn disconnected() {
 // The first DHCPDISCOVER must go out on an associated interface.
 // smoltcp's default retry is ten seconds, the entire saved-join budget.
 async fn configure_station(stack: Stack<'_>) {
-    stack.wait_link_up().await;
+    // The runner is polled first in select3. Neither an association event
+    // arriving after that poll nor set_config_v4 guarantees another wake.
+    // Bound the wait for the first poll with a station address pending.
+    while !stack.is_link_up() {
+        embassy_time::Timer::after_millis(20).await;
+    }
     let mut dhcp = embassy_net::DhcpConfig::default();
     dhcp.retry_config.discover_timeout = core::time::Duration::from_secs(1).into();
     dhcp.retry_config.initial_request_timeout = core::time::Duration::from_secs(1).into();
@@ -282,6 +287,7 @@ async fn configure_station(stack: Stack<'_>) {
         }
     }
     stack.set_config_v4(embassy_net::ConfigV4::Dhcp(dhcp));
+    embassy_futures::yield_now().await;
     stack.wait_config_up().await;
 }
 

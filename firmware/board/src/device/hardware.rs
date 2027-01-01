@@ -248,6 +248,27 @@ fn call(op: u32, slot: usize, ptr: usize, len: usize, arg: u64) -> u64 {
     value
 }
 
+/// Sole owner of a read-only card handle on a synchronous guest stack.
+pub(super) struct CardReader(usize);
+impl CardReader {
+    pub fn open(path: &CStr) -> Option<Self> {
+        let id = call(0, 0, path.as_ptr().addr(), 0, 0);
+        (id != ERROR).then_some(Self(id as usize))
+    }
+    pub fn size(&self) -> usize {
+        usize::try_from(call(16, self.0, 0, 0, 0)).unwrap_or(usize::MAX)
+    }
+    pub fn receive(&mut self, bytes: &mut [u8]) -> Option<usize> {
+        let n = call(10, self.0, bytes.as_mut_ptr().addr(), bytes.len(), 0);
+        usize::try_from(n).ok()
+    }
+}
+impl Drop for CardReader {
+    fn drop(&mut self) {
+        call(9, self.0, 0, 0, 0);
+    }
+}
+
 #[unsafe(no_mangle)]
 pub(super) unsafe extern "C" fn board_file(
     op: u32,
@@ -535,6 +556,33 @@ pub async fn serve(mut b: Board, spawner: embassy_executor::Spawner) {
         }
     };
     esp_println::println!("SD mounted {}", storage.is_some());
+    if let Some(card) = storage.as_ref() {
+        esp_println::println!("SD format={} bytes={}", card.format(), card.bytes());
+    }
+    #[cfg(feature = "card_check")]
+    {
+        use crust_drivers::card::check;
+        let start = super::millis();
+        let result = match storage.as_mut() {
+            Some(card) => {
+                check::run(card, |pass| {
+                    esp_println::println!(
+                        "SD check read {pass}/8 ms={}",
+                        super::millis().wrapping_sub(start)
+                    );
+                })
+                .await
+            }
+            None => Err(check::Failure::Open),
+        };
+        esp_println::println!(
+            "SD check restored {result:?} ms={}",
+            super::millis().wrapping_sub(start)
+        );
+        if result.is_err() {
+            core::future::pending::<()>().await;
+        }
+    }
     if !cfg!(feature = "client_probe")
         && let Some(report) = super::protection::previous()
     {

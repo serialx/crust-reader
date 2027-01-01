@@ -8,7 +8,7 @@
 
 extern "C" int64_t board_clock_floor(int64_t, bool ram);
 extern "C" {
-void board_ntp_start(bool);
+void board_ntp_start(bool rtc, bool restart);
 bool board_ntp_done();
 bool board_ntp_dirty();
 bool board_set_calendar(const XpHalCalendar*,uint8_t);
@@ -33,9 +33,9 @@ const XpHalTimeServices* readerServices() {
 }
 void init() { xp_hal_time_init(readerServices()); }
 void adopt(int64_t epoch) { xp_hal_time_adopt(readerServices(), epoch); }
-void startSync() { board_ntp_start(false); }
+void startSync() { board_ntp_start(false, false); }
 XpHalSyncServices readerStartSync() {
-  startSync();
+  board_ntp_start(false, true);
   return {board_ntp_done, board_millis, board_delay};
 }
 bool syncNow(uint32_t timeout) {
@@ -48,7 +48,7 @@ extern "C" void guest_clock_note() {
 }
 bool HalClock::syncFromNTP() {
   const XpHalClockSyncServices s{
-      this, [](void*) { return board_connected(); }, [](void*) { board_ntp_start(true); },
+      this, [](void*) { return board_connected(); }, [](void*) { board_ntp_start(true, true); },
       board_ntp_done, board_delay,
       [](void* raw, XpHalCalendar* out) {
         const time_t now = board_wall_time();
@@ -59,15 +59,15 @@ bool HalClock::syncFromNTP() {
         static_cast<HalClock*>(raw)->lastReadMs = board_millis();
         return board_set_calendar(out, utc.tm_wday);
       },
-      [](void*) {}, nullptr};
+      [](void*) {},
+      [](void*, uint32_t event, uint32_t, uint32_t, uint32_t, uint32_t) {
+        if (event == 1) LOG_INF("CLOCK", "Starting NTP sync");
+        if (event == 2) LOG_INF("CLOCK", "RTC set to network time");
+        if (event == 3) LOG_INF("CLOCK", "NTP sync timed out");
+      }};
   return xp_hal_clock_sync(&state, &s);
 }
 const std::string& OtaUpdater::getLatestVersion() const { return latestVersion; }
-bool prepareNetworkRestart(bool join);
-bool prepareSilentRestartToHome() { return prepareNetworkRestart(false); }
-extern "C" bool xp_prepare_join_network() { return prepareNetworkRestart(true); }
-bool prepareSilentRestartToSettings() { return false; }
-bool prepareSilentRestartToReader() { return false; }
 void finishSilentRestart() { board_delay(50); board_restart(); }
 
 extern "C" uint32_t board_font(uint32_t, uint32_t, const void*, uint32_t);

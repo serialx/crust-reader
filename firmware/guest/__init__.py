@@ -115,8 +115,9 @@ def translate(path, source):
         # Keep the card loans. Firmware installation and connectivity are
         # separate services with no SDK or OTA headers in the guest.
         source = ('#include <HalStorage.h>\n#include "UpdateCanvas.h"\n#include "util/BookCacheUtils.h"\n'
-                  'extern "C" {\n' + section(source, "void xp_update_check", "bool xp_update_probe") +
-                  section(source, "bool xp_update_cache_open", 'extern "C" {\nconst char* xp_update_url'))
+                  '#include "CrossPointSettings.h"\n#include "FontManifestReader.h"\n'
+                  'extern "C" {\n' + section(source, "void xp_update_check", "uint32_t xp_update_partition") +
+                  source[source.index("bool xp_update_cache_open"):])
     elif path.name == "SerialControl.cpp":
         source = '#include "Console.h"\n' + source
         source = source.replace("RTC_NOINIT_ATTR uint32_t sleepGuard;", "uint32_t sleepGuard;")
@@ -276,7 +277,7 @@ def compile_guest(keys, profile, prefix, arch):
         flags += ["-DCROSSPOINT_UI_ORACLE=1", "-DCROSSPOINT_UPDATE_UI_ORACLE=1", "-include", str(VIEW / "test/ui_screens/firmware/UiOracleOverride.h")]
     if profile == "device_control":
         flags += ["-DENABLE_SERIAL_CONTROL"]
-    cxx = [prefix + "g++", *arch, "-fno-rtti", "-std=gnu++20", "-Os", "-ffunction-sections",
+    cxx = [prefix + "g++", *arch, f"-ffile-prefix-map={ROOT}=/crust", "-fno-rtti", "-std=gnu++20", "-Os", "-ffunction-sections",
            "-fdata-sections", "-fno-exceptions", "-fmax-errors=6", "-fstack-protector", *flags]
 
     def compile_one(source):

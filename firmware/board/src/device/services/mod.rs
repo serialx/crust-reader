@@ -48,16 +48,9 @@ struct Fetch {
     error: Span,
 }
 
-macro_rules! unavailable {
-    ($($name:ident($($ty:ty),*) $(-> $ret:ty = $value:expr)?;)+)=>{
-        $(
-            #[unsafe(no_mangle)]
-            extern "C" fn $name($(_: $ty),*) $(-> $ret)? { $($value)? }
-        )+
-    }
-}
 mod client;
 mod http;
+pub(super) use http::memory_error;
 mod plugin;
 pub(super) mod release;
 pub(super) mod server;

@@ -9,7 +9,7 @@ use crust_board::http::{
 };
 
 static FAILED: esp_sync::NonReentrantMutex<bool> = esp_sync::NonReentrantMutex::new(false);
-pub(super) fn memory_error() {
+pub(in crate::device) fn memory_error() {
     FAILED.with(|pending| *pending = true);
 }
 #[unsafe(no_mangle)]
@@ -230,7 +230,9 @@ impl Sink for Consumer<'_> {
             (self.callbacks.chunk)(self.callbacks.context, Span::from(data), &response.facts);
         // SAFETY: the callback returned and no longer borrows these fields.
         unsafe { (*self.raw).active = ptr::null() };
-        if keep { Ok(()) } else { Err(Error::Aborted) }
+        // A rejected chunk is a short write. Only the caller's explicit
+        // cancellation flag maps to Facts::aborted.
+        if keep { Ok(()) } else { Err(Error::Storage) }
     }
 }
 #[unsafe(no_mangle)]
@@ -265,7 +267,7 @@ unsafe extern "C" fn board_http_send(
     client.request = request;
     client.response = response;
     client.check(result);
-    if output.status == 0 || output.aborted {
+    if output.status == 0 {
         -1
     } else {
         output.status
@@ -288,7 +290,7 @@ unsafe extern "C" fn board_http_get(
             Span::from(client.combined.bytes())
         }
         Err(e) => {
-            client.error = Some(e);
+            client.check(Err(e));
             Span::default()
         }
     }

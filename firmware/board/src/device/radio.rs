@@ -80,6 +80,9 @@ fn call(command: Request) -> Result<usize> {
     result
 }
 fn reply(value: Result<usize>) {
+    if value == Err(Error::Memory) {
+        services::memory_error();
+    }
     gate().result.with(|r| *r = value);
     gate().done.give();
 }
@@ -211,6 +214,7 @@ async fn run(
         Either3::Third(r) => r,
         _ => unreachable!("runner and listeners must run until cancelled"),
     };
+    time_service::stop();
     drop(runner);
     if wifi.is_connected() {
         let _ = with_timeout(Duration::from_secs(2), wifi.disconnect_async()).await;
@@ -275,7 +279,15 @@ async fn commands(wifi: &mut WifiController<'_>, stack: Stack<'_>, mode: Mode) -
                 )
                 .await;
                 let done = match found {
-                    Ok(Ok(rows)) => Scan::Ready(rows),
+                    Ok(Ok(rows)) => {
+                        #[cfg(feature = "ui_oracle")]
+                        let rows = oracle_scan(rows);
+                        Scan::Ready(rows)
+                    }
+                    Ok(Err(WifiError::OutOfMemory)) => {
+                        services::memory_error();
+                        Scan::Failed
+                    }
                     _ => Scan::Failed,
                 };
                 SCAN.with(|s| {
@@ -341,7 +353,10 @@ async fn configure_station(stack: Stack<'_>) {
 async fn join(wifi: &mut WifiController<'_>, stack: Stack<'_>, sta: StationConfig) -> Link {
     let start = embassy_time::Instant::now();
     stack.set_config_v4(embassy_net::ConfigV4::None);
-    if wifi.set_config(&Config::Station(sta)).is_err() {
+    if let Err(e) = wifi.set_config(&Config::Station(sta)) {
+        if error(e) == Error::Memory {
+            services::memory_error();
+        }
         esp_println::println!("NETC configuration rejected");
         return Link::Failed;
     }
@@ -377,6 +392,25 @@ async fn join(wifi: &mut WifiController<'_>, stack: Stack<'_>, sta: StationConfi
         esp_println::println!("NETC DHCP timeout link={}", stack.is_link_up());
         Link::Failed
     }
+}
+
+// The emulator adds random jitter to every reported signal. The reference
+// harness restores the three nominal values here before the UI sorts them.
+// Only the test image has this breakpoint. The fixture never changes order,
+// names, authentication or which rows the driver returned.
+#[cfg(feature = "ui_oracle")]
+fn oracle_scan(mut rows: Vec<AccessPointInfo>) -> Vec<AccessPointInfo> {
+    for row in &mut rows {
+        let name = row.ssid.as_bytes();
+        board_scan_sample(name.as_ptr(), name.len(), &mut row.signal_strength);
+    }
+    rows
+}
+#[cfg(feature = "ui_oracle")]
+#[inline(never)]
+#[unsafe(no_mangle)]
+extern "C" fn board_scan_sample(name: *const u8, len: usize, signal: &mut i8) {
+    core::hint::black_box((name, len, signal));
 }
 
 enum Scan {
@@ -461,6 +495,13 @@ unsafe extern "C" fn board_join(name: *const c_char, key: *const c_char, auth: u
     } else {
         &[]
     };
+    // The product leaves the station disconnected if a WPA passphrase
+    // cannot form a station configuration. The application then displays
+    // its own timed failure (wifi-t2), even when no such AP was found.
+    if !key.is_empty() && key.len() < 8 {
+        disconnected();
+        return;
+    }
     if !station(name, key).is_some_and(|sta| call(Request::Join(sta)).is_ok()) {
         STATE.with(|s| s.link = Link::Failed);
     }

@@ -48,12 +48,30 @@ void addHeader(void* storage, XpHttpNativeText name, XpHttpNativeText value) {
 int32_t send(void* storage, const char* method, XpHttpBytes body, const XpHttpAttemptCallbacks* callbacks,
              XpHttpResponseFacts* output) {
   auto& s = slot(storage);
-  const auto status = board_http_send(s.session, method, body, callbacks, output);
+  // The first chunk can open a file named by Content-Disposition. Return
+  // the header to its owner before delivering that chunk, also on a resume.
+  struct Attempt {
+    void* storage;
+    std::string* disposition;
+    const XpHttpAttemptCallbacks* caller;
+  } attempt{storage, s.disposition, callbacks};
+  XpHttpAttemptCallbacks forwarding{
+      &attempt,
+      [](void* raw, XpHttpBytes bytes, const XpHttpResponseFacts* facts) {
+        auto& a = *static_cast<Attempt*>(raw);
+        if (a.disposition && facts->status >= 200 && facts->status < 300) {
+          auto value = readHeader(a.storage, "content-disposition", true);
+          if (!value.empty() || facts->status != 206) *a.disposition = std::move(value);
+          a.disposition = nullptr;
+        }
+        return a.caller->chunk(a.caller->context, bytes, facts);
+      },
+      [](void* raw) {
+        auto& caller = *static_cast<Attempt*>(raw)->caller;
+        return caller.should_abort && caller.should_abort(caller.context);
+      }};
+  const auto status = board_http_send(s.session, method, body, &forwarding, output);
   if (s.challenge) *s.challenge = readHeader(storage, "www-authenticate", true);
-  if (s.disposition && status >= 200 && status < 300) {
-    auto value = readHeader(storage, "content-disposition", true);
-    if (!value.empty() || status != 206) *s.disposition = std::move(value);
-  }
   return status;
 }
 void responseHeader(void* storage, const char* key, XpHttpTextStorageRetireP19* text, XpHttpMutableText* output) {

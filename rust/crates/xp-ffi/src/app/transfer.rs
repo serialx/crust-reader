@@ -276,7 +276,7 @@ impl Run<'_> {
         let held = self.owner.app.snapshot(false, true, false).input.held;
         self.io.back = Inherited::new(held);
         self.io.server = Server::begin(!self.owner.calibre).ok();
-        #[cfg(crust_board_panic)]
+        #[cfg(crust_board)]
         self.check_listener_memory();
         self.owner
             .model
@@ -550,7 +550,7 @@ fn activity_log(message: &core::ffi::CStr, value: u32) {
     unsafe { xp_web_activity_log(message.as_ptr(), value) }
 }
 
-#[cfg(crust_board_panic)]
+#[cfg(crust_board)]
 impl Run<'_> {
     // The board reserves the listeners on the first networking call.
     fn check_listener_memory(&mut self) {

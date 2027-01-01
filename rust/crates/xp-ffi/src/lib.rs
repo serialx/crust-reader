@@ -116,7 +116,7 @@ mod zip;
 pub use xp_ui::ffi;
 mod ui_home;
 
-#[cfg(all(target_os = "none", not(crust_board_panic)))]
+#[cfg(all(target_os = "none", not(crust_board)))]
 use core::panic::PanicInfo;
 #[cfg(crust_shipping)]
 use crust_platform::InternalHeap;
@@ -131,7 +131,7 @@ unsafe extern "C" {
 #[global_allocator]
 static ALLOCATOR: InternalHeap = InternalHeap;
 
-#[cfg(all(target_os = "none", not(crust_board_panic)))]
+#[cfg(all(target_os = "none", not(crust_board)))]
 #[panic_handler]
 fn panic(_info: &PanicInfo<'_>) -> ! {
     abort()
@@ -196,16 +196,16 @@ mod ui_reader;
 
 // The board transport and the application share one synchronous server.
 // Only the request or activity that owns the call consumes this flag.
-#[cfg(crust_board_panic)]
+#[cfg(crust_board)]
 static WEB_ALLOCATION_FAILED: core::sync::atomic::AtomicBool =
     core::sync::atomic::AtomicBool::new(false);
 
-#[cfg(crust_board_panic)]
+#[cfg(crust_board)]
 pub fn web_allocation_failed() {
     WEB_ALLOCATION_FAILED.store(true, core::sync::atomic::Ordering::Relaxed);
 }
 
-#[cfg(crust_board_panic)]
+#[cfg(crust_board)]
 fn take_web_allocation_failure() -> bool {
     use core::sync::atomic::Ordering::Relaxed;
     // The single application thread sets and consumes the flag.

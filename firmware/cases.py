@@ -64,7 +64,16 @@ def board_steps(steps):
     # breakpoint after taking the SD error picture. Stop at the same mark.
     if 'shot:sd-error' in steps and steps[-2:] == ['hmp:cont', 'wait-log:Entering deep sleep']:
         return steps[:-2]
-    return steps
+    # SD transfer time can exceed the idle window while decoding large
+    # pictures and enumerating dictionaries. Observe the actual completion,
+    # without changing key edges or dropping pictures from the contract.
+    waits = {
+        "shot:about": ["wait:2", "wait-quiet:1"],
+        "shot:dictionary-order": ["wait-log:Settings bands=", "wait-quiet:1"],
+        "shot:image-large-gray": ["wait-log:Entering activity: BmpViewer", "wait-quiet:3"],
+        "shot:image-large-mono": ["wait:12", "wait-quiet:2"],
+    }
+    return [part for step in steps for part in (*waits.get(step, ()), step)]
 
 
 def worker(out, name, build):

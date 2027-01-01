@@ -1,8 +1,12 @@
 [workspace]
 members = ["board", "drivers", "crates/application"]
-exclude = ["shared"]
+exclude = ["shared", "vendor/sdmmc-async"]
 default-members = ["board", "drivers"]
 resolver = "2"
+
+# SdFat's directory timestamps differ from upstream's clock policy.
+[patch.crates-io]
+sdmmc-async = { path = "vendor/sdmmc-async" }
 
 [profile.release]
 opt-level = "s"

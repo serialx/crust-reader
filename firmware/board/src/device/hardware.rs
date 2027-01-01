@@ -40,6 +40,7 @@ pub struct Board {
     panel: Panel,
     spi: Spi<'static, Async>,
     sensors: Sensors<I2c<'static, Async>>,
+    watchdog: esp_hal::peripherals::TIMG1<'static>,
     keypad: Keypad,
     usb: UsbSerialJtag<'static, Async>,
 }
@@ -95,6 +96,7 @@ pub fn prepare(p: Peripherals) -> (Board, TIMG0<'static>) {
             usb: UsbSerialJtag::new(p.USB_DEVICE, p.GPIO19, p.GPIO18, Default::default())
                 .unwrap()
                 .into_async(),
+            watchdog: p.TIMG1,
             keypad: Keypad {
                 adc,
                 front,
@@ -380,7 +382,17 @@ pub async fn serve(mut b: Board, spawner: embassy_executor::Spawner) {
         }
     };
     esp_println::println!("SD mounted {}", storage.is_some());
-    super::start_guest(storage.is_some());
+    if let Some(report) = super::protection::previous() {
+        esp_println::println!("Previous failure {:?}", report.cause);
+        let mut data = [0; 128];
+        if let Some(card) = storage.as_mut()
+            && let Some(n) = report.report(&mut data)
+            && card.atomic("/crash_report.txt", &data[..n]).await.is_ok()
+        {
+            super::protection::stored();
+        }
+    }
+    super::start_guest(storage.is_some(), super::protection::Guard::new(b.watchdog));
     loop {
         let mut r = QUEUE.receive().await;
         let value = match r.op {

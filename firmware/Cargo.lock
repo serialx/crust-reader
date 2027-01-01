@@ -267,6 +267,7 @@ dependencies = [
  "esp-radio-rtos-driver",
  "esp-rtos",
  "esp-sync",
+ "portable-atomic",
  "sha2 0.10.9",
  "static_cell",
 ]

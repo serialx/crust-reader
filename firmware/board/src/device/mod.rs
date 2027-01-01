@@ -2,6 +2,7 @@ mod codec;
 mod console;
 mod hardware;
 mod heap;
+mod protection;
 mod services;
 mod sync;
 
@@ -49,7 +50,7 @@ fn main() -> ! {
 
 // The application ABI is synchronous. Give each of its two independent
 // call stacks a thread, so a borrowed buffer can outlive an awaited transfer.
-fn start_guest(mounted: bool) {
+fn start_guest(mounted: bool, mut watchdog: protection::Guard) {
     static APP: ConstStaticCell<Stack<16384>> = ConstStaticCell::new(Stack::new());
     ThreadSpawner::from_static(APP.take())
         .with_name("application")
@@ -62,10 +63,13 @@ fn start_guest(mounted: bool) {
             esp_println::println!("Application bound");
             start_render();
             // SAFETY: the platform table is now bound and the renderer is ready.
-            unsafe { guest_launch(mounted, false) };
+            unsafe { guest_launch(mounted, protection::crust_boot_crash()) };
             loop {
                 // SAFETY: only this thread enters the shared application loop.
                 unsafe { guest_frame() };
+                #[cfg(feature = "ui_oracle")]
+                protection::exercise();
+                watchdog.frame_completed();
             }
         })
         .detach();
@@ -101,6 +105,7 @@ async fn render() {
     loop {
         PAINT.wait().await;
         let ticket = sync::pending();
+        protection::painting(true);
         loop {
             // SAFETY: exclusive render entry. The adapter takes the application
             // render lock before borrowing a scene or drawing anything.
@@ -110,6 +115,7 @@ async fn render() {
             Timer::after_millis(1).await;
         }
         sync::complete(ticket);
+        protection::painting(false);
         heap::log();
     }
 }
@@ -172,12 +178,19 @@ extern "C" fn abort() -> ! {
     core::arch::naked_asm!("mv a0, ra", "tail {report}", report = sym abort_at);
 }
 extern "C" fn abort_at(caller: usize) -> ! {
+    protection::remember(crust_drivers::restart::Record {
+        cause: crust_drivers::restart::Cause::Abort,
+        location: caller as u32,
+        line: 0,
+    });
     esp_println::println!("Crust abort at {caller:08x}");
     board_restart()
 }
 
 #[panic_handler]
 fn panic(info: &core::panic::PanicInfo<'_>) -> ! {
+    let (file, line) = info.location().map_or(("", 0), |at| (at.file(), at.line()));
+    protection::remember(crust_drivers::restart::Record::panic(file, line));
     if let Some(location) = info.location() {
         esp_println::println!("Crust panic at {}:{}", location.file(), location.line());
     }

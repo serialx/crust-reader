@@ -24,12 +24,17 @@ class CaseTests(unittest.TestCase):
         self.assertEqual([s for s in changed if not s.startswith("wait")], steps)
         self.assertEqual(cases.board_steps(["press:right", "shot:dictionary"]), ["press:right", "shot:dictionary"])
 
-    def test_sd_hold_belongs_to_the_product_after_the_last_mark(self):
-        tail = ["hmp:cont", "wait-log:Entering deep sleep"]
-        marks = ["shot:sd-error", "mark:after-sd-error"]
-        self.assertEqual(cases.board_steps(marks + tail), marks)
-        for steps in (marks, ["shot:panel", *tail], [*marks, *tail, "shot:wake"]):
-            self.assertEqual(cases.board_steps(steps), steps)
+    def test_sd_error_releases_the_held_key_and_completes_sleep(self):
+        steps = ["shot:sd-error", "mark:after-sd-error", "hmp:cont", "wait-log:Entering deep sleep"]
+        self.assertEqual(cases.board_steps(steps), steps)
+
+    def test_daily_home_waits_for_the_covers_before_the_first_capture_only(self):
+        for count in (2, 3):
+            mark = f"shot:sleep-daily-home-{count}"
+            steps = ["ready", mark + "-before", "press:power:1600", mark, mark + "-awake"]
+            self.assertEqual(cases.board_steps(steps), ["ready", "wait-quiet:3", *steps[1:]])
+        other = ["shot:sleep-daily-reader-before", "shot:sleep-daily-home-2-awake", "shot:panel"]
+        self.assertEqual(cases.board_steps(other), other)
 
 
 class BreakpointTests(unittest.TestCase):

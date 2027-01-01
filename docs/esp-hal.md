@@ -80,7 +80,7 @@ reset, crash page, memory error or sleep.
   It depends on embedded-hal, embedded-hal-async, sdmmc-async, embassy-sync and alloc.
   Keys take two ADC samples, a physical power contact and a millisecond
   timestamp. Sensors take an async I²C bus. The X3's
-  [gauge profile](../firmware/drivers/src/sensors/capacity.rs) advances
+  [gauge profile](../firmware/drivers/src/capacity.rs) advances
   one step per available frame and leaves custom capacities unchanged. The card takes an async
   `BlockWrite` device. A file handle belongs to that mount until close.
   A directory cursor belongs to its handle. A replacement is one request.
@@ -191,11 +191,14 @@ Both feed the [shared battery policy](../rust/crates/xp-ffi/src/hal/power.rs).
 
 For idle measurements add `--power-trace` to a `ui_oracle` or
 `device_control` build. The [test hook](../firmware/board/src/device/power_trace.rs)
-counts returns from the wait instruction before interrupt dispatch. Each
-return counts once, under the first pending source. Divide the sum of the
-source counts by the reported interval in seconds. Scans, application
-frames and delays are work counts. Exclude intervals containing input,
-painting or boot when measuring idle.
+uses the scheduler’s normal wait with interrupts enabled. On this test
+build the linker routes interrupt dispatch through a counter. The first
+interrupt after each idle entry counts once, under the first pending
+source. `noirq` counts returns without dispatch. Check `debug` as a
+debugger can prevent a wait. Divide each source count by the reported
+interval in seconds. Scans, application frames and delays are work
+counts. Exclude intervals containing input, painting or boot when
+measuring idle.
 
 ## Recovery
 

@@ -1,6 +1,7 @@
 // The renderer owns XpDisplaySource until finish (including deferred DTM1).
 // xp-display owns the waveform and request state. Rust owns all GPIO and SPI.
 #include <HalDisplay.h>
+#include "Console.h"
 
 extern "C" uint32_t board_panel(uint32_t, const uint8_t*, size_t, uint32_t);
 extern "C" bool freeink_x3_reverse_columns(void*, const uint8_t* data, size_t n, uint8_t first, uint8_t columns) {
@@ -243,13 +244,16 @@ bool HalDisplay::isInverted() const { return inverted; }
 void HalDisplay::displayBuffer(RefreshMode mode, bool off) {
   finish();
   resync(mode);
-  run(XP_DISPLAY_OP_DISPLAY, dirty && mode == FAST_REFRESH ? HALF_REFRESH : mode, off);
+  if (dirty && mode == FAST_REFRESH) mode = HALF_REFRESH;
+  console.printf("[EPD] displayBuffer mode=%u off=%u\n", unsigned(mode), unsigned(off));
+  run(XP_DISPLAY_OP_DISPLAY, mode, off);
   dirty = false;
 }
 void HalDisplay::displayBufferAsync(RefreshMode mode) {
   if (!supportsAsyncRefresh()) return displayBuffer(mode);
   finish();
   resync(mode);
+  console.printf("[EPD] displayBuffer mode=%u off=0\n", unsigned(mode));
   pending = run(XP_DISPLAY_OP_DISPLAY_START, mode) & XP_DISPLAY_RESULT_ASYNC;
 }
 void HalDisplay::waitRefreshComplete() { finish(); }
@@ -259,11 +263,11 @@ bool HalDisplay::supportsAsyncRefresh() const {
 void HalDisplay::displayWindow(uint16_t x, uint16_t y, uint16_t w, uint16_t h, bool off) {
   finish();
   if (dirty || !supportsProgressWindow()) return displayBuffer(FAST_REFRESH, off);
+  console.printf("[EPD] displayWindow %u,%u %ux%u\n", x, y, w, h);
   execute({sizeof(XpDisplayRequest), XP_DISPLAY_OP_DISPLAY_WINDOW, 0, unsigned(off), 0, x, y, w, h});
 }
 HalDisplay::GrayscaleCapabilities HalDisplay::grayscaleCapabilities(GrayscaleMode mode) const {
-  // Neither Xteink panel can overlay gray masks in inverted mode. In
-  // particular a quick wake must not follow the saved B/W plane with gray.
+  // Neither Xteink controller can overlay gray on an inverted base.
   if (inverted) return {};
   const auto bits = xp_display_capabilities(state, uint32_t(mode));
   return {bits & XP_DISPLAY_CAP_ABSOLUTE ? GrayscaleEncoding::AbsolutePlanes :
@@ -273,9 +277,7 @@ HalDisplay::GrayscaleCapabilities HalDisplay::grayscaleCapabilities(GrayscaleMod
           bool(bits & XP_DISPLAY_CAP_BUSY_STAGING)};
 }
 void HalDisplay::preconditionGrayscale() {
-  if (inverted) return;
-  finish();
-  run(XP_DISPLAY_OP_GRAY_PRECONDITION);
+  preconditionGrayscale(0, 0, getDisplayWidth(), getDisplayHeight());
 }
 void HalDisplay::preconditionGrayscale(uint16_t x, uint16_t y, uint16_t w, uint16_t h) {
   if (inverted) return;
@@ -283,7 +285,10 @@ void HalDisplay::preconditionGrayscale(uint16_t x, uint16_t y, uint16_t w, uint1
   execute({sizeof(XpDisplayRequest), XP_DISPLAY_OP_GRAY_PRECONDITION, 0, 0, 0, x, y, w, h});
 }
 void HalDisplay::displayGrayscaleBase(RefreshMode mode, bool off) {
-  if (inverted || dirty) return displayBuffer(mode, off);
+  if (inverted || dirty) {
+    displayBuffer(mode, off);
+    return;
+  }
   finish();
   resync(mode);
   run(XP_DISPLAY_OP_GRAY_BASE, mode, off);
@@ -316,6 +321,7 @@ void HalDisplay::cleanupGrayscaleBuffers(const uint8_t*) {
   run(XP_DISPLAY_OP_GRAY_CLEANUP);
 }
 void HalDisplay::displayGrayBuffer(bool off) {
+  console.printf("[EPD] displayGrayBuffer\n");
   if (inverted) return;
   finish();
   run(XP_DISPLAY_OP_GRAY_DISPLAY, 0, off);

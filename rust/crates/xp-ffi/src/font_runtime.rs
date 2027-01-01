@@ -581,7 +581,7 @@ mod presentation {
             #[cfg(not(target_has_atomic = "32"))]
             let result = {
                 extern "C" {
-                    #[cfg_attr(crust_board_panic, link_name = "board_compare_exchange_4")]
+                    #[cfg_attr(crust_board, link_name = "board_compare_exchange_4")]
                     fn __atomic_compare_exchange_4(
                         p: *mut u32,
                         expected: *mut u32,

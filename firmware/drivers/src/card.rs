@@ -1,5 +1,7 @@
 //! One mounted card. Only the storage task can access the volume or its
 //! cursors. Handles cross the guest boundary as positive integer indices.
+#[cfg(feature = "card-check")]
+pub mod check;
 mod fat16;
 mod metadata;
 use crate::sd::{BlockWrite, Directory, Error, File, Volume};
@@ -62,6 +64,9 @@ impl<D: BlockWrite> Card<D> {
             geometry,
             media,
         })
+    }
+    pub fn format(&self) -> &'static str {
+        self.geometry.format(self.directory_bytes != 0)
     }
     pub fn bytes(&self) -> u64 {
         self.geometry.bytes() - self.directory_bytes

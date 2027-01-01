@@ -21,6 +21,14 @@ class CaseTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 cases.photos(Path(folder))
 
+    def test_slow_card_waits_preserve_inputs_and_all_captures(self):
+        steps = ["press:confirm", "shot:image-large-gray", "press:right", "shot:image-large-mono",
+                 "shot:dictionary-order", "mark:after"]
+        changed = cases.board_steps(steps)
+        self.assertGreater(len(changed), len(steps))
+        self.assertEqual([s for s in changed if not s.startswith("wait")], steps)
+        self.assertEqual(cases.board_steps(["press:right", "shot:dictionary"]), ["press:right", "shot:dictionary"])
+
     def test_sd_hold_belongs_to_the_product_after_the_last_mark(self):
         tail = ["hmp:cont", "wait-log:Entering deep sleep"]
         marks = ["shot:sd-error", "mark:after-sd-error"]

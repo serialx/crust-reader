@@ -7,6 +7,7 @@ publish = false
 [features]
 power-trace = ["dep:riscv"]
 tls-host = []
+card_check = ["device_control", "crust-drivers/card-check"]
 device_control = ["crust-application/serial-control"]
 ui_oracle = ["crust-application/ui-oracle"]
 
@@ -24,6 +25,7 @@ embedded-hal-async = "1"
 
 [target.'cfg(target_os = "none")'.dependencies]
 riscv = { version = "=0.15.0", optional = true, default-features = false }
+embedded-io-async = "0.7"
 crust-flash = { path = "../../flash", features = ["c3"] }
 base64 = { version = "=0.13.1", default-features = false }
 esp-hal = { version = "=1.3.0", features = ["esp32c3", "unstable"] }
@@ -40,7 +42,7 @@ embassy-time = "=0.5.2"
 static_cell = "2.1"
 critical-section = "1.2"
 portable-atomic = "1"
-crust-application = { path = "../crates/application", features = [
+crust-application = { path = "../crates/application", default-features = false, features = [
     "band-only", "display-ssd1677", "display-uc8179", "display-uc8253",
     "display-uc8279-x3", "display-uc8279-x4", "ssd1677-resident",
     "sd-font-catalog", "complex-shaping",

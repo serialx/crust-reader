@@ -273,7 +273,7 @@ fn file_table_contract() {
         close(p);
         close(p);
         (*p.cast::<File>()).fail_open = false;
-        assert!(parent_open(p));
+        assert!(parent::Services::file(&Script(p), parent::FileCommand::Open));
         assert!(is_open(p));
         assert!(seek(p, 0));
         assert_eq!(read(p, [0u8; 56].as_mut_ptr(), 56), 56);

@@ -210,24 +210,17 @@ impl EpubSession {
 
     #[inline(never)]
     fn book_loading_log(&self, access: &ResourceAccess<'_>) {
-        unsafe extern "C" fn receive(context: *mut c_void, item: *const abi::XpEpubSpine) -> u8 {
-            let owner = &*context.cast::<EpubSession>();
-            let path = (*item).href.bytes().unwrap_or(&[]);
-            let spine = owner.model(|state| state.current.spine);
-            owner.book_log_formatted(
-                &[b"Loading file: ", path],
-                format_args!(", index: {}", spine),
-            );
-            1
-        }
-        unsafe {
-            (super::session_book::spine)(
-                self.book(access).unwrap().as_ptr(),
-                self.model(|state| state.current.spine),
-                receive,
-                (self as *const Self).cast_mut().cast(),
-            );
-        }
+        super::session_book::with_spine_href(
+            self.book(access).unwrap(),
+            self.model(|state| state.current.spine),
+            |path| {
+                let spine = self.model(|state| state.current.spine);
+                self.book_log_formatted(
+                    &[b"Loading file: ", path],
+                    format_args!(", index: {}", spine),
+                );
+            },
+        );
     }
 
     // The four steps below return before a build or an error can draw a popup.

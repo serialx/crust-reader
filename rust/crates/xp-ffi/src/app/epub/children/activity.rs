@@ -11,7 +11,6 @@ use crate::app::{
     epub::{abi, session_book, EpubSession},
     resources::Text,
 };
-use core::ffi::c_void;
 use xp_ui::{
     model::{EffectKind, Input},
     reader::percent::Outcome,
@@ -401,14 +400,21 @@ impl ChildTarget {
                         let mut result = None;
                         let access = parent.lock_resources();
                         if let Some(book) = parent.book(&access) {
-                            unsafe {
-                                session_book::toc(
-                                    book.as_ptr(),
-                                    index,
-                                    chapter_selected,
-                                    (&mut result as *mut Option<ChapterSelection>).cast(),
-                                );
-                            }
+                            session_book::with_toc(book, index, |toc| {
+                                if toc.spine == -1 {
+                                    return true;
+                                }
+                                let Some(anchor) =
+                                    toc.anchor.and_then(|bytes| Text::copy(bytes).ok())
+                                else {
+                                    return false;
+                                };
+                                result = Some(ChapterSelection {
+                                    spine: toc.spine,
+                                    anchor,
+                                });
+                                true
+                            });
                         }
                         unsafe {
                             *owner.result.get() = Some(ReaderChildResult::Chapter(result));
@@ -467,24 +473,4 @@ impl ChildTarget {
             }
         }
     }
-}
-
-unsafe extern "C" fn chapter_selected(context: *mut c_void, toc: *const abi::XpEpubToc) -> u8 {
-    let toc = unsafe { &*toc };
-    if toc.spine == -1 {
-        return 1;
-    }
-    let Some(bytes) = (unsafe { toc.anchor.bytes() }) else {
-        return 0;
-    };
-    let Ok(anchor) = Text::copy(bytes) else {
-        return 0;
-    };
-    unsafe {
-        *context.cast::<Option<ChapterSelection>>() = Some(ChapterSelection {
-            spine: toc.spine,
-            anchor,
-        });
-    }
-    1
 }

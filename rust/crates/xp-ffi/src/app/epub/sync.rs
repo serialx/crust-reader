@@ -69,26 +69,16 @@ impl EpubSession {
         if toc < 0 {
             return Some(Text::default());
         }
-        struct Sink {
-            sink: app_abi::TextSink,
-            context: *mut c_void,
+        let mut result = None;
+        let ok = super::session_book::with_toc(book, toc, |row| {
+            result = row.title.and_then(|title| Text::copy(title).ok());
+            result.is_some()
+        });
+        if ok {
+            result
+        } else {
+            None
         }
-        unsafe extern "C" fn title(context: *mut c_void, row: *const abi::XpEpubToc) -> u8 {
-            let capture = &*context.cast::<Sink>();
-            let Some(row) = row.as_ref() else { return 0 };
-            (capture.sink)(capture.context, row.title)
-        }
-        Text::receive(|sink, context| {
-            let mut capture = Sink { sink, context };
-            unsafe {
-                (super::session_book::toc)(
-                    book.as_ptr(),
-                    toc,
-                    title,
-                    (&mut capture as *mut Sink).cast(),
-                )
-            }
-        })
     }
 
     fn sync_saved(
@@ -173,14 +163,14 @@ impl EpubSession {
         let Some(book) = self.loop_book() else { return };
         if !self.leaves.sync_credentials() {
             // The constructor copies the borrowed path before the sink returns.
-            super::book::with_book_text(book, super::session_book::path, |path| {
+            super::book::with_book_text(book, super::session_book::Field::Path, |path| {
                 let position = self.loop_current_position();
                 let saved = abi::XpEpubSavedProgress {
                     xpath: app_abi::Text::from_bytes(&b"\0"[..0]),
                     percentage: 0.0,
                 };
                 self.replace_with_sync(
-                    path,
+                    app_abi::Text::from_bytes(path),
                     &position,
                     &saved,
                     app_abi::Text::from_bytes(&b"\0"[..0]),

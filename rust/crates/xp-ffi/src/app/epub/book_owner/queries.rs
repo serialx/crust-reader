@@ -2,7 +2,9 @@ extern crate alloc;
 
 use super::super::page_owner::LoadError;
 use super::{cache, items::Items, log, ReaderBook};
-use crate::app::{abi as app_abi, epub::abi};
+use crate::app::abi as app_abi;
+#[cfg(not(crust_shipping))]
+use crate::app::epub::abi;
 use core::ffi::c_void;
 use xp_core::book::{self, residual, residual_abi::*};
 
@@ -133,6 +135,7 @@ pub(in crate::app::epub) unsafe fn chapter_toc(
         .map_err(chapter_error)
 }
 
+#[cfg(not(crust_shipping))]
 pub(crate) unsafe extern "C" fn spine(
     raw: *mut c_void,
     index: i32,
@@ -185,6 +188,7 @@ pub(in crate::app::epub) fn toc_row(book: &ReaderBook, index: i32) -> Option<cac
     })
 }
 
+#[cfg(not(crust_shipping))]
 pub(crate) unsafe extern "C" fn toc(
     raw: *mut c_void,
     index: i32,
@@ -226,14 +230,25 @@ pub(crate) unsafe fn cache_path(
     let book = unsafe { owner(raw) };
     unsafe { sink(context, book.cache_path.wire()) }
 }
-pub(crate) unsafe fn title(raw: *mut c_void, sink: app_abi::TextSink, context: *mut c_void) -> u8 {
-    let book = unsafe { owner(raw) };
-    unsafe { sink(context, app_abi::Text::from_bytes(&book.metadata.title)) }
+#[derive(Clone, Copy)]
+pub(in crate::app::epub) enum Field {
+    Title,
+    Author,
+    Path,
+    Language,
 }
-pub(crate) unsafe fn author(raw: *mut c_void, sink: app_abi::TextSink, context: *mut c_void) -> u8 {
-    let book = unsafe { owner(raw) };
-    unsafe { sink(context, app_abi::Text::from_bytes(&book.metadata.author)) }
+
+impl ReaderBook {
+    pub(in crate::app::epub) fn text(&self, field: Field) -> &[u8] {
+        match field {
+            Field::Title => &self.metadata.title,
+            Field::Author => &self.metadata.author,
+            Field::Path => self.path.bytes(),
+            Field::Language => &self.metadata.language,
+        }
+    }
 }
+
 pub(crate) unsafe fn language(
     raw: *mut c_void,
     sink: app_abi::TextSink,

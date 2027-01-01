@@ -171,7 +171,9 @@ impl EpubSession {
             if self
                 .loop_book()
                 .and_then(|book| {
-                    super::book::with_book_text(book, super::session_book::title, append)
+                    super::book::with_book_text(book, super::session_book::Field::Title, |title| {
+                        append(app_abi::Text::from_bytes(title))
+                    })
                 })
                 .is_none()
             {

@@ -157,14 +157,12 @@ impl EpubSession {
         };
         let book = self.loop_book();
         if let Some(book) = book {
-            with_book_text(book, super::session_book::title, |text| {
-                if let Some(bytes) = unsafe { text.bytes() } {
-                    for (output, &byte) in result.title[..63].iter_mut().zip(bytes) {
-                        if byte == 0 {
-                            break;
-                        }
-                        *output = byte as core::ffi::c_char;
+            with_book_text(book, super::session_book::Field::Title, |bytes| {
+                for (output, &byte) in result.title[..63].iter_mut().zip(bytes) {
+                    if byte == 0 {
+                        break;
                     }
+                    *output = byte as core::ffi::c_char;
                 }
             });
             result.spine = self.model(|state| state.current.spine);

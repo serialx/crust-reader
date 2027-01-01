@@ -1,6 +1,6 @@
 """Batch-only proofs for repeated stock placements and the X3 clipping export."""
 import argparse
-from collections import Counter
+from collections import Counter, namedtuple
 from datetime import datetime, timezone
 import json
 from pathlib import Path
@@ -67,7 +67,16 @@ def placement(states, parents):
     return dict(moves=moves, parent_indexes=witnesses, values=[v for v, _ in states])
 
 
-def stock(case, roots, parents, parent_elf, candidate_elf):
+def report_heap(index, parents, marks, peaks, shift, **fields):
+    """Report a proposed shift without changing any proof input."""
+    side, number = ('parent', index + 1) if index < parents else ('candidate', index - parents + 1)
+    moved = shift if side == 'candidate' else 0
+    adjusted = [[name, free - moved, low - moved, big] for name, free, low, big in marks]
+    print(json.dumps(dict(side=side, reading=number, raw=marks, shift=moved, adjusted=adjusted,
+                          peaks=peaks, **fields)), flush=True)
+
+
+def stock(case, roots, parents, parent_elf, candidate_elf, shift):
     if '/' in case or heap.is_network(case):
         raise ValueError('Expected a stock offline case')
     states, log_changes = [], []
@@ -78,6 +87,7 @@ def stock(case, roots, parents, parent_elf, candidate_elf):
         if not index:
             first_panel = panel(directory)
         reading = heap.read(directory)
+        report_heap(index, parents, reading.marks, reading.peaks, shift, part=case)
         events = list(heap.allocations((directory / 'run/trace.bin').read_bytes()))
         if index:
             elf = parent_elf if index < parents else candidate_elf
@@ -128,12 +138,17 @@ def clipping_files(directory, latest):
     if old.encode() not in raw[recent]:
         raise ValueError('Book cache time missing from recent list')
     hashes[recent] = card.digest(raw[recent].replace(old.encode(), new.encode()))
+    if directory.name == 'x3-o3-menu' and not any(name.startswith(old) for name in hashes):
+        raise ValueError('Missing book cache')
     for name in list(hashes):
         if name.startswith('/.crosspoint/epub_'):
             if not name.startswith(old):
                 raise ValueError('Unexpected book cache')
             hashes[new + name[len(old):]] = hashes.pop(name)
-    return card.split_screenshots(directory.name, hashes), (seconds, text, hashes[export])
+    return card.split_screenshots(directory.name, hashes), (seconds, text, hashes[export], stamp)
+
+
+ClipState = namedtuple('ClipState', 'files shots refreshes bmp steps panel marks peaks')
 
 
 def clipping_state(directory):
@@ -146,38 +161,58 @@ def clipping_state(directory):
     reading = heap.read(directory)
     if not shots or not marks or not reading.peaks:
         raise ValueError('Incomplete clipping capture')
-    return (files, shots, marks, capture.sha(bmp), capture.sha(directory / 'steps'),
-            panel(directory), reading.marks, reading.peaks), proof
+    return ClipState(files, shots, marks, capture.sha(bmp), capture.sha(directory / 'steps'),
+                     panel(directory), reading.marks, reading.peaks), proof
 
 
-def clippings(roots, parents):
+def clippings(roots, parents, menu, shift):
+    parts = ['x3-o3-menu'] if menu else [f'x3-o{o}-{g}' for o in (0, 3) for g in ('bookmarks', 'clippings')]
     result = {}
-    for orientation in (0, 3):
-        for group in ('bookmarks', 'clippings'):
-            part = f'x3-o{orientation}-{group}'
-            states, rows = zip(*(clipping_state(root / part) for root in roots))
-            if any(state != states[0] for state in states):
-                raise ValueError(f'{part}: difference outside the export minute')
-            if len({r[1] for r in rows[:parents]}) < 2:
-                raise ValueError(f'{part}: need two different parent minutes')
-            result[part] = rows
+    errors = []
+    for part in parts:
+        first = None
+        rows = result[part] = []
+        minutes, folders = set(), set()
+        for i, root in enumerate(roots):
+            try:
+                state, row = clipping_state(root / part)
+            except (ValueError, OSError, KeyError, IndexError) as error:
+                errors.append(f'{part} reading {i + 1}: {error}')
+                continue
+            rows.append(row)
+            report_heap(i, parents, state.marks, state.peaks, shift, part=part, minute=row[1], folder=row[3])
+            if i < parents:
+                minutes.add(row[1])
+                folders.add(row[3])
+            if first is None:
+                first = state
+            if state != first:
+                changed = [k for k in state._fields if getattr(state, k) != getattr(first, k)]
+                errors.append(f'{part} reading {i + 1}: difference outside the export minute: {", ".join(changed)}')
+        if len(minutes) < 2:
+            errors.append(f'{part}: need two different parent minutes')
+        if menu and len(folders) < 2:
+            errors.append(f'{part}: need two different parent folder times')
+    if errors:
+        raise ValueError('\n'.join(errors))
     return result
 
 
-def prove(case, parent, candidate, parent_elf=None, candidate_elf=None):
+def prove(case, parent, candidate, parent_elf=None, candidate_elf=None, shift=0):
     roots = parent + candidate
     if min(len(parent), len(candidate)) < 2 or len({d.resolve() for d in roots}) != len(roots):
         raise ValueError('Need at least two distinct runs on each side')
-    if case == 'sd-list/x3-cold':
-        return 'Fixture time', clippings(roots, len(parent))
+    if case in ('sd-list/x3-cold', 'sd-list/x3-sleep-menu'):
+        return 'Fixture time', clippings(roots, len(parent), case.endswith('-menu'), shift)
     if not parent_elf or not candidate_elf:
         raise ValueError('Supply both ELFs for the request check')
-    return 'Inside the parent range by placement', stock(case, roots, len(parent), parent_elf, candidate_elf)
+    return 'Inside the parent range by placement', stock(case, roots, len(parent), parent_elf, candidate_elf, shift)
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('case')
+    parser.add_argument('--shift', type=int, default=0, help='explained candidate free heap change in bytes (report only)')
     for side in ('parent', 'candidate'):
         parser.add_argument('--' + side, nargs='+', required=True, type=Path)
         parser.add_argument('--' + side + '-elf', type=Path)

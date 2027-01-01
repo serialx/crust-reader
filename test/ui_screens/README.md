@@ -1031,10 +1031,51 @@ python3 test/ui_screens/batch_proof.py x3-o0-d0-sleep-cover-8 \
 python3 test/ui_screens/batch_proof.py sd-list/x3-cold --parent P P2 --candidate C C2
 ```
 
-The tool prints the [accepted class](../../.agents/rules/testing-debugging.md#accepted-classes-at-the-batch-tier)
+For the sleep menu each root has just `x3-o3-menu`. Both the minutes and
+folder times must vary among the parent readings. Cold still needs different
+parent minutes in each of its four parts. The tool lists every refusal.
+
+```sh
+python3 test/ui_screens/batch_proof.py sd-list/x3-sleep-menu --parent P P2 --candidate C C2 --shift -32
+```
+
+Use `--shift` only to report an explained change in candidate free bytes
+(parent heap start minus candidate heap start, here −32). The report subtracts
+it from free and minimum beside the raw values. All proofs use the raw heap,
+including the original largest block and boot peaks. The tool prints the
+[accepted class](../../.agents/rules/testing-debugging.md#accepted-classes-at-the-batch-tier)
 and proof on success. The placement proof uses zero-based reading indexes
-across both sides. An error leaves the row open. Neither proof changes the
-normal screen, panel or stored file comparators.
+across both sides. An error leaves the row open.
+
+Two read-only checks help investigate a batch. Neither decides a new class.
+Run [reading_proof.py](reading_proof.py) with the reviewed batch directory
+containing `images.json`, `proof/SIDE/CASE.json` and `SIDE/runs/CASE`.
+The directory names use `+` for a slash in a case ID. Supply all repeats.
+
+```sh
+python3 test/ui_screens/reading_proof.py BATCH toast/sleep-crash-all-x3-0 --sides p p2 c c2
+python3 test/ui_screens/reading_proof.py BATCH service/x3-o0-d0-login --ports
+python3 test/ui_screens/reading_proof.py BATCH opds/x3-o0-d0-sign-in --ports --final-sides p8 c8
+```
+
+The reader checks case, side, traced image, event, log, trace and coverage
+digests. It checks the original launch when the proof names one. For an
+older validation reading it relies on the reviewed proof for image identity.
+An unexpected Crash, failed copy, refused launch or missing evidence needs
+review. Keep the original readings. Use `--ports` for fixture comparisons
+only. It compares call and file digests with just the Host and URL ports
+replaced. If sign-in bytes are gone, name the matching controls with the
+original raw digest and slot in side order. A port change still needs review.
+
+Give [display_proof.py](display_proof.py) the two runs directories and the
+display probes. It checks both one-bit frames against the same BMP and
+compares corresponding frames across builds. It reports the gray pixel
+count and original false checks separately. Viewer exit clears the panel
+before sleep, so this control checks the clear outside the sleep picture.
+
+```sh
+python3 test/ui_screens/display_proof.py BATCH/p/runs BATCH/c/runs display75/viewer-0 display78/page-3
+```
 
 The script prints a table of the values that differ, each with a class:
 

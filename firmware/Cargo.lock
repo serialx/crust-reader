@@ -318,9 +318,13 @@ dependencies = [
 name = "crust-bluetooth"
 version = "0.1.0"
 dependencies = [
+ "aes",
  "bt-hci 0.10.1",
+ "critical-section",
  "embassy-futures",
+ "embassy-sync 0.8.0",
  "embassy-time",
+ "embedded-io 0.7.1",
  "futures",
  "heapless 0.9.4",
  "trouble-host",

@@ -7,3 +7,7 @@ mod bonds;
 mod scan;
 pub use bonds::{Bond, Bonds, Image};
 pub use scan::{Peer, Scan};
+mod host;
+pub use host::{Command, Failure, Port, run};
+pub use trouble_host::prelude::Address;
+mod security;

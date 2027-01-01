@@ -47,7 +47,7 @@ impl Scan {
                 break;
             };
             match kind {
-                2 | 3 => hid |= value.chunks_exact(2).any(|uuid| uuid == [0x12, 0x18]),
+                2 | 3 => hid |= value.as_chunks::<2>().0.contains(&[0x12, 0x18]),
                 0x19 => hid |= value == [0xc1, 3],
                 8 if name.is_empty() => name = value,
                 9 => name = value,

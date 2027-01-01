@@ -49,7 +49,7 @@ impl Bonds {
     pub fn encode(&self) -> Image {
         let mut bytes = [0; 1 + LIMIT * RECORD];
         bytes[0] = self.0.len() as u8;
-        for (b, row) in self.0.iter().zip(bytes[1..].chunks_exact_mut(RECORD)) {
+        for (b, row) in self.0.iter().zip(bytes[1..].as_chunks_mut::<RECORD>().0) {
             row[..7].copy_from_slice(&b.peer.addr.to_bytes());
             row[7..39].copy_from_slice(&b.peer.name);
             let info = &b.info;
@@ -78,7 +78,12 @@ impl Bonds {
             Some(Address::new(kind, BdAddr::new(addr)))
         }
         let mut table = Self::default();
-        for row in bytes[1..].chunks_exact(RECORD).take(bytes[0] as usize) {
+        for row in bytes[1..]
+            .as_chunks::<RECORD>()
+            .0
+            .iter()
+            .take(bytes[0] as usize)
+        {
             if row[38] != 0 || !(7..=16).contains(&row[88]) {
                 return None;
             }

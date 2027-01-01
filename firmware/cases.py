@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run X3 cases against step 81 without using the product's IDF heap walker."""
+"""Run X3 and X4 capture.py cases against step 81 without using the product's IDF heap walker."""
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import redirect_stdout
@@ -28,8 +28,8 @@ def photos(folder):
 
 
 def reference(name):
-    if not re.fullmatch("x3-[a-zA-Z0-9_-]+", name):
-        raise ValueError("expected an X3 case name")
+    if not re.fullmatch("x[34]-[a-zA-Z0-9_-]+", name):
+        raise ValueError("expected an X3 or X4 capture.py case name")
     case = STORE / name / name
     if not (case / "wire").is_file():
         raise ValueError(f"no stored recording for {name}")

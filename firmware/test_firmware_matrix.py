@@ -1,6 +1,7 @@
 """Regression checks for the join's recording and card comparisons."""
 from pathlib import Path
 import subprocess
+from types import SimpleNamespace
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -10,6 +11,20 @@ import matrix_replay
 
 
 class MatrixTests(unittest.TestCase):
+    def test_runs_in_the_same_pool_share_the_recorded_service_port(self):
+        from contextlib import nullcontext
+
+        with (tempfile.TemporaryDirectory() as tmp,
+              patch.object(matrix_replay, "is_guard", return_value=True),
+              patch.object(matrix_replay, "read", return_value={"slot": 1}),
+              patch.object(matrix_replay.receipts, "slot", return_value=nullcontext()),
+              patch.object(tempfile, "gettempdir", return_value=tmp)):
+            for n in ("reader", "login"):
+                out = Path(tmp) / n
+                out.mkdir()
+                with matrix_replay.reserve(SimpleNamespace(slots=1, out=out), "service/x3-o0-d0-" + n):
+                    pass
+            self.assertEqual(len(list(Path(tmp).rglob("*service1.port"))), 1)
     def test_only_a_run_of_empty_selects_just_after_reset_is_a_probe(self):
         empty = matrix.EMPTY
         rows = [empty, "RESET", empty, empty, "12 1 data", empty, "RESET", empty]

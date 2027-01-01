@@ -6,6 +6,7 @@ import json
 import re
 import runpy
 import subprocess
+import tempfile
 from contextlib import contextmanager, nullcontext
 from functools import partial
 from pathlib import Path
@@ -36,15 +37,18 @@ def reserve(args, name):
     # Some fixture manifests on the card contain their listener port.
     # Reserve that port before asking for a (possibly different) free slot.
     lock = None
+    # A focused run and a longer run in the same emulator pool may own
+    # different output folders while sharing the same local listeners.
+    pool = Path(tempfile.gettempdir())
     if is_guard(name) and name.startswith(("sync/", "service/", "opds/", "exercise/", "web/")):
         number = read(cases.STORE / name.replace("/", "+") / "val.json")["slot"]
         if number not in range(1, 13):
             raise ValueError("invalid fixture port index")
         kind = name.partition("/")[0]
         group = kind + str(number) if kind in ("service", "sync") else "opds"
-        lock = args.out / (group + ".port")
+        lock = pool / ("crust-" + group + ".port")
     elif name.startswith(("launch/", "plugin/", "complete/", "clock/", "web/", "opds/")):
-        lock = args.out / "lane.port"
+        lock = pool / "crust-lane.port"
     with lock.open("a") if lock else nullcontext() as port:
         if port:
             fcntl.flock(port, fcntl.LOCK_EX)

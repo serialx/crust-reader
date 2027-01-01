@@ -60,6 +60,8 @@ def link(objects, image, flags):
         args[args.index("-Tlinkall.x"):args.index("-Tlinkall.x") + 2] = ["-T" + str(script)]
         args = ["-nostartfiles", *["-Wl," + a if str(a).startswith(("--wrap=", "-Map=")) else a
                                   for a in args if a not in ("--error-limit=0", "--no-demangle")]]
+    if CHIP == "esp32c61":
+        args.append("-T" + str(HERE / "c61.x"))
     for name in ["stdc++", "supc++", "c", "m", "gcc", "nosys"]:
         archive = subprocess.check_output([PREFIX + "g++", *ARCH, f"-print-file-name=lib{name}.a"],
                                           text=True).strip()
@@ -101,6 +103,7 @@ def select(profile):
     global TARGET, PREFIX, ARCH, OUT, CHIP
     if profile not in BOARDS:
         return
+    os.environ["SOURCE_DATE_EPOCH"] = "0"
     CHIP = BOARDS[profile].chip
     OUT = OUT / profile
     os.environ["CRUST_NATIVE"] = str(OUT)

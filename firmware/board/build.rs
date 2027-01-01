@@ -39,6 +39,7 @@ fn main() {
     for input in [
         recipe,
         "runtime.x",
+        "c61.x",
         "order.py",
         "../../scripts/c3_jump_layout.py",
     ] {

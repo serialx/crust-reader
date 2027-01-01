@@ -31,7 +31,27 @@ use esp_rtos::{
 };
 use static_cell::{ConstStaticCell, StaticCell};
 
+#[cfg(feature = "esp32c3")]
 esp_bootloader_esp_idf::esp_app_desc!();
+
+// Keep the installed descriptor contract, including the maximum eFuse
+// block revision (1.99). The builder supplies a reproducible timestamp.
+#[cfg(feature = "buffered")]
+esp_bootloader_esp_idf::esp_app_desc!(
+    "2.1.0-crust.11",
+    if cfg!(feature = "esp32s3") {
+        "arduino-lib-builder"
+    } else {
+        "crust-reader"
+    },
+    esp_bootloader_esp_idf::BUILD_TIME,
+    esp_bootloader_esp_idf::BUILD_DATE,
+    esp_bootloader_esp_idf::ESP_IDF_COMPATIBLE_VERSION,
+    esp_bootloader_esp_idf::MMU_PAGE_SIZE,
+    0,
+    199,
+    esp_bootloader_esp_idf::SECURE_VERSION
+);
 
 unsafe extern "C" {
     static __init_array_start: u8;

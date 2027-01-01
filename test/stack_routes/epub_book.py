@@ -111,3 +111,64 @@ def rebind(routes, functions, leaves, attestations, blocks):
         caller=slot + "read", callee=read["function"], kind="linked callback table and field offset",
         source="rust/crates/xp-ffi/src/app/epub/book_owner/writer/io.rs, FileSlot::read",
         mechanism=f"XpEpubLeaves.file_read at offset {offset}, {site[0].strip()}"))
+
+
+def loans(routes, functions, edge):
+    """Keep the work on each side of the former synchronous row visitors."""
+    ep = "xp_ffi::app::epub::"
+    session = f"<{ep}EpubSession>::"
+    book = ep + "book_owner::"
+    query = book + "queries::toc"
+    select = f"<{ep}section_owner::toc::TocQuery>::select"
+    log = book + "log::"
+    checked = {}
+    for label, route in routes.items():
+        chain = route["segments"]
+        if book + "queries::spine" in chain:
+            i = chain.index(book + "queries::spine")
+            assert chain[i-1] == session + "book_loading_log"
+            assert chain[i+1:i+3] == [session + "book_loading_log::receive", session + "book_format_log"]
+            chain[i:i+2] = [session + "book_log_formatted"]
+            path = chain[i-1:i+2]
+        elif query in chain:
+            i = chain.index(query)
+            caller, target = chain[i-1], chain[i+1]
+            if caller == ep + "section_owner::book::toc":
+                continue  # This pin already follows BookCache directly in current.py.
+            if target == session + "with_chapter_title::title":
+                assert caller == session + "render_overlay"
+                assert chain[i+2].startswith(ep + "book::with_text::receive::<")
+                assert chain[i+3].endswith(">>::call_once") and chain[i+4] == session + "paint_overlay_model"
+                chain[i:i+4] = [session + "render_overlay_to::{closure#1}"]
+                path = [session + "render_overlay_to", *chain[i:i+2]]
+            elif target == ep + "section_owner::toc::row":
+                assert caller == select and "lambda(XpAppText)#4" in chain[i+2]
+                del chain[i:i+2]  # native_path_hash remains indirect, bound in current.py.
+                path = [caller, query + "_row"]
+            elif target == caller + "::fill" or target == ep + "children::activity::chapter_selected":
+                assert target not in functions
+                del chain[i:i+2]
+                path = chain[i-1:i+1]
+            elif target == f"core::ptr::drop_glue::<{book}cache::Toc>":
+                assert caller.endswith("::subtitle")
+                del chain[i]  # The owner now drops the row. audit.py proves the merged free.
+                path = [caller, query + "_row"]
+            else:
+                chain[i] = query + "_row"
+                if target == log + "formatted":
+                    chain[i+1:i+1] = [log + part for part in ("message", "with_bytes") if log + part in functions]
+                    path = chain[i:chain.index(target)+1]
+                elif target == f"<{book}cache::Cursor>::string":
+                    chain.insert(i+1, f"<{book}BookCache>::toc")
+                    path = chain[i:i+3]
+                else:
+                    assert target.endswith("::row") or "Cursor>::text" in target
+                    path = [chain[i], f"<{book}BookCache>::toc"]
+        elif (select, log + "formatted") in zip(chain, chain[1:]):
+            i = chain.index(select)
+            chain[i+1:i+1] = [log + part for part in ("message", "with_bytes") if log + part in functions]
+            path = chain[i:chain.index(log + "formatted")+1]
+        else:
+            continue
+        checked[label] = [edge(a, b) for a, b in zip(path, path[1:])]
+    return checked

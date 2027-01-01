@@ -285,10 +285,9 @@ class ToolbarReplay(unittest.TestCase):
         # still reporting the instruction's source line as the first location.
         device = f"<{toolbar.LIVE}Device<{toolbar.LIVE}Unstaged> as {toolbar.LIVE}recipe::Ports>::"
         title = device + "title::<record>"
-        receive = "xp_ffi::app::epub::book::with_text::receive::<<" + toolbar.LIVE
+        record = title + "::{closure#0}"
         lock, unlock = "xp_platform_model_lock", "xp_platform_model_unlock"
-        direct = {title: set(), lock: {"vPortEnterCritical"}, unlock: {"vPortExitCritical"},
-                  toolbar.SESSION + "with_chapter_title::title": {"OUTLINED_FUNCTION_1"},
+        direct = {title: {"xp_ffi::app::epub::book_owner::queries::toc_row", record}, lock: {"vPortEnterCritical"}, unlock: {"vPortExitCritical"},
                   toolbar.ROOT: {title}}
         lines = {
             "xp_ui_plan_scene": ["ui_plan.rs:1558", "ui_plan.rs:1575"],
@@ -300,7 +299,6 @@ class ToolbarReplay(unittest.TestCase):
             toolbar.PAINT: ["render/actions.rs:126"],
             toolbar.DELIVER: ["render/actions.rs:131", "direct.rs:497"],
             toolbar.BORROW: ["pending.rs:334"],
-            "xp_ffi::app::epub::book_owner::queries::toc": ["queries.rs:177"],
             device + "actions": ["direct.rs:250"],
         }
         traces = {n: [(str(i), [n], [line]) for i, line in enumerate(loc)] for n, loc in lines.items()}
@@ -315,7 +313,7 @@ class ToolbarReplay(unittest.TestCase):
             def one(prefix, suffix):
                 return next((n for n in direct if n.startswith(prefix) and n.endswith(suffix)), "facts")
 
-            return toolbar.Routes({receive, toolbar.DELIVER}, direct, traces, one, lambda *_: None, {},
+            return toolbar.Routes({record, toolbar.DELIVER}, direct, traces, one, lambda *_: None, {},
                                   "fresh", routes().pages, {}, {}, {title: code}).fixed[title]
 
         self.assertEqual(paths(body), {lock, unlock})

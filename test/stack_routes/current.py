@@ -419,6 +419,11 @@ def qualify(spec, functions, blocks, att, work, proof, release_edge=None):
             assert f"<{service}>" in blocks[sync + "run"]
             bind("xp_ui_koreader_sync", service, "rust/crates/xp-ffi/src/app/epub/manual_sync.rs, ManualSync::services")
             chain[first:end] = [*prefix, sync + "event", sync + "run", "xp_ui_koreader_sync", service]
+        select = "<xp_ffi::app::epub::section_owner::toc::TocQuery>::select"
+        if select in chain:
+            i = chain.index(select) + 1
+            if i < len(chain) and "lambda(XpAppText)#4" in chain[i]:
+                bind(select, chain[i], "rust/crates/xp-ffi/src/app/epub/section_owner/toc.rs:208")
         white = "xp_ffi::app::epub::option_popup::white::present"
         oriented = "xp_ffi::app::epub::option_popup::white::oriented"
         over = "<xp_ffi::app::epub::EpubSession>::present_list_popup"

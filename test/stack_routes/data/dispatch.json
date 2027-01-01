@@ -237,12 +237,6 @@
       "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(unsigned char, XpAppText, XpAppText)#1}::_FUN(unsigned char, XpAppText, XpAppText)"
     ]
   },
-  "<xp_ffi::app::epub::EpubSession>::book_loading_log::receive": {
-    "source": "rust/crates/xp-ffi/src/app/epub/mod.rs:276",
-    "targets": [
-      "<xp_ffi::app::epub::EpubSession>::book_format_log"
-    ]
-  },
   "<xp_ffi::app::epub::EpubSession>::book_open_section": {
     "source": "rust/crates/xp-ffi/src/app/epub/mod.rs:276",
     "targets": [
@@ -299,12 +293,6 @@
     "targets": [
       "ActivityManager::begin(XpAppRuntime const&)::{lambda()#4}::_FUN()",
       "ActivityManager::begin(XpAppRuntime const&)::{lambda()#5}::_FUN()"
-    ]
-  },
-  "<xp_ffi::app::epub::EpubSession>::with_chapter_title::title": {
-    "source": "rust/crates/xp-ffi/src/app/epub/view_values.rs:225",
-    "targets": [
-      "xp_ffi::app::epub::book::with_text::receive::<&mut <xp_ffi::app::epub::EpubSession>::render_overlay_to::{closure#1}, ()>"
     ]
   },
   "<xp_ffi::app::epub::book_owner::BookCache>::load_for": {
@@ -786,9 +774,9 @@
     ]
   },
   "<xp_ffi::app::epub::section_owner::toc::TocQuery>::select": {
-    "source": "rust/crates/xp-ffi/src/app/resources.rs:208",
+    "source": "rust/crates/xp-ffi/src/app/epub/section_owner/toc.rs:208",
     "targets": [
-      "xp_ffi::app::epub::book_owner::log::formatted"
+      "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(XpAppText)#4}::_FUN(XpAppText)"
     ]
   },
   "<xp_ffi::app::home::Home>::paint_frame": {
@@ -1469,23 +1457,6 @@
       "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(unsigned char, XpAppText, XpAppText)#1}::_FUN(unsigned char, XpAppText, XpAppText)"
     ]
   },
-  "xp_ffi::app::epub::book_owner::queries::spine": {
-    "source": "rust/crates/xp-ffi/src/app/epub/book_owner/queries.rs:124",
-    "targets": [
-      "<xp_ffi::app::epub::EpubSession>::book_loading_log::receive"
-    ]
-  },
-  "xp_ffi::app::epub::book_owner::queries::toc": {
-    "source": "rust/crates/xp-ffi/src/app/epub/book_owner/log.rs:20",
-    "targets": [
-      "<xp_ffi::app::epub::EpubSession>::with_chapter_title::title",
-      "<xp_ffi::app::epub::book_owner::cache::Cursor>::string",
-      "<xp_ffi::app::epub::children::bookmark_activity::GuardedToc as xp_ffi::app::epub::children::bookmark_window::Toc>::subtitle::fill",
-      "xp_ffi::app::epub::book_owner::log::formatted",
-      "xp_ffi::app::epub::children::activity::chapter_selected",
-      "xp_ffi::app::epub::section_owner::toc::row"
-    ]
-  },
   "xp_ffi::app::epub::book_owner::txt::build::build::control": {
     "source": "rust/crates/xp-ffi/src/app/epub/book_owner/txt/build.rs:32",
     "targets": [
@@ -1524,13 +1495,7 @@
     ]
   },
   "xp_ffi::app::epub::section_owner::toc::consider": {
-    "source": "rust/crates/xp-ffi/src/app/epub/section_owner/toc.rs:122",
-    "targets": [
-      "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(XpAppText)#4}::_FUN(XpAppText)"
-    ]
-  },
-  "xp_ffi::app::epub::section_owner::toc::row": {
-    "source": "rust/crates/xp-ffi/src/app/epub/section_owner/toc.rs:82",
+    "source": "rust/crates/xp-ffi/src/app/epub/section_owner/toc.rs:94",
     "targets": [
       "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(XpAppText)#4}::_FUN(XpAppText)"
     ]

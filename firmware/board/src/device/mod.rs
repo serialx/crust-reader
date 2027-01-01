@@ -36,7 +36,21 @@ use esp_rtos::{
 };
 use static_cell::{ConstStaticCell, StaticCell};
 
-esp_bootloader_esp_idf::esp_app_desc!();
+use esp_bootloader_esp_idf as bootloader;
+bootloader::esp_app_desc!(
+    match option_env!("CRUST_BUILD_VERSION") {
+        Some(version) => version,
+        None => env!("CARGO_PKG_VERSION"),
+    },
+    env!("CARGO_PKG_NAME"),
+    bootloader::BUILD_TIME,
+    bootloader::BUILD_DATE,
+    bootloader::ESP_IDF_COMPATIBLE_VERSION,
+    bootloader::MMU_PAGE_SIZE,
+    0,
+    u16::MAX,
+    bootloader::SECURE_VERSION
+);
 
 unsafe extern "C" {
     static __init_array_start: u8;

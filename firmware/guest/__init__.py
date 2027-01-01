@@ -222,7 +222,7 @@ def decoder():
     return JPEG / "src/JPEGDEC.cpp"
 
 
-def compile_guest(keys, profile, prefix, arch):
+def compile_guest(keys, profile, prefix, arch, version):
     import kit
     fonts = OUT / "packed"
     script = ROOT / "lib/EpdFont/scripts/share_builtin_tables.py"
@@ -258,8 +258,8 @@ def compile_guest(keys, profile, prefix, arch):
              "-DFLASH_BLOB_CACHE_EXTERNAL_BACKEND", "-include", "Guest.h"]
     for flag in kit.board_flags(fonts, keys):
         if flag.startswith("-D") and "=kit_" not in flag and flag != "-DARDUINO":
-            if flag.startswith("-DCROSSPOINT_VERSION") and profile != "ui_oracle":
-                flag = '-DCROSSPOINT_VERSION="2.1.0-crust.11"'
+            if flag.startswith("-DCROSSPOINT_VERSION") and version:
+                flag = f'-DCROSSPOINT_VERSION="{version}"'
             flags.append(flag.replace("-DLOG_LEVEL=1", "-DLOG_LEVEL=2"))
         if flag.startswith("-I") and flag != f"-I{kit.NATIVE}/include":
             directory = Path(flag[2:])

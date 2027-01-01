@@ -5,6 +5,7 @@ import datetime
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -84,6 +85,16 @@ def link(objects, image, flags):
         raise SystemExit("image exceeds application slot")
 
 
+def development_version(root):
+    # git archive expands this file. In a worktree use the current HEAD.
+    revision = (root / "firmware/revision").read_text().strip()
+    if revision == "$Format:%H$":
+        revision = subprocess.check_output(["git", "-C", root, "rev-parse", "HEAD"], text=True).strip()
+    if not re.fullmatch("[0-9a-f]{40}", revision):
+        raise ValueError("expected a Git commit for the development image")
+    return "2.1.0-crust.11-dev-" + revision[:9]
+
+
 def card_year(release, epoch):
     # Match SdFat's __DATE__, including reproducible releases and the
     # product's epoch-zero check builds. GCC uses UTC for an explicit epoch.
@@ -125,7 +136,13 @@ def main():
              if m["reason"] == "build-script-executed" and "/xp-core/" in m["out_dir"])
     from guest import compile_guest
     profile = "device_control" if args.profile == "card_check" else args.profile
-    objects = compile_guest(keys, profile, PREFIX, ARCH)
+    # The oracle uses the recorded product version on screens and in requests.
+    version = None if profile == "ui_oracle" else development_version(ROOT)
+    if version:
+        os.environ["CRUST_BUILD_VERSION"] = version
+    else:
+        os.environ.pop("CRUST_BUILD_VERSION", None)
+    objects = compile_guest(keys, profile, PREFIX, ARCH, version)
     link(objects, WORK / "target" / args.profile, flags)
 
 

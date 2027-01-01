@@ -21,6 +21,7 @@ class Source(NamedTuple):
     sites: list
     crate: str
     shipping: bool
+    host_unsafe: frozenset = frozenset()
 
 
 class Site(NamedTuple):
@@ -29,6 +30,7 @@ class Site(NamedTuple):
     label: str
     digest: str
     path: str
+    host: bool = False
 
 
 def git(*args):
@@ -93,16 +95,16 @@ def renames(before, after):
 def inventory(files):
     counts = defaultdict(Counter)
     occurrences = Counter()
-    for path, (_, sites, crate, shipping) in files.items():
+    for path, (_, sites, crate, shipping, host_unsafe) in files.items():
         if not shipping and crate == "other":
             continue  # Independent host harnesses have their own reason gate.
         counts.setdefault(crate, Counter())  # Show safe crates too.
-        for kind, label, digest in sites:
+        for index, (kind, label, digest) in enumerate(sites):
             counts[crate][kind] += 1
             counts["workspace"][kind] += 1
             if shipping:
                 counts["production"][kind] += 1
-            occurrences[Site(shipping, kind, label, digest, path)] += 1
+            occurrences[Site(shipping, kind, label, digest, path, index in host_unsafe)] += 1
     return counts, occurrences
 
 
@@ -111,28 +113,45 @@ def compare_sites(sources, destinations, before, after):
     # every match before the next, less restrictive pass sees the remainder.
     removed = sorted((sources - destinations).elements())
     added = sorted((destinations - sources).elements())
+    promoted = []
 
     def pair(removed, added, key):
         available = defaultdict(list)
         for site in removed:
             available[site.shipping, site.counter, key(site, before)].append(site)
         matches, unmatched = [], []
+        shipping, host = defaultdict(list), Counter()
         for site in added:
-            candidates = available.get((site.shipping, site.counter, key(site, after)))
+            group = site.shipping, site.counter, key(site, after)
+            candidates = available.get(group)
             if not candidates:
                 unmatched.append(site)
                 continue
             old = candidates.pop()
+            if old.host and not site.host:
+                shipping[group].append(site)
+            elif site.host and not old.host:
+                host[group] += 1
             matches.append({"counter": site.counter, "from": old.path, "to": site.path,
                             "old_item": old.label, "item": site.label,
                             "old_id": old.digest, "id": site.digest})
+        # Keep the original move and replacement credits. Within each
+        # interchangeable group, pair like scopes first so the spelling
+        # order of two edited bodies cannot create an extra charge.
+        for group, sites in shipping.items():
+            promoted.extend(sites[host[group]:])
         unused = [site for group in available.values() for site in group]
         return matches, unused, unmatched
 
+    # Same token and path, different cfg. Consume the original unsafe
+    # credit as before, but charge a newly shipping occurrence once.
+    _, removed, added = pair(removed, added, lambda site, files: (site.path, site.label, site.digest))
     moves, removed, added = pair(removed, added, lambda site, files: (site.label, site.digest))
     edits, removed, added = pair(removed, added, lambda site, files: (files[site.path].crate, site.path))
     replacements, _, added = pair(removed, added, lambda site, files: files[site.path].crate)
     additions = [dict(counter=s.counter, item=s.label, id=s.digest, to=s.path) for s in added]
+    additions.extend(dict(counter=s.counter, item="shipping " + s.label, id=s.digest, to=s.path)
+                     for s in promoted)
     return moves, edits, replacements, additions
 
 

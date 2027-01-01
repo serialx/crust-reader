@@ -18,6 +18,53 @@ def tree(source):
 
 
 class SourceTests(unittest.TestCase):
+    def host_indexes(self, source, *owners):
+        sites, guards = [], {}
+        ratchet.scan(source, sites=sites, guards=guards)
+        return ratchet.host_sites(guards, owners or [({"board", "sd-font-catalog"}, set())])
+
+    def test_unsafe_guard_conditions(self):
+        for expr in ("test", 'feature = "app-test"', "not(crust_shipping)",
+                     'any(test, feature = "app-test")',
+                     'all(feature = "app-test", feature = "sd-font-catalog")',
+                     'all(not(test), feature = "app-test")'):
+            with self.subTest(expr=expr):
+                self.assertEqual(self.host_indexes(f"#[cfg({expr})] unsafe fn f() {{}}"), {0})
+
+    def test_unsafe_possible_and_macro_guards(self):
+        for code in ('#[cfg(feature = "board")] unsafe fn f() {}',
+                     '#[cfg_attr(crust_shipping, cfg(test))] unsafe fn f() {}',
+                     'macro_rules! emit { () => { #[cfg(test)] unsafe fn f() {} }; }'):
+            with self.subTest(source=code):
+                self.assertEqual(self.host_indexes(code), set())
+
+    def test_unsafe_every_owner_must_exclude_the_site(self):
+        code = '#[cfg(feature = "board")] unsafe fn f() {}'
+        off, possible = (set(), set()), ({"board"}, set())
+        self.assertEqual(self.host_indexes(code, off, possible), set())
+        self.assertEqual(self.host_indexes(code, off, off), {0})
+
+    def test_unsafe_mixed_edits_ignore_spelling_order(self):
+        def inventory(names):
+            sites = [("unsafe", name, name) for name in names]
+            files = {"f.rs": ratchet.budget.Source(b"", sites, "x", True, frozenset({1}))}
+            return files, ratchet.budget.inventory(files)[1]
+
+        before, old = inventory(["a", "b"])
+        after, new = inventory(["c", "d"])
+        self.assertEqual(ratchet.budget.compare_sites(old, new, before, after)[3], [])
+
+    def test_unsafe_guard_boundaries(self):
+        for code in ("#![cfg(test)] unsafe fn f() {}",
+                     "#[cfg(test)] mod m { unsafe fn f() {} }",
+                     "#[cfg(test)] impl<A, B> T<A, B> { unsafe fn f() {} }",
+                     "fn f() { #[cfg(test)] let x = unsafe { a() }; unsafe { b() }; }",
+                     "fn f() { #[cfg(test)] { unsafe { a() } } unsafe { b() } }",
+                     "fn f() { #[cfg(test)] if let T { x } = t { unsafe { a() } } unsafe { b() } }",
+                     "fn f() { match t { #[cfg(test)] T { x } => unsafe { a() }, _ => unsafe { b() } } }"):
+            with self.subTest(source=code):
+                self.assertEqual(self.host_indexes(code), {0})
+
     def test_shipping_is_enabled_in_all_firmware_profiles(self):
         self.assertIs(ratchet.condition(["crust_shipping"], (set(), set())), True)
         self.assertIs(ratchet.condition(["not", "(", "crust_shipping", ")"], (set(), set())), False)
@@ -321,6 +368,12 @@ class MergeTests(CommandFixture):
 
 
 class ReplacementTests(CommandFixture):
+    def test_unsafe_host_replacement_cannot_pay_for_shipping(self):
+        self.change_painter("#[cfg(test)] unsafe fn a() {}", "unsafe fn b() {}")
+        self.replacement(counter="unsafe")
+        failure = self.run_tool("update", "--clippy", self.report, status=1)
+        self.assertIn("new unsafe shipping", failure.stderr)
+
     def replacement(self, *, amount=1, counter="extern_c_fns", path="leaf.rs"):
         card = self.root / ratchet.budget.REPLACEMENTS / "P1.json"
         card.parent.mkdir(parents=True, exist_ok=True)
@@ -402,6 +455,50 @@ class ReplacementTests(CommandFixture):
 
 
 class CommandTests(CommandFixture):
+    def test_unsafe_host_edit_requires_an_allowance(self):
+        self.source.write_text("#[cfg(test)] unsafe fn f() {}")
+        self.commit()
+        self.source.write_text("unsafe fn g() {}")
+        failure = self.run_tool("update", "--clippy", self.report, status=1)
+        self.assertIn("new unsafe shipping", failure.stderr)
+        card = self.root / ratchet.budget.ALLOWANCES / "shipping.json"
+        card.parent.mkdir(parents=True)
+        card.write_text(json.dumps(dict(unit="P1", reason="device hook", counter="unsafe", amount=1)))
+        self.git("add", str(card))
+        self.run_tool("update", "--clippy", self.report)
+        self.commit()
+        step = json.loads(self.run_tool("step", "HEAD^", "--json").stdout)
+        self.assertEqual(step["before"]["total"]["unsafe_host"], 1)
+        self.assertEqual(step["after"]["total"]["unsafe_shipping"], 1)
+        self.assertIn("new unsafe shipping", self.run_tool("compare", "HEAD^", "HEAD", status=1).stderr)
+
+    def test_unsafe_guard_change_and_deletions(self):
+        self.source.write_text("#[cfg(not(crust_shipping))] unsafe fn f() {}")
+        data = json.loads(self.run_tool("update", "--clippy", self.report, "--json").stdout)
+        total = data["after"]["total"]
+        self.assertEqual((total["unsafe"], total["unsafe_shipping"], total["unsafe_host"]), (1, 0, 1))
+        self.commit()
+        self.source.write_text("unsafe fn f() {}")
+        self.assertIn("new unsafe shipping", self.run_tool("check", status=1).stderr)
+        self.source.write_text("")
+        self.run_tool("update", "--clippy", self.report)
+        self.commit()
+        self.run_tool("step", "HEAD^")
+        self.run_tool("step", "HEAD~2")
+
+    def test_unsafe_split_preserves_scope_and_charges_host_copies(self):
+        self.source.write_text("#[cfg(test)] unsafe fn f() {}")
+        self.commit()
+        self.source.write_text("mod leaf;")
+        leaf = self.source.with_name("leaf.rs")
+        leaf.write_text(self.reason + "unsafe fn f() {}")
+        failure = self.run_tool("update", "--clippy", self.report, status=1)
+        self.assertIn("new unsafe shipping", failure.stderr)
+        leaf.write_text(self.reason + "#[cfg(test)] unsafe fn f() {}")
+        self.run_tool("update", "--clippy", self.report)
+        self.source.write_text("mod leaf; #[cfg(test)] unsafe fn f() {}")
+        self.assertIn("new unsafe", self.run_tool("check", status=1).stderr)
+
     def move_leaf(self):
         leaf = self.source.with_name("leaf.rs")
         leaf.write_text('''extern "C" { fn read(); }

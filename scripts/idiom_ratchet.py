@@ -199,7 +199,87 @@ def children(path, mods, files):
                 break
 
 
-def scan(source, *, links=False, sites=None):
+def guarded_end(ts, pairs, start):
+    """End of a cfg subject, including braces in a statement's condition."""
+    while ts[start:start + 2] == ["#", "["]:
+        start = pairs[start + 1] + 1
+    if start >= len(ts):
+        return start
+    if ts[start] in ("let", "return"):
+        i = start
+        while i < len(ts) and ts[i] not in (";", "}") and (ts[start] == "let" or ts[i] != ","):
+            i = pairs.get(i, i) + 1
+        return i
+    if ts[start] in ("if", "while", "for", "match"):
+        i = start + 1
+        while i < len(ts) and ts[i] not in (";", "}"):
+            if ts[i] == "{":
+                end = pairs[i]
+                # An unsafe expression or a destructuring pattern can
+                # precede the body. Include all branches of an if.
+                if ts[end + 1:end + 2] == ["else"]:
+                    return guarded_end(ts, pairs, end + 2)
+                if ts[i - 1] not in ("unsafe", "if", "match", "while", "in", "=") and (
+                        end + 1 == len(ts) or ts[end + 1] not in ("=", "in", ".", "?")):
+                    return end
+            i = pairs.get(i, i) + 1
+        return i
+    # Commas in generic parameters and where clauses do not end an item.
+    i = start
+    if ts[i] == "pub":
+        i += 1
+        if ts[i] == "(":
+            i = pairs[i] + 1
+    if ts[i] == "unsafe":
+        i += 1
+    if ts[i] in ("impl", "trait", "struct", "enum", "union", "type"):
+        while i < len(ts) and ts[i] not in (";", "{", "}"):
+            i = pairs.get(i, i) + 1
+        return pairs.get(i, i)
+    end = item_end(ts, pairs, start, declarations=True)
+    # A braced pattern belongs to the same match arm as its expression.
+    if ts[end + 1:end + 3] == ["=", ">"]:
+        return guarded_end(ts, pairs, end + 3)
+    return end
+
+
+def unsafe_guards(ts, lines, pairs, attributes, positions):
+    """Save enclosing cfg expressions until the Cargo walk knows the owners."""
+    if not attributes or not positions:
+        return {}
+    # Attributes inside a macro's input or template need not survive expansion.
+    macros = [(i, end) for i, end in pairs.items() if i >= 2 and
+              ((ts[i - 1] == "!" and ts[i - 2] != "#") or
+               (i >= 3 and ts[i - 3:i - 1] == ["macro_rules", "!"]))]
+    guards = defaultdict(list)
+    for i, bracket in attributes:
+        if any(a < i < b for a, b in macros):
+            continue
+        end = pairs[bracket]
+        if bracket == i + 2:  # Inner attribute on the file or enclosing block.
+            start, stop = next(((a, b) for a, b in pairs.items() if a < i < b), (0, len(ts)))
+        else:
+            start = i
+            while start and ts[start - 1] == "]":
+                opening = next(a for a, b in pairs.items() if b == start - 1)
+                if not opening or ts[opening - 1] != "#":
+                    break
+                start = opening - 1
+            stop = guarded_end(ts, pairs, end + 1)
+        expr = ts[bracket + 3:end - 1]
+        for pos, index in positions:
+            if start <= pos <= stop:
+                guards[index].append((lines[i], expr))
+    return guards
+
+
+def host_sites(guards, owners):
+    return frozenset(index for index, attrs in guards.items()
+                     if all(any(condition(expr, features) is False for _, expr in attrs)
+                            for features in owners))
+
+
+def scan(source, *, links=False, sites=None, guards=None):
     def record(kind, tokens):
         if sites is not None:
             digest = hashlib.sha256("\0".join(tokens).encode()).hexdigest()
@@ -211,6 +291,7 @@ def scan(source, *, links=False, sites=None):
             sites.append((kind, label, digest))
 
     ts, lines, pairs = lex(source)
+    attributes, positions = [], []
     counts = Counter()
     unsafe_lines, test_lines = set(), set()
     for i, t in enumerate(ts):
@@ -228,6 +309,7 @@ def scan(source, *, links=False, sites=None):
                 kind = "fn_types"
             counts["unsafe_" + kind] += 1
             if sites is not None:
+                positions.append((i, len(sites)))
                 end = item_end(ts, pairs, i, declarations=True)
                 record("unsafe", ts[i:end + 1])
             if kind == "blocks":
@@ -255,12 +337,18 @@ def scan(source, *, links=False, sites=None):
         elif t == "#" and ts[i + 1:i + 2] == ["["]:
             end = pairs[i + 1]
             attr = ts[i + 2:end]
+            if attr[:2] == ["cfg", "("]:
+                attributes.append((i, i + 1))
             if any(name in attr for name in ("no_mangle", "export_name")):
                 counts["exports"] += 1
                 record("exports", ts[i:item_end(ts, pairs, end + 1, declarations=True) + 1])
             if attr[:1] == ["cfg"] and test_condition(attr[2:-1]):
                 last = item_end(ts, pairs, end + 1)
                 test_lines.update(lines[i:last + 1])
+        elif t == "#" and ts[i + 1:i + 5] == ["!", "[", "cfg", "("]:
+            attributes.append((i, i + 2))
+    if guards is not None:
+        guards.update(unsafe_guards(ts, lines, pairs, attributes, positions))
     counts["unsafe_lines"] = len(unsafe_lines)
     # Only a file-level unconditional attribute protects the whole file.
     i = 0
@@ -638,7 +726,7 @@ def sources(revision, cache):
 
 def snapshot(revision=None, cache=None, measured=None, inventory=None):
     manifests, files, modules_by_file, lengths = {}, {}, {}, {}
-    inputs, links = {}, {}
+    inputs, links, guards = {}, {}, {}
     if cache is None:
         cache = {}
     if measured is None:
@@ -652,11 +740,12 @@ def snapshot(revision=None, cache=None, measured=None, inventory=None):
             continue
         if source not in measured:
             try:
-                sites = []
-                measured[source] = (scan(source, links=True, sites=sites), sites)
+                sites, attrs = [], {}
+                measured[source] = (scan(source, links=True, sites=sites, guards=attrs), sites, attrs)
             except ValueError as error:
                 raise ValueError(f"{path}: {error}") from error
         files[path], modules_by_file[path], lengths[path], links[path] = measured[source][0]
+        guards[path] = measured[source][2]
         if inventory is not None:
             inventory[path] = (hashlib.sha256(source.encode()).digest(), measured[source][1])
     # An out-of-line module inherits the condition on its declaration.
@@ -669,13 +758,22 @@ def snapshot(revision=None, cache=None, measured=None, inventory=None):
             seen.add(child)
             files[child] = dict(files[child], test_lines=lengths[child])
             pending.extend(name for name, _ in graph[child])
-    firmware = scopes(manifests, inputs, files, links)
+    owners = {}
+    firmware = scopes(manifests, inputs, files, links, owners=owners)
+    host = {}
+    for path in firmware:
+        if count := files[path].get("unsafe"):
+            features = owners[path].values() if path in owners else [(set(), set())]
+            host[path] = host_sites(guards[path], features)
+            n = len(host[path])
+            files[path] = dict(files[path], unsafe_shipping=count - n, unsafe_host=n)
     if inventory is not None:
         roots = {str(Path(p).parent) + "/": m["package"]["name"]
                  for p, m in manifests.items() if p.startswith("rust/crates/")}
         for path in inventory:
             root = max((r for r in roots if path.startswith(r)), key=len, default=None)
-            inventory[path] = budget.Source(*inventory[path], roots.get(root, "other"), path in firmware)
+            inventory[path] = budget.Source(*inventory[path], roots.get(root, "other"), path in firmware,
+                                            host.get(path, frozenset()))
     return {"version": VERSION,
             "production": {"files": {k: v for k, v in files.items() if k in firmware},
                            "crates": dependencies(manifests)},
@@ -1113,6 +1211,8 @@ def totals(tree):
     total["largest_block"] = max((r.get("largest_block", 0) for r in tree["files"].values()), default=0)
     total["files"] = len(tree["files"])
     if "crates" in tree:
+        total.setdefault("unsafe_shipping", 0)
+        total.setdefault("unsafe_host", 0)
         total["edges"] = sum(map(len, tree["crates"].values()))
     if "clippy" in tree:
         total["clippy"] = sum(tree["clippy"].values())
@@ -1162,7 +1262,9 @@ def violations(old, new, *, result=None, layers=None, renamed=None, step=False):
         if before and before.get("reason") and not (row.get("reason") or row.get("forbid")):
             yield f"{path}: lost safety reason"
         for key, value in row.items():
-            if key in ("reason", "forbid") or key in allowed:
+            # The split is enforced on matched sites, not as two independent
+            # ceilings. Putting a firmware site behind a host guard is free.
+            if key in ("reason", "forbid", "unsafe_shipping", "unsafe_host") or key in allowed:
                 continue
             if "unsafe" in allowed and (key.startswith("unsafe_") or key == "largest_block"):
                 continue
@@ -1230,7 +1332,11 @@ def report(old, new, errors, as_json, result):
             for path, row in sorted(tree[scope]["files"].items()):
                 if label == "after" or row != new[scope]["files"].get(path):
                     print(label, scope, path, *(f"{k}={v}" for k, v in sorted(row.items())))
-            print(label, scope, "total", *(f"{k}={v}" for k, v in tree[scope]["total"].items()))
+            print(label, scope, "total", *(f"{k}={v}" for k, v in tree[scope]["total"].items()
+                                           if k not in ("unsafe_shipping", "unsafe_host")))
+            if scope == "production":
+                for key in ("unsafe_shipping", "unsafe_host"):
+                    print(label, scope, key, tree[scope]["total"][key])
         if "export_callers" in tree["production"]:
             print(label, "export callers", tree["production"]["export_callers"]["counts"])
         for name, deps in sorted(tree["production"]["crates"].items()):
@@ -1331,13 +1437,17 @@ def step(args):
     parts = list(segments(args.base, args.head))
     for base, tip, subject in parts:
         try:
-            _, _, result, errors = evaluate(args, base, tip, cache, measured)
+            old, new, result, errors = evaluate(args, base, tip, cache, measured)
+            for label, tree in (("before", old), ("after", new)):
+                result[label] = dict(total=totals(tree["production"]))
         except (ValueError, KeyError, SyntaxError, configparser.Error) as error:
             result, errors = {}, [str(error)]
         reports.append(dict(result, base=base, tip=tip, subject=subject, errors=errors))
         if not args.json:
             if args.details and result:
                 budget.display(result)
+                for key in ("unsafe_shipping", "unsafe_host"):
+                    print("production", key, result["before"]["total"][key], result["after"]["total"][key])
             print(base[:9], tip[:9], subject, "FAIL" if errors else "PASS")
             for error in errors:
                 print(f"{base[:9]}..{tip[:9]} {error}", file=sys.stderr)

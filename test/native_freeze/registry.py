@@ -113,12 +113,14 @@ def build(directory, source, side, archive):
     native = native.replace(delete, 'traceEntries(static_cast<Folders*>(folders)->entries); ' + delete)
     (tmp / 'registry-board.inc').write_text('extern "C" {\n' + native + '\n}\n' +
                                           (source / 'selection.inc').read_text())
+    # rows.in is a no_std staticlib even on Darwin. Link the device's
+    # abort handler with the fixture allocator.
+    heap = part((FFI / 'lib.rs').read_text(), 'use core::panic::PanicInfo;', '#[no_mangle]')
+    guard = '#[cfg(all(target_os = "none", not(crust_board)))]\n#[panic_handler]'
+    assert heap.count(guard) == 1, 'expected one guarded panic handler in xp-ffi/src/lib.rs'
     text = (HERE / 'dict/rows.in').read_text()
     for label, body in {
-        # rows.in is a no_std staticlib even on Darwin. Link the device's
-        # abort handler with the fixture allocator.
-        'HEAP': part((FFI / 'lib.rs').read_text(), 'use core::panic::PanicInfo;', '#[no_mangle]').replace(
-            '#[cfg(target_os = "none")]\n#[panic_handler]', '#[panic_handler]'),
+        'HEAP': heap.replace(guard, '#[panic_handler]'),
         'ABI': FFI / 'dictionary/abi.rs',
         'RECORD': FFI.parent.parent / 'xp-ui/src/settings/table/record.rs',
         'READ': (source / 'read.inc').read_text(),

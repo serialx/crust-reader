@@ -209,7 +209,8 @@ void HalTiltSensor::begin() {
   const auto s = services();
   xp_hal_tilt_begin(&state, &s);
 }
-const char* HalSystem::panicReason() { return ""; }
+extern "C" const char* board_panic_reason();
+const char* HalSystem::panicReason() { return board_panic_reason(); }
 
 bool HalTiltSensor::deepSleep() {
   const auto s = services();

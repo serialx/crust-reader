@@ -17,8 +17,8 @@ def span(s, first, last):
     return s[start : s.index(last, start)]
 
 
-def build(out, archive):
-    host = archive.parents[3]
+def build(out, archive, *, loopback=None):
+    host = archive.parents[3] if loopback is None else out
     stubs = HERE.parent / "web_server"
     target = out.resolve() / "production-target"
     sp.run(
@@ -74,6 +74,9 @@ def build(out, archive):
     ).replace("*std::launder(reinterpret_cast<HalFile*>(slot))", "::file(slot)")
     hal = (ROOT / "lib/hal/WebStorage.cpp").read_text()
     body += span(hal, "bool xp_web_sd_exists", "// The SDK owns")
+    if loopback is not None:
+        body = body.replace("return new (std::nothrow) Tls;",
+                            'return host::fail("tls") ? nullptr : new (std::nothrow) Tls;')
     (out / "Physical.inc").write_text(body)
     flags = [
         "c++",
@@ -90,10 +93,18 @@ def build(out, archive):
         stubs,
         host / "generated/web",
         ROOT,
-        host / "_deps/arduinojson-src/src",
+        host / "_deps/arduinojson-src/src" if loopback is None else loopback,
         ROOT / "rust/crates/xp-ffi/include",
         out,
     ]
+    if loopback is not None:
+        # Match the label in the current app with the host translation fixture.
+        labels = {
+            re.search(r"const STR_MEMORY_ERROR: u16 = (\d+)", header.read_text())[1]
+            for header in (target / "release/build").glob("xp-core-*/out/i18n_generated.rs")
+        }
+        memory, = labels
+        flags += ["-DXP_WEB_LOOPBACK", "-DXP_MEMORY_LABEL=" + memory]
     sp.run(
         flags
         + ["-I" + str(p) for p in paths]
@@ -103,6 +114,7 @@ def build(out, archive):
             / "freeink-sdk/libs/font/FreeInkFont/third_party/freetype/src/base/md5.c",
             out / "digest.o",
             out / "sha.o",
+            *([] if loopback is None else [out / "ports.o"]),
             HERE.parent / "cmake/xp_ffi_host.cpp",
             target / "release/libxp_ffi.a",
             "-o",

@@ -234,6 +234,8 @@ impl Server {
         }
         log(Log::AfterAllocate);
         let Some(mut server) = server else {
+            #[cfg(crust_board)]
+            crate::web_allocation_failed();
             log(Log::HttpOom);
             return Err(());
         };

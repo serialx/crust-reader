@@ -193,3 +193,23 @@ mod legacy_network_oracles;
 mod ui_network;
 
 mod ui_reader;
+
+// The board transport and the application share one synchronous server.
+// Only the request or activity that owns the call consumes this flag.
+#[cfg(crust_board)]
+static WEB_ALLOCATION_FAILED: core::sync::atomic::AtomicBool =
+    core::sync::atomic::AtomicBool::new(false);
+
+#[cfg(crust_board)]
+pub fn web_allocation_failed() {
+    WEB_ALLOCATION_FAILED.store(true, core::sync::atomic::Ordering::Relaxed);
+}
+
+#[cfg(crust_board)]
+fn take_web_allocation_failure() -> bool {
+    use core::sync::atomic::Ordering::Relaxed;
+    // The single application thread sets and consumes the flag.
+    let failed = WEB_ALLOCATION_FAILED.load(Relaxed);
+    WEB_ALLOCATION_FAILED.store(false, Relaxed);
+    failed
+}

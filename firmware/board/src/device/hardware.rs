@@ -543,7 +543,7 @@ pub async fn serve(mut b: Board, spawner: embassy_executor::Spawner) {
     let card = sd::SpiSdCard::new(SpiDevice::new(&bus, b.sd_cs), Delay).await;
     bus.lock().await.apply_config(&sd_config()).unwrap();
     let mut storage = match card {
-        Ok(device) => match Card::mount(device).await {
+        Ok(device) => match crust_drivers::card::mount(device).await {
             Ok(card) => Some(card),
             Err(e) => {
                 esp_println::println!("SD mount {e:?}");
@@ -621,12 +621,13 @@ pub async fn serve(mut b: Board, spawner: embassy_executor::Spawner) {
                 .await
                 .map_or(ERROR, u64::from),
             34 if x3 && r.slot == 1 => {
-                // SAFETY: board_set_calendar lends this initialized value until reply.
-                let date = unsafe { *(r.ptr as *const Calendar) };
-                let Battery::Gauge(gauge) = &mut battery else {
-                    unreachable!()
-                };
-                gauge.set_calendar(date, r.arg as u8).await as u64
+                if let Battery::Gauge(gauge) = &mut battery {
+                    // SAFETY: board_set_calendar lends this initialized value until reply.
+                    let date = unsafe { *(r.ptr as *const Calendar) };
+                    gauge.set_calendar(date, r.arg as u8).await as u64
+                } else {
+                    0
+                }
             }
             34 if x3 => {
                 if let Battery::Gauge(gauge) = &mut battery

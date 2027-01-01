@@ -4,6 +4,7 @@
 // The shared app calls back with one word on its stack across sleep events
 // and state save. Upload and Release instead lend a separate XpSleepUpload.
 namespace {
+bool sleepInProgress = false;
 struct SleepResources {
   HalPowerManager::Lock power;
   bool radioAllowed;
@@ -55,6 +56,7 @@ extern "C" bool board_sleep(bool timeout, uintptr_t* slot, uint8_t phase) {
   enum Phase { Begin, Join, BeforeSave, BeforeSync, Finish, Upload, Release };
   switch (phase) {
     case Begin: {
+      sleepInProgress = true;
       auto& resources = *new (slot) SleepResources;
       APP_STATE.lastSleepFromReader = activityManager.isReaderActivity();
       xp_hal_time_note(trustedtime::readerServices());

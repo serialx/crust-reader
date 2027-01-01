@@ -3,14 +3,45 @@
 //! order to read just the matching record. All mutations go through Volume.
 use super::Result;
 use crate::sd::{BlockDevice, BlockWrite, Error};
-use alloc::rc::Rc;
+use alloc::{rc::Rc, vec::Vec};
 use embassy_sync::{blocking_mutex::raw::NoopRawMutex, mutex::Mutex};
 
-pub(super) struct Media<D>(Rc<Mutex<NoopRawMutex, D>>);
+// A repeated LAST fragment confuses SdFat's lookup. It consumes the second
+// fragment as a broken continuation, so only the short alias of that set
+// is addressable. sdmmc-async instead restarts the long name. Keep those
+// occupied slots and aliases, but present the repeated fragment as a volume
+// label (ignored by lookup). Only an unchanged slot gets translated back.
+// Neither the fragments nor the file data are repaired on the card.
+struct Fragment {
+    sector: u32,
+    offset: usize,
+    bytes: [u8; 32],
+}
+
+const LABEL: u8 = 0x08;
+const LONG_NAME: u8 = 0x0f;
+impl Fragment {
+    fn translate(&self, data: &mut [u8; 512], from: u8, to: u8) {
+        let slot = &mut data[self.offset..self.offset + 32];
+        if slot[11] == from && slot[..11] == self.bytes[..11] && slot[12..] == self.bytes[12..] {
+            slot[11] = to;
+        }
+    }
+}
+
+struct Device<D> {
+    card: D,
+    hidden: Vec<Fragment>,
+}
+
+pub(super) struct Media<D>(Rc<Mutex<NoopRawMutex, Device<D>>>);
 
 impl<D> Media<D> {
     pub(super) fn new(d: D) -> Self {
-        Self(Rc::new(Mutex::new(d)))
+        Self(Rc::new(Mutex::new(Device {
+            card: d,
+            hidden: Vec::new(),
+        })))
     }
     pub(super) fn release(self) -> Option<D> {
         Rc::try_unwrap(self.0).ok().map(Mutex::into_inner)
@@ -27,10 +58,15 @@ impl<D: BlockDevice> BlockDevice for Media<D> {
         block: u32,
         buf: &mut [u8; 512],
     ) -> core::result::Result<(), D::Error> {
-        self.0.lock().await.read_block(block, buf).await
+        let mut device = self.0.lock().await;
+        device.card.read_block(block, buf).await?;
+        for item in device.hidden.iter().filter(|x| x.sector == block) {
+            item.translate(buf, LONG_NAME, LABEL);
+        }
+        Ok(())
     }
     async fn num_blocks(&mut self) -> core::result::Result<u32, D::Error> {
-        self.0.lock().await.num_blocks().await
+        self.0.lock().await.card.num_blocks().await
     }
 }
 impl<D: BlockWrite> BlockWrite for Media<D> {
@@ -39,7 +75,15 @@ impl<D: BlockWrite> BlockWrite for Media<D> {
         block: u32,
         buf: &[u8; 512],
     ) -> core::result::Result<(), D::Error> {
-        self.0.lock().await.write_block(block, buf).await
+        let mut device = self.0.lock().await;
+        if !device.hidden.iter().any(|x| x.sector == block) {
+            return device.card.write_block(block, buf).await;
+        }
+        let mut physical = *buf;
+        for item in device.hidden.iter().filter(|x| x.sector == block) {
+            item.translate(&mut physical, LABEL, LONG_NAME);
+        }
+        device.card.write_block(block, &physical).await
     }
 }
 
@@ -169,6 +213,51 @@ impl Geometry {
         } else {
             Ok(next)
         }
+    }
+
+    // Inspect only known directory clusters, never an arbitrary data block.
+    // The prior slot can be in the preceding sector or cluster.
+    pub(super) async fn inspect_names<D: BlockDevice>(
+        &self,
+        device: &mut Media<D>,
+        mut dir: u32,
+    ) -> Result<(), D::Error> {
+        if self.exfat {
+            return Ok(());
+        }
+        let mut previous = [0; 32];
+        let mut data = [0; 512];
+        for _ in 0..self.count {
+            let start = self.start(dir)?;
+            for sector in start..start + self.sectors {
+                device
+                    .read_block(sector, &mut data)
+                    .await
+                    .map_err(Error::Device)?;
+                for (i, slot) in data.as_chunks::<32>().0.iter().enumerate() {
+                    if slot[0] == 0 {
+                        return Ok(());
+                    }
+                    if slot[0] == 0x41 && slot[11] == LONG_NAME && *slot == previous {
+                        let mut d = device.0.lock().await;
+                        d.hidden.try_reserve(1).map_err(|_| Error::NoSpace)?;
+                        d.hidden.push(Fragment {
+                            sector,
+                            offset: i * 32,
+                            bytes: *slot,
+                        });
+                        previous = [0; 32];
+                    } else {
+                        previous = *slot;
+                    }
+                }
+            }
+            dir = self.next(device, dir, &mut data).await?;
+            if dir >= 0x0fff_fff8 {
+                return Ok(());
+            }
+        }
+        Err(Error::InvalidCluster)
     }
 
     pub(super) async fn modified<D: BlockDevice>(

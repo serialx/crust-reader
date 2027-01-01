@@ -166,13 +166,20 @@ extern "C" fn board_millis() -> u32 {
 }
 #[unsafe(no_mangle)]
 extern "C" fn delay(ms: u32) {
-    #[cfg(feature = "power-trace")]
-    power_trace::delay();
-    CurrentThreadHandle::get().delay(Duration::from_millis(ms as u64));
+    // Only crust_platform::delay_ms enters here. The 10 ms waits in
+    // app/driver.rs and runtime_ports.rs poll the same contact sampler.
+    // All timed guest operations use board_delay, including panel resets.
+    if ms == 10 {
+        hardware::next_sample();
+    } else {
+        board_delay(ms);
+    }
 }
 #[unsafe(no_mangle)]
 extern "C" fn board_delay(ms: u32) {
-    delay(ms)
+    #[cfg(feature = "power-trace")]
+    power_trace::delay();
+    CurrentThreadHandle::get().delay(Duration::from_millis(ms as u64));
 }
 #[unsafe(export_name = "yield")]
 extern "C" fn yield_task() {

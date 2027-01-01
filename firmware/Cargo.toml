@@ -1,5 +1,6 @@
 [workspace]
 members = ["board", "drivers", "crates/application"]
+exclude = ["shared"]
 default-members = ["board", "drivers"]
 resolver = "2"
 

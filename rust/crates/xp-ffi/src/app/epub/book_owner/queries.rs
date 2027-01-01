@@ -6,30 +6,27 @@ use crate::app::{abi as app_abi, epub::abi};
 use core::ffi::c_void;
 use xp_core::book::{self, residual, residual_abi::*};
 
-// The session owns this stable allocation; native borrowers may only read it.
-unsafe fn owner<'a>(raw: *mut c_void) -> &'a ReaderBook {
+/// # Safety
+/// The raw pointer must refer to the real book for the full shared borrow.
+/// Session fixtures use a different handle and must resolve it first.
+pub(in crate::app::epub) unsafe fn owner<'a>(raw: *mut c_void) -> &'a ReaderBook {
     unsafe { &*raw.cast::<ReaderBook>() }
 }
 
 pub(crate) unsafe fn spine_count(raw: *mut c_void) -> i32 {
-    i32::from(unsafe { owner(raw) }.cache.spine_count)
+    unsafe { owner(raw) }.spine_count()
 }
 pub(crate) unsafe fn toc_count(raw: *mut c_void) -> i32 {
     i32::from(unsafe { owner(raw) }.cache.toc_count)
 }
 pub(crate) unsafe fn size(raw: *mut c_void) -> u32 {
-    let count = unsafe { spine_count(raw) };
-    if count == 0 {
-        0
-    } else {
-        unsafe { owner(raw) }.cache.total_size
-    }
+    unsafe { owner(raw) }.book_size()
 }
 pub(crate) unsafe fn cumulative_size(raw: *mut c_void, index: i32) -> Option<u32> {
-    unsafe { owner(raw) }.cache.cumulative(index)
+    unsafe { owner(raw) }.cumulative_size(index)
 }
 pub(crate) unsafe extern "C" fn spine_for_size(raw: *mut c_void, size: u32) -> i32 {
-    unsafe { owner(raw) }.cache.spine_for_size(size)
+    unsafe { owner(raw) }.spine_for_size(size)
 }
 pub(crate) unsafe fn progress(raw: *mut c_void, index: i32, fraction: f32) -> Option<f32> {
     let size = unsafe { size(raw) };
@@ -47,6 +44,36 @@ pub(crate) unsafe fn progress(raw: *mut c_void, index: i32, fraction: f32) -> Op
         unsafe { cumulative_size(raw, index) }? as usize,
         fraction,
     ))
+}
+
+impl ReaderBook {
+    pub(in crate::app::epub) fn spine_count(&self) -> i32 {
+        i32::from(self.cache.spine_count)
+    }
+
+    pub(in crate::app::epub) fn book_size(&self) -> u32 {
+        if self.cache.spine_count == 0 {
+            0
+        } else {
+            self.cache.total_size
+        }
+    }
+
+    pub(in crate::app::epub) fn spine_for_size(&self, size: u32) -> i32 {
+        self.cache.spine_for_size(size)
+    }
+
+    pub(in crate::app::epub) fn cumulative_size(&self, index: i32) -> Option<u32> {
+        self.cache.cumulative(index)
+    }
+
+    pub(in crate::app::epub) fn item_size(&self, href: &[u8]) -> Option<u32> {
+        items(self).size(href)
+    }
+
+    pub(in crate::app::epub) fn spine_href(&self, index: i32) -> Option<alloc::vec::Vec<u8>> {
+        Some(spine_row(self, index).ok()?.href)
+    }
 }
 
 fn spine_row(book: &ReaderBook, index: i32) -> Result<cache::Spine, cache::Error> {
@@ -124,13 +151,7 @@ pub(crate) unsafe extern "C" fn spine(
     unsafe { sink(context, &value) }
 }
 
-pub(crate) unsafe extern "C" fn toc(
-    raw: *mut c_void,
-    index: i32,
-    sink: abi::XpEpubTocSink,
-    context: *mut c_void,
-) -> u8 {
-    let book = unsafe { owner(raw) };
+pub(in crate::app::epub) fn toc_row(book: &ReaderBook, index: i32) -> Option<cache::Toc> {
     let plan = residual::lookup(
         book.cache.loaded,
         index,
@@ -152,21 +173,28 @@ pub(crate) unsafe extern "C" fn toc(
         ),
         _ => (),
     }
-    let row = if plan.index >= 0 {
-        let Ok(row) = book.cache.toc(plan.index) else {
-            return 0;
-        };
-        Some(row)
-    } else {
-        None
-    };
-    let row = row.unwrap_or(cache::Toc {
+    if plan.index >= 0 {
+        return book.cache.toc(plan.index).ok();
+    }
+    Some(cache::Toc {
         title: super::Text::default(),
         href: alloc::vec::Vec::new(),
         anchor: alloc::vec::Vec::new(),
         level: 0,
         spine_index: -1,
-    });
+    })
+}
+
+pub(crate) unsafe extern "C" fn toc(
+    raw: *mut c_void,
+    index: i32,
+    sink: abi::XpEpubTocSink,
+    context: *mut c_void,
+) -> u8 {
+    let book = unsafe { owner(raw) };
+    let Some(row) = toc_row(book, index) else {
+        return 0;
+    };
     let value = abi::XpEpubToc {
         title: row.title.wire(),
         anchor: app_abi::Text::from_bytes(&row.anchor),
@@ -319,6 +347,7 @@ pub(in crate::app::epub) unsafe fn stream_chapter(
     unsafe { items(owner(raw)).stream_reserved(href, 8192, false, sink, context, Some(scratch)) }
 }
 
+#[cfg(not(crust_shipping))]
 pub(crate) unsafe extern "C" fn item_size(
     raw: *mut c_void,
     href: app_abi::Text,
@@ -327,7 +356,7 @@ pub(crate) unsafe extern "C" fn item_size(
     let Some(href) = (unsafe { href.bytes() }) else {
         return 0;
     };
-    let Some(size) = items(unsafe { owner(raw) }).size(href) else {
+    let Some(size) = unsafe { owner(raw) }.item_size(href) else {
         return 0;
     };
     if !output.is_null() {

@@ -378,6 +378,7 @@ pub type XpEpubRowSource = unsafe extern "C" fn(
     sink_context: *mut core::ffi::c_void,
 ) -> u8;
 
+#[cfg(not(crust_shipping))]
 #[repr(C)]
 pub struct XpEpubBookView {
     pub cache_path: XpAppText,
@@ -386,6 +387,7 @@ pub struct XpEpubBookView {
     pub toc_count: i32,
 }
 
+#[cfg(not(crust_shipping))]
 #[repr(C)]
 pub struct XpEpubBookBorrow {
     pub spine: unsafe extern "C" fn(

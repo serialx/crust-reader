@@ -26,10 +26,8 @@ struct Loan<'a, 'parent, 'lock> {
     source: &'a Native<'parent, 'lock>,
     href: Text,
 }
-unsafe extern "C" fn receive_href(context: *mut c_void, row: *const abi::XpEpubSpine) -> u8 {
-    let out = unsafe { &mut *context.cast::<Option<Text>>() };
-    *out = unsafe { (*row).href.bytes() }.and_then(|bytes| Text::copy(bytes).ok());
-    u8::from(out.is_some())
+fn copy_href(bytes: &[u8]) -> Option<Text> {
+    Text::copy(bytes).ok().filter(|text| !text.is_empty())
 }
 
 unsafe extern "C" fn consume_chunk(context: *mut c_void, bytes: *const u8, length: usize) -> u8 {
@@ -58,16 +56,7 @@ impl Native<'_, '_> {
         }
     }
     fn href(&self, spine: i32) -> Option<Text> {
-        let mut href: Option<Text> = None;
-        unsafe {
-            queries::spine(
-                self.book_handle().as_ptr(),
-                spine,
-                receive_href,
-                (&mut href as *mut Option<Text>).cast(),
-            )
-        };
-        href.filter(|text| !text.is_empty())
+        copy_href(&self.book.spine_href(spine)?)
     }
     fn read(&self, href: &Text, consume: &mut dyn FnMut(&[u8])) -> bool {
         let mut consume = consume;
@@ -110,35 +99,22 @@ impl<'parent, 'lock> Source for Native<'parent, 'lock> {
             }
             x if x == Query::SpineCount as u32 => return self.spine_count().into(),
             x if x == Query::SpineForSize as u32 => {
-                return unsafe {
-                    queries::spine_for_size(self.book_handle().as_ptr(), arg as u32).into()
-                }
+                return self.book.spine_for_size(arg as u32).into()
             }
             x if x == Query::CumulativeSize as u32 => {
-                return unsafe {
-                    // The sync facade reports an unreadable window as zero.
-                    let missing = if matches!(self.owner, Owner::Sync(_)) {
-                        0
-                    } else {
-                        -1
-                    };
-                    queries::cumulative_size(self.book_handle().as_ptr(), spine)
-                        .map_or(missing, i64::from)
+                // Only the sync facade reports an unreadable window as zero.
+                let missing = if matches!(self.owner, Owner::Sync(_)) {
+                    0
+                } else {
+                    -1
                 };
+                return self.book.cumulative_size(spine).map_or(missing, i64::from);
             }
             x if x == Query::ItemSize as u32 => {
                 let Some(href) = self.href(spine) else {
                     return -1;
                 };
-                let mut size = 0;
-                return if unsafe {
-                    queries::item_size(self.book_handle().as_ptr(), href.wire(), &mut size)
-                } != 0
-                {
-                    size.into()
-                } else {
-                    -1
-                };
+                return self.book.item_size(href.bytes()).map_or(-1, i64::from);
             }
             _ => {}
         }

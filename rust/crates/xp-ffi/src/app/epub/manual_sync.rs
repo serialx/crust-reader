@@ -4,7 +4,7 @@ extern crate alloc;
 use super::{
     abi::{RestartPhase, XpEpubPosition, XpEpubSavedProgress},
     app_abi as abi,
-    book_owner::{document, queries, sync::*},
+    book_owner::{document, queries, ReaderBook},
     progress_native::{input, sync::*},
     section_owner::FramebufferLoan,
     session_book, Text,
@@ -25,7 +25,6 @@ use crate::http_transfer::{
 use core::{
     cell::{Cell, UnsafeCell},
     ffi::{c_char, c_void},
-    mem::MaybeUninit,
     ptr::{self, NonNull},
 };
 use xp_core::{
@@ -304,22 +303,28 @@ impl ManualSync {
             if (self.app.resources.path_exists)(cache.wire()) == 0 {
                 (self.app.epub.path_mkdir)(cache.wire());
             }
-            let mut view = MaybeUninit::uninit();
-            let book = xp_sync_book_open(self.path.wire(), cache.wire(), view.as_mut_ptr())?;
-            let view = view.assume_init();
-            self.metadata
-                .set([view.title, view.author].map(|text| Span {
-                    data: text.data,
-                    len: text.len,
-                }));
-            self.model.with(|m| m.book = Some(book));
-            Some(book)
         }
+        let app = app()?;
+        let mut path = Text::copy(self.path.bytes()).ok()?;
+        let cache = Text::copy(cache.bytes()).ok()?;
+        let book = ReaderBook::load_sync(
+            &mut path,
+            cache,
+            app.resources,
+            app.epub,
+            app.runtime.now_ms,
+        )?;
+        let raw = ReaderBook::into_raw(book);
+        // SAFETY: The cache-only owner keeps these spans live until release_book clears them.
+        let (title, author) = unsafe { raw.cast::<ReaderBook>().as_ref() }.sync_title_author();
+        self.metadata.set([Span::new(title), Span::new(author)]);
+        self.model.with(|m| m.book = Some(raw));
+        Some(raw)
     }
     fn release_book(&self) {
         if let Some(book) = self.model.with(|m| m.book.take()) {
             self.metadata.set([Span::new(b""); 2]);
-            unsafe { xp_sync_book_close(book) }
+            unsafe { ReaderBook::close(book) }
         }
     }
     fn progress(&self) -> Progress {

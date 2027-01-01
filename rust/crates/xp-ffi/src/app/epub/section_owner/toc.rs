@@ -1,7 +1,7 @@
 //! TOC resolution keeps the native 64-target batches and 1 KiB disk cursor.
 extern crate alloc;
 use super::super::{
-    abi::{XpEpubLeaves, XpEpubToc},
+    abi::XpEpubLeaves,
     book_owner::{log, queries, Buffered, FileSlot},
     Text,
 };
@@ -65,34 +65,6 @@ impl Disk {
     }
 }
 
-struct Row {
-    spine: i32,
-    hash: usize,
-    empty: bool,
-    leaves: &'static XpEpubLeaves,
-}
-unsafe extern "C" fn row(raw: *mut c_void, item: *const XpEpubToc) -> u8 {
-    let out = unsafe { &mut *raw.cast::<Row>() };
-    let item = unsafe { &*item };
-    out.spine = item.spine;
-    out.empty = item.anchor.len == 0;
-    out.hash = if out.empty {
-        0
-    } else {
-        unsafe { (out.leaves.native_path_hash)(item.anchor) as usize }
-    };
-    1
-}
-struct Match<'a> {
-    text: &'a [u8],
-    matches: bool,
-}
-unsafe extern "C" fn matches(raw: *mut c_void, item: *const XpEpubToc) -> u8 {
-    let out = unsafe { &mut *raw.cast::<Match<'_>>() };
-    out.matches = unsafe { (*item).anchor.bytes() }.is_some_and(|bytes| bytes == out.text);
-    1
-}
-
 struct TocQuery<'a> {
     book: NonNull<c_void>,
     spine: i32,
@@ -125,23 +97,14 @@ unsafe fn consider(
         if target.hash != hash {
             continue;
         }
-        let mut check = Match {
-            text,
-            matches: false,
-        };
-        if unsafe {
-            queries::toc(
-                query.book.as_ptr(),
-                target.index,
-                matches,
-                (&mut check as *mut Match<'_>).cast(),
-            )
-        } == 0
-        {
+        let Some(matches) =
+            queries::toc_row(unsafe { queries::owner(query.book.as_ptr()) }, target.index)
+                .map(|row| row.anchor == text)
+        else {
             selection.failed = true;
             return;
-        }
-        if !check.matches {
+        };
+        if !matches {
             continue;
         }
         let page = i32::from(if disk {
@@ -233,37 +196,36 @@ impl TocQuery<'_> {
             failed: false,
         };
         for index in first.max(0)..unsafe { queries::toc_count(book.as_ptr()) } {
-            let mut item = Row {
-                spine: -1,
-                hash: 0,
-                empty: true,
-                leaves,
-            };
-            if unsafe { queries::toc(book.as_ptr(), index, row, (&mut item as *mut Row).cast()) }
-                == 0
-            {
+            let Some(row) = queries::toc_row(unsafe { queries::owner(book.as_ptr()) }, index)
+            else {
                 return -1;
-            }
-            if item.spine != spine {
+            };
+            let matches = i32::from(row.spine_index) == spine;
+            let hash = if row.anchor.is_empty() {
+                None
+            } else {
+                Some(unsafe {
+                    (leaves.native_path_hash)(abi::Text::from_bytes(&row.anchor)) as usize
+                })
+            };
+            drop(row);
+            if !matches {
                 continue;
             }
-            if item.empty {
+            let Some(hash) = hash else {
                 if page >= 0 && selection.latest <= 0 {
                     selection.selected = index;
                     selection.latest = 0;
                 }
-            } else {
-                targets.push(Target {
-                    hash: item.hash,
-                    index,
-                });
-                if targets.len() == 64 {
-                    unsafe { resolve(self, &targets, &mut selection, &mut disk) };
-                    if selection.failed {
-                        return -1;
-                    }
-                    targets.clear();
+                continue;
+            };
+            targets.push(Target { hash, index });
+            if targets.len() == 64 {
+                unsafe { resolve(self, &targets, &mut selection, &mut disk) };
+                if selection.failed {
+                    return -1;
                 }
+                targets.clear();
             }
         }
         if !targets.is_empty() {

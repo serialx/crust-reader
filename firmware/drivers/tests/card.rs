@@ -124,14 +124,26 @@ impl block_device_driver::BlockDevice<512> for Model {
     async fn size(&mut self) -> Result<u64, Self::Error> {
         Ok(self.0.image().len() as u64)
     }
-    async fn read(&mut self, lba: u32, data: &mut [aligned::Aligned<Self::Align, [u8;512]>]) -> Result<(), Self::Error> {
-        if lba >= 512 { return Err(()) }
+    async fn read(
+        &mut self,
+        lba: u32,
+        data: &mut [aligned::Aligned<Self::Align, [u8; 512]>],
+    ) -> Result<(), Self::Error> {
+        if lba >= 512 {
+            return Err(());
+        }
         assert_eq!(data.len(), 1);
         assert_eq!(data.as_ptr().addr() % 4, 0);
         self.0.read_block(lba, &mut data[0]).await.map_err(|_| ())
     }
-    async fn write(&mut self, lba: u32, data: &[aligned::Aligned<Self::Align, [u8;512]>]) -> Result<(), Self::Error> {
-        if lba >= 512 { return Err(()) }
+    async fn write(
+        &mut self,
+        lba: u32,
+        data: &[aligned::Aligned<Self::Align, [u8; 512]>],
+    ) -> Result<(), Self::Error> {
+        if lba >= 512 {
+            return Err(());
+        }
         assert_eq!(data.len(), 1);
         assert_eq!(data.as_ptr().addr() % 4, 0);
         self.0.write_block(lba, &data[0]).await.map_err(|_| ())
@@ -143,16 +155,16 @@ fn raw_owner_sees_the_drained_writer_and_block_errors() {
     block_on(async {
         let mut card = Card::mount(blank()).await.unwrap();
         let file = card.open("/file", CREATE | WRITE).await.unwrap();
-        card.write(file,b"writer").await.unwrap();
+        card.write(file, b"writer").await.unwrap();
         let mut device = card.unmount().await.unwrap();
-        assert_eq!(device.num_blocks().await.unwrap(),512);
-        let mut sector = [0;512];
-        assert!(device.read_block(512,&mut sector).await.is_err());
+        assert_eq!(device.num_blocks().await.unwrap(), 512);
+        let mut sector = [0; 512];
+        assert!(device.read_block(512, &mut sector).await.is_err());
         #[cfg(feature = "sdmmc")]
-        assert!(device.write_block(512,&sector).await.is_err());
+        assert!(device.write_block(512, &sector).await.is_err());
         let mut card = Card::mount(device).await.unwrap();
-        let file = card.open("/file",0).await.unwrap();
-        assert_eq!(card.read(file,&mut sector).await.unwrap(),6);
+        let file = card.open("/file", 0).await.unwrap();
+        assert_eq!(card.read(file, &mut sector).await.unwrap(), 6);
         assert_eq!(&sector[..6], b"writer");
     });
 }

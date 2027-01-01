@@ -403,6 +403,7 @@ version = "0.1.0"
 dependencies = [
  "aligned",
  "block-device-driver",
+ "critical-section",
  "embassy-futures",
  "embassy-sync 0.8.0",
  "embassy-usb",

@@ -34,6 +34,9 @@ impl<B: Native<512, Align = A4>> BlockDevice for Slot<B> {
 
 impl<B: Native<512, Align = A4>> BlockWrite for Slot<B> {
     async fn write_block(&mut self, block: u32, data: &[u8; 512]) -> Result<(), Self::Error> {
-        self.0.write(block, &[Aligned(*data)]).await.map_err(Error::Bus)
+        self.0
+            .write(block, &[Aligned(*data)])
+            .await
+            .map_err(Error::Bus)
     }
 }

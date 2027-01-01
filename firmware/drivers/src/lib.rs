@@ -11,3 +11,6 @@ pub use sdmmc_async as sd;
 
 #[cfg(feature = "sdmmc")]
 pub mod native_sd;
+
+#[cfg(feature = "drive")]
+pub mod drive;

@@ -184,6 +184,8 @@ struct Gate {
 static GATE: OnceLock<Gate> = OnceLock::new();
 
 fn call(op: u32, slot: usize, ptr: usize, len: usize, arg: u64) -> u64 {
+    #[cfg(feature = "power-trace")]
+    super::power_trace::request(&op);
     let gate = GATE.try_get().unwrap();
     assert!(gate.owner.take(None));
     let transfer = Request {
@@ -459,7 +461,8 @@ pub async fn serve(mut b: Board, spawner: embassy_executor::Spawner) {
             super::protection::stored();
         }
     }
-    super::start_guest(storage.is_some(), super::protection::Guard::new(b.watchdog));
+    super::protection::arm(b.watchdog);
+    super::start_guest(storage.is_some());
     loop {
         let mut r = QUEUE.receive().await;
         let value = match r.op {
@@ -544,8 +547,7 @@ pub async fn serve(mut b: Board, spawner: embassy_executor::Spawner) {
                 }
                 Battery::Divider { .. } => 0,
             },
-            #[cfg(feature = "device_control")]
-            62 => 0, // Diagnostic resets must always get back to the control prompt.
+            62 if cfg!(feature = "device_control") => 0, // Diagnostic resets must always get back to the control prompt.
             62 | 64 => {
                 if let Some(card) = storage.take()
                     && card.shutdown().await.is_err()
@@ -553,6 +555,7 @@ pub async fn serve(mut b: Board, spawner: embassy_executor::Spawner) {
                     esp_println::println!("SD shutdown failed, continuing to sleep");
                 }
                 super::console::shutdown().await;
+                super::protection::disarm();
                 #[cfg(feature = "device_control")]
                 {
                     let _ = b.lpwr;

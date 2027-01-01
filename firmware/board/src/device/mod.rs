@@ -3,6 +3,7 @@ mod console;
 mod hardware;
 mod heap;
 mod power;
+mod radio;
 mod services;
 mod sync;
 
@@ -45,6 +46,7 @@ fn main() -> ! {
     static EXECUTOR: StaticCell<Executor> = StaticCell::new();
     EXECUTOR.init_with(Executor::new).run(|spawner| {
         spawner.spawn(hardware::serve(io, spawner).unwrap());
+        spawner.spawn(radio::serve().unwrap());
     })
 }
 

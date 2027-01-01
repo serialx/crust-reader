@@ -27,12 +27,6 @@ const XpHalTimeServices* readerServices() {
 }
 XpHalSyncServices readerStartSync() { return {[] { return false; }, board_millis, board_delay}; }
 }
-namespace httptransfer {
-const XpHttpLeaves& leaves() {
-  static constexpr XpHttpLeaves offline{};
-  return offline;
-}
-}
 const std::string& OtaUpdater::getLatestVersion() const { return latestVersion; }
 bool prepareSilentRestartToHome() { return false; }
 bool prepareSilentRestartToSettings() { return false; }
@@ -49,13 +43,7 @@ void unmap(uint32_t) {}
 }
 
 extern "C" {
-bool board_connected() { return false; }
-bool board_has_address() { return false; }
-bool board_wifi_active() { return false; }
-void board_wifi_awake() {}
-void board_disconnect(bool) {}
 uint8_t board_ble_restart(uint8_t, uint8_t) { return 0; }
-int32_t xp_net_status() { return 6; }
 uint32_t xp_net_largest() { return heap_caps_get_largest_free_block(0); }
 void xp_mode_scroll(const char* format, int32_t delta, uint16_t count) { LOG_DBG("RUI", format, int(delta), count); }
 void xp_mode_scene_error(const char* format) { LOG_ERR("RUI", format, "NetworkModeSelection"); }
@@ -63,8 +51,6 @@ bool xp_opds_ensure(const char* path) { return Storage.ensureDirectoryExists(pat
 bool xp_opds_open(void* slot, const char* path) { return Storage.openFileForRead("OPDS", path, *new(slot) HalFile); }
 bool xp_opds_clear_directory(const char* path) { return Storage.removeDir(path); }
 }
-extern "C" void* board_client_open(bool) { return nullptr; }
-extern "C" void board_client_close(void*) {}
 void board_md5_hex(const uint8_t* data, size_t n, char* out) {
   constexpr char hex[] = "0123456789abcdef";
   uint8_t digest[16];

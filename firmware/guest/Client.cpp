@@ -14,6 +14,17 @@ extern "C" void xp_wifi_mutex_destroy(void* value) {
   if (lock) board_lock_drop(lock);
   delete lock;
 }
+extern "C" {
+bool board_station();
+void board_scan_begin();
+int32_t board_scan_complete();
+void board_scan_name(uint32_t, char*);
+int32_t board_scan_rssi(uint32_t);
+uint8_t board_scan_encrypted(uint32_t);
+void board_scan_delete();
+void board_join(const char*, const char*, uint8_t);
+int32_t xp_net_status();
+}
 const XpWifiPhysical XP_WIFI_PHYSICAL{
     [](void* raw, uint8_t take) {
       auto* lock = static_cast<BoardLock*>(raw);
@@ -21,21 +32,29 @@ const XpWifiPhysical XP_WIFI_PHYSICAL{
       else board_lock_give(lock);
     },
     [](uint8_t* mac) -> int32_t { board_mac(mac); return 0; },
-    [] {}, [] { board_disconnect(false); }, [] {},
-    []() -> int32_t { return -2; },
-    [](uint32_t, char* name) { name[0] = 0; },
-    [](uint32_t) -> int32_t { return 0; },
-    [](uint32_t) -> uint8_t { return 0; },
-    [] {}, [](const char*, const char*, uint8_t) {},
-    []() -> int32_t { return 6; },
+    [] { board_station(); },
+    [] { board_disconnect(false); },
+    board_scan_begin, board_scan_complete, board_scan_name, board_scan_rssi, board_scan_encrypted, board_scan_delete,
+    [](const char* name, const char* key, uint8_t auth) {
+      board_disconnect(false);
+      board_delay(100);
+      board_join(name, key, auth);
+    },
+    []() -> int32_t {
+#ifdef CROSSPOINT_UI_ORACLE
+      return uiOracleWifiConnectionStatus(xp_net_status());
+#else
+      return xp_net_status();
+#endif
+    },
     []() -> uint8_t { return halClock.isAvailable(); },
     []() -> uint8_t { return 0; }, [] {}};
 const XpOpdsBrowser XP_OPDS_BROWSER{
     [](const uint8_t* data, size_t n, uint8_t* output) { board_sha256(data, n, output); },
     [](uint8_t*) -> size_t { return 0; },
-    [](const uint8_t*, const uint8_t*, uint8_t*) { return false; }, "", "", "", ""};
-const XpOpdsHttp XP_OPDS_HTTP{
-    [](void*, size_t, const XpHttpLeaves**) -> void* { return nullptr; },
-    [](void*) {}, [](void*, bool) -> XpHttpBytes { return {}; },
-    [](void*, size_t, XpHttpBytes*, XpHttpBytes*) { return false; }, [](void*) {},
-    [](void*) -> void* { return nullptr; }};
+    [](const uint8_t*, const uint8_t*, uint8_t*) { return false; }, "https://lcp.freeink.org/fulfill",
+    "https://lcp.freeink.org/unlock", "https://lcp.freeink.org/enroll", ""};
+
+#include "activities/util/DetailsSurface.h"
+extern "C" bool xp_opds_cover_taken() { return takeDetailsCover(); }
+extern "C" const char* xp_opds_version() { return CROSSPOINT_VERSION; }

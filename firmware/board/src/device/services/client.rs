@@ -41,8 +41,6 @@ unavailable! {
     xp_ko_url(Handle,Span);
     xp_net_addresses(bool,*const c_char,*const c_char);
     xp_net_connected(*const c_char);
-    xp_opds_cover_taken() -> bool = false;
-    xp_opds_version() -> *const c_char = Default::default();
     xp_plugin_catalog_prepare(Handle,Handle,Span,Span,Span,usize,*const c_char,Handle);
     xp_prepare_join_network() -> bool = false;
 }

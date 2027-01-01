@@ -278,17 +278,33 @@ fn disconnected() {
     });
 }
 async fn join(wifi: &mut WifiController<'_>, stack: Stack<'_>, sta: StationConfig) -> Link {
+    let start = embassy_time::Instant::now();
     if wifi.set_config(&Config::Station(sta)).is_err() {
+        esp_println::println!("NETC configuration rejected");
         return Link::Failed;
     }
     match with_timeout(Duration::from_secs(10), wifi.connect_async()).await {
-        Ok(Ok(_)) => {}
-        Ok(Err(ConnectionError::Failed(info)))
-            if matches!(info.reason, DisconnectReason::NoAccessPointFound) =>
-        {
-            return Link::Missing;
+        Ok(Ok(_)) => esp_println::println!("NETC associated us={}", start.elapsed().as_micros()),
+        Ok(Err(ConnectionError::Failed(info))) => {
+            esp_println::println!(
+                "NETC join failed reason={:?} us={}",
+                info.reason,
+                start.elapsed().as_micros()
+            );
+            return if matches!(info.reason, DisconnectReason::NoAccessPointFound) {
+                Link::Missing
+            } else {
+                Link::Failed
+            };
         }
-        _ => return Link::Failed,
+        Ok(Err(_)) => {
+            esp_println::println!("NETC controller error");
+            return Link::Failed;
+        }
+        Err(_) => {
+            esp_println::println!("NETC association timeout");
+            return Link::Failed;
+        }
     }
     if with_timeout(Duration::from_secs(10), stack.wait_config_up())
         .await
@@ -296,6 +312,7 @@ async fn join(wifi: &mut WifiController<'_>, stack: Stack<'_>, sta: StationConfi
     {
         Link::Online
     } else {
+        esp_println::println!("NETC DHCP timeout link={}", stack.is_link_up());
         Link::Failed
     }
 }

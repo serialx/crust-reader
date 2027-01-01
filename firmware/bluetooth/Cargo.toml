@@ -1,0 +1,20 @@
+[package]
+name = "crust-bluetooth"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+bt-hci = "0.10"
+embassy-futures = "0.1"
+embassy-time = "=0.5.2"
+heapless = "0.9"
+trouble-host = { version = "=0.8.0", default-features = false, features = [
+    "central", "scan", "gatt", "legacy-pairing", "default-packet-pool",
+    "default-packet-pool-size-8", "default-packet-pool-mtu-128",
+    "connection-event-queue-size-8", "connection-params-update",
+] }
+
+[dev-dependencies]
+embassy-time = { version = "=0.5.2", features = ["std", "generic-queue-64"] }
+futures = { version = "0.3", features = ["executor"] }

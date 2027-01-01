@@ -48,7 +48,7 @@ ecb3751c5688faf6094281d491aa5239a92dbf17f638f1163272cd222f56c2a6  rust/crates/xp
 17914738fc62b6f3110999a76f032bd03426dbcdf3a8c05b6083f02ff3deecb3  rust/crates/xp-ffi/src/app/ko_settings/paint.rs
 898372e72df72a6f4de6cb7a57c245f8b7698e886c23948af84c0ef061b70abe  rust/crates/xp-ffi/src/app/catalog/device.rs
 793683d342920798fc59803afa821491139af08e215e0429890cc36b1de11b8d  rust/crates/xp-ffi/src/app/catalog/device/paint.rs
-7c6b56fa3483a7ad54583dcc973aefde5e0cf38ddf712d543f106e33efbb533a  rust/crates/xp-ffi/src/app/catalog/shell.rs
+cb2c310fee09a3c5f44fb22aeaa246137520f917a2afacfff1c69a344d577ebd  rust/crates/xp-ffi/src/app/catalog/shell.rs
 8da949baff13d3535549cb9f135e3a5244da330161be803cf91dafcbf821c339  rust/crates/xp-ffi/src/app/catalog/shell/paint.rs
 75500a02daa6c6d0085c9d65bd1fc8e9059117f2176723a029fd59eed7e61df2  rust/crates/xp-ffi/src/app/catalog/opds.rs
 181ffd30a69037f52f79564a3486c2851ba8d120b01dbe831a033877d2b3aa8b  rust/crates/xp-ffi/src/app/catalog/hub.rs

@@ -276,6 +276,8 @@ def compile_guest(keys, profile, prefix, arch):
              "-DFLASH_BLOB_CACHE_EXTERNAL_BACKEND", "-include", "Guest.h"]
     if profile in BOARDS:
         flags.extend(BOARDS[profile].guest_flags())
+        if BOARDS[profile].chip == "esp32s3":
+            staged.extend(sorted((ROOT / "lib/ImageOps/src/arch/esp32s3").glob("*.S")))
         # Keep the same rasterizer as the product for the glyph cache and
         # 2-bit coverage. The source and allocation callbacks belong to Rust.
         font = ROOT / "freeink-sdk/libs/font/FreeInkFont"
@@ -309,6 +311,9 @@ def compile_guest(keys, profile, prefix, arch):
         directory = OUT / "obj" / source.parent.relative_to(ROOT)
         directory.mkdir(parents=True, exist_ok=True)
         compiler = cxx + (["-g"] if source.name in ("UITheme.cpp", "CrossPointSettings.cpp") else [])
+        if source.suffix == ".S":
+            compiler = [prefix + "gcc", *arch, "-DCONFIG_IDF_TARGET_ESP32S3=1",
+                        f"-I{ROOT}/lib/ImageOps/include"]
         if source.suffix == ".c":
             compiler = [prefix + "gcc", *arch, "-Os", "-ffunction-sections", "-fdata-sections",
                         "-DFREEINK_FONT_ENABLE_AUTOHINT=1", "-DFREEINK_FONT_ENABLE_CFF=1",

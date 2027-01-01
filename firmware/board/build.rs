@@ -41,6 +41,7 @@ fn main() {
         "runtime.x",
         "mapped.x",
         "c61.x",
+        "s3.x",
         "order.py",
         "../../scripts/c3_jump_layout.py",
     ] {

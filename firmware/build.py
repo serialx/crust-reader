@@ -56,8 +56,10 @@ def link(objects, image, flags):
         # GNU ld needs INSERT *before* the target sections, but after
         # the memory aliases. Split the pinned S3 linkall.x at that point.
         script = OUT / "runtime.x"
+        runtime = (HERE / "runtime.x").read_text().replace(
+            "KEEP(*(.init_array))", "KEEP(*(.init_array)) KEEP(*(.ctors SORT(.ctors.*)))")
         script.write_text('INCLUDE "esp_hal_config.x"\nINCLUDE "memory.x"\nINCLUDE "alias.x"\n' +
-                          (HERE / "runtime.x").read_text() + (HERE / "mapped.x").read_text() +
+                          runtime + (HERE / "mapped.x").read_text() + (HERE / "s3.x").read_text() +
                           'INCLUDE "esp32s3.x"\nINCLUDE "hal-defaults.x"\nINCLUDE "esp_idf_boot.x"\n')
         args[args.index("-Tlinkall.x"):args.index("-Tlinkall.x") + 2] = ["-T" + str(script)]
         args = ["-nostartfiles", *["-Wl," + a if str(a).startswith(("--wrap=", "-Map=")) else a

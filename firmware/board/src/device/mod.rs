@@ -172,6 +172,20 @@ fn start_guest(mounted: bool) {
         .detach();
 }
 
+// ESP-IDF startup.c:101-108 visits Xtensa GCC's .ctors in reverse.
+#[cfg(feature = "esp32s3")]
+fn constructors() {
+    let mut end = (&raw const __init_array_end).cast::<unsafe extern "C" fn()>();
+    while end.addr() > (&raw const __init_array_start).addr() {
+        end = end.wrapping_sub(1);
+        // SAFETY: the script retains aligned function pointers and omits CRT sentinels.
+        let run = unsafe { end.read() };
+        // SAFETY: each global constructor runs once before the guest starts.
+        unsafe { run() };
+    }
+}
+
+#[cfg(not(feature = "esp32s3"))]
 fn constructors() {
     let mut init = (&raw const __init_array_start).cast::<unsafe extern "C" fn()>();
     while init.addr() < (&raw const __init_array_end).addr() {

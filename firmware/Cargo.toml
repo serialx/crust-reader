@@ -1,6 +1,7 @@
 [workspace]
 members = ["board", "drivers", "bluetooth", "crates/application"]
 default-members = ["board", "drivers", "bluetooth"]
+exclude = ["shared"]
 resolver = "2"
 
 [profile.release]

@@ -58,11 +58,29 @@ pub struct Board {
     side: GPIO2<'static>,
     lpwr: LPWR<'static>,
 }
+
+impl Board {
+    // Each pass releases both pins, including after a bus error. X4 later
+    // uses GPIO20 for USB and GPIO0 for the battery divider.
+    async fn probe_score(&mut self, config: I2cConfig) -> u8 {
+        let timeout = esp_hal::i2c::master::SoftwareTimeout::Transaction(
+            esp_hal::time::Duration::from_millis(6),
+        );
+        let bus = I2c::new(self.i2c.reborrow(), config.with_software_timeout(timeout))
+            .unwrap()
+            .with_sda(self.sda.reborrow())
+            .with_scl(self.scl.reborrow())
+            .into_async();
+        Sensors(bus).probe().await
+    }
+}
+
 pub fn prepare(p: Peripherals) -> (Board, TIMG0<'static>) {
-    updates::bind(esp_hal::flash::Flash::new(p.FLASH, Default::default()).unwrap());
-    crust_board::c3::RADIO.get_or_init(|| crust_board::c3::RadioPorts::new(p.WIFI, p.BT));
+    // Some X4 boards lose power when Power is released without this latch.
     let out = OutputConfig::default();
     let sd_power = Output::new(p.GPIO13, Level::High, out);
+    updates::bind(esp_hal::flash::Flash::new(p.FLASH, Default::default()).unwrap());
+    crust_board::c3::RADIO.get_or_init(|| crust_board::c3::RadioPorts::new(p.WIFI, p.BT));
     let sd_cs = Output::new(p.GPIO12, Level::High, out);
     let panel = Panel {
         cs: Output::new(p.GPIO21, Level::High, out),
@@ -415,21 +433,9 @@ pub async fn serve(mut b: Board, spawner: embassy_executor::Spawner) {
     let board = if let Some(board) = stored {
         board
     } else {
-        // Borrow GPIO20 and GPIO0 only for automatic detection. On X4
-        // these become USB sense and the divider as soon as the bus drops.
-        let timeout = esp_hal::i2c::master::SoftwareTimeout::Transaction(
-            esp_hal::time::Duration::from_millis(6),
-        );
-        let mut probe = Sensors(
-            I2c::new(b.i2c.reborrow(), config.with_software_timeout(timeout))
-                .unwrap()
-                .with_sda(b.sda.reborrow())
-                .with_scl(b.scl.reborrow())
-                .into_async(),
-        );
-        let a = probe.probe().await;
+        let a = b.probe_score(config).await;
         Timer::after_millis(2).await;
-        let detected = sensors::identify(a, probe.probe().await);
+        let detected = sensors::identify(a, b.probe_score(config).await);
         if let Some(board) = detected
             && !updates::settings(|nvs| nvs.cache_device(board.code())).is_some_and(|r| r.is_ok())
         {

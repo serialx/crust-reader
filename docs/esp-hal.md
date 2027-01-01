@@ -119,8 +119,9 @@ sandbox-exec -f /tmp/crust/prep75m/qemu.sb python3.13 firmware/compare_matrix.py
 
 For a smaller run replace `--list` and its path with names from that file.
 Set `--jobs` to the number of concurrent runs allowed and `--slots` to the
-size of the shared pool. Each worker acquires its fixture ports before
-taking one emulator slot. The [fixture build](../firmware/fixture_build.py)
+size of the shared pool. Use the same private `TMPDIR` when running several
+groups at once. Each worker acquires its fixture ports there before taking
+one emulator slot. The [fixture build](../firmware/fixture_build.py)
 uses a private Git archive. It supplies a fixed clock and one local time
 request for the clock cases. It injects the recorded popup after freezing
 the sleep background for the two `sl3-exit` cases. Use the regular oracle

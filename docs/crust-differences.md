@@ -1329,7 +1329,9 @@ radio driver and TCP stack. Connecting and scanning can take a different
 amount of time. An HTTPS service can see differences in the TLS handshake.
 The reader still accepts TLS 1.2 and 1.3. As before, it does not verify the
 server certificate. Saved networks and sign-in values stay in their
-existing files.
+existing files. The reader keeps its [station address](flash-inventory.md#identity)
+when joining a network. A phone sees a different hardware address when
+the reader creates a hotspot.
 
 The [new platform](decisions/07-platform.md) has a different idle state.
 When no task has work, the processor waits for an interrupt. It skips the
@@ -1345,7 +1347,8 @@ even with the cable connected.
 On the ESP32-C3 there is no low-voltage protection in this firmware.
 The watchdog restarts a stalled reader. After a crash, the reader uses its
 own record to show the crash page and save a report on the card. The
-details in the report can differ from the Arduino firmware.
+details in the report can differ from the Arduino firmware. An existing
+ESP-IDF crash dump in flash stays in place.
 
 The X3 and X4 keep the installed bootloader and both update slots. The
 esp-hal firmware confirms a new image after startup checks. Arduino usually
@@ -1358,6 +1361,11 @@ The X4 uses the same keys, battery scale and sleep choices as the release.
 We still need to compare the three panels on real readers. In particular,
 check gray pictures, page turns, the battery indicator and the first page
 after wake. See [Check an X4 by hand](esp-hal.md#check-an-x4-by-hand).
+
+During panel startup the new driver skips an empty chip select after
+reset. That operation carries no command or pixels. The
+[panel comparison](esp-hal.md#replay-all-970-recordings) checks every
+refresh, including repeated pictures.
 
 File Transfer and Calibre use the [new network stack](esp-hal.md#attachments).
 The pages, QR codes and [button actions](#back-and-the-power-button-on-the-server-pages)

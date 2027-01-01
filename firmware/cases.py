@@ -75,6 +75,9 @@ def board_steps(steps):
         "shot:image-large-gray": ["wait-log:Entering activity: BmpViewer", "wait:16", "wait-quiet:3"],
         "shot:image-large-mono": ["wait:12", "wait-quiet:2"],
         "shot:indic-list": ["wait-log:Reader list bands="],
+        # The ten-second memory report can arrive between covers. Finish
+        # Home before the first key opens the reader from the recent list.
+        "mark:before-sleep-daily-reader-before": ["wait-quiet:3"],
         "shot:sleep-daily-home-2-before": ["wait-quiet:3"],
         "shot:sleep-daily-home-3-before": ["wait-quiet:3"],
     }

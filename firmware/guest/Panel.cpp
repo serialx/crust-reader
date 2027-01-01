@@ -172,7 +172,13 @@ void Panel::imageGrayLevels(uint8_t* levels) const {
 }
 void HalDisplay::deepSleep() { finish(); run(XP_DISPLAY_OP_SLEEP); }
 void Panel::controllerIdle() { finish(); run(XP_DISPLAY_OP_IDLE); }
-void HalDisplay::setInverted(bool value) { dirty |= value != inverted; inverted = value; }
+void HalDisplay::setInverted(bool value) {
+  if (value == inverted) return;
+  finish();
+  dirty = true;
+  inverted = value;
+  run(XP_DISPLAY_OP_BACKGROUND, 0, false, value);
+}
 bool HalDisplay::isInverted() const { return inverted; }
 void HalDisplay::displayBuffer(RefreshMode mode, bool off) {
   finish();
@@ -181,19 +187,23 @@ void HalDisplay::displayBuffer(RefreshMode mode, bool off) {
   dirty = false;
 }
 void HalDisplay::displayBufferAsync(RefreshMode mode) {
+  if (!supportsAsyncRefresh()) return displayBuffer(mode);
   finish();
   resync(mode);
-  pending = run(XP_DISPLAY_OP_DISPLAY_START, dirty && mode == FAST_REFRESH ? HALF_REFRESH : mode) & XP_DISPLAY_RESULT_ASYNC;
-  dirty = false;
+  pending = run(XP_DISPLAY_OP_DISPLAY_START, mode) & XP_DISPLAY_RESULT_ASYNC;
 }
 void HalDisplay::waitRefreshComplete() { finish(); }
-bool HalDisplay::supportsAsyncRefresh() const { return xp_display_capabilities(state, 0) & XP_DISPLAY_CAP_ASYNC_DISPLAY; }
+bool HalDisplay::supportsAsyncRefresh() const {
+  return !inverted && !dirty && (xp_display_capabilities(state, 0) & XP_DISPLAY_CAP_ASYNC_DISPLAY);
+}
 void HalDisplay::displayWindow(uint16_t x, uint16_t y, uint16_t w, uint16_t h, bool off) {
   finish();
   execute({sizeof(XpDisplayRequest), XP_DISPLAY_OP_DISPLAY_WINDOW, 0, unsigned(off), 0, x, y, w, h});
 }
 HalDisplay::GrayscaleCapabilities HalDisplay::grayscaleCapabilities(GrayscaleMode mode) const {
-  if (inverted && mode != GrayscaleMode::Overlay) return {};
+  // Neither Xteink panel can overlay gray masks in inverted mode. In
+  // particular a quick wake must not follow the saved B/W plane with gray.
+  if (inverted) return {};
   const auto bits = xp_display_capabilities(state, uint32_t(mode));
   return {bits & XP_DISPLAY_CAP_ABSOLUTE ? GrayscaleEncoding::AbsolutePlanes :
           bits & XP_DISPLAY_CAP_OVERLAY ? GrayscaleEncoding::OverlayMasks : GrayscaleEncoding::Unsupported,
@@ -215,8 +225,11 @@ bool HalDisplay::displayGrayscaleBase(GrayscaleMode mode, RefreshMode fallback, 
   if (!grayscaleCapabilities(mode).supported()) return false;
   finish();
   resync(fallback, 0);
-  if (inverted) displayBuffer(fallback, off);
-  else run(XP_DISPLAY_OP_GRAY_BEGIN, uint32_t(mode), off, fallback);
+  if (dirty && fallback == FAST_REFRESH &&
+      (mode == GrayscaleMode::Overlay || grayscaleCapabilities(mode).base == GrayscaleBase::Separate)) {
+    fallback = HALF_REFRESH;
+  }
+  run(XP_DISPLAY_OP_GRAY_BEGIN, uint32_t(mode), off, fallback);
   dirty = false;
   return true;
 }

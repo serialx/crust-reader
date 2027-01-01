@@ -85,11 +85,11 @@ def main():
     os.environ.update(CARGO_HOME=str(SLOTS / "slot-embassy/cargo"), PYTHON=sys.executable,
                       CARGO_BUILD_JOBS="3", RUSTC_BOOTSTRAP="1", PYTHONDONTWRITEBYTECODE="1")
     OUT.mkdir(parents=True, exist_ok=True)
-    # Paths in panic locations and DWARF contribute to the application
-    # digest in the image header. Use one logical source root in both languages.
-    remap = json.dumps([f"--remap-path-prefix={ROOT}=/crust"])
+    # Cargo hashes rustflags into each crate identifier. Pass the checkout
+    # path to rustc after that step to keep both identifiers and DWARF stable.
+    os.environ["RUSTC_WRAPPER"] = str(WORK / "remap.sh")
     flags = ["--offline", "--locked", "--target", TARGET, "--release", "-Zbuild-std=core,alloc",
-             "--config", f"target.{TARGET}.rustflags={remap}", *offline_sources()]
+             *offline_sources()]
     if args.profile != "default":
         flags += ["--features", args.profile]
     messages = subprocess.check_output([*CARGO, "build", *flags, "-p", "crust-board", "--lib",

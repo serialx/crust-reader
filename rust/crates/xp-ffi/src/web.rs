@@ -97,9 +97,6 @@ pub struct Services {
     diagnostic: unsafe extern "C" fn(*mut c_void, u32, Span, Span),
     memory_error: unsafe extern "C" fn(*mut c_void) -> *const c_char,
 }
-unsafe extern "C" {
-    fn xp_plugin_path_candidate(path: *const u8, len: usize) -> bool;
-}
 struct Text(Vec<u8>);
 type Result<T> = core::result::Result<T, ()>;
 impl Text {
@@ -343,8 +340,7 @@ impl Request<'_, '_> {
     }
     // Callers provide a NUL-terminated loan for the shared sensitive-path leaf.
     fn plugin_path(&self, path: &[u8]) -> bool {
-        (unsafe { xp_plugin_path_candidate(path.as_ptr(), path.len()) })
-            && !self.protected_path(path)
+        crate::web_jobs::paths::plugin_path_candidate(path) && !self.protected_path(path)
     }
     #[inline(never)]
     fn send(&self, status: u16, body: &[u8]) {

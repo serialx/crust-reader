@@ -47,6 +47,30 @@ impl<I: I2c> Sensors<I> {
         }
         None
     }
+    // QMI8658, CTRL1 auto-increment, CTRL2 ±2g and CTRL3 ±512 dps,
+    // both at 117 Hz. Put the oscillator back in standby on a partial init.
+    pub async fn begin_imu(&mut self) -> Option<u8> {
+        let addr = self.imu_address().await?;
+        for pair in [[8, 0], [2, 0x40], [3, 6], [4, 0x56], [8, 3]] {
+            if self.0.write(addr, &pair).await.is_err() {
+                self.sleep_imu(addr).await;
+                return None;
+            }
+        }
+        Some(addr)
+    }
+    pub async fn sleep_imu(&mut self, addr: u8) -> bool {
+        let disabled = self.0.write(addr, &[8, 0]).await.is_ok();
+        self.0.write(addr, &[2, 0x41]).await.is_ok() && disabled
+    }
+    pub async fn wake_imu(&mut self, addr: u8) -> bool {
+        self.0.write(addr, &[2, 0x40]).await.is_ok() && self.0.write(addr, &[8, 3]).await.is_ok()
+    }
+    pub async fn rotation(&mut self, addr: u8) -> Option<[f32; 2]> {
+        let [a, b, c, d, _, _] = self.read(addr, 0x3b).await?;
+        self.read::<6>(addr, 0x35).await?;
+        Some([[a, b], [c, d]].map(|v| f32::from(i16::from_le_bytes(v)) / 64.0))
+    }
     pub async fn start_clock(&mut self) -> bool {
         self.read::<1>(0x68, 15).await.is_some() && self.0.write(0x68, &[14, 4]).await.is_ok()
     }
@@ -104,6 +128,56 @@ impl Calendar {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn qmi_second_address_and_partial_setup_failure() {
+        use embedded_hal_async::i2c::{ErrorKind, ErrorType, Operation};
+        struct Chip {
+            ctrl1: u8,
+            fail: bool,
+        }
+        impl ErrorType for Chip {
+            type Error = ErrorKind;
+        }
+        impl I2c for Chip {
+            async fn transaction(
+                &mut self,
+                address: u8,
+                transactions: &mut [Operation<'_>],
+            ) -> Result<(), Self::Error> {
+                if address != 0x6a {
+                    return Err(ErrorKind::Other);
+                }
+                match transactions {
+                    [Operation::Write([2, value])] => self.ctrl1 = *value,
+                    [Operation::Write([4, _])] if self.fail => return Err(ErrorKind::Other),
+                    [Operation::Write([_, _])] => (),
+                    [Operation::Write([0]), Operation::Read(buf)] => buf[0] = 5,
+                    [Operation::Write([0x3b]), Operation::Read(buf)] => {
+                        buf.copy_from_slice(&[64, 0, 128, 255, 0, 0])
+                    }
+                    [Operation::Write([0x35]), Operation::Read(buf)] => buf.fill(0),
+                    _ => return Err(ErrorKind::Other),
+                }
+                Ok(())
+            }
+        }
+        embassy_futures::block_on(async {
+            let mut sensor = Sensors(Chip {
+                ctrl1: 0,
+                fail: false,
+            });
+            assert_eq!(sensor.begin_imu().await, Some(0x6a));
+            assert_eq!(sensor.rotation(0x6a).await, Some([1., -2.]));
+            assert!(sensor.sleep_imu(0x6a).await);
+            assert_eq!(sensor.0.ctrl1, 0x41);
+            assert!(sensor.wake_imu(0x6a).await);
+            assert_eq!(sensor.0.ctrl1, 0x40);
+            sensor.0.fail = true;
+            assert!(sensor.begin_imu().await.is_none());
+            assert_eq!(sensor.0.ctrl1, 0x41);
+            assert!(sensor.rotation(0x6b).await.is_none());
+        });
+    }
     #[test]
     fn require_two_independent_passes() {
         assert_eq!(identify(0, 0), Some(Board::X4));

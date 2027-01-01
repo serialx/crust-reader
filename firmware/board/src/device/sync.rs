@@ -17,12 +17,14 @@ static LOCKS: OnceLock<Locks> = OnceLock::new();
 struct State {
     owner: Option<bool>,
     requested: u32,
+    completed: u32,
     waiting: Option<u32>,
     model: Option<RestoreState>,
 }
 static STATE: Mutex<Cell<State>> = Mutex::new(Cell::new(State {
     owner: None,
     requested: 0,
+    completed: 0,
     waiting: None,
     model: None,
 }));
@@ -49,6 +51,7 @@ pub fn pending() -> u32 {
 }
 pub fn complete(ticket: u32) {
     let wake = edit(|s| {
+        s.completed = ticket;
         if let Some(target) = s.waiting
             && ticket.wrapping_sub(target) < 1 << 31
         {
@@ -232,4 +235,15 @@ extern "C" fn usleep(us: u32) -> i32 {
 extern "C" fn sleep(seconds: u32) -> u32 {
     super::delay(seconds.saturating_mul(1000));
     0
+}
+
+#[cfg(feature = "device_control")]
+#[unsafe(no_mangle)]
+extern "C" fn board_requested() -> u32 {
+    pending()
+}
+#[cfg(feature = "device_control")]
+#[unsafe(no_mangle)]
+extern "C" fn board_completed() -> u32 {
+    edit(|s| s.completed)
 }

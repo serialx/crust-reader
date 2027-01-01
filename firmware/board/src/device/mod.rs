@@ -42,7 +42,7 @@ fn main() -> ! {
     sync::init();
     static EXECUTOR: StaticCell<Executor> = StaticCell::new();
     EXECUTOR.init_with(Executor::new).run(|spawner| {
-        spawner.spawn(hardware::serve(io).unwrap());
+        spawner.spawn(hardware::serve(io, spawner).unwrap());
     })
 }
 

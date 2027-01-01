@@ -5,7 +5,7 @@ use core::{cell::Cell, ffi::CStr};
 use critical_section::Mutex as Critical;
 use crust_drivers::{
     card::Card,
-    keys::{Frame, Keys, Sample},
+    keys::{Frame, Inbox, Keys, Sample},
     sd,
     sensors::{self, Calendar, Sensors},
 };
@@ -39,6 +39,9 @@ pub struct Board {
     panel: Panel,
     spi: Spi<'static, Async>,
     sensors: Sensors<I2c<'static, Async>>,
+    keypad: Keypad,
+}
+struct Keypad {
     power: Input<'static>,
     adc: Adc<'static, ADC1<'static>, Async>,
     front: AdcPin<GPIO1<'static>, ADC1<'static>>,
@@ -87,10 +90,12 @@ pub fn prepare(p: Peripherals) -> (Board, TIMG0<'static>) {
             panel,
             spi,
             sensors,
-            adc,
-            front,
-            side,
-            power,
+            keypad: Keypad {
+                adc,
+                front,
+                side,
+                power,
+            },
         },
         p.TIMG0,
     )
@@ -163,6 +168,9 @@ impl Request {
             }
             21 => c.atomic(self.path(id)?, self.input()).await.is_ok() as u64,
             20 => c.rename_handle(id, path()?).await.is_ok() as u64,
+            22 => u64::from(c.metadata(id).await.map_or(0, |(_, stamp)| stamp)),
+            23 => u64::from(c.metadata(id).await.map_or(0, |(cluster, _)| cluster)),
+            24 => c.used().await.ok()?,
             _ => return None,
         })
     }
@@ -209,13 +217,38 @@ unsafe extern "C" fn board_panel(op: u32, ptr: usize, len: usize, arg: u32) -> u
     }
     value as u32
 }
+static KEYS: OnceLock<Critical<core::cell::RefCell<Inbox>>> = OnceLock::new();
+
+#[embassy_executor::task]
+async fn scan_keys(mut pad: Keypad) {
+    let mut keys = Keys::default();
+    let queue = KEYS.get_or_init(|| Critical::new(core::cell::RefCell::new(Inbox::default())));
+    loop {
+        let raw = Sample {
+            first: pad.adc.read_oneshot(&mut pad.front).await.unwrap_or(4095),
+            second: pad.adc.read_oneshot(&mut pad.side).await.unwrap_or(4095),
+            power: pad.power.is_low(),
+        };
+        let frame = keys.sample(raw, super::millis());
+        critical_section::with(|cs| queue.borrow(cs).borrow_mut().push(raw, frame));
+        Timer::after_millis(10).await;
+    }
+}
+
 #[unsafe(no_mangle)]
 extern "C" fn board_sample(frame: &mut Frame, advance: bool) -> u32 {
-    call(30, 0, core::ptr::from_mut(frame).addr(), 0, advance as u64) as u32
+    critical_section::with(|cs| {
+        let mut queue = KEYS.try_get().unwrap().borrow(cs).borrow_mut();
+        if advance {
+            *frame = queue.take();
+        }
+        let raw = queue.raw();
+        u32::from(raw.first) | (u32::from(raw.second) << 16)
+    })
 }
 #[unsafe(no_mangle)]
 extern "C" fn board_power_pressed() -> bool {
-    call(31, 0, 0, 0, 0) != 0
+    critical_section::with(|cs| KEYS.try_get().unwrap().borrow(cs).borrow().raw().power)
 }
 #[unsafe(no_mangle)]
 extern "C" fn board_x3() -> bool {
@@ -224,6 +257,10 @@ extern "C" fn board_x3() -> bool {
 #[unsafe(no_mangle)]
 extern "C" fn board_battery(reg: u8) -> i32 {
     call(33, reg as usize, 0, 0, 0) as i32
+}
+#[unsafe(no_mangle)]
+extern "C" fn board_imu(op: u32, xy: &mut [f32; 2]) -> bool {
+    call(39, op as usize, core::ptr::from_mut(xy).addr(), 0, 0) == 1
 }
 #[unsafe(no_mangle)]
 extern "C" fn board_calendar(t: &mut Calendar) -> bool {
@@ -278,7 +315,7 @@ impl Panel {
 }
 
 #[embassy_executor::task]
-pub async fn serve(mut b: Board) {
+pub async fn serve(mut b: Board, spawner: embassy_executor::Spawner) {
     GATE.get_or_init(|| Gate {
         secret: Sem::new(SemaphoreKind::Mutex),
         owner: Sem::new(SemaphoreKind::RecursiveMutex),
@@ -298,8 +335,9 @@ pub async fn serve(mut b: Board) {
     if x3 {
         b.sensors.start_clock().await;
     }
+    spawner.spawn(scan_keys(b.keypad).unwrap());
+    let mut imu = None;
     let bus = Mutex::<CriticalSectionRawMutex, _>::new(b.spi);
-    let mut keys = Keys::default();
     sd::send_init_clocks(&mut *bus.lock().await).await.unwrap();
     let card = sd::SpiSdCard::new(SpiDevice::new(&bus, b.sd_cs), Delay).await;
     bus.lock()
@@ -328,24 +366,6 @@ pub async fn serve(mut b: Board) {
                 Some(c) => r.file(c).await.unwrap_or(ERROR),
                 None => ERROR,
             },
-            30 => {
-                let first = b.adc.read_oneshot(&mut b.front).await.unwrap_or(4095);
-                let second = b.adc.read_oneshot(&mut b.side).await.unwrap_or(4095);
-                let raw = Sample {
-                    first,
-                    second,
-                    power: b.power.is_low(),
-                };
-                let frame = if r.arg != 0 {
-                    keys.sample(raw, super::millis())
-                } else {
-                    Frame::default()
-                };
-                // SAFETY: board_sample lends a unique Frame until reply.
-                unsafe { (r.ptr as *mut Frame).write(frame) };
-                u64::from(first) | (u64::from(second) << 16)
-            }
-            31 => b.power.is_low() as u64,
             32 => x3 as u64,
             33 if x3 => b.sensors.gauge(r.slot as u8).await.map_or(ERROR, u64::from),
             34 if x3 => {
@@ -380,6 +400,28 @@ pub async fn serve(mut b: Board) {
                 } else {
                     0
                 }
+            }
+            39 if x3 => {
+                let ok = match (r.slot, imu) {
+                    (0, _) => {
+                        imu = b.sensors.begin_imu().await;
+                        imu.is_some()
+                    }
+                    (1, Some(addr)) => b.sensors.sleep_imu(addr).await,
+                    (2, Some(addr)) => b.sensors.wake_imu(addr).await,
+                    (3, Some(_)) => true,
+                    (4, Some(addr)) => {
+                        if let Some(xy) = b.sensors.rotation(addr).await {
+                            // SAFETY: board_imu lends the caller's two floats to this request.
+                            unsafe { (r.ptr as *mut [f32; 2]).write(xy) };
+                            true
+                        } else {
+                            false
+                        }
+                    }
+                    _ => false,
+                };
+                u64::from(ok)
             }
             40.. => b.panel.operation(r, &mut *bus.lock().await).await,
             _ => ERROR,

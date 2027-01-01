@@ -5,6 +5,7 @@ edition = "2024"
 publish = false
 
 [dependencies]
+embassy-sync = "0.8"
 embedded-hal = "1"
 embedded-hal-async = "1"
 sdmmc-async = { version = "=0.3.2", features = ["write"] }

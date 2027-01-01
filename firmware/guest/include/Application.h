@@ -2,6 +2,7 @@
 // C++ resources must be live before binding the application's one platform table.
 extern "C" void guest_bind(bool mounted) {
   gpio.begin();
+  powerManager.begin();
   halClock.begin();
   halTiltSensor.begin();
   if (mounted) {

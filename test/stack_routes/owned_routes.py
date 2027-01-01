@@ -86,7 +86,8 @@ def replay_sites(routes, mode, pairing, dispatches):
 
 
 class Bounds:
-    def __init__(self):
+    def __init__(self, *, prior=False):
+        self.prior = prior
         self.rows = {}
         self.sites = {}
         self.site_details = {}
@@ -114,6 +115,12 @@ class Bounds:
                 chain = extend(charged(prefix + tail["chain"], restored), "returning", tail["extra"])
                 total = value["total"]
                 route = budgets.replay_route(row, target)
+                # Step 80 called the dispatcher directly from event. Match the
+                # full old prefix only for naming. Keep every charged frame.
+                if self.prior and target == "xp_manual_sync_replay" and "xp_ui_koreader_sync" in prefix:
+                    i = prefix.index("xp_ui_koreader_sync")
+                    if i and prefix[i-1] == "<xp_ffi::app::epub::manual_sync::ManualSync>::event":
+                        route = budgets.JOINED.get((task, tuple(prefix[:i] + prefix[i+1:]), target))
                 limit = limits[task]
                 if route:
                     limit = (budgets.LOOP if task == "loop" else budgets.RENDER)[route]
@@ -131,8 +138,8 @@ class Bounds:
                         self.add(f"{mode}/popup/{task}/{lane}", total, limits[task], chain)
 
 
-def read(out, digest, pairing):
-    result = Bounds()
+def read(out, digest, pairing, *, prior=False):
+    result = Bounds(prior=prior)
     add = result.add
 
     def load(file):

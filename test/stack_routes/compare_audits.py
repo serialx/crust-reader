@@ -68,11 +68,11 @@ def comparison(folder):
     return rows, {task: summary["maxima"][task][0] for task in ("loop", "render")}
 
 
-def default(folder, pairing):
+def default(folder, pairing, *, prior=False):
     digest = load(folder / "summary.json")["elf"]
     # Drop the charged chains before reading the next audit. Keep the same
     # replay occurrence numbers on both sides even when a call was inlined.
-    bounds = owned_routes.read(folder, digest, pairing)
+    bounds = owned_routes.read(folder, digest, pairing, prior=prior)
     rows = {k: v[:2] for k, v in bounds.rows.items()}
     selected = load(folder / owned_routes.WORK / "selected-production-chains.json")["routes"]
     peaks = {}
@@ -218,7 +218,7 @@ def main():
         sites = None
         if mode == "default":
             pairing = owned_routes.stable_prefixes(folders)
-            before, left = default(args.before, pairing)
+            before, left = default(args.before, pairing, prior=True)
             after, right = default(args.after, pairing)
             sites = left, right
         else:

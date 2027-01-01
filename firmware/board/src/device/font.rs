@@ -1,6 +1,7 @@
 //! Persistent read-only font mappings. esp-hal exposes encrypted reads
 //! with a temporary page but no mapping that survives return to the guest.
-use crust_drivers::font::{BASE, SLOT, Slots};
+use crust_drivers::font::{BASE, CAPACITY, SLOT, Slots};
+use esp_bootloader_esp_idf::partitions::FlashRegion;
 use esp_hal::peripherals::MMU_TABLE;
 
 const PAGE: u32 = 0x10000;
@@ -10,6 +11,19 @@ const DROM: u32 = 0x3c00_0000;
 
 unsafe extern "C" {
     fn Cache_Invalidate_Addr(address: u32, size: u32);
+}
+
+pub fn access(f: impl FnOnce(FlashRegion<'_, 'static>) -> u64) -> u64 {
+    let Some(mut flash) = crust_board::c3::FLASH
+        .try_get()
+        .and_then(|port| port.try_lock().ok())
+    else {
+        return 0;
+    };
+    match flash.font_cache() {
+        Ok((BASE, region)) if region.capacity() == CAPACITY as usize => f(region),
+        _ => 0,
+    }
 }
 
 fn invalidate(first: u32) {

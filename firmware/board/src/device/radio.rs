@@ -130,20 +130,11 @@ pub(super) async fn serve() {
     let mut request = COMMAND.wait().await;
     loop {
         let (mode, controller, net) = match request {
-            Request::Station => {
-                let mut dhcp = embassy_net::DhcpConfig::default();
-                dhcp.hostname = "CrossPoint-Reader-".try_into().ok();
-                if let Some(name) = dhcp.hostname.as_mut() {
-                    for octet in esp_hal::efuse::base_mac_address().as_bytes() {
-                        let _ = write!(name, "{octet:02X}");
-                    }
-                }
-                (
-                    Mode::Station,
-                    ControllerConfig::default(),
-                    embassy_net::Config::dhcpv4(dhcp),
-                )
-            }
+            Request::Station => (
+                Mode::Station,
+                ControllerConfig::default(),
+                embassy_net::Config::default(),
+            ),
             Request::AccessPoint(config, net) => (
                 Mode::AccessPoint,
                 ControllerConfig::default().with_initial_config(Config::AccessPoint(config)),
@@ -324,25 +315,66 @@ fn disconnected() {
         s.address = [0; 4]
     });
 }
+// The first DHCPDISCOVER must go out on an associated interface.
+// smoltcp's default retry is ten seconds, the entire saved-join budget.
+async fn configure_station(stack: Stack<'_>) {
+    // The runner is polled first in select3. Neither an association event
+    // arriving after that poll nor set_config_v4 guarantees another wake.
+    // Bound the wait for the first poll with a station address pending.
+    while !stack.is_link_up() {
+        embassy_time::Timer::after_millis(20).await;
+    }
+    let mut dhcp = embassy_net::DhcpConfig::default();
+    dhcp.retry_config.discover_timeout = core::time::Duration::from_secs(1).into();
+    dhcp.retry_config.initial_request_timeout = core::time::Duration::from_secs(1).into();
+    dhcp.hostname = "CrossPoint-Reader-".try_into().ok();
+    if let Some(name) = dhcp.hostname.as_mut() {
+        for octet in esp_hal::efuse::base_mac_address().as_bytes() {
+            let _ = write!(name, "{octet:02X}");
+        }
+    }
+    stack.set_config_v4(embassy_net::ConfigV4::Dhcp(dhcp));
+    embassy_futures::yield_now().await;
+    stack.wait_config_up().await;
+}
+
 async fn join(wifi: &mut WifiController<'_>, stack: Stack<'_>, sta: StationConfig) -> Link {
+    let start = embassy_time::Instant::now();
+    stack.set_config_v4(embassy_net::ConfigV4::None);
     if wifi.set_config(&Config::Station(sta)).is_err() {
+        esp_println::println!("NETC configuration rejected");
         return Link::Failed;
     }
     match with_timeout(Duration::from_secs(10), wifi.connect_async()).await {
-        Ok(Ok(_)) => {}
-        Ok(Err(ConnectionError::Failed(info)))
-            if matches!(info.reason, DisconnectReason::NoAccessPointFound) =>
-        {
-            return Link::Missing;
+        Ok(Ok(_)) => esp_println::println!("NETC associated us={}", start.elapsed().as_micros()),
+        Ok(Err(ConnectionError::Failed(info))) => {
+            esp_println::println!(
+                "NETC join failed reason={:?} us={}",
+                info.reason,
+                start.elapsed().as_micros()
+            );
+            return if matches!(info.reason, DisconnectReason::NoAccessPointFound) {
+                Link::Missing
+            } else {
+                Link::Failed
+            };
         }
-        _ => return Link::Failed,
+        Ok(Err(_)) => {
+            esp_println::println!("NETC controller error");
+            return Link::Failed;
+        }
+        Err(_) => {
+            esp_println::println!("NETC association timeout");
+            return Link::Failed;
+        }
     }
-    if with_timeout(Duration::from_secs(10), stack.wait_config_up())
+    if with_timeout(Duration::from_secs(10), configure_station(stack))
         .await
         .is_ok()
     {
         Link::Online
     } else {
+        esp_println::println!("NETC DHCP timeout link={}", stack.is_link_up());
         Link::Failed
     }
 }

@@ -1,3 +1,5 @@
+#[cfg(feature = "client_probe")]
+mod client_probe;
 mod codec;
 mod console;
 mod font;
@@ -76,27 +78,32 @@ fn start_guest(mounted: bool) {
             power_trace::start(0, &entry);
             constructors();
             esp_println::println!("Guest initialized");
+            #[cfg(feature = "client_probe")]
+            if cfg!(feature = "client_probe") {
+                client_probe::run(mounted);
+            }
             // SAFETY: C++ objects are initialized and this thread owns app startup.
             unsafe { guest_bind(mounted) };
             esp_println::println!("Application bound");
             start_render();
-            // SAFETY: the platform table is now bound and the renderer is ready.
-            unsafe { guest_launch(mounted, protection::crust_boot_crash()) };
+            let crash = protection::crust_boot_crash();
+            // SAFETY: the table is bound and the render executor is running.
+            unsafe { guest_launch(mounted, crash) };
+            let mut first = mounted && !crash;
             #[cfg(feature = "power-trace")]
             let mut start = 0;
-            let mut first = mounted;
             loop {
                 #[cfg(feature = "power-trace")]
                 power_trace::frame(&mut start);
                 // SAFETY: only this thread enters the shared application loop.
                 unsafe { guest_frame() };
-                #[cfg(feature = "ui_oracle")]
-                protection::exercise();
-                protection::frame_completed();
                 if first {
                     hardware::confirm_start();
                     first = false;
                 }
+                #[cfg(feature = "ui_oracle")]
+                protection::exercise();
+                protection::frame_completed();
             }
         })
         .detach();

@@ -535,7 +535,9 @@ pub async fn serve(mut b: Board, spawner: embassy_executor::Spawner) {
         }
     };
     esp_println::println!("SD mounted {}", storage.is_some());
-    if let Some(report) = super::protection::previous() {
+    if !cfg!(feature = "client_probe")
+        && let Some(report) = super::protection::previous()
+    {
         esp_println::println!("Previous failure {:?}", report.cause);
         let mut data = [0; 128];
         if let Some(card) = storage.as_mut()
@@ -550,6 +552,16 @@ pub async fn serve(mut b: Board, spawner: embassy_executor::Spawner) {
     loop {
         let mut r = QUEUE.receive().await;
         let value = match r.op {
+            // The measurement image cannot create, replace or modify card
+            // files, provision a secret, save a clock floor or confirm OTA.
+            #[cfg(feature = "client_probe")]
+            0 if r.arg != 0 => ERROR,
+            #[cfg(feature = "client_probe")]
+            3..=6 | 11 | 14 | 21 | CONFIRM_START | 37 | 38 | 52 | 53
+                if cfg!(feature = "client_probe") =>
+            {
+                0
+            }
             0..=29 => match storage.as_mut() {
                 Some(c) => r.file(c).await.unwrap_or(ERROR),
                 None => ERROR,
@@ -668,26 +680,16 @@ pub async fn serve(mut b: Board, spawner: embassy_executor::Spawner) {
                 }
             }
             40..=49 => b.panel.operation(r, &mut *bus.lock().await).await,
-            50..=54 => {
-                let mut device = crust_board::c3::FLASH
-                    .try_get()
-                    .and_then(|f| f.try_lock().ok());
-                match device.as_mut().and_then(|d| {
-                    d.font_cache(crust_drivers::font::BASE, crust_drivers::font::CAPACITY)
-                }) {
-                    Some(mut region) => {
-                        let offset = r.slot as u32;
-                        match r.op {
-                            50 => region.capacity() as u64,
-                            51 => u64::from(slots.read(&mut region, offset, r.output())),
-                            52 => u64::from(slots.erase(&mut region, offset, r.len as u32)),
-                            53 => u64::from(slots.write(&mut region, offset, r.input())),
-                            _ => u64::from(font::map(&mut slots, offset, r.len as u32)),
-                        }
-                    }
-                    None => 0,
+            50..=54 => font::access(|mut region| {
+                let offset = r.slot as u32;
+                match r.op {
+                    50 => region.capacity() as u64,
+                    51 => u64::from(slots.read(&mut region, offset, r.output())),
+                    52 => u64::from(slots.erase(&mut region, offset, r.len as u32)),
+                    53 => u64::from(slots.write(&mut region, offset, r.input())),
+                    _ => u64::from(font::map(&mut slots, offset, r.len as u32)),
                 }
-            }
+            }),
             55 => u64::from(font::unmap(&mut slots, r.slot as u32)),
             _ => ERROR,
         };
@@ -718,7 +720,10 @@ fn select_board(
             None => cached == Some(2),
             Some(board) => {
                 let code = if board == sensors::Board::X3 { 2 } else { 1 };
-                if cached != Some(code) && nvs.cache_device(code).is_err() {
+                if !cfg!(feature = "client_probe")
+                    && cached != Some(code)
+                    && nvs.cache_device(code).is_err()
+                {
                     esp_println::println!("Board cache unavailable");
                 }
                 code == 2

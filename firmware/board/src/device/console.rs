@@ -42,7 +42,7 @@ extern "C" fn board_available() -> u32 {
     RX.len() as u32
 }
 #[unsafe(no_mangle)]
-extern "C" fn board_read() -> i32 {
+pub(super) extern "C" fn board_read() -> i32 {
     RX.try_receive().map_or(-1, i32::from)
 }
 

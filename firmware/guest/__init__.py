@@ -256,7 +256,8 @@ def compile_guest(keys, profile, prefix, arch):
                     "scripts/build_html.py", "--output-root", VIEW],
                    cwd=ROOT, stdout=subprocess.DEVNULL, check=True)
     staged = [stage(p) for p in dict.fromkeys(paths)]
-    staged += sorted(HERE.glob("*.cpp"))
+    staged += [p for p in sorted(HERE.glob("*.cpp"))
+               if p.name != "ClientProbe.cpp" or profile in ("client_probe", "client_loopback")]
     staged.append(decoder())
     flags = [f"-I{HERE}/include", f"-I{JPEG}/src", "-DNO_SIMD", "-DCRUST_DEVICE", "-D__MCUXPRESSO",
              "-DFLASH_BLOB_CACHE_EXTERNAL_BACKEND", "-include", "Guest.h"]

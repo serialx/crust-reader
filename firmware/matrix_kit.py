@@ -42,6 +42,9 @@ def prepare(args):
     replace("web.py", "b'heap:server'", "b'mark:heap-server'")
     replace("launch.py", "assert len(heap)==len(shots) and all", "assert all")
     replace("launch.py", "def job(r):", "import matrix_kit\nmatrix_kit.attach(fault)\ndef job(r):")
+    # Hub's endpoint is set in guest RAM at the scan breakpoint. It needs
+    # the normal ELF and its symbols, not the clock instrumentation.
+    replace("local.py", "D/'clock'/s/'loop' if k=='hub' else ", "")
     replace(
         "complete.py",
         "(self.server.run/'heaps/sign-in.json').is_file()",
@@ -74,6 +77,8 @@ def capture(args, name, folder, cli):
     src = cases.STORE / name.replace("/", "+") / "run"
     os.environ.update(LOCKED="1", REFONLY="1", DEST=str(folder), LAUNCH=str(folder), L17_BOARD="x3")
     if kind == "clock":
+        symbols = folder.parent / "clock-symbols"
+        matrix_fixtures.symbol_image(args.build, symbols)
         attach(fault)
         sys.argv = [str(kit / "clock/net.py"), str(folder), short[7], short[9:]]
     else:
@@ -82,7 +87,12 @@ def capture(args, name, folder, cli):
     os.chdir(links / "harness")
     sys.path.insert(0, str(kit))
     with matrix_replay.observe(cli, folder, "Home"):
-        runpy.run_path(sys.argv[0], run_name="__main__")
+        context = runpy.run_path(sys.argv[0], run_name="__main__")
+        if kind in ("plugin", "complete"):
+            # Those scripts own a daemon until process exit. Close the
+            # listener before another worker acquires the same fixture port.
+            context["server"].shutdown()
+            context["server"].server_close()
     (old,) = src.rglob("run.jsonl")
     (new,) = folder.rglob("run.jsonl")
     before, after = old.parent.parent, new.parent.parent

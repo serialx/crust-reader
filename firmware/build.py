@@ -46,21 +46,30 @@ def offline_sources():
             "--config", f"source.crust-offline.directory={json.dumps(str(dest))}"]
 
 
-def link(objects, image, flags):
+def link(objects, image, flags, scripts):
     image.mkdir(parents=True, exist_ok=True)
     args = [*objects, "--wrap=__atomic_compare_exchange_1", "-Tlinkall.x", "-T" + str(HERE / "runtime.x"),
             "-Map=" + str(image / "firmware.map"), "--error-limit=0", "--no-demangle"]
     if CHIP == "esp32s3":
         # rustc drives the Xtensa linker through GCC. Pass ld options
         # explicitly and use the ESP entry point instead of the C runtime.
-        # GNU ld needs INSERT *before* the target sections, but after
-        # the memory aliases. Split the pinned S3 linkall.x at that point.
-        script = OUT / "runtime.x"
+        # Like esp_hal_text_radio.x, keep each libgcc pool adjacent
+        # to its own instructions, within L32R reach. Keep the code in
+        # the same mapped .text segment, after the bootloader's MMU gap.
+        text = (scripts / "text.x").read_text()
+        pools = 'INCLUDE "esp_hal_text_radio.x"'
+        if text.count(pools) != 1:
+            raise ValueError("changed Xtensa text layout")
+        text = text.replace(pools, pools + "\n" + (HERE / "s3.x").read_text())
+        chip = (scripts / "esp32s3.x").read_text().replace('INCLUDE "text.x"', text)
+        # GNU ld needs INSERT before its target sections, after the aliases.
         runtime = (HERE / "runtime.x").read_text().replace(
             "KEEP(*(.init_array))", "KEEP(*(.init_array)) KEEP(*(.ctors SORT(.ctors.*)))")
-        script.write_text('INCLUDE "esp_hal_config.x"\nINCLUDE "memory.x"\nINCLUDE "alias.x"\n' +
-                          runtime + (HERE / "mapped.x").read_text() + (HERE / "s3.x").read_text() +
-                          'INCLUDE "esp32s3.x"\nINCLUDE "hal-defaults.x"\nINCLUDE "esp_idf_boot.x"\n')
+        layout = (scripts / "linkall.x").read_text().replace(
+            'INCLUDE "esp32s3.x"', runtime + (HERE / "mapped.x").read_text() + chip)
+        script = OUT / "runtime.x"
+        if not script.exists() or script.read_text() != layout:
+            script.write_text(layout)
         args[args.index("-Tlinkall.x"):args.index("-Tlinkall.x") + 2] = ["-T" + str(script)]
         args = ["-nostartfiles", *["-Wl," + a if str(a).startswith(("--wrap=", "-Map=")) else a
                                   for a in args if a not in ("--error-limit=0", "--no-demangle")]]
@@ -155,7 +164,11 @@ def main():
     from guest import compile_guest
     profile = "device_control" if args.profile == "card_check" else args.profile
     objects = compile_guest(keys, profile, PREFIX, ARCH)
-    link(objects, WORK / "target" / args.profile, flags)
+    scripts = None
+    if CHIP == "esp32s3":
+        scripts, = (Path(m["out_dir"]) for m in map(json.loads, messages.splitlines())
+                    if m["reason"] == "build-script-executed" and "/esp-bootloader-esp-idf/" in m["out_dir"])
+    link(objects, WORK / "target" / args.profile, flags, scripts)
 
 
 if __name__ == "__main__":

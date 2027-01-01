@@ -49,8 +49,11 @@ fn main() {
     }
     if let Ok(inputs) = fs::read_to_string(recipe) {
         for arg in inputs.lines() {
-            if arg.ends_with(".o") || arg.ends_with(".a") {
-                println!("cargo:rerun-if-changed={arg}");
+            if arg.ends_with(".o") || arg.ends_with(".a") || arg.starts_with("-T/") {
+                println!(
+                    "cargo:rerun-if-changed={}",
+                    arg.strip_prefix("-T").unwrap_or(arg)
+                );
             }
             println!("cargo:rustc-link-arg={arg}");
         }

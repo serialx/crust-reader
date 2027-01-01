@@ -46,6 +46,16 @@ pub(super) fn asset(id: Page) -> config::Asset {
     let mime = id.mime();
     // SAFETY: both spans refer to immutable flash for the firmware lifetime.
     let page = unsafe { &XP_WEB_PAGES[id as usize] };
+    #[cfg(crust_shipping)]
+    // SAFETY: the table contains immutable flash spans for the life of the device.
+    unsafe {
+        config::Asset {
+            asset: page.bytes.bytes(),
+            etag: page.etag.bytes(),
+            content_type: mime,
+        }
+    }
+    #[cfg(not(crust_shipping))]
     config::Asset {
         request_header: if_none_match,
         send_asset,

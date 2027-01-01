@@ -17,7 +17,7 @@ mod dav;
 pub(super) mod device;
 mod routes;
 mod sdk;
-mod settings;
+pub(super) mod settings;
 mod storage;
 mod transfers;
 pub(crate) use routes::Server;
@@ -311,6 +311,9 @@ impl Request<'_, '_> {
     pub(super) fn argument(&self, key: &CStr) -> Span {
         self.visit(|c| c.argument(key))
     }
+    pub(super) fn cache_matches(&self, tag: &[u8]) -> bool {
+        self.visit(|c| config::matches_tag(c.cache_tag().unwrap_or_default(), tag))
+    }
     pub(super) fn release_argument(&self) {
         // The wire request already owns its arguments.
     }
@@ -374,12 +377,15 @@ impl Request<'_, '_> {
 }
 
 // Request::page only queries If-None-Match.
+#[cfg(not(crust_shipping))]
 unsafe extern "C" fn if_none_match(p: *mut c_void, _: *const c_char) -> Span {
     context(p).cache_tag().map_or(EMPTY, Span::new)
 }
+#[cfg(not(crust_shipping))]
 unsafe extern "C" fn send(p: *mut c_void, code: u16, mime: *const c_char, data: Span) {
     context(p).send(code, CStr::from_ptr(mime).to_bytes(), data.bytes());
 }
+#[cfg(not(crust_shipping))]
 unsafe extern "C" fn send_asset(p: *mut c_void, data: Span, mime: *const c_char) {
     send(p, 200, mime, data)
 }

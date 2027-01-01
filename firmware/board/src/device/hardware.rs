@@ -206,7 +206,13 @@ fn call(op: u32, slot: usize, ptr: usize, len: usize, arg: u64) -> u64 {
 }
 
 #[unsafe(no_mangle)]
-unsafe extern "C" fn board_file(op: u32, id: usize, ptr: usize, len: usize, arg: u64) -> u64 {
+pub(super) unsafe extern "C" fn board_file(
+    op: u32,
+    id: usize,
+    ptr: usize,
+    len: usize,
+    arg: u64,
+) -> u64 {
     call(op, id, ptr, len, arg)
 }
 #[unsafe(no_mangle)]

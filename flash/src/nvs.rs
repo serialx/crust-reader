@@ -6,6 +6,37 @@ use embedded_storage::nor_flash::MultiwriteNorFlash;
 
 const PAGES: usize = 5;
 
+/// For the dedicated hardware test only. Remove the temporary namespace too.
+/// A collision or insufficient tail space must leave the live store alone.
+#[cfg(feature = "sector-test")]
+pub fn test_entry(mut flash: impl MultiwriteNorFlash) -> Result<()> {
+    const NAME: &[u8] = b"flash_probe";
+    const KEY: &[u8] = b"roundtrip";
+    let mut db = Store::open(&mut flash)?;
+    if db.namespace(NAME, false)?.is_some() {
+        return Err(Error::AlreadySet);
+    }
+    if db.count == 0
+        || db.pages[db.count - 1].state != ACTIVE
+        || db.pages[db.count - 1].end > SLOTS - 2
+    {
+        return Err(Error::Full);
+    }
+    db.set(NAME, KEY, U8, &[0xa5])?;
+    let mut db = Store::open(&mut flash)?;
+    let mut byte = [0];
+    if db.get(NAME, KEY, U8, &mut byte)? != Some(1) || byte != [0xa5] {
+        return Err(Error::Verify);
+    }
+    db.remove(NAME, KEY)?;
+    let ns = db.find(0, NAME, 255)?.ok_or(Error::Verify)?;
+    db.retire(ns)?;
+    if Store::open(flash)?.namespace(NAME, false)?.is_some() {
+        return Err(Error::Verify);
+    }
+    Ok(())
+}
+
 #[derive(Clone, Copy)]
 struct Record {
     page: usize,

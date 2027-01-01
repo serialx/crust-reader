@@ -89,7 +89,12 @@ impl<F: MultiwriteNorFlash> Settings<F> {
         let previous = self.read::<4>(b"freeink_epd", b"vcom_prev", U32)?;
         let bytes = match previous {
             Some(b) => Some(b),
-            None => self.read(b"freeink_epd", b"vcom_hist", INDEX)?,
+            // The SDK discards an incorrectly sized or overfull history.
+            // An invalid transaction backup, however, must block a save.
+            None => match self.read::<4>(b"freeink_epd", b"vcom_hist", INDEX) {
+                Ok(Some([4..=255, ..])) | Err(Error::Length) => None,
+                other => other?,
+            },
         };
         let Some([count, a, b, c]) = bytes else {
             return Ok(None);

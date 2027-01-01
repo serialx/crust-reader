@@ -12,6 +12,9 @@ pub mod update;
 
 pub use settings::{Settings, Vcom};
 
+#[cfg(feature = "sector-test")]
+pub use nvs::test_entry;
+
 /// Synthetic OEM record for the emulator's X3 diagnostic at boot.
 #[cfg(feature = "probe")]
 pub fn fixture_screen_type(

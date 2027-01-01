@@ -179,6 +179,41 @@ fn typed_settings_and_vcom_backup() {
 }
 
 #[test]
+fn invalid_vcom_history_and_backup_match_the_sdk() {
+    for data in [&[1, 2][..], &[4, 3, 2, 1], &[5, 4, 3, 2, 1]] {
+        let mut flash = blank();
+        Store::open(&mut flash)
+            .unwrap()
+            .set(b"freeink_epd", b"vcom_hist", INDEX, data)
+            .unwrap();
+        assert_eq!(Settings(&mut flash).vcom(), Ok(None));
+        Store::open(&mut flash)
+            .unwrap()
+            .set(b"freeink_epd", b"vcom_prev", U32, &[4, 3, 2, 1])
+            .unwrap();
+        assert_eq!(Settings(&mut flash).vcom(), Err(Error::Corrupt));
+    }
+}
+
+#[cfg(feature = "sector-test")]
+#[test]
+fn device_test_refuses_collisions_and_removes_its_own_keys() {
+    let mut flash = blank();
+    assert_eq!(crate::test_entry(&mut flash), Err(Error::Full));
+    Settings(&mut flash).cache_device(2).unwrap();
+    crate::test_entry(&mut flash).unwrap();
+    crate::test_entry(&mut flash).unwrap();
+    assert_eq!(Settings(&mut flash).detected_device(), Ok(Some(2)));
+    Store::open(&mut flash)
+        .unwrap()
+        .set(b"flash_probe", b"roundtrip", U8, &[7])
+        .unwrap();
+    let before = flash.bytes.clone();
+    assert_eq!(crate::test_entry(&mut flash), Err(Error::AlreadySet));
+    assert_eq!(before, flash.bytes);
+}
+
+#[test]
 fn move_with_one_spare_preserves_foreign_rows_and_recovers_at_every_step() {
     let mut flash = blank();
     let mut store = Store::open(&mut flash).unwrap();

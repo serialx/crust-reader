@@ -1344,6 +1344,12 @@ bootloader returns to the previous working image. After confirmation you
 can still install the earlier release from the SD card. Both directions
 keep saved settings. See [updates and return](flash-updates.md).
 
+File Transfer and Calibre use the [new network stack](esp-hal.md#attachments).
+The pages, QR codes and [button actions](#back-and-the-power-button-on-the-server-pages)
+are unchanged. Connection times and transfer speeds can differ. A browser
+can also show different values for signal strength, free memory and uptime.
+The reader still [requires a content length](#chunked-request-bodies) for uploads.
+
 ## Known gaps
 
 - On the JPEG page we tested, Crust showed the page 911 ms earlier than

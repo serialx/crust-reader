@@ -223,14 +223,43 @@ after DHCP. The radio task holds the WIFI loan, controller, socket pool and
 network runner through the last socket. The application thread can block
 on a network reply while the main executor serves hardware and TCP.
 
-**NETS** selects a hotspot with `device::radio::access_point(config, net)`
-or uses the joined station. Run the listeners in
-[`services::server::serve(stack, mode)`](../firmware/board/src/device/services/server.rs).
-The stack has twelve slots including DNS and DHCP. Stop work and drain
-pending guest calls before changing modes. Keep all sockets in the borrowed
-future. A mode change drops the future, runner, controller and pool before
-releasing the radio. `device::radio::network()` returns an address snapshot.
-The radio owns `xp_web_address`.
+**NETS** uses the joined station or starts the hotspot with
+[`device::radio::access_point`](../firmware/board/src/device/radio.rs).
+The radio task owns the controller and all fourteen socket slots. Two
+are for the station's DNS and DHCP clients. The server can use seven TCP
+sockets and four UDP sockets. One slot remains for an outbound request.
+A mode change drops the listeners, runner and stack before releasing
+the radio. Only a snapshot of the current address leaves the owner.
+
+The [server loop](../firmware/board/src/device/services/server/runner.rs)
+borrows the stack and allocates the socket buffers on first use. It
+returns them when the last listener closes. In hotspot mode it gives out
+leases and answers captive DNS queries. In either mode it can answer
+queries for the reader's mDNS name. The loop checks the UDP ports at
+10 ms intervals. This keeps an empty UDP receive from repeatedly waking
+the network runner on the same executor.
+
+The [socket boundary](../firmware/board/src/device/services/server/socket.rs)
+lends a buffer to one operation at a time. The caller waits until the
+radio task has finished using it. The [shared session](../rust/crates/xp-core/src/web_wire/session.rs)
+still owns the HTTP parser, WebDAV, Calibre discovery and WebSocket
+clients. The application still selects the page and draws the QR code.
+A software restart consumes a [one-use route](../firmware/board/src/device/services/client.rs)
+in RTC RAM on entry to Join Network or return to Home.
+
+[Fetch](../firmware/board/src/server/fetch.rs) and the browser relay use
+the station's outbound connection. The [pairing adapter](../firmware/board/src/pairing.rs)
+uses the TLS build's wolfCrypt library for the existing browser key
+formats. The optional [NearbyTransfer transport](../firmware/board/src/server/nearby.rs)
+uses a separate, unassociated station with the `nearby` feature. It
+does not run a background service or add a menu item.
+
+On the Mac, build the server fixture with
+`python3.13 firmware/loopback/build.py /tmp/crust-server` and run
+`python3.13 firmware/loopback/clients.py /tmp/crust-server` from the
+repository root. The [clients](../firmware/loopback/clients.py) use
+loopback sockets and public in-memory files. The [UDP tests](../firmware/board/tests/names.rs)
+exercise the same packet handlers as the board.
 
 **BLE** owns BT under `crust_board::c3::RADIO.get().await.bluetooth().await`.
 Use [`crust_board::radio::WIFI_DEMAND`](../firmware/board/src/radio.rs)

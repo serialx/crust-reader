@@ -251,6 +251,10 @@ extern "C" fn board_battery() -> i32 {
     call(33, 0, 0, 0, 0) as i32
 }
 #[unsafe(no_mangle)]
+extern "C" fn board_capacity() -> u8 {
+    (call(63, 0, 0, 0, 0) == 1) as u8
+}
+#[unsafe(no_mangle)]
 extern "C" fn board_usb() -> bool {
     call(60, 0, 0, 0, 0) == 1
 }
@@ -414,6 +418,7 @@ pub async fn serve(mut b: Board, spawner: embassy_executor::Spawner) {
     spawner.spawn(scan_keys(pad, keys).unwrap());
     spawner.spawn(super::console::receive(b.usb).unwrap());
     let mut imu = None;
+    let mut capacity = crust_drivers::capacity::Capacity::default();
     let bus = Mutex::<CriticalSectionRawMutex, _>::new(b.spi);
     sd::send_init_clocks(&mut *bus.lock().await).await.unwrap();
     let card = sd::SpiSdCard::new(SpiDevice::new(&bus, b.sd_cs), Delay).await;
@@ -524,6 +529,12 @@ pub async fn serve(mut b: Board, spawner: embassy_executor::Spawner) {
             62 if boot.start(r.slot != 0, r.arg != 0) != Start::Park => {
                 (boot.start(r.slot != 0, r.arg != 0) == Start::Retain) as u64
             }
+            63 => match &mut battery {
+                Battery::Gauge(gauge) => {
+                    capacity.poll(gauge, &mut Delay, super::millis()).await as u64
+                }
+                Battery::Divider { .. } => 0,
+            },
             62 | 64 => {
                 if let Some(card) = storage.take()
                     && card.shutdown().await.is_err()

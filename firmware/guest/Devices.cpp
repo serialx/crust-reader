@@ -155,7 +155,6 @@ bool HalPowerManager::readBatteryPercentage(uint16_t& out) const {
 bool HalPowerManager::cachedGaugePercentage(uint16_t& out) const {
   return gpio.deviceIsX3() && xp_hal_power_cached_gauge(&batteryState, board_millis(), &out);
 }
-extern "C" uint8_t board_capacity() { return 0; }
 
 void HalClock::begin() { state.available = gpio.deviceIsX3(); }
 XpHalClock* HalClock::readContext(XpHalClockServices& s) const {

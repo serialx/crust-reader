@@ -383,6 +383,7 @@ unsafe extern "C" fn send(p: *mut c_void, code: u16, mime: *const c_char, data: 
 unsafe extern "C" fn send_asset(p: *mut c_void, data: Span, mime: *const c_char) {
     send(p, 200, mime, data)
 }
+#[cfg(not(crust_shipping))]
 unsafe extern "C" fn send_json(p: *mut c_void, code: u16, body: *const c_char) {
     context(p).send(code, b"application/json", CStr::from_ptr(body).to_bytes())
 }

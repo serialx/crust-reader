@@ -1,7 +1,7 @@
 //! Endpoint policy over the SDK resumable transport; no downloader or retained state.
+use super::rpc::RpcRequest;
 #[cfg(not(crust_shipping))]
-use super::rpc::Header;
-use super::rpc::{Rpc, RpcRequest};
+use super::rpc::{Header, Rpc};
 use super::{Io, Request, Span};
 #[cfg(not(crust_shipping))]
 use core::ffi::c_char;
@@ -206,17 +206,22 @@ unsafe extern "C" fn poll(ctx: *mut c_void) -> bool {
 /// The context and RPC descriptor live through the synchronous request.
 /// The SDK borrows the transfer exclusively during its callbacks.
 #[inline(never)]
-pub(super) unsafe fn fetch(ctx: super::Entry<'_, '_>, rpc: &Rpc, s: &Fetch) {
+pub(super) unsafe fn fetch(
+    ctx: super::Entry<'_, '_>,
+    #[cfg(not(crust_shipping))] rpc: &Rpc,
+    s: &Fetch,
+) {
     #[cfg(not(crust_shipping))]
     let Some(files) = (unsafe { rpc.files.as_ref() }) else {
         return;
     };
-    let r = RpcRequest {
+    let mut r = RpcRequest {
         r: Request {
             ctx,
             #[cfg(not(crust_shipping))]
             services: files,
         },
+        #[cfg(not(crust_shipping))]
         s: rpc,
     };
     let ctx = r.r.ptr();
@@ -312,8 +317,8 @@ pub(super) unsafe fn fetch(ctx: super::Entry<'_, '_>, rpc: &Rpc, s: &Fetch) {
         }
         (offset, limit, method, body)
     };
+    r.release(true);
     unsafe {
-        (rpc.release)(ctx, true);
         s.prepare(ctx, 2, Span::new(b".part"));
     }
     let mut t = Transfer {

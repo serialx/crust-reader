@@ -71,42 +71,21 @@ class FacadeRoutes(unittest.TestCase):
                                "  groupCount = 0; std::string(2000, 'x').swap(frame.headerSearchTitle);"),
                 reject=True)
 
-    def test_popup_open(self):
-        source = (HERE / 'facade_file.cpp').read_text()
-        popup = (ROOT / 'src/components/OptionPopup.h').read_text()
-        methods = '\n'.join(method(popup, signature) for signature in [
-            'void show(const char* titleStr, const char* const* options',
-            'void show(const char* titleStr, const char* headlineStr',
-            'bool handleButtons(', 'void confirmSelection(', 'void activate('])
-        source = source.replace('// POPUP_METHODS', methods)
-        browser = 'test/home_ui/native_files.inc'
-        limit = next(line for line in (SOURCE / browser).read_text().splitlines()
-                     if line.startswith('constexpr size_t NAME_BUFFER_SIZE ='))
-        basis = (HERE / 'file_actions.cpp').read_text()
-        basis += '\nnamespace FsHelpers {\n' + extracted('lib/FsHelpers/FsHelpers.cpp', [
-            'std::string extractFolderPath(', 'bool isSafePathComponent(']) + '}\n'
-        basis += extracted('test/home1/frozen/BookCacheUtils.cpp', ['static bool removeFileAndCache(', 'bool removeBookFile('])
-        source = source.replace('// FILE_ACTIONS', limit + '\n' + basis)
-        source += extracted(browser, [
-            'std::string getFileExtension(const std::string& filename) {',
-            'bool FileBrowserActivity::removeDirFile(', 'void FileBrowserActivity::deleteSelected(',
-            'void FileBrowserActivity::startRename(', 'void FileBrowserActivity::renameSelectedFile(',
-            'void FileBrowserActivity::loaded(', 'size_t FileBrowserActivity::findEntry(',
-            'void FileBrowserActivity::activateSelected()', 'void FileBrowserActivity::showEntryActions()',
-            'XpUiFileFacts FileBrowserActivity::facts(', 'void FileBrowserActivity::loop()',
-            'XpUiInterest FileBrowserActivity::rustInterest(', 'XpUiEffect FileBrowserActivity::updateRust('])
-        source += (HERE / 'file_action_cases.cpp').read_text()
-        source += (HERE / 'facade_file_cases.cpp').read_text()
-        extra = ['-DXP_APP_TEST', '-I' + str(ROOT / 'test/sdfont_legacy/abi'), '-I' + str(ROOT / 'src/activities'), '-I' + str(ROOT / 'lib/Utf8'), str(ROOT / 'lib/Utf8/Utf8.cpp')]
-        run_cpp(source, extra=extra)
-        run_cpp(source.replace('effect = xp_ui_file_activate(&state, &f);',
-                               'XpUiInput input{}; input.released = XP_UI_CONFIRM; '
-                               'effect = xp_ui_file_update(&state, &input, &f).effect;'), reject=True, extra=extra)
-        fresh = source.replace('const auto f = facts(state.list.selected);',
-                               'auto f = facts(state.list.selected); f.long_confirm = f.long_touch = 0;')
-        run_cpp(fresh.replace('effect = xp_ui_file_activate(&state, &f);',
-                              'XpUiInput input{}; input.released = XP_UI_CONFIRM; '
-                              'effect = xp_ui_file_update(&state, &input, &f).effect;'), reject=True, extra=extra)
+    def test_files_dispatch(self):
+        device = (SOURCE / 'rust/crates/xp-ffi/src/app/files/device.rs').read_text()
+        popup = method(method(device, 'fn input(&self,'), 'Err(input_response) =>')
+        source = (HERE / 'files_dispatch.rs').read_text().replace(
+            '// POPUP', popup.split('=>', 1)[1]).replace(
+            '// RETURNED', method(device, 'fn returned(&self,'))
+        with tempfile.TemporaryDirectory() as directory:
+            probe = Path(directory) / 'dispatch'
+            for before, after in [(None, None), ('chosen.replace(-1)', 'chosen.get()'),
+                                  ('drop(guard);', 'let _ = &guard;')]:
+                code = source if before is None else source.replace(before, after)
+                subprocess.run(['rustc', '--edition=2021', '-', '-o', probe],
+                               input=code, text=True, check=True)
+                result = subprocess.run([probe], capture_output=True, text=True)
+                self.assertEqual(result.returncode, 0 if before is None else 101, result.stderr)
 
 
 if __name__ == '__main__':

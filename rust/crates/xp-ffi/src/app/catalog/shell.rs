@@ -4,7 +4,7 @@
 //! Hub installer. The shell owns the model, scene, Wi-Fi and search children,
 //! download progress and the X3 band replay. A screen kind supplies rows,
 //! texts and protocol actions through `Screen` and `Rows`, statically
-//! dispatched. See /tmp/crust/keep/catalog-shell-api.md for the contract.
+//! dispatched. The two traits below define the contract.
 //!
 //! Locks, in order: render token -> visit lock -> model cell. Loop-side
 //! `Screen` hooks run without the visit lock so the render task can paint a

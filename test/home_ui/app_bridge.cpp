@@ -43,16 +43,10 @@ struct Activity {
   ActivityResultHandler resultHandler;
   virtual ~Activity() { ++destroyed; }
 };
-struct RustActivityAdapter : Activity {
-  RustActivityAdapter(const char*, GfxRenderer&, MappedInputManager&) {}
+struct FilesLaunch : Activity {
+  std::string path;
+  FilesLaunch(GfxRenderer&, MappedInputManager&, std::string value) : path(std::move(value)) {}
 };
-struct FileBrowserActivity : RustActivityAdapter {
-  enum class Mode { Browse };
-  Mode mode;
-  std::string basepath;
-  FileBrowserActivity(GfxRenderer&, MappedInputManager&, std::string, Mode = Mode::Browse);
-};
-// FILE_CONSTRUCTOR
 
 template <int Kind>
 struct Stub : Activity {
@@ -115,7 +109,7 @@ auto makeUniqueNoThrow(Args&&... args) {
   if constexpr (std::is_same_v<T, OpdsBookBrowserActivity>) {
     if (failOpdsBrowser) return std::unique_ptr<T>{};
   }
-  if constexpr (std::is_same_v<T, FileBrowserActivity>) {
+  if constexpr (std::is_same_v<T, FilesLaunch>) {
     assert(std::get<2>(std::forward_as_tuple(args...)) == expectedFilePath);
     if (failFiles) return std::unique_ptr<T>{};
   }
@@ -388,7 +382,7 @@ void factoryCase(int argc, char** argv) {
   }
   assert(object);
   auto* activity = nativeActivity(object);
-  if (menu == 1) assert(static_cast<FileBrowserActivity*>(activity)->basepath == "/");
+  if (menu == 1) assert(static_cast<FilesLaunch*>(activity)->path.empty());
   if (menu == 2) assert(created == XP_APP_LIBRARY);
   if (menu == 3) {
     assert(created == (settings.plugins ? XP_APP_PLUGINS : servers == 1 ? XP_APP_OPDS : XP_APP_OPDS_PICKER));
@@ -406,7 +400,7 @@ void filesLaunchCase() {
   event(e);
   xp_app_loop();
   auto* root = xp_app_test_current_legacy();
-  assert(root && static_cast<FileBrowserActivity*>(nativeActivity(root))->basepath == "/");
+  assert(root && static_cast<FilesLaunch*>(nativeActivity(root))->path.empty());
 
   const std::string path = "/책/" + std::string(180, 'a') + "/cafe\u0301.epub";
   expectedFilePath = path;
@@ -423,7 +417,7 @@ void filesLaunchCase() {
   assert(xp_app_test_current_legacy() == root && destroyed == 0);
   xp_app_loop();
   auto* next = xp_app_test_current_legacy();
-  assert(next && destroyed == 1 && static_cast<FileBrowserActivity*>(nativeActivity(next))->basepath == path);
+  assert(next && destroyed == 1 && static_cast<FilesLaunch*>(nativeActivity(next))->path == path);
 }
 
 void opdsSelectionCase(bool failPicker) {

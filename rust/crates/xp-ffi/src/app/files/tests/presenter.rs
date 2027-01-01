@@ -3,8 +3,7 @@ use super::*;
 use crate::app::row_presenter::{self, Frozen, Lock, Model, Prepared};
 use std::sync::{Barrier, Mutex};
 use xp_ui::{
-    ffi::{Buffer, SceneView},
-    home::{file_view, list_ffi, rows::Row},
+    home::file_view,
     scene::{Arena, Interaction, Kind, Refresh},
 };
 
@@ -55,72 +54,28 @@ fn directory(n: usize, len: usize) -> (Rc<Card>, Box<Visit>) {
     (card, visit)
 }
 
-// Same entry point as xp_ui_file_view, with an independent XpUiHomeRows
-// table. Fixture entries are numbered .txt files with 16-pixel icons.
-fn native(visit: &Visit, l: Layout) -> (Vec<Command>, hits::Layout) {
-    use core::ffi::c_void;
-    unsafe extern "C" fn window(_: *mut c_void, _: u16, n: u16) -> u8 {
-        u8::from(n <= 24)
+// The shorter parent scenes share the prefix through the last visible row.
+fn recorded(n: usize) -> (Vec<Command>, hits::Layout) {
+    let commands = include!("file_commands.inc");
+    let count = n.min(24);
+    let mut expected = commands[..4 + 4 * count].to_vec();
+    if count == 0 {
+        expected.push(commands[101]);
     }
-    unsafe extern "C" fn row(_: *mut c_void, i: u16, out: *mut Row) -> u8 {
-        let h = 4 * u32::from(i) + 1;
-        unsafe {
-            out.write(Row {
-                label: h,
-                value: h + 1,
-                icon: h + 3,
-                icon_size: 16,
-                ..Row::default()
-            })
-        }
-        1
-    }
-    unsafe extern "C" fn width(_: *mut c_void, _: u32, _: i32, _: u8) -> i32 {
-        28
-    }
-    unsafe extern "C" fn height(_: *mut c_void, _: u32, _: i32, _: u8, _: u8, _: i16) -> i32 {
-        32
-    }
-    unsafe extern "C" fn line(_: *mut c_void, _: i32) -> i32 {
-        16
-    }
-    let rows = list_ffi::Rows {
-        context: core::ptr::null_mut(),
-        window: Some(window),
-        row: Some(row),
-        width: Some(width),
-        height: Some(height),
-        line: Some(line),
-        path: b"/".as_ptr(),
-        path_len: 1,
-        position: None,
+    expected.push(commands[100]);
+    let hits = hits::Layout {
+        first: Rect {
+            x: 0,
+            y: 40,
+            w: 400,
+            h: 56,
+        },
+        count: count as u8,
+        uniform: 1,
+        stride: 62,
+        heights: [56; 24],
+        ..hits::Layout::default()
     };
-    let mut expected = vec![Command::default(); 128];
-    let buffer = Buffer {
-        commands: expected.as_mut_ptr(),
-        hits: core::ptr::null_mut(),
-        command_capacity: 128,
-        hit_capacity: 0,
-    };
-    let mut scene = core::mem::MaybeUninit::<SceneView>::uninit();
-    let mut hits = hits::Layout::default();
-    let mut feedback = Feedback::default();
-    // Every callback writes only its out parameter. The buffers are disjoint
-    // and live for this call, which writes scene only on status 1.
-    let status = unsafe {
-        list_ffi::file_view(
-            &visit.model.state,
-            &visit.facts(),
-            &l,
-            &rows,
-            &buffer,
-            &mut feedback,
-            &mut hits,
-            scene.as_mut_ptr(),
-        )
-    };
-    assert_eq!(status, 1);
-    expected.truncate(unsafe { scene.assume_init() }.command_count as usize);
     (expected, hits)
 }
 
@@ -194,7 +149,7 @@ fn native_commands_hits_cut_encoding_and_prewarm() {
         let mut l = layout();
         l.theme.safe.h = 1600;
         l.theme.screen.h = 1600;
-        let (mut expected, hits) = native(&visit, l);
+        let (mut expected, hits) = recorded(n);
         let mut metrics = Measured {
             generation: 0xabcd1234,
             ..Measured::default()

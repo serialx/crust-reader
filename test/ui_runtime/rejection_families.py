@@ -12,8 +12,6 @@ SOURCE = Path(os.environ.get('XP_REJECTION_SOURCE_ROOT', ROOT))
 ARCHIVE = Path(sys.argv[1])
 
 def method(path, signature):
-    if path == "src/activities/home/FileBrowserActivity.cpp":
-        path = "test/home_ui/native_files.inc"
     if path == "src/activities/library/LibraryListActivity.cpp":
         path = "test/home_ui/native_library.inc"
     if path == "src/activities/util/BmpViewerActivity.cpp":
@@ -98,23 +96,6 @@ class ReaderChromeListActivity:public Probe {
   void rustSceneFailed() override;
 };
 
-class FileBrowserActivity:public Probe {
- public:
-  using Probe::Probe;
-  XpUiFileState state{};
-  XpUiHomeListHits publishedHits{};
-  bool nativeLongPress=false,nativeLongTouch=false,root=true;
-  uint8_t touchFeedback=0;
-  int nativeTouchX=0,nativeTouchY=0;
-  std::vector<std::string> files{"one.epub","two.epub","dir/"};
-  const std::string& entryName(size_t index) const{return files[index];}
-  int listCount() const{return 3;}
-  XpUiFileFacts facts(int) const{return {3,uint8_t(root),0,uint8_t(nativeLongPress),uint8_t(nativeLongTouch),0,0};}
-  XpUiEffect updateRust(const XpUiInput&) override;
-  XpUiInterest rustInterest(uint32_t) const override;
-  void rustSceneFailed() override;
-  void cancelRejectedInput(const XpUiInput&) override;
-};
 class LibraryListActivity:public Probe {
  public:
   using Probe::Probe;
@@ -143,7 +124,6 @@ class XtcReaderChapterSelectionActivity:public Probe {
 '''
 for name,path,sigs in [
     ('XtcReaderChapterSelectionActivity','reader',['XpUiEffect']),
-    ('FileBrowserActivity','home',['XpUiEffect','XpUiInterest','void rustSceneFailed','void cancelRejectedInput']),
     ('LibraryListActivity','library',['XpUiEffect','XpUiInterest','void rustSceneFailed','void cancelRejectedInput']),
     ('UtilityActivity','util',['XpUiEffect','void rustSceneFailed','void cancelRejectedInput']),
     ('BmpViewerActivity','util',['XpUiEffect','XpUiInterest']),
@@ -162,7 +142,6 @@ template<class Family> void exercise(int kind=-1) {
     Family family(renderer,input);
     if constexpr(std::is_same_v<Family,UtilityActivity>) {family.state.kind=kind;xp_ui_utility_init(&family.state);}
     if constexpr(std::is_same_v<Family,ReaderChromeListActivity>) {family.kind=kind;xp_ui_reader_list_init(&family.state,0);}
-    if constexpr(std::is_same_v<Family,FileBrowserActivity>) xp_ui_file_init(&family.state,0);
     if constexpr(std::is_same_v<Family,LibraryListActivity>) xp_ui_library_init(&family.state);
     const auto paint=[&] {RenderLock lock;family.render(std::move(lock));};
     input.released=1u<<unsigned(MappedInputManager::Button::Confirm);
@@ -205,16 +184,6 @@ void backPolicies() {
   MappedInputManager input;
   XpUiInput back{};
   back.released=XP_UI_BACK;
-  for (bool root:{false,true}) for (uint8_t picker:{0,1}) for(uint32_t held:{0u,1001u}) {
-    FileBrowserActivity family(renderer,input);
-    xp_ui_file_init(&family.state,picker);family.root=root;
-    auto original=family.state;
-    auto facts=family.facts(0);
-    back.held_ms=held;
-    const auto expected=xp_ui_file_update(&original,&back,&facts).effect;
-    family.cancelRejectedInput(back);
-    assert(family.lastEffect.kind==expected.kind && family.lastEffect.value==expected.value);
-  }
   for (uint8_t query:{0,1}) for(uint8_t tab:{0,1,2}) {
     LibraryListActivity family(renderer,input);
     xp_ui_library_init(&family.state);family.state.queried=query;family.state.active_tab=tab;
@@ -229,7 +198,7 @@ int main() {
   backPolicies();
   for(int kind:{XP_UI_UTILITY_CONFIRMATION,XP_UI_UTILITY_INTERVAL,XP_UI_UTILITY_DETAILS,XP_UI_UTILITY_FRONTLIGHT}) exercise<UtilityActivity>(kind);
   for(int kind:{XP_UI_READER_MENU,XP_UI_READER_CHAPTERS,XP_UI_READER_BOOKMARKS,XP_UI_READER_CLIPPINGS}) exercise<ReaderChromeListActivity>(kind);
-  exercise<FileBrowserActivity>();exercise<LibraryListActivity>();
+  exercise<LibraryListActivity>();
   exercise<XtcReaderChapterSelectionActivity>();
   exercise<BmpViewerActivity>();exercise<EpubReaderFootnoteSelectActivity>();
 }

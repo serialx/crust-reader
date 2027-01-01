@@ -818,6 +818,8 @@ void home(Fixture& f, const char* file, int w) {
   assert(matched == (f.guard ? 16 : 12));
 }
 
+#include "FilesScenes.inc"
+
 void lists(Fixture& f) {
   f.theme = 0;
   setHeaderTheme(BaseMetrics::values);
@@ -850,15 +852,7 @@ void lists(Fixture& f) {
   f.labels.clear();
   for (unsigned picker : {0, 1})
     for (unsigned books : {0, 12}) {
-      XpUiFileState file{};
-      xp_ui_file_init(&file, picker);
-      XpUiFileLayout layout{theme, 48, 10, 0};
-      XpUiFileFacts facts{};
-      facts.count = books;
-      facts.root = !picker;
-      XpUiFileFeedback feedback{};
-      XpUiScene scene{};
-      assert(xp_ui_file_view(&file, &facts, &layout, &rows, &buffer, &feedback, &hits, &scene) == XP_UI_HOME_VIEW_OK);
+      const auto scene = filesScene(w, h, picker, books);
       if (f.guard) {
         f.check(scene, picker ? "File picker" : "Files");
         continue;

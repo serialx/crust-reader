@@ -55,7 +55,6 @@ bool board_wifi_active() { return false; }
 void board_wifi_awake() {}
 void board_disconnect(bool) {}
 uint8_t board_ble_restart(uint8_t, uint8_t) { return 0; }
-bool board_sleep(bool, uintptr_t*, uint8_t) { return false; }
 int32_t xp_net_status() { return 6; }
 uint32_t xp_net_largest() { return heap_caps_get_largest_free_block(0); }
 void xp_mode_scroll(const char* format, int32_t delta, uint16_t count) { LOG_DBG("RUI", format, int(delta), count); }

@@ -87,6 +87,8 @@ def translate(path, source):
         # callbacks. Startup, scheduler and sleep belong to the board crate.
         source = (source[:source.index("// Definitions for SilentRestart")] +
                   section(source, "namespace pageturner {", "#if !FREEINK_BAND_ONLY") +
+                  section(source, '#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3\nextern "C" bool xp_screen_restore', 'class SleepNetwork') +
+                  '#include "Sleep.h"\n' +
                   section(source, "namespace {\nvoid mappedSnapshot", "uint8_t serviceConsole") +
                   '#include "Console.h"\n' +
                   section(source, "uint8_t serviceConsole", "const XpAppRuntime& appRuntime()") +

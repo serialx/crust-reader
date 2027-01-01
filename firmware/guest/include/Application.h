@@ -1,11 +1,15 @@
 #pragma once
 // C++ resources must be live before binding the application's one platform table.
+namespace {
+bool retainScreen, recovery;
+}
 extern "C" void guest_bind(bool mounted) {
   gpio.begin();
   powerManager.begin();
   halClock.begin();
   halTiltSensor.begin();
   if (mounted) {
+    recovery = board_button_wake() && mappedInputManager.isPressed(MappedInputManager::Button::Up);
     APP_STATE.loadFromFile();
     SETTINGS.loadFromFile();
     timezones::applyToClock();
@@ -19,12 +23,14 @@ extern "C" void guest_bind(bool mounted) {
     ButtonNavigator::setMappedInputManager(mappedInputManager);
     xp_plugin_refresh(SETTINGS.pluginsEnabled);
     bleturner::begin(pageturner::host, SETTINGS.ble);
+    retainScreen = board_retain(SETTINGS.shortPwrBtn == CrossPointSettings::SHORT_PWRBTN::SLEEP,
+                                APP_STATE.showBootScreen);
     Frontlight.begin(SETTINGS.frontlightBrightness, SETTINGS.frontlightWarmth, false);
     if (!Frontlight.present() && SETTINGS.doublePwrBtn == CrossPointSettings::PWR_FRONTLIGHT) {
       SETTINGS.doublePwrBtn = CrossPointSettings::IGNORE;
     }
   }
-  setupDisplayAndFonts();
+  setupDisplayAndFonts(retainScreen);
 }
 
 extern "C" void guest_launch(bool mounted, bool crash) {
@@ -32,18 +38,27 @@ extern "C" void guest_launch(bool mounted, bool crash) {
     activityManager.goToFullScreenMessage("SD card error", EpdFontFamily::BOLD);
     return;
   }
-  activityManager.goToBoot();
-  if (crash) {
+  bool cleanHome = false;
+  if (retainScreen) {
+    APP_STATE.showBootScreen = true;
+    APP_STATE.saveToFile();
+    cleanHome = !Storage.exists(SLEEP_FRAME_FILE) || !loadSleepFrameBuffer();
+  } else {
+    activityManager.goToBoot();
+  }
+  if (recovery) {
+    xp_app_sd_recovery();
+  } else if (crash) {
     activityManager.goToCrashReport();
   } else if (APP_STATE.openEpubPath.empty() || !APP_STATE.lastSleepFromReader ||
              mappedInputManager.isPressed(MappedInputManager::Button::Back) || APP_STATE.readerActivityLoadCount) {
-    activityManager.goHome();
+    activityManager.goHome(HomeMenuItem::NONE, cleanHome);
   } else {
     auto path = std::move(APP_STATE.openEpubPath);
     APP_STATE.openEpubPath.clear();
     ++APP_STATE.readerActivityLoadCount;
     APP_STATE.saveToFile();
-    activityManager.goToReader(std::move(path));
+    activityManager.goToReader(std::move(path), retainScreen && !cleanHome && gpio.deviceIsX3());
   }
   const bool held = mappedInputManager.isPowerHeld();
   mappedInputManager.setPowerSuppressed(held);

@@ -327,6 +327,17 @@ impl<D: BlockWrite> Card<D> {
         }
         result
     }
+    /// Finish every writer, even if an earlier flush failed. No new file
+    /// operation can enter once the hardware task takes the card for sleep.
+    pub async fn shutdown(mut self) -> Result<(), D::Error> {
+        let mut result = Ok(());
+        for id in 1..=self.slots.len() {
+            if self.slots[id - 1].is_some() {
+                result = result.and(self.close(id).await);
+            }
+        }
+        result.and(self.volume.sync().await)
+    }
     pub async fn remove(&mut self, path: &str, dir: bool) -> Result<(), D::Error> {
         if dir {
             self.volume.remove_dir(path).await?;

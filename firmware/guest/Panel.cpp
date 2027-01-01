@@ -170,6 +170,7 @@ void Panel::refreshVcom() { run(XP_DISPLAY_OP_REFRESH_VCOM); }
 void Panel::imageGrayLevels(uint8_t* levels) const {
   for (int i = 0; i < 4; ++i) levels[i] = i * 85;
 }
+void HalDisplay::deepSleep() { finish(); run(XP_DISPLAY_OP_SLEEP); }
 void Panel::controllerIdle() { finish(); run(XP_DISPLAY_OP_IDLE); }
 void HalDisplay::setInverted(bool value) { dirty |= value != inverted; inverted = value; }
 bool HalDisplay::isInverted() const { return inverted; }

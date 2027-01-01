@@ -2,6 +2,7 @@ mod codec;
 mod console;
 mod hardware;
 mod heap;
+mod power;
 mod services;
 mod sync;
 

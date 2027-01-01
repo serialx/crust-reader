@@ -23,6 +23,13 @@ class SourceTests(unittest.TestCase):
         ratchet.scan(source, sites=sites, guards=guards)
         return ratchet.host_sites(guards, owners or [({"board", "sd-font-catalog"}, set())])
 
+    def test_parallel_platform_does_not_hide_product_sources(self):
+        files = {"flash/src/lib.rs", "firmware/board/src/main.rs", "firmware/shared.rs",
+                 "test/firmware/card.rs", "firmware-old/a.rs", "other.rs"}
+        self.assertEqual(ratchet.independent_sources(files, {"firmware/shared.rs"}),
+                         {"flash/src/lib.rs", "firmware/board/src/main.rs"})
+        self.assertFalse(ratchet.independent_sources(files, files))
+
     def test_unsafe_guard_conditions(self):
         for expr in ("test", 'feature = "app-test"', "not(crust_shipping)",
                      'any(test, feature = "app-test")',

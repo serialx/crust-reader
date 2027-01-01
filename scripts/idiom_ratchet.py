@@ -635,6 +635,13 @@ def module_paths(path, directory, links, features, files):
                     break
 
 
+def independent_sources(files, production):
+    # Decision 7 keeps two separately measured images during the move. Walk
+    # the complete Arduino module graph first. A shared file is always charged
+    # to that image, including a #[path] edge across the workspace boundary.
+    return {path for path in files if path.startswith(("firmware/", "flash/")) and path not in production}
+
+
 def scopes(manifests, inputs, files, links, *, owners=None):
     package, features, always, config = archive(inputs)
     crates = cargo_inputs(manifests, package, features)
@@ -687,7 +694,7 @@ def scopes(manifests, inputs, files, links, *, owners=None):
         (production if shipping else fixtures).add(path)
         for target, parent, active in module_paths(path, directory, edges, enabled, files):
             pending.append((crate, target, parent, shipping and active))
-    missing = files.keys() - production - fixtures
+    missing = files.keys() - production - fixtures - independent_sources(files, production)
     if missing:
         raise ValueError("Rust files in neither scope: " + ", ".join(sorted(missing)))
     return production
@@ -760,6 +767,10 @@ def snapshot(revision=None, cache=None, measured=None, inventory=None):
             pending.extend(name for name, _ in graph[child])
     owners = {}
     firmware = scopes(manifests, inputs, files, links, owners=owners)
+    for path in independent_sources(files, firmware):
+        files.pop(path)
+        if inventory is not None:
+            inventory.pop(path)
     host = {}
     for path in firmware:
         if count := files[path].get("unsafe"):

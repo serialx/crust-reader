@@ -5,6 +5,7 @@ pub use crust_application::xp_abi_version;
 
 pub mod content;
 pub mod ports;
+pub mod server;
 
 #[cfg(target_os = "none")]
 pub mod c3 {

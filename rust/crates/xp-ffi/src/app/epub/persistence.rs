@@ -16,6 +16,7 @@ impl ProgressWriter for Progress<'_> {
     }
 
     fn open_temp(&mut self) -> bool {
+        // SAFETY: The temporary path and tag live through open on the active session.
         self.file = unsafe {
             (self.leaves.file_open_write)(
                 self.temporary.wire(),
@@ -26,23 +27,28 @@ impl ProgressWriter for Progress<'_> {
     }
 
     fn write_temp(&mut self) -> u32 {
+        // SAFETY: Open succeeded and bytes covers the requested count through this call.
         unsafe { (self.leaves.file_write)(self.file, self.bytes.as_ptr(), self.byte_count()) }
     }
 
     fn flush_temp(&mut self) {
+        // SAFETY: Only the still-open temporary file reaches flush.
         unsafe { (self.leaves.file_flush)(self.file) };
     }
 
     fn close_temp(&mut self) {
+        // SAFETY: This is the matching release for the file, cleared immediately below.
         unsafe { (self.close)(self.file) };
         self.file = ptr::null_mut();
     }
 
     fn remove_final(&mut self) {
+        // SAFETY: The final path is still owned and the temporary handle is closed.
         unsafe { (self.leaves.path_remove)(self.final_path.wire()) };
     }
 
     fn rename_temp(&mut self) -> bool {
+        // SAFETY: Both paths live through rename after the writer closes.
         unsafe { (self.leaves.path_rename)(self.temporary.wire(), self.final_path.wire()) != 0 }
     }
 }

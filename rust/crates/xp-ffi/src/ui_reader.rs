@@ -150,21 +150,27 @@ pub(crate) mod progress {
             self.len
         }
         fn open_temp(&mut self) -> bool {
+            // SAFETY: The validated host descriptor owns the context throughout open.
             unsafe { (self.io.open_temp.unwrap())(self.io.context) != 0 }
         }
         fn write_temp(&mut self) -> u32 {
+            // SAFETY: The caller lends len bytes until this synchronous write returns.
             unsafe { (self.io.write_temp.unwrap())(self.io.context, self.data, self.len) }
         }
         fn flush_temp(&mut self) {
+            // SAFETY: The host temporary handle is open during flush.
             unsafe { (self.io.flush_temp.unwrap())(self.io.context) }
         }
         fn close_temp(&mut self) {
+            // SAFETY: The host closes the handle once after a full write.
             unsafe { (self.io.close_temp.unwrap())(self.io.context) }
         }
         fn remove_final(&mut self) {
+            // SAFETY: The host context still owns the destination path.
             unsafe { (self.io.remove_final.unwrap())(self.io.context) }
         }
         fn rename_temp(&mut self) -> bool {
+            // SAFETY: The host retains both paths through the final rename.
             unsafe { (self.io.rename_temp.unwrap())(self.io.context) != 0 }
         }
     }
@@ -205,7 +211,8 @@ pub unsafe extern "C" fn xp_ui_reader_write_progress(
     let Some(io) = io.as_ref().copied() else {
         return reader::ProgressStatus::Invalid as u8;
     };
-    let (status, count) = progress::write(io, data, len);
+    // SAFETY: The host lends the descriptor and input byte range for this call.
+    let (status, count) = unsafe { progress::write(io, data, len) };
     written.write(count);
     status as u8
 }

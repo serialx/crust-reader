@@ -46,7 +46,12 @@ def offline_sources():
 
 def link(objects, image, flags):
     image.mkdir(parents=True, exist_ok=True)
-    args = [*objects, "--wrap=__atomic_compare_exchange_1", "-Tlinkall.x", "-T" + str(HERE / "runtime.x"),
+    # esp-wifi-sys needs its own printf archive for radio logging. Its %g
+    # keeps trailing zeroes and changes JSON on the card and over HTTP.
+    # Resolve the guest's formatters to newlib as on the product.
+    formatters = ("snprintf", "vsnprintf", "sprintf", "vsprintf")
+    args = [*objects, "--wrap=__atomic_compare_exchange_1", *("--wrap=" + f for f in formatters),
+            "-Tlinkall.x", "-T" + str(HERE / "runtime.x"),
             "-Map=" + str(image / "firmware.map"), "--error-limit=0", "--no-demangle"]
     for name in ["stdc++", "supc++", "c", "m", "gcc", "nosys"]:
         archive = subprocess.check_output([PREFIX + "g++", *ARCH, f"-print-file-name=lib{name}.a"],
@@ -54,9 +59,10 @@ def link(objects, image, flags):
         archive = Path(archive).resolve(strict=True)
         if name == "c":
             # esp-hal owns the stack canary and its failure handler.
-            local = OUT / "libc.a"
+            local = OUT / "guest-libc.a"
             if not local.exists() or local.stat().st_mtime < archive.stat().st_mtime:
-                shutil.copyfile(archive, local)
+                symbols = [f"--redefine-sym={f}=__wrap_{f}" for f in formatters]
+                subprocess.run([PREFIX + "objcopy", *symbols, archive, local], check=True)
                 subprocess.run([PREFIX + "ar", "d", local, "libc_a-stack_protector.o"], check=True)
             archive = local
         args.append(archive)

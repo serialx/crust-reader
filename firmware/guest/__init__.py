@@ -27,11 +27,11 @@ src/activities/settings/SettingsUiAbi.cpp src/components/**/*.cpp src/util/Bookm
 src/util/NothrowAllocation.cpp src/util/ButtonNavigator.cpp src/util/StringUtils.cpp
 lib/HttpHeader/HttpText.cpp src/network/OpdsHttpPhysical.cpp src/sync/SyncEngine.cpp src/vocabulary/VocabularyStore.cpp src/util/Dict*.cpp
 src/util/PluginEventIo.cpp src/activities/network/NetworkModeAssets.cpp
-lib/HttpHeader/HttpText.cpp lib/Memory/*.cpp lib/Epub/Epub.cpp lib/Epub/BookKey.cpp lib/Epub/ProtectionHal.cpp src/sync/BookmarkSync.cpp
+lib/Memory/*.cpp lib/Epub/Epub.cpp lib/Epub/BookKey.cpp lib/Epub/ProtectionHal.cpp src/sync/BookmarkSync.cpp
 src/activities/plugins/PluginPhysical.cpp lib/*ToBmpConverter/*.cpp lib/ImageOps/src/*.cpp
 lib/miniz/src/InflateStream.cpp lib/GfxRenderer/*.cpp lib/EpdFont/*.cpp lib/LibraryIndex/*.cpp
 lib/hal/WebStorage.cpp lib/hal/SdFontPhysical.cpp lib/Epub/Epub/**/*.cpp
-lib/KOReaderSync/KOReaderCredentialStore.cpp lib/BlePageTurner/src/NoRadio.cpp
+lib/KOReaderSync/KOReaderCredentialStore.cpp
 lib/BlePageTurner/src/Runtime.cpp lib/Serialization/*.cpp lib/ZipFile/*.cpp
 """.split()
 
@@ -110,11 +110,6 @@ def translate(path, source):
         # Boot may still own the display when the test-only frontlight
         # waits for Home. Process pending app events while it settles.
         source = source.replace("        delay(1);", "        activityManager.loop();")
-    elif path.name == "NoRadio.cpp":
-        # The shared settings table uses this bit to expose the page turner
-        # on both C3 boards. The radio port still refuses a scan until BLE
-        # replaces NoRadio with its transport.
-        source = source.replace("bool compiledIn() { return false; }", "bool compiledIn() { return true; }")
     elif path.name == "UpdateStorage.cpp":
         # Keep the card loans. Firmware installation and connectivity are
         # separate services with no SDK or OTA headers in the guest.
@@ -246,7 +241,7 @@ def compile_guest(keys, profile, prefix, arch):
     staged = [stage(p) for p in dict.fromkeys(paths) if p.name != "BookFontSystem.cpp"]
     staged += sorted(HERE.glob("*.cpp"))
     staged.append(decoder())
-    flags = [f"-I{HERE}/include", f"-I{JPEG}/src", "-DNO_SIMD", "-DCRUST_DEVICE", "-D__MCUXPRESSO",
+    flags = [f"-I{VIEW}/lib/BlePageTurner/src", f"-I{HERE}/include", f"-I{JPEG}/src", "-DNO_SIMD", "-DCRUST_DEVICE", "-D__MCUXPRESSO",
              "-DFLASH_BLOB_CACHE_EXTERNAL_BACKEND", "-include", "Guest.h"]
     if profile in BOARDS:
         flags.extend(BOARDS[profile].guest_flags())

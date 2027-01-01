@@ -2,7 +2,9 @@
 //! the interval from the application's begin request through shutdown.
 use crate::{Bond, Layout, Peer};
 use bt_hci::{param::LeAdvReportsIter, transport::Transport};
+use core::cell::Cell;
 use embassy_futures::select::{Either, select};
+use embassy_sync::{blocking_mutex::raw::NoopRawMutex, signal::Signal};
 use embassy_time::{Duration, Timer, with_timeout};
 use heapless::Vec;
 use trouble_host::prelude::*;
@@ -28,6 +30,7 @@ pub enum Failure {
     Security,
     Input,
     Storage,
+    Memory,
 }
 
 /// Callbacks run only on the BLE executor. Never hold a model guard across
@@ -44,12 +47,22 @@ pub trait Port {
     fn down(&self, failure: Option<Failure>);
 }
 
-struct Advertisements<'a, P>(&'a P);
+struct Advertisements<'a, P> {
+    port: &'a P,
+    looking_for: Cell<Option<Identity>>,
+    current: Signal<NoopRawMutex, Address>,
+}
 impl<P: Port> EventHandler for Advertisements<'_, P> {
     fn on_adv_reports(&self, reports: LeAdvReportsIter<'_>) {
         for r in reports.flatten() {
-            self.0
-                .advertisement(Address::new(r.addr_kind, r.addr), r.rssi, r.data);
+            let addr = Address::new(r.addr_kind, r.addr);
+            if let Some(identity) = self.looking_for.get() {
+                if identity.match_address(&addr) {
+                    self.current.signal(addr);
+                }
+            } else {
+                self.port.advertisement(addr, r.rssi, r.data);
+            }
         }
     }
 }
@@ -64,8 +77,17 @@ pub async fn run<T: Hci>(transport: T, port: &impl Port) -> Result<(), Failure> 
     .set_secure_connections_only(false)
     .build();
     let mut runner = stack.runner();
-    let handler = Advertisements(port);
-    match select(runner.run_with_handler(&handler), commands(&stack, port)).await {
+    let handler = Advertisements {
+        port,
+        looking_for: Cell::new(None),
+        current: Signal::new(),
+    };
+    match select(
+        runner.run_with_handler(&handler),
+        commands(&stack, &handler),
+    )
+    .await
+    {
         Either::First(_) => Err(Failure::Controller),
         Either::Second(result) => result,
     }
@@ -73,8 +95,9 @@ pub async fn run<T: Hci>(transport: T, port: &impl Port) -> Result<(), Failure> 
 
 async fn commands<T: Hci>(
     stack: &Stack<'_, Radio<T>, Pool>,
-    port: &impl Port,
+    handler: &Advertisements<'_, impl Port>,
 ) -> Result<(), Failure> {
+    let port = handler.port;
     let address = with_timeout(Duration::from_secs(3), async {
         loop {
             if let Some(addr) = stack.get_local_address() {
@@ -95,7 +118,11 @@ async fn commands<T: Hci>(
             Command::Scan(ms) => {
                 let mut scanner = Scanner::new(&mut central);
                 let session = scanner
-                    .scan(&ScanConfig::default())
+                    .scan(&ScanConfig {
+                        interval: Duration::from_millis(160),
+                        window: Duration::from_millis(160),
+                        ..Default::default()
+                    })
                     .await
                     .map_err(|_| Failure::Controller)?;
                 let next = with_timeout(Duration::from_millis(ms.into()), port.next()).await;
@@ -111,7 +138,9 @@ async fn commands<T: Hci>(
                         .add_bond_information(info)
                         .map_err(|_| Failure::Storage)?;
                 }
-                let outcome = select(port.next(), connect(stack, &mut central, peer, port)).await;
+                let outcome =
+                    select(port.next(), connect(stack, &mut central, peer, handler)).await;
+                handler.looking_for.set(None);
                 let identity = stack.with_bond_information(|list| list.first().map(|b| b.identity));
                 if let Some(id) = identity {
                     stack
@@ -137,11 +166,36 @@ async fn connect<T: Hci>(
     stack: &Stack<'_, Radio<T>, Pool>,
     central: &mut Central<'_, Radio<T>, Pool>,
     peer: Peer,
-    port: &impl Port,
+    handler: &Advertisements<'_, impl Port>,
 ) -> Result<(), Failure> {
+    let port = handler.port;
+    let mut target = peer.addr;
+    // With one target Trouble issues a direct LE Create Connection.
+    // Resolve a rotating private address before dialing. Keep the original
+    // name and address in the settings and mapping table.
+    if let Some(info) = port.saved(peer.addr)
+        && info.identity.irk.is_some()
+        && peer.addr.kind == AddrKind::RANDOM
+        && peer.addr.addr.raw()[5] >> 6 == 1
+    {
+        handler.current.reset();
+        handler.looking_for.set(Some(info.identity));
+        let mut scanner = Scanner::new(central);
+        let session = scanner
+            .scan(&ScanConfig {
+                active: false,
+                ..Default::default()
+            })
+            .await
+            .map_err(|_| Failure::Controller)?;
+        let found = with_timeout(Duration::from_secs(4), handler.current.wait()).await;
+        session.stop().await;
+        handler.looking_for.set(None);
+        target = found.map_err(|_| Failure::Timeout)?;
+    }
     let config = ConnectConfig {
         scan_config: ScanConfig {
-            filter_accept_list: &[peer.addr],
+            filter_accept_list: &[target],
             ..Default::default()
         },
         connect_params: RequestedConnParams {

@@ -52,7 +52,7 @@ void unmap(uint32_t handle) { board_font(5, handle, nullptr, 0); }
 }
 
 extern "C" {
-uint8_t board_ble_restart(uint8_t, uint8_t) { return 0; }
+
 uint32_t xp_net_largest() { return heap_caps_get_largest_free_block(0); }
 void xp_mode_scroll(const char* format, int32_t delta, uint16_t count) { LOG_DBG("RUI", format, int(delta), count); }
 void xp_mode_scene_error(const char* format) { LOG_ERR("RUI", format, "NetworkModeSelection"); }

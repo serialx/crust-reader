@@ -1,3 +1,4 @@
+mod bluetooth;
 mod codec;
 mod console;
 #[cfg(feature = "esp32c3")]
@@ -58,8 +59,15 @@ fn main() -> ! {
     sync::init();
     static EXECUTOR: StaticCell<Executor> = StaticCell::new();
     EXECUTOR.init_with(Executor::new).run(|spawner| {
-        spawner.spawn(hardware::serve(io, spawner).unwrap());
+        if cfg!(feature = "ble_scan") {
+            #[cfg(feature = "ble_scan")]
+            spawner.spawn(bluetooth::probe::scan().unwrap());
+            return;
+        }
+        bluetooth::init();
+        spawner.spawn(bluetooth::serve().unwrap());
         spawner.spawn(radio::serve().unwrap());
+        spawner.spawn(hardware::serve(io, spawner).unwrap());
     })
 }
 

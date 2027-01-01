@@ -25,12 +25,18 @@ use std::{
 use trouble_host::prelude::*;
 
 const HOST: [u8; 6] = [1; 6];
+// Public test vector from trouble-host security_manager/crypto.rs::rpa_test.
+const ROTATED: [u8; 6] = [0x92, 0xf2, 0x8f, 0x84, 0x72, 0x4f];
 const REMOTE: [u8; 6] = [2; 6];
 const LEGACY_RESPONSE: [u8; 7] = [2, 3, 0, 1, 16, 0, 1];
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Mode {
     Legacy,
+    LegacyPeerFirst,
+    Boot,
+    NoStorage,
+    Private,
     Secure,
     Resume,
     PeerFirst,
@@ -73,12 +79,18 @@ impl Wire {
         );
     }
     fn connect(&self, to: usize) {
-        let addr = if to == 0 { REMOTE } else { HOST };
+        let addr = if self.mode == Mode::Private {
+            ROTATED
+        } else if to == 0 {
+            REMOTE
+        } else {
+            HOST
+        };
         self.event(
             to,
             0x3e,
             &[
-                &[1, 0, 1, 0, to as u8, 0][..],
+                &[1, 0, 1, 0, to as u8, u8::from(self.mode == Mode::Private)][..],
                 &addr,
                 &[18, 0, 0, 0, 32, 3, 0],
             ]
@@ -110,13 +122,19 @@ impl Wire {
                 0x2002 => reply.extend([128, 0, 12]),
                 0x200f => reply.push(4),
                 0x201a => reply.extend([1, 0]),
-                0x202d | 0x2027 | 0x2028 | 0x2029 | 0x0c03 | 0x0c01 | 0x0c63 | 0x2001 | 0x0c33
-                | 0x202e | 0x200b | 0x200c => {}
+                0x204e | 0x202d | 0x2027 | 0x2028 | 0x2029 | 0x0c03 | 0x0c01 | 0x0c63 | 0x2001
+                | 0x0c33 | 0x202e | 0x200b | 0x200c => {}
                 _ => panic!("unexpected command {op:04x}"),
             }
             self.event(side, 14, &reply);
         }
         match op {
+            0x200c if params[0] == 1 && self.mode == Mode::Private => {
+                // A stranger first, then the selected keyboard with its rotated RPA.
+                for a in [[4; 6], ROTATED] {
+                    self.event(0, 0x3e, &[&[2, 1, 0, 1][..], &a, &[0, 213]].concat());
+                }
+            }
             0x200c if params[0] == 1 => {
                 self.event(
                     0,
@@ -130,7 +148,14 @@ impl Wire {
                 );
             }
             0x200d => {
-                assert_eq!(&params[6..12], &REMOTE);
+                assert_eq!(
+                    &params[6..12],
+                    if self.mode == Mode::Private {
+                        &ROTATED
+                    } else {
+                        &REMOTE
+                    }
+                );
                 self.connect(0);
                 if self.mode == Mode::Secure {
                     self.connect(1);
@@ -144,7 +169,11 @@ impl Wire {
                         self.key.set(key);
                         self.event(1, 0x3e, &[&[5, 1, 0][..], &params[2..12]].concat());
                     }
-                    Mode::Legacy | Mode::NoInput => {
+                    Mode::Legacy
+                    | Mode::LegacyPeerFirst
+                    | Mode::Boot
+                    | Mode::NoStorage
+                    | Mode::NoInput => {
                         self.encrypted(true);
                         self.acl(0, 6, &[&[6][..], &[42; 16]].concat());
                         self.acl(0, 6, &[7, 13, 0, 1, 2, 3, 4, 5, 6, 7, 8]);
@@ -207,7 +236,7 @@ impl Wire {
         let missing = [1, data[0], handle, 0, 10];
         let reply: &[u8] = match data[0] {
             2 => {
-                if self.mode == Mode::PeerFirst {
+                if matches!(self.mode, Mode::PeerFirst | Mode::LegacyPeerFirst) {
                     self.acl(0, 6, &[11, 1]);
                 }
                 &[3, 80, 0]
@@ -221,6 +250,7 @@ impl Wire {
                 &[7, 1, 0, 12, 0]
             }
             6 => &missing,
+            8 if handle == 1 && self.mode == Mode::Boot => &[9, 7, 10, 0, 16, 11, 0, 0x22, 0x2a],
             8 if handle == 1 => {
                 assert!(self.encrypted.get());
                 // Protocol Mode, Report Map, output report and input report.
@@ -277,7 +307,15 @@ impl Transport for Model<'_> {
                 match bytes[6] {
                     4 => wire.att(&bytes[8..]),
                     6 if wire.mode == Mode::Secure => wire.acl(1 - self.1, 6, &bytes[8..]),
-                    6 if matches!(wire.mode, Mode::Legacy | Mode::NoInput) => {
+                    6 if matches!(
+                        wire.mode,
+                        Mode::Legacy
+                            | Mode::LegacyPeerFirst
+                            | Mode::Boot
+                            | Mode::NoStorage
+                            | Mode::NoInput
+                    ) =>
+                    {
                         wire.legacy(&bytes[8..])
                     }
                     6 if wire.mode == Mode::WrongKey => {}
@@ -297,6 +335,7 @@ struct App {
     reports: RefCell<Reports>,
     linked: Cell<bool>,
     failed: Cell<Option<Failure>>,
+    refuse_save: bool,
     wrote: Cell<bool>,
     start: Cell<Option<Instant>>,
 }
@@ -304,7 +343,12 @@ struct App {
 impl Port for App {
     fn ready(&self, addr: Address) {
         assert_eq!(*addr.addr.raw(), HOST);
-        self.command.signal(Command::Scan(100));
+        if let Some(bond) = self.bonds.borrow().entries().first() {
+            self.start.set(Some(Instant::now()));
+            self.command.signal(Command::Connect(bond.peer));
+        } else {
+            self.command.signal(Command::Scan(100));
+        }
     }
     async fn next(&self) -> Command {
         self.command.wait().await
@@ -325,7 +369,7 @@ impl Port for App {
     }
     fn save(&self, b: Bond) -> bool {
         self.wrote.set(true);
-        self.bonds.borrow_mut().remember(b)
+        !self.refuse_save && self.bonds.borrow_mut().remember(b)
     }
     fn linked(&self, _: Peer, layout: Layout) {
         println!(
@@ -398,6 +442,7 @@ fn exercise(mode: Mode, bonds: Bonds) -> Bonds {
         reports: RefCell::default(),
         linked: Cell::default(),
         failed: Cell::default(),
+        refuse_save: mode == Mode::NoStorage,
         wrote: Cell::default(),
         start: Cell::default(),
     };
@@ -413,6 +458,7 @@ fn exercise(mode: Mode, bonds: Bonds) -> Bonds {
     assert!(matches!(outcome, Either::First(Ok(()))));
     let expected = match mode {
         Mode::WrongKey => Some(Failure::Security),
+        Mode::NoStorage => Some(Failure::Storage),
         Mode::NoHid => Some(Failure::NotHid),
         Mode::NoInput => Some(Failure::Input),
         Mode::Lost => Some(Failure::Connection),
@@ -420,7 +466,13 @@ fn exercise(mode: Mode, bonds: Bonds) -> Bonds {
     };
     assert_eq!(app.failed.get(), expected);
     assert_eq!(app.linked.get(), expected.is_none());
-    assert_eq!(app.wrote.get(), matches!(mode, Mode::Secure | Mode::Legacy));
+    assert_eq!(
+        app.wrote.get(),
+        matches!(
+            mode,
+            Mode::Secure | Mode::Legacy | Mode::Boot | Mode::LegacyPeerFirst | Mode::NoStorage
+        )
+    );
     assert_eq!(
         app.reports.borrow_mut().key().map(|k| k.keycode),
         expected.is_none().then_some(79)
@@ -441,7 +493,20 @@ fn keyboard_over_hci() {
             assert!(exercise(reconnect, table.clone()) == table);
         }
     }
-    for mode in [Mode::NoHid, Mode::NoInput, Mode::Lost] {
+    for mode in [Mode::Boot, Mode::LegacyPeerFirst] {
+        assert_eq!(exercise(mode, Bonds::default()).entries().len(), 1);
+    }
+    for mode in [Mode::NoHid, Mode::NoInput, Mode::Lost, Mode::NoStorage] {
         assert!(exercise(mode, Bonds::default()).entries().is_empty());
     }
+}
+
+#[test]
+fn resume_after_address_rotation() {
+    let mut bond = exercise(Mode::Legacy, Bonds::default()).entries()[0].clone();
+    bond.peer.addr = Address::random([3, 4, 5, 6, 7, 0x41]);
+    bond.info.identity.irk = IdentityResolvingKey::new(0x8b3958c158ed64467bd27bc90d3cf54d);
+    let mut table = Bonds::default();
+    assert!(table.remember(bond));
+    assert!(exercise(Mode::Private, table.clone()) == table);
 }

@@ -368,6 +368,7 @@ name = "crust-board"
 version = "0.1.0"
 dependencies = [
  "aes-gcm",
+ "allocator-api2",
  "base64",
  "cbc",
  "critical-section",

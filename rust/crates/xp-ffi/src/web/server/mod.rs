@@ -386,6 +386,12 @@ unsafe extern "C" fn send_asset(p: *mut c_void, data: Span, mime: *const c_char)
 unsafe extern "C" fn send_json(p: *mut c_void, code: u16, body: *const c_char) {
     context(p).send(code, b"application/json", CStr::from_ptr(body).to_bytes())
 }
+#[cfg(crust_shipping)]
+pub(super) fn ticks() -> u32 {
+    // SAFETY: the loop task reads the monotonic clock synchronously.
+    unsafe { xp_web_ticks() }
+}
+#[cfg(not(crust_shipping))]
 unsafe extern "C" fn time(_: *mut c_void) -> u32 {
     xp_web_ticks()
 }
@@ -465,6 +471,7 @@ mod oracle {
 }
 #[cfg(not(crust_shipping))]
 use oracle::FILES;
+#[cfg(not(crust_shipping))]
 unsafe extern "C" fn allocate_queue(p: *mut c_void) -> *mut jobs::Queue {
     let slot = &mut context(p).app.jobs;
     if slot.is_none() {
@@ -478,6 +485,7 @@ unsafe extern "C" fn allocate_queue(p: *mut c_void) -> *mut jobs::Queue {
     }
     slot.as_deref_mut().map_or(ptr::null_mut(), ptr::from_mut)
 }
+#[cfg(not(crust_shipping))]
 const JOBS: jobs::JobServices = jobs::JobServices {
     #[cfg(not(crust_shipping))]
     files: &FILES,
@@ -487,6 +495,14 @@ const JOBS: jobs::JobServices = jobs::JobServices {
     diagnostic: Some(xp_web_job_log),
 };
 impl Context<'_> {
+    #[cfg(crust_shipping)]
+    fn job(&mut self, route: u32) {
+        // Keep the queue separate from the channel while a reply is written.
+        let mut slot = self.app.jobs.take();
+        jobs::route(self.route_request(), &mut slot, route);
+        self.app.jobs = slot;
+    }
+    #[cfg(not(crust_shipping))]
     fn job(&mut self, route: u32) {
         let queue = self
             .app

@@ -211,8 +211,8 @@ impl fetch::Fetch {
     pub(in crate::web) unsafe fn suspend(&self, p: *mut c_void, begin: bool) {
         fetch_suspend(p, begin)
     }
-    pub(in crate::web) unsafe fn time(&self, p: *mut c_void) -> u32 {
-        time(p)
+    pub(in crate::web) unsafe fn time(&self, _: *mut c_void) -> u32 {
+        ticks()
     }
     pub(in crate::web) unsafe fn run(
         &self,

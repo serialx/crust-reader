@@ -1,8 +1,12 @@
 //! Fixed browser-executed job queue. Storage is acquired on the first valid submission.
+#[cfg(crust_shipping)]
+use super::alloc::boxed::Box;
 #[cfg(not(crust_shipping))]
 use super::Services;
 use super::{c_bytes, component, Output, Request, Span};
-use core::ffi::{c_char, c_ulong, c_void, CStr};
+#[cfg(not(crust_shipping))]
+use core::ffi::{c_char, c_void};
+use core::ffi::{c_ulong, CStr};
 
 #[repr(u8)]
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -47,13 +51,12 @@ pub struct Queue {
 const _: () = assert!(core::mem::size_of::<Queue>() == 2696);
 const _: () = assert!(core::mem::align_of::<Queue>() == 4);
 
+#[cfg(not(crust_shipping))]
 #[repr(C)]
 pub struct JobServices {
-    #[cfg(not(crust_shipping))]
     pub(super) files: *const Services,
     pub(super) time: unsafe extern "C" fn(*mut c_void) -> u32,
     pub(super) send: unsafe extern "C" fn(*mut c_void, u16, *const c_char),
-    #[cfg(not(crust_shipping))]
     pub(super) diagnostic: Option<unsafe extern "C" fn(*mut c_void, u32, u32, Span, Span)>,
 }
 #[repr(u32)]
@@ -66,6 +69,7 @@ pub(crate) enum Event {
 }
 struct JobRequest<'a, 's> {
     r: Request<'a, 's>,
+    #[cfg(not(crust_shipping))]
     s: &'a JobServices,
 }
 fn copy_text(out: &mut [u8], bytes: &[u8]) {
@@ -106,7 +110,19 @@ fn status_id(mut bytes: &[u8]) -> u32 {
 }
 impl JobRequest<'_, '_> {
     fn send(&self, code: u16, text: &CStr) {
-        unsafe { (self.s.send)(self.r.ptr(), code, text.as_ptr()) }
+        #[cfg(crust_shipping)]
+        self.r
+            .response(code, c"application/json", Some(text.to_bytes()));
+        #[cfg(not(crust_shipping))]
+        unsafe {
+            (self.s.send)(self.r.ptr(), code, text.as_ptr())
+        }
+    }
+    // All three fixed-size writers append a NUL and bound their output.
+    fn send_buffer(&self, bytes: &[u8]) {
+        if let Ok(text) = CStr::from_bytes_until_nul(bytes) {
+            self.send(200, text)
+        }
     }
     fn event(&self, event: Event, job: &Job) {
         #[cfg(crust_shipping)]
@@ -127,7 +143,14 @@ impl JobRequest<'_, '_> {
         }
     }
     fn time(&self) -> u32 {
-        unsafe { (self.s.time)(self.r.ptr()) }
+        #[cfg(crust_shipping)]
+        {
+            super::server::ticks()
+        }
+        #[cfg(not(crust_shipping))]
+        unsafe {
+            (self.s.time)(self.r.ptr())
+        }
     }
     fn arg(&self, key: &CStr) -> Span {
         self.r.argument(key)
@@ -148,7 +171,7 @@ impl JobRequest<'_, '_> {
         root
     }
 
-    fn submit(&self, allocate: unsafe extern "C" fn(*mut c_void) -> *mut Queue) {
+    fn submit<'q>(&self, allocate: impl FnOnce() -> Option<&'q mut Queue>) {
         let Some(root) = self.document() else {
             return;
         };
@@ -192,7 +215,7 @@ impl JobRequest<'_, '_> {
             self.send(400, c"{\"error\":\"bad plugin/action/args\"}");
             return;
         }
-        let Some(q) = (unsafe { allocate(self.r.ptr()).as_mut() }) else {
+        let Some(q) = allocate() else {
             self.send(503, c"{\"error\":\"out of memory\"}");
             return;
         };
@@ -225,7 +248,7 @@ impl JobRequest<'_, '_> {
         out.add(b"{\"id\":");
         out.number(job.id as usize);
         out.add(b"}\0");
-        unsafe { (self.s.send)(self.r.ptr(), 200, bytes.as_ptr().cast()) }
+        self.send_buffer(&bytes)
     }
     fn claim(&self, q: Option<&mut Queue>) {
         let plugin = self.arg(c"plugin");
@@ -321,7 +344,7 @@ impl JobRequest<'_, '_> {
         out.add(b"{\"id\":");
         out.number(id as usize);
         out.add(b",\"state\":\"unknown\",\"result\":null}\0");
-        unsafe { (self.s.send)(self.r.ptr(), 200, bytes.as_ptr().cast()) }
+        self.send_buffer(&bytes)
     }
     #[inline(never)]
     fn describe(&self, job: &Job, claim: bool) {
@@ -353,9 +376,10 @@ impl JobRequest<'_, '_> {
         };
         out.add(value);
         out.add(b"}\0");
-        unsafe { (self.s.send)(self.r.ptr(), 200, bytes.as_ptr().cast()) }
+        self.send_buffer(&bytes)
     }
 }
+#[cfg(not(crust_shipping))]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn xp_web_job_init(q: *mut Queue) {
     if q.is_null() {
@@ -367,6 +391,7 @@ pub unsafe extern "C" fn xp_web_job_init(q: *mut Queue) {
         (*q).next_claim = 1;
     }
 }
+#[cfg(not(crust_shipping))]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn xp_web_job_route(
     ctx: super::Entry<'_, '_>,
@@ -390,15 +415,42 @@ pub unsafe extern "C" fn xp_web_job_route(
         },
         s,
     };
+    dispatch(r, route, || {
+        // SAFETY: the host lends its queue exclusively for this dispatch. Only
+        // submit invokes the allocator, after the entire document is validated.
+        let ptr = if route == 0 {
+            unsafe { allocate(ctx) }
+        } else {
+            queue
+        };
+        // SAFETY: a missing queue is null, otherwise the caller owns a live Queue.
+        unsafe { ptr.as_mut() }
+    })
+}
+#[cfg(crust_shipping)]
+pub(super) fn route(request: Request<'_, '_>, slot: &mut Option<Box<Queue>>, route: u32) {
+    dispatch(JobRequest { r: request }, route, || {
+        if route == 0 && slot.is_none() {
+            let empty = Box::<Queue>::try_new_zeroed().ok()?;
+            // SAFETY: zero is State::Empty and valid for every integer and byte array.
+            let mut queue = unsafe { empty.assume_init() };
+            queue.next_id = 1;
+            queue.next_claim = 1;
+            *slot = Some(queue);
+        }
+        slot.as_deref_mut()
+    })
+}
+fn dispatch<'q>(r: JobRequest<'_, '_>, route: u32, queue: impl FnOnce() -> Option<&'q mut Queue>) {
     if r.r.flags() & 32 == 0 {
         r.r.send(403, b"plugin system disabled");
         return;
     }
     match route {
-        0 => r.submit(allocate),
-        1 => r.claim(unsafe { queue.as_mut() }),
-        2 => r.complete(unsafe { queue.as_mut() }),
-        3 => r.status(unsafe { queue.as_ref() }),
+        0 => r.submit(queue),
+        1 => r.claim(queue()),
+        2 => r.complete(queue()),
+        3 => r.status(queue().as_deref()),
         _ => {}
     }
 }

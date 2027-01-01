@@ -88,8 +88,7 @@ impl Transfer<'_, '_> {
         self.r.visit(|c| c.joined(ws))
     }
     pub(in crate::web) fn time(&self) -> u32 {
-        // SAFETY: the loop task reads the monotonic clock synchronously.
-        unsafe { xp_web_ticks() }
+        ticks()
     }
     pub(in crate::web) fn cancel(&self) -> bool {
         self.r.visit(|c| c.cancel())

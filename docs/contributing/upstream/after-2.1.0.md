@@ -1,16 +1,16 @@
 # CrossPoint changes after 2.1.0
 
-**55 commits through 30 December 2026.** Of these, 29 need a maintainer
+**58 commits through 31 December 2026.** Of these, 32 need a maintainer
 decision, 11 are planned, 5 are not needed and 10 are taken (one through
 the SDK and nine in step 69). This is a snapshot for planning after the
 Settings pilot. The end of the range is not a release tag.
 
-- By primary purpose, there are 26 fixes, 10 features, 12 refactors,
+- By primary purpose, there are 28 fixes, 10 features, 13 refactors,
   4 tooling or CI changes, 3 documents and 0 standalone translations.
   Six commits edit translations as part of another change.
-- **39 commits** touch at least one path present at CrossPoint 2.1.0
+- **41 commits** touch at least one path present at CrossPoint 2.1.0
   and absent at the Crust parent. New upstream files do not count as
-  deletions. With the narrower product filter, **37 of 44** commits
+  deletions. With the narrower product filter, **39 of 47** commits
   touch such a path. Take non-binary changes to `.c`, `.cpp`, `.h` or
   `.hpp` under `src/` or `lib/`, excluding paths matching
   `builtinFonts|/icons/|I18n|generated|/test/|hyph|\.html$|vendor`.
@@ -21,9 +21,9 @@ Settings pilot. The end of the range is not a release tag.
   `67cd59b8ee37008f0d766fd36ee4be4cebf0fb50`.
   Crust merged that revision as the second parent of `57de759d3`
   on 15 December, after the earlier merge `d2d96ee8a` that day.
-  It is the only merge base of Crust `fb380cb063c392294fb8e89bff77eef54eb88ede`
-  and CrossPoint `82ff6e63c72ea30de4016605bc05a916d4a2e213`.
-  Thus none of the 55 later commits is in the Crust parent's ancestry.
+  It is the only merge base of Crust `f36c87d454db042b03334c69185a284c7e397e63`
+  and CrossPoint `c6539a7ca872b96cd467e8e542360cd30554c408`.
+  Thus none of the 58 later commits is in the Crust parent's ancestry.
   The Picco driver change in #4857 reached Crust by a different SDK pin.
 
 ## Where the changes meet
@@ -49,9 +49,9 @@ to look up the diff, source locations and tests.
   (#4916, #4928), book-end apps (#4559), guidelines (#4706), gray
   rendering (#4518, #4934) and scaling (#4277). Related code outside
   the activity directory includes shaping and layout (#3333, #4849,
-  #4919, #4920, #4940), indexing and cleanup (#4917, #4927), covers
-  and images (#4926, #4822, #5020), suggestions (#4471), status and
-  memory (#4891, #4954).
+  #4919, #4920, #4940, #5035), indexing and cleanup (#4917, #4927),
+  covers and images (#4926, #4822, #5020, #5036), page cache writes
+  (#5032), suggestions (#4471), status and memory (#4891, #4954).
 - **Library**. Check author grouping and surname order (#3856) with
   shared path indexing (#4917) and Library exclusions (#4471).
 - **Connectivity**. Reproduce refusal, timeout and prompt transitions
@@ -88,14 +88,20 @@ these values again against the eventual release.
    (82 was development only), sets heading bit `0x04` and uses
    `marginRight` for cell edges. #4924 moves to 84 so anchor maps rebuild.
    #4999 moves to 85 to rebuild footnote lists with the same binary layout.
-   Upstream `lib/Epub/Epub/Section.cpp:100–117` at the tip gives partial
-   version `0xFE - (version - 28)`, hence `0xC5` at 85. Incomplete is 0.
+   #5035 moves to 86 to rebuild headings with the book's font weight.
+   Upstream `lib/Epub/Epub/Section.cpp:101–118` at the tip gives partial
+   version `0xFE - (version - 28)`, hence `0xC4` at 86. Incomplete is 0.
    Use the code for the final byte. The ImHex example updated in #4706
-   still expects 83 (`docs/file-formats.md:487` upstream).
+   still expects 83 (`docs/file-formats.md:495` upstream).
    Keep the 32 CSS bits (#4920) and FNV seeds,
    path lengths and hash byte order (#4917) stable.
    #5020 raises `CSS_CACHE_VERSION` from 22 to 23. Image width and
-   height store `auto` as unit 5. Rebuild old CSS caches and their sections.
+   height store `auto` as unit 5. #5036 rejects it in all other lengths.
+   #5035 raises the CSS version from 23 to 24. Numeric weights above
+   500 are bold (previously 700 and up). Ignore unknown weights and
+   numbers outside 1–1000. Rebuild old CSS caches and their sections.
+   #5032 changes write sizes and checks for short writes at page flush.
+   The page bytes and section version stay the same.
 2. **Settings**. Keep `/.crosspoint/settings.json` (upstream
    `src/CrossPointSettings.h:526`). Add `edgeLightSwipes` (#4846) and
    `readingGuidelinesEnabled` (#4706), both off by default.
@@ -176,7 +182,7 @@ tree. CI has no CrossPoint clone, so the range check is manual.
 
 ```sh
 upstream=/path/to/crosspoint-upstream.git
-python3 scripts/upstream_ledger.py "$upstream" 2.1.0..82ff6e63
+python3 scripts/upstream_ledger.py "$upstream" 2.1.0..c6539a7ca
 python3 test/test_upstream_ledger.py
 ```
 
@@ -184,7 +190,7 @@ The [checker](../../../scripts/upstream_ledger.py) prints rows grouped
 by state. It checks membership, uniqueness and state names. It does
 not judge the mapping. To inspect a row use, for example,
 `git -C "$upstream" show 82285c19`. Compare paths with
-`git ls-tree -r --name-only fb380cb06`.
+`git ls-tree -r --name-only f36c87d45`.
 
 I checked the commit diffs, paths and relevant parent sources offline.
 I did not run upstream tests, compare binaries, test hardware, inspect
@@ -201,7 +207,8 @@ basename. **†** means a 2.1.0 path is absent in Crust. The Crust column
 names the replacement owners or the nearest existing code for a new
 feature. Through 27 December, source lines refer to Crust `f42fdfbb4`
 except for step 69 repairs and moved build settings (`3f934d3ea`).
-The last six rows and all path comparisons use step 74 (`fb380cb06`).
+The six rows for 29 and 30 December use step 74 (`fb380cb06`).
+The 31 December rows and all path comparisons use Crust `f36c87d45`.
 
 Under `rust/crates/`, expand `C/` to `xp-core/src/`, `L/` to
 `xp-layout/src/`, `U/` to `xp-ui/src/`, `F/` to `xp-ffi/src/` and
@@ -298,3 +305,11 @@ Tests name new cases or changes to existing checks in the upstream diff.
 | a4db019d | 2026-12-29 | fix: library author shelf merges or splits authors (#3780) (#3856) | fix | 7 · `LibraryBuilder.cpp`†, `LibraryFormat.h`, `LibraryText.cpp` | Distinguish authors with shared prefixes and keep each author's books together on surname ties | needs decision | `C/library/format.rs:31`, `C/library/text.rs:264–270`, `F/library/builder.rs:821–824` | M | LibraryBuilder stale indexes, backups and surname ties, LibraryText long names and shared words |
 | 0af5896d | 2026-12-30 | fix: honor auto for image width and height (#5020) | fix | 5 · `CssParser.cpp`†, `CssParser.h`, `CssStyle.h` | Let `auto` override a less specific image width or height | needs decision | `C/css/style.rs:475–483`, `C/css/limits.rs:4` | M | CssParser cascade, inline overrides and cache round trip |
 | 82ff6e63 | 2026-12-30 | feat: add Confirm and Back power button actions (#4736) | feature | 8 · `CrossPointSettings.h`, `SettingsList.h`†, `MappedInputManager.cpp`, `CrossPointWebServerActivity.cpp`† | Offer Confirm and Back on a separate power key, keep long presses for sleep and handle Back during web transfers | needs decision | `rust/crates/crust-settings/src/store/schema.rs:346–367`, `U/app/power.rs:105–120`, `A/transfer.rs:395–401` | M | test_remote_button_input.py single Confirm, single and double Back, hold to sleep |
+
+### 31 December
+
+| Commit | Date | Subject and PR | Kind | Files | Effect | State | Crust at the parent | Size | Upstream tests |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| a40ba056 | 2026-12-31 | fix: accept cached auto only for image sizes (#5036) | fix | 2 · `CssParser.cpp`† | Accept cached `auto` only for image height and width | needs decision | Applies only with #5020 (`0af5896d`), whose decoder allowed unit 5 in every length. Crust rejects it in all 12 fields at `C/css/style.rs:216–224` and `C/css/mod.rs:491–495`. | S | CssParser unit 5 in each cached length |
+| 52389085 | 2026-12-31 | fix(epub): respect CSS font-weight in headings (#5035) | fix | 8 · `Section.cpp`†, `CssParser.cpp`†, `CssParser.h`, `ChapterHtmlSlimParser.cpp`†, `file-formats.md` | Use bold as the heading default and honor CSS overrides. Rebuild sections at 86 and CSS at 24. | needs decision | `L/chapter/start.rs:478–499` forces bold. `C/css/style.rs:378–391` uses 700 as the threshold. `C/section/mod.rs:141` and `C/css/limits.rs:4` still use 80 and 22. | M | ChapterHtmlSlimParser heading defaults and overrides, CssParser numeric weights and invalid declarations |
+| c6539a7c | 2026-12-31 | perf: buffer page cache writes (#5032) | refactor | 10 · `Page.cpp`, `Page.h`, `ImageBlock.cpp`, `ImageBlock.h`, `TextBlock.cpp`, `TextBlock.h` | Batch writes in a 2,048-byte buffer, flush per page and keep file bytes unchanged | needs decision | `L/chapter/assembly/storage.rs:46–130` already buffers a whole page of variable size. `section_cache::append` writes it in one call at `F/section_cache.rs:488–501`. Measure SD write counts and sizes, section build time and peak heap first. | M | PageSerialization consecutive large page offsets, short writes and truncated pages |

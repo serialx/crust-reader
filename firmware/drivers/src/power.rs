@@ -100,6 +100,29 @@ pub fn divider_percent(millivolts: Option<u16>) -> u16 {
         .count() as u16
 }
 
+#[cfg(feature = "preview")]
+/// lib/hal/HalGPIO.cpp:364-373 and src/main.cpp:1015-1046.
+/// The seven drive boards must stay reachable after USB restarts.
+#[derive(Clone, Copy)]
+pub enum PreviewWake {
+    SerialOnly,
+    Drive,
+    ManagedButton,
+    Picco { plugged: bool },
+}
+
+#[cfg(feature = "preview")]
+impl Boot {
+    pub fn preview_start(&self, board: PreviewWake, click: bool, splash: bool) -> Start {
+        use PreviewWake::*;
+        match (self.cause, board) {
+            (Wake::Usb, Drive | ManagedButton | Picco { .. }) => Start::Splash,
+            (Wake::Power, ManagedButton | Picco { plugged: true }) => self.start(true, splash),
+            _ => self.start(click, splash),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -180,28 +203,5 @@ mod tests {
             assert_eq!(divider_percent(Some(mv)), (i as u16 + 1) * 10);
         }
         assert_eq!(divider_percent(Some(u16::MAX)), 100);
-    }
-}
-
-#[cfg(feature = "preview")]
-/// lib/hal/HalGPIO.cpp:364-373 and src/main.cpp:1015-1046.
-/// The seven drive boards must stay reachable after USB restarts.
-#[derive(Clone, Copy)]
-pub enum PreviewWake {
-    SerialOnly,
-    Drive,
-    ManagedButton,
-    Picco { plugged: bool },
-}
-
-#[cfg(feature = "preview")]
-impl Boot {
-    pub fn preview_start(&self, board: PreviewWake, click: bool, splash: bool) -> Start {
-        use PreviewWake::*;
-        match (self.cause, board) {
-            (Wake::Usb, Drive | ManagedButton | Picco { .. }) => Start::Splash,
-            (Wake::Power, ManagedButton | Picco { plugged: true }) => self.start(true, splash),
-            _ => self.start(click, splash),
-        }
     }
 }

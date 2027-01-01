@@ -10,7 +10,7 @@ from guest import ROOT, section, translate
 class PreviewWake(unittest.TestCase):
     def test_wake_light_switch_and_initial_home(self):
         path = ROOT / "src/main.cpp"
-        main = translate(path, path.read_text())
+        main = translate(path, path.read_text(), preview=True)
         header = (ROOT / "firmware/guest/include/Application.h").read_text()
         switch = (ROOT / "src/util/SlideSwitch.h").read_text()
         code = (ROOT / "firmware/tests/preview_wake.cpp").read_text()

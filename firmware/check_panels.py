@@ -120,7 +120,7 @@ def main():
         script = dst / "steps"
         script.write_text(SCRIPT)
         header = ROOT / "lib/hal/HalDisplay.h"
-        (dst / header.name).write_text(translate(header, header.read_text()))
+        (dst / header.name).write_text(translate(header, header.read_text(), preview=True))
         for name in args.profiles or BOARDS:
             ref, guest = runners(args.host.resolve(), dst, name)
             for kind in TYPES.get(name, ["ssd1677"]):

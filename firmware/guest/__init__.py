@@ -86,7 +86,7 @@ def preview_light(source):
             "  applySlideSwitchAtWake();\n}\n#endif\n")
 
 
-def translate(path, source):
+def translate(path, source, *, preview=False):
     if path.name == "UsbPhysical.cpp":
         # Reuse the guest layout and paint callbacks. The Rust disk owner
         # exports the five mode calls directly and hands off before reset.
@@ -200,11 +200,11 @@ def translate(path, source):
             "inputMgr.isPowerButtonPhysicallyPressed()", "board_power_pressed()")
     elif path.name in ("HalTiltSensor.h", "HalClock.h"):
         source = source.replace("  mutable Rtc _sdkRtc;", "").replace("  mutable Imu _sdkImu;", "")
-    elif path.name == "HalHaptics.h" and OUT.name in BOARDS:
+    elif path.name == "HalHaptics.h" and preview:
         source = source.replace("#include <HapticManager.h>", 'extern "C" bool board_haptic(uint8_t, uint8_t);')
         source = source.replace(section(source, "    auto& motor =", "    return true;"),
                                 "    return board_haptic(static_cast<uint8_t>(op), value);\n").replace("    return true;\n  }\n#endif", "  }\n#endif", 1)
-    elif path.name == "HalFrontlight.h" and OUT.name in BOARDS:
+    elif path.name == "HalFrontlight.h" and preview:
         source = '#include <BoardConfig.h>\nextern "C" bool board_light(uint8_t, uint8_t, uint8_t);\n' + source
         source = source.replace("FrontlightManager manager;", "bool available = false; uint8_t warmthValue = 0;")
         source = source.replace("manager.present()", "available").replace("manager.hasColorTemperature()", "available && !BoardConfig::isPaperMono()")
@@ -219,7 +219,7 @@ def translate(path, source):
         source = source.replace("manager.colorTemperature()", "warmthValue")
     elif path.name == "HalDisplay.h":
         source = source.replace("#include <EInkDisplay.h>", '#include "Panel.h"').replace("EInkDisplay", "Panel")
-        if OUT.name in BOARDS:
+        if preview:
             # Buffered targets use the fitted panel geometry. The C3 reserves
             # the maximum band dimensions across its two supported displays.
             source = source.replace("Panel::DISPLAY_WIDTH", "BoardConfig::DEFAULT_DEVICE.displayWidth")
@@ -242,7 +242,7 @@ def stage(path):
     target = VIEW / path.relative_to(ROOT)
     if not target.exists() or max(path.stat().st_mtime_ns, Path(__file__).stat().st_mtime_ns) > target.stat().st_mtime_ns:
         target.parent.mkdir(parents=True, exist_ok=True)
-        data = translate(path, path.read_text())
+        data = translate(path, path.read_text(), preview=OUT.name in BOARDS)
         if not target.is_file() or target.read_text() != data:
             target.write_text(data)
     return target

@@ -24,6 +24,9 @@ extern "C" void board_write(const void*, size_t) {}
 #define LOG_DBG(...) ((void)0)
 #include "Panel.cpp"
 
+static_assert(HalDisplay::DISPLAY_WIDTH == BoardConfig::DEFAULT_DEVICE.displayWidth);
+static_assert(HalDisplay::DISPLAY_HEIGHT == BoardConfig::DEFAULT_DEVICE.displayHeight);
+
 extern "C" uint32_t board_panel(uint32_t op, const uint8_t* data, size_t n, uint32_t arg) {
   static bool selected;
   const auto& board = BoardConfig::ACTIVE;

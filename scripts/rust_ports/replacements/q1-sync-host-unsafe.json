@@ -1,0 +1,7 @@
+{
+  "unit": "Q1",
+  "path": "rust/crates/xp-ffi/src/sync.rs",
+  "counter": "unsafe",
+  "amount": 6,
+  "reason": "The six host-only calls of the Legacy adapter replace the firmware callbacks deleted from app/epub/progress_mapping/mod.rs and no firmware profile compiles them."
+}

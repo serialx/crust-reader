@@ -54,7 +54,10 @@ void waitPanel(unsigned op, unsigned tag) {
   // The USB and emulator tools both observe these controller milestones.
   const char* name = tag == XP_DISPLAY_TAG_X3_DRF ? "X3_DRF" :
                      tag == XP_DISPLAY_TAG_X3_PON ? "X3_PON" :
-                     tag == XP_DISPLAY_TAG_X3_POF ? "X3_POF" : nullptr;
+                     tag == XP_DISPLAY_TAG_X3_POF ? "X3_POF" :
+                     tag == XP_DISPLAY_TAG_UC8279_X3_DRF ? "8279_DRF" :
+                     tag == XP_DISPLAY_TAG_UC8279_X3_PON ? "8279_PON" :
+                     tag == XP_DISPLAY_TAG_UC8279_X3_POF ? "8279_POF" : nullptr;
   if (name) LOG_DBG("EPD", "Wait complete:  %s (%u ms)", name, unsigned(board_millis() - start));
 }
 const XpDisplayBus bus{

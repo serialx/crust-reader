@@ -9,6 +9,7 @@ mod power_trace;
 mod protection;
 mod services;
 mod sync;
+mod wall;
 
 use embassy_sync::{blocking_mutex::raw::CriticalSectionRawMutex, signal::Signal};
 use embassy_time::Timer;
@@ -41,7 +42,10 @@ static PAINT: Signal<CriticalSectionRawMutex, ()> = Signal::new();
 fn main() -> ! {
     let peripherals = esp_hal::init(esp_hal::Config::default().with_cpu_clock(CpuClock::max()));
     heap::init();
-    esp_println::println!("Crust C3 ABI {}", crust_board::xp_abi_version());
+    esp_println::println!(
+        "Crust C3 ABI {} CROSSPOINT-BOARD-V1:x4;",
+        crust_board::xp_abi_version()
+    );
     let (io, timer) = hardware::prepare(peripherals);
     #[cfg(not(feature = "power-trace"))]
     esp_rtos::start(TimerGroup::new(timer).timer0);
@@ -73,8 +77,10 @@ fn start_guest(mounted: bool) {
             unsafe { guest_bind(mounted) };
             esp_println::println!("Application bound");
             start_render();
-            // SAFETY: the platform table is now bound and the renderer is ready.
-            unsafe { guest_launch(mounted, protection::crust_boot_crash()) };
+            let crash = protection::crust_boot_crash();
+            // SAFETY: the table is bound and the render executor is running.
+            unsafe { guest_launch(mounted, crash) };
+            let mut first = mounted && !crash;
             #[cfg(feature = "power-trace")]
             let mut start = 0;
             loop {
@@ -82,6 +88,10 @@ fn start_guest(mounted: bool) {
                 power_trace::frame(&mut start);
                 // SAFETY: only this thread enters the shared application loop.
                 unsafe { guest_frame() };
+                if first {
+                    hardware::confirm_start();
+                    first = false;
+                }
                 #[cfg(feature = "ui_oracle")]
                 protection::exercise();
                 protection::frame_completed();

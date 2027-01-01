@@ -6,25 +6,27 @@
 #include "network/OtaUpdater.h"
 #include "SilentRestart.h"
 
-extern "C" int64_t board_clock_floor(int64_t);
-namespace trustedtime {
-namespace {
-int64_t epoch;
-uint32_t acquired;
+extern "C" int64_t board_clock_floor(int64_t, bool ram);
+extern "C" int64_t board_wall_time();
+extern "C" void board_set_wall_time(int64_t);
+extern "C" time_t time(time_t* out) {
+  const time_t now = board_wall_time();
+  if (out) *out = now;
+  return now;
 }
+
+namespace trustedtime {
 const XpHalTimeServices* readerServices() {
   static constexpr XpHalTimeServices table{
-      []() -> int64_t {
-        time_t t;
-        if (halClock.utcNow(t)) return t;
-        return epoch ? epoch + (board_millis() - acquired) / 1000 : 0;
-      },
-      [] { return board_clock_floor(0); },
-      [](int64_t t) { board_clock_floor(t); },
-      [](int64_t t) { return board_clock_floor(t); },
-      [](int64_t t) { epoch = t; acquired = board_millis(); }};
+      board_wall_time,
+      [] { return board_clock_floor(0, false); },
+      [](int64_t t) { board_clock_floor(t, false); },
+      [](int64_t t) { return board_clock_floor(t, true); },
+      board_set_wall_time};
   return &table;
 }
+void init() { xp_hal_time_init(readerServices()); }
+void adopt(int64_t epoch) { xp_hal_time_adopt(readerServices(), epoch); }
 XpHalSyncServices readerStartSync() { return {[] { return false; }, board_millis, board_delay}; }
 }
 namespace httptransfer {
@@ -67,7 +69,7 @@ uint32_t xp_net_largest() { return heap_caps_get_largest_free_block(0); }
 void xp_mode_scroll(const char* format, int32_t delta, uint16_t count) { LOG_DBG("RUI", format, int(delta), count); }
 void xp_mode_scene_error(const char* format) { LOG_ERR("RUI", format, "NetworkModeSelection"); }
 bool xp_opds_ensure(const char* path) { return Storage.ensureDirectoryExists(path); }
-bool xp_opds_open(void* slot, const char* path) { return Storage.openFileForRead("OPDS", path, *new(slot) HalFile); }
+bool xp_opds_open(void* slot, const char* path) { return Storage.openFileForRead("OPDS", path, *static_cast<HalFile*>(slot)); }
 bool xp_opds_clear_directory(const char* path) { return Storage.removeDir(path); }
 }
 extern "C" void* board_client_open(bool) { return nullptr; }

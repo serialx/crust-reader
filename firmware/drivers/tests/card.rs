@@ -159,3 +159,76 @@ fn sleep_drains_open_writers_and_reports_the_first_failure() {
         }
     });
 }
+
+// A real FAT16 geometry, including a fixed root and reserved media entries.
+// Also exercise its MBR location and sentinels outside the volume.
+fn fat16(start: usize) -> RamCard {
+    let mut disk = vec![0; (start + 8192 + 1) * 512];
+    if start != 0 {
+        disk[450] = 6;
+        disk[454..458].copy_from_slice(&(start as u32).to_le_bytes());
+        disk[458..462].copy_from_slice(&8192u32.to_le_bytes());
+        disk[510..512].copy_from_slice(&[0x55, 0xaa]);
+    }
+    disk[(start + 8192) * 512..].fill(0x96);
+    let b = &mut disk[start * 512..];
+    b[..3].copy_from_slice(&[0xeb, 0x3c, 0x90]);
+    b[11..17].copy_from_slice(&[0, 2, 1, 1, 0, 2]);
+    b[17..19].copy_from_slice(&512u16.to_le_bytes());
+    b[19..21].copy_from_slice(&8192u16.to_le_bytes());
+    b[21] = 0xf8;
+    b[22] = 32;
+    b[54..62].copy_from_slice(b"FAT16   ");
+    b[510..512].copy_from_slice(&[0x55, 0xaa]);
+    for at in [512, 33 * 512] {
+        b[at..at + 4].copy_from_slice(&[0xf8, 0xff, 0xff, 0xff]);
+    }
+    RamCard::new(disk)
+}
+
+#[test]
+fn fat16_keeps_physical_clusters_and_both_mirrors_across_remount() {
+    use crust_drivers::card::mount;
+    block_on(async {
+        for start in [0, 63] {
+            let mut disk = fat16(start);
+            let boot = disk.image()[..(start + 1) * 512].to_vec();
+            let mut card = mount(&mut disk).await.unwrap();
+            assert_eq!(card.bytes(), (8192 - 97) * 512);
+            assert_eq!(card.used().await.unwrap(), 0);
+            let bytes = vec![0x42; 512 * 300 + 7];
+            card.atomic("/A long name.epub", &bytes).await.unwrap();
+            card.mkdir("/book/folder", true).await.unwrap();
+            card.atomic("/book/folder/cache", b"first").await.unwrap();
+            card.atomic("/book/folder/cache", b"second").await.unwrap();
+            assert!(card.remove("/book", true).await.is_err());
+            drop(card);
+            assert_eq!(&disk.image()[..boot.len()], boot);
+            let physical = &disk.image()[start * 512..];
+            assert_eq!(&physical[512..33 * 512], &physical[33 * 512..65 * 512]);
+            assert_eq!(&physical[97 * 512..97 * 512 + bytes.len()], bytes);
+            assert!(physical[8192 * 512..].iter().all(|&b| b == 0x96));
+            let mut card = mount(&mut disk).await.unwrap();
+            let f = card.open("/A long name.epub", 0).await.unwrap();
+            assert_eq!(card.metadata(f).await.unwrap().0, 2);
+            assert_eq!(card.used().await.unwrap(), 304 * 512);
+            let mut out = vec![0; bytes.len()];
+            assert_eq!(card.read(f, &mut out).await.unwrap(), bytes.len());
+            assert_eq!(out, bytes);
+            card.close(f).await.unwrap();
+            card.remove("/A long name.epub", false).await.unwrap();
+            assert_eq!(card.used().await.unwrap(), 3 * 512);
+        }
+    });
+}
+
+#[test]
+fn fat16_rejects_bad_geometry_without_a_write() {
+    block_on(async {
+        let mut bytes = fat16(63).into_image();
+        bytes[458..462].copy_from_slice(&10u32.to_le_bytes());
+        let mut disk = RamCard::new(bytes.clone());
+        assert!(crust_drivers::card::mount(&mut disk).await.is_err());
+        assert_eq!(disk.image(), bytes);
+    });
+}

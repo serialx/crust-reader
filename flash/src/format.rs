@@ -184,7 +184,10 @@ impl Item {
                     && matches!(self.0[29], 0 | 128)
                     && self.0[28] <= 127
             }
-            _ => self.span() == 1,
+            kind if width(kind).is_some() => self.span() == 1,
+            // An unknown, checksum-valid item remains opaque. Preserve every
+            // row of its bounded span, including when moving the page.
+            _ => true,
         }
     }
 }

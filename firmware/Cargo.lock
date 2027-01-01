@@ -395,7 +395,6 @@ dependencies = [
  "esp-rtos",
  "esp-sync",
  "portable-atomic",
- "riscv",
  "sdio",
  "sha2 0.10.9",
  "static_cell",

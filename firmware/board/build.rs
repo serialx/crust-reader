@@ -34,6 +34,9 @@ fn main() {
             .unwrap();
         println!("cargo:rustc-env=CRUST_PROFILE={profile}");
     }
+    if cfg!(all(feature = "power-trace", feature = "esp32c3")) {
+        println!("cargo:rustc-link-arg=--wrap=handle_interrupts");
+    }
     let recipe = format!("{native}/link.txt");
     let recipe = recipe.as_str();
     for input in [

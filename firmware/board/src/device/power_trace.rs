@@ -1,12 +1,13 @@
-//! Count exits from the scheduler's WFI, without adding a polling task.
-//! Sample before servicing the interrupt. The scheduler need not return
-//! to the same idle context after dispatch.
+//! Observe idle while running the scheduler's normal unmasked wait.
+//! The idle context can be discarded when an interrupt switches tasks.
+//! Count its first interrupt at dispatch, without changing the mask.
 use core::cell::Cell;
 use critical_section::Mutex;
 use esp_hal::{
-    interrupt::{InterruptStatus, wait_for_interrupt},
+    interrupt::{CpuInterrupt, InterruptStatus, wait_for_interrupt},
     peripherals::Interrupt::*,
 };
+use portable_atomic::{AtomicBool, Ordering};
 
 #[derive(Clone, Copy, Default)]
 struct Counts {
@@ -17,7 +18,9 @@ struct Counts {
     gpio: u32,
     usb: u32,
     radio: u32,
+    software: u32,
     other: u32,
+    noirq: u32,
     scans: u32,
     frames: u32,
     delays: u32,
@@ -33,13 +36,16 @@ impl Counts {
         gpio: 0,
         usb: 0,
         radio: 0,
+        software: 0,
         other: 0,
+        noirq: 0,
         scans: 0,
         frames: 0,
         delays: 0,
     };
 }
 
+#[inline(always)]
 fn update(f: impl FnOnce(&mut Counts)) {
     critical_section::with(|cs| {
         let cell = COUNTS.borrow(cs);
@@ -49,39 +55,68 @@ fn update(f: impl FnOnce(&mut Counts)) {
     });
 }
 
+static WAITING: AtomicBool = AtomicBool::new(false);
+
 pub extern "C" fn idle() -> ! {
     loop {
-        // Keep MIE clear until the pending source has been counted. RISC-V
-        // WFI resumes on a locally enabled interrupt even with MIE clear.
-        riscv::interrupt::free(|| {
-            wait_for_interrupt();
-            let pending = InterruptStatus::is_pending;
-            update(|c| {
-                if pending(TG0_T0_LEVEL) {
-                    c.timer += 1;
-                } else if pending(APB_ADC) {
-                    c.adc += 1;
-                } else if pending(I2C_EXT0) {
-                    c.gauge += 1;
-                } else if pending(SPI2) {
-                    c.spi += 1;
-                } else if pending(GPIO) {
-                    c.gpio += 1;
-                } else if pending(USB_DEVICE) {
-                    c.usb += 1;
-                } else if pending(WIFI_MAC)
-                    || pending(WIFI_PWR)
-                    || pending(WIFI_BB)
-                    || pending(BT_MAC)
-                    || pending(BT_BB)
-                {
-                    c.radio += 1;
-                } else {
-                    c.other += 1;
-                }
-            });
+        WAITING.store(true, Ordering::Relaxed);
+        wait_for_interrupt();
+        critical_section::with(|_| {
+            if WAITING.load(Ordering::Relaxed) {
+                WAITING.store(false, Ordering::Relaxed);
+                update(|c| c.noirq += 1);
+            }
         });
     }
+}
+
+// Only the power-trace image wraps esp-hal 1.3.0's handle_interrupts.
+// Keep the dispatch path in instruction RAM, including during flash work.
+unsafe extern "Rust" {
+    fn __real_handle_interrupts(interrupt: CpuInterrupt);
+}
+
+#[unsafe(no_mangle)]
+#[esp_hal::ram]
+unsafe fn __wrap_handle_interrupts(interrupt: CpuInterrupt) {
+    // The only core has not yet enabled interrupt nesting.
+    if WAITING.load(Ordering::Relaxed) {
+        WAITING.store(false, Ordering::Relaxed);
+        let pending = InterruptStatus::is_pending;
+        update(|c| {
+            if pending(TG0_T0_LEVEL) {
+                c.timer += 1;
+            } else if pending(APB_ADC) {
+                c.adc += 1;
+            } else if pending(I2C_EXT0) {
+                c.gauge += 1;
+            } else if pending(SPI2) {
+                c.spi += 1;
+            } else if pending(GPIO) {
+                c.gpio += 1;
+            } else if pending(USB_DEVICE) {
+                c.usb += 1;
+            } else if pending(WIFI_MAC)
+                || pending(WIFI_PWR)
+                || pending(WIFI_BB)
+                || pending(BT_MAC)
+                || pending(BT_BB)
+            {
+                c.radio += 1;
+            } else if pending(FROM_CPU_INTR0)
+                || pending(FROM_CPU_INTR1)
+                || pending(FROM_CPU_INTR2)
+                || pending(FROM_CPU_INTR3)
+            {
+                c.software += 1;
+            } else {
+                c.other += 1;
+            }
+        });
+    }
+    // SAFETY: forward the exact CPU interrupt once with the original ABI,
+    // on the original trap stack and before any pending flag is cleared.
+    unsafe { __real_handle_interrupts(interrupt) };
 }
 
 pub fn scan() {
@@ -103,7 +138,7 @@ pub fn frame(start: &mut u32) {
     let c = critical_section::with(|cs| COUNTS.borrow(cs).take());
     *start = now;
     esp_println::println!(
-        "PWR t={} ms={} timer={} adc={} i2c={} spi={} gpio={} usb={} radio={} other={} scans={} frames={} delays={}",
+        "PWR t={} ms={} timer={} adc={} i2c={} spi={} gpio={} usb={} radio={} sw={} other={} noirq={} debug={} scans={} frames={} delays={}",
         now,
         elapsed,
         c.timer,
@@ -113,7 +148,10 @@ pub fn frame(start: &mut u32) {
         c.gpio,
         c.usb,
         c.radio,
+        c.software,
         c.other,
+        c.noirq,
+        u8::from(esp_hal::debugger::debugger_connected()),
         c.scans,
         c.frames,
         c.delays

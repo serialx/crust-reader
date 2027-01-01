@@ -19,10 +19,18 @@ def memory(machine, bits, sections):
     data = ["data", "bss"] if board else ["dram0.data", "dram0.bss"]
     if any("." + name not in sections for name in data):
         raise ValueError("missing static RAM sections")
-    static = sum(sections.get("." + name, 0) for name in [*data, "noinit", "data.wifi"])
-    instructions = sections.get(".rwdata_dummy", sections.get(".rwtext")) if board else sections.get(".dram0.dummy")
-    return dict(static_ram=static, instruction_ram=instructions,
-                executor_stack=sections.get(".stack"), heap_region=sections.get(".heap"))
+    static = sum(sections.get("." + name, 0) for name in [*data, "noinit", "data.wifi", "boot_memo"])
+    instructions = sections.get(".dram0.dummy")
+    if board:
+        instructions = sections.get(".rwdata_dummy")
+        if instructions is None:
+            instructions = sum(size for name, size in sections.items()
+                               if name == ".trap" or name == ".rwtext" or name.startswith(".rwtext."))
+    report = dict(static_ram=static, instruction_ram=instructions,
+                  executor_stack=sections.get(".stack"), heap_region=sections.get(".heap"))
+    if sections.get(".dram2_uninit"):
+        report["reclaimed_heap"] = sections[".dram2_uninit"]
+    return report
 
 
 def sizes(folder):

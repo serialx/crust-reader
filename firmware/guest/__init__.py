@@ -260,6 +260,7 @@ def compile_guest(keys, profile, prefix, arch):
         subprocess.run([sys.executable, script, inputs, fonts], check=True)
 
     if profile in BOARDS:
+        CALLS["ESP.getChipRevision()"] = "board_chip_revision()"
         CALLS["ESP.getChipModel()"] = '"ESP32-' + BOARDS[profile].chip[5:].upper() + '"'
     paths = [ROOT / p for p in kit.SOURCES if not p.startswith(("rust/", "freeink-sdk/libs/display/"))
              and p not in {"lib/hal/HalDisplay.cpp", "lib/hal/HalClock.cpp"}]

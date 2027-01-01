@@ -49,6 +49,7 @@ bool board_probe_panel();
 uint32_t board_millis();
 void board_delay(uint32_t);
 void board_mac(uint8_t*);
+uint16_t board_chip_revision();
 bool board_power_pressed();
 [[noreturn]] void board_restart();
 void board_enter(BoardGuard*);

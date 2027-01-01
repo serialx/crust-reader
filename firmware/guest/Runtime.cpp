@@ -6,6 +6,14 @@
 #include "activities/RenderLock.h"
 
 extern "C" {
+#ifdef __XTENSA__
+// GCC reconstructs the caller PC from the windowed ABI's encoded A0.
+[[noreturn]] void abort_at(uintptr_t caller);
+void abort() {
+  auto pc = __builtin_extract_return_addr(__builtin_return_address(0));
+  abort_at(reinterpret_cast<uintptr_t>(pc));
+}
+#endif
 void board_write(const void*, size_t);
 bool board_is_render();
 void* xp_platform_render_lock_token();

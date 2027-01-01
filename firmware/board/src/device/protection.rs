@@ -93,6 +93,7 @@ pub fn disarm() {
     }
 }
 
+#[cfg(feature = "picco")]
 pub use frame_completed as progress;
 
 pub fn frame_completed() {

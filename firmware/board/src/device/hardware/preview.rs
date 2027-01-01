@@ -16,6 +16,12 @@ use esp_hal::{
 
 include!(concat!(env!("CRUST_NATIVE"), "/wiring.rs"));
 
+// Esp.cpp:280-283 and AboutHardware.cpp:23 use esp_chip_info_t.revision.
+#[unsafe(no_mangle)]
+extern "C" fn board_chip_revision() -> u16 {
+    esp_hal::efuse::chip_revision().combined()
+}
+
 #[cfg(feature = "esp32c61")]
 mod onepage;
 #[cfg(feature = "esp32c61")]

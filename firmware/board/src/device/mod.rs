@@ -341,25 +341,23 @@ unsafe extern "C" fn board_fill_random(p: *mut u8, n: usize) {
 extern "C" fn board_restart() -> ! {
     esp_hal::system::software_reset()
 }
-#[cfg(target_arch = "xtensa")]
-#[unsafe(no_mangle)]
-extern "C" fn abort() -> ! {
-    board_restart()
-}
-
 #[cfg(target_arch = "riscv32")]
 #[unsafe(naked)]
 #[unsafe(no_mangle)]
 extern "C" fn abort() -> ! {
     core::arch::naked_asm!("mv a0, ra", "tail {report}", report = sym abort_at);
 }
-#[cfg(target_arch = "riscv32")]
+#[cfg_attr(target_arch = "xtensa", unsafe(no_mangle))]
 extern "C" fn abort_at(caller: usize) -> ! {
     protection::remember(crust_drivers::restart::Record {
         cause: crust_drivers::restart::Cause::Abort,
         location: caller as u32,
         line: 0,
     });
+    #[cfg(feature = "drive")]
+    if hardware::drive_active() {
+        board_restart();
+    }
     esp_println::println!("Crust abort at {caller:08x}");
     board_restart()
 }
@@ -368,6 +366,10 @@ extern "C" fn abort_at(caller: usize) -> ! {
 fn panic(info: &core::panic::PanicInfo<'_>) -> ! {
     let (file, line) = info.location().map_or(("", 0), |at| (at.file(), at.line()));
     protection::remember(crust_drivers::restart::Record::panic(file, line));
+    #[cfg(feature = "drive")]
+    if hardware::drive_active() {
+        board_restart();
+    }
     if let Some(location) = info.location() {
         esp_println::println!("Crust panic at {}:{}", location.file(), location.line());
     }

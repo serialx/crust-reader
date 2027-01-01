@@ -128,7 +128,7 @@ def crypto(work, archive, faulty):
     src = ROOT / "rust/crates/xp-ffi/src"
     web = (src / "web.rs").read_text()
     rpc = (src / "web/rpc.rs").read_text()
-    begin = between(rpc, "pub(super) struct RpcCall", "    pub(super) fn headers")
+    begin = between(rpc, "pub(super) struct RpcRequest", "    pub(super) fn headers")
     send = between(rpc, "    pub(super) fn send(&self", "/// # Safety")
     owner = rpc[rpc.index("// SAFETY: All calls below"):]
     owner = change(owner, "let bytes = xp_web_bytes_new(len);",

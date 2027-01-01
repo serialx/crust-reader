@@ -48,11 +48,11 @@ pub(super) struct RelaySink {
     relay: *const Relay,
     phase: Phase,
 }
-pub(super) struct RpcCall<'a, 's> {
+pub(super) struct RpcRequest<'a, 's> {
     pub(super) r: Request<'a, 's>,
     pub(super) s: &'a Rpc,
 }
-impl RpcCall<'_, '_> {
+impl RpcRequest<'_, '_> {
     pub(super) fn begin(&self) -> Option<Value<'_>> {
         if self.r.flags() & 32 == 0 {
             self.r.send(403, b"plugin system disabled");
@@ -103,7 +103,7 @@ pub(super) unsafe fn relay(ctx: super::Entry<'_, '_>, rpc: &Rpc, s: &Relay) {
     let Some(files) = (unsafe { rpc.files.as_ref() }) else {
         return;
     };
-    let r = RpcCall {
+    let r = RpcRequest {
         r: Request {
             ctx,
             #[cfg(not(crust_shipping))]
@@ -269,8 +269,6 @@ pub(super) unsafe extern "C" fn relay_push(
 
 // The historical C++ server in test/web_wire still supplies the NETD table.
 #[cfg(feature = "app-test")]
-type RpcRequest<'a> = RpcCall<'a, 'a>;
-#[cfg(feature = "app-test")]
 #[path = "../../../../test/web_crypto_legacy.rs"]
 mod legacy;
 
@@ -338,7 +336,7 @@ const EMPTY: Span = Span {
     len: 0,
 };
 struct CryptoRequest<'a, 's> {
-    r: RpcCall<'a, 's>,
+    r: RpcRequest<'a, 's>,
     sdk: NonNull<c_void>,
     loans: Loans,
     encode_failed: bool,
@@ -602,7 +600,7 @@ pub(super) unsafe fn crypto(ctx: super::Entry<'_, '_>, rpc: &Rpc) -> super::Resu
     let sdk = NonNull::new(xp_web_crypto_new()).ok_or(())?;
     #[cfg(not(crust_shipping))]
     let files = &*rpc.files;
-    let r = RpcCall {
+    let r = RpcRequest {
         r: Request {
             ctx,
             #[cfg(not(crust_shipping))]
@@ -613,7 +611,7 @@ pub(super) unsafe fn crypto(ctx: super::Entry<'_, '_>, rpc: &Rpc) -> super::Resu
     if let Some(root) = r.begin() {
         xp_web_crypto_init(sdk.as_ptr());
         let mut c = CryptoRequest {
-            r: RpcCall { r: r.r, s: rpc },
+            r: RpcRequest { r: r.r, s: rpc },
             sdk,
             loans: Loans::default(),
             encode_failed: false,

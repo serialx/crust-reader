@@ -1,0 +1,7 @@
+{
+  "unit": "W1",
+  "counter": "unsafe",
+  "amount": 7,
+  "reason": "Seven scoped server operations replace the raw service calls in the file routes.",
+  "path": "rust/crates/xp-ffi/src/web/server/mod.rs"
+}

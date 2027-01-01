@@ -1,7 +1,7 @@
 //! Endpoint policy over the SDK resumable transport; no downloader or retained state.
 #[cfg(not(crust_shipping))]
 use super::rpc::Header;
-use super::rpc::{Rpc, RpcCall};
+use super::rpc::{Rpc, RpcRequest};
 use super::{Io, Request, Span};
 #[cfg(not(crust_shipping))]
 use core::ffi::c_char;
@@ -211,7 +211,7 @@ pub(super) unsafe fn fetch(ctx: super::Entry<'_, '_>, rpc: &Rpc, s: &Fetch) {
     let Some(files) = (unsafe { rpc.files.as_ref() }) else {
         return;
     };
-    let r = RpcCall {
+    let r = RpcRequest {
         r: Request {
             ctx,
             #[cfg(not(crust_shipping))]

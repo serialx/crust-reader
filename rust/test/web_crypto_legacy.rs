@@ -37,7 +37,7 @@ const EMPTY: Span = Span {
     len: 0,
 };
 struct CryptoRequest<'a> {
-    r: RpcRequest<'a>,
+    r: RpcRequest<'a, 'a>,
     s: &'a Crypto,
     encode_failed: bool,
     output: json_output::Object,

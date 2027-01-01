@@ -339,7 +339,9 @@ fn keyboard_table_preserves_other_hosts_on_interrupted_replacement() {
     let mut db = Store::open(&mut flash).unwrap();
     db.set(b"nimble_bond", b"peer_sec_1", INDEX, &[1; 64])
         .unwrap();
-    db.set(b"freeink-hid", b"peers", INDEX, &[2; 64]).unwrap();
+    // Preferences stores the count and a packed array of 51-byte peers.
+    db.set(b"freeink-hid", b"n", U8, &[1]).unwrap();
+    db.set(b"freeink-hid", b"b", INDEX, &[2; 51]).unwrap();
     let mut settings = Settings(&mut flash);
     assert_eq!(settings.keyboard_bonds::<361>(), Ok(None));
     settings.save_keyboard_bonds(&[3; 361]).unwrap();
@@ -355,8 +357,11 @@ fn keyboard_table_preserves_other_hosts_on_interrupted_replacement() {
             db.get(b"nimble_bond", b"peer_sec_1", INDEX, &mut bytes)
                 .unwrap();
             assert_eq!(bytes, [1; 64]);
-            db.get(b"freeink-hid", b"peers", INDEX, &mut bytes).unwrap();
-            assert_eq!(bytes, [2; 64]);
+            db.get(b"freeink-hid", b"n", U8, &mut bytes[..1]).unwrap();
+            assert_eq!(bytes[0], 1);
+            db.get(b"freeink-hid", b"b", INDEX, &mut bytes[..51])
+                .unwrap();
+            assert_eq!(bytes[..51], [2; 51]);
         },
     );
 }

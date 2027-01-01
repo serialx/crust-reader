@@ -1,6 +1,6 @@
 //! Notification accounting shared by the application and render stacks.
-//! The wake signal is binary. A batch already taken at a scheduling point
-//! must finish separately from any requests made after that point.
+//! The wake signal is binary. A synchronous request can join pending work
+//! until a scheduling point. Async redraws can replace it until painting starts.
 #[derive(Clone, Copy, Default)]
 pub struct Paint {
     pub requested: u32,
@@ -24,6 +24,10 @@ impl Paint {
         self.requested = self.requested.wrapping_add(1);
         if wait {
             assert!(self.waiting.replace(self.requested).is_none());
+        } else if self.waiting.is_none() {
+            // A deferred redraw at the end of the same input frame still
+            // describes the newest scene, even after intervening I/O.
+            self.accepted = None;
         }
     }
     pub fn accept(&mut self) {
@@ -61,6 +65,17 @@ mod tests {
         paints.request(true);
         assert_eq!(paints.begin(), Some(2));
         assert_eq!(paints.finish(2), (true, false));
+        assert_eq!(paints.begin(), None);
+    }
+
+    #[test]
+    fn later_async_request_replaces_an_unstarted_paint() {
+        let mut paints = Paint::new();
+        paints.request(false);
+        paints.accept();
+        paints.request(false);
+        assert_eq!(paints.begin(), Some(2));
+        assert_eq!(paints.finish(2), (false, false));
         assert_eq!(paints.begin(), None);
     }
 

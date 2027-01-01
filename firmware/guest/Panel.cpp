@@ -104,6 +104,7 @@ uint32_t execute(XpDisplayRequest r) {
   uint32_t result = 0, status;
   if (source && residentOp(r.operation, r.mode)) {
     r.flags |= XP_DISPLAY_FLAG_RESIDENT_SOURCE;
+    r.data_len = display.getBufferSize();
     status = xp_display_execute_source(state, &bus, &r, source, &result);
   } else {
     status = xp_display_execute(state, &bus, &r, &result);

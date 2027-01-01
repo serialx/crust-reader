@@ -268,7 +268,7 @@ on a network reply while the main executor serves hardware and TCP.
 **NETS** selects a hotspot with `device::radio::access_point(config, net)`
 or uses the joined station. Run the listeners in
 [`services::server::serve(stack, mode)`](../firmware/board/src/device/services/server.rs).
-The stack has twelve slots including DNS and DHCP. Stop work and drain
+The stack has fourteen slots including DNS and DHCP. Stop work and drain
 pending guest calls before changing modes. Keep all sockets in the borrowed
 future. A mode change drops the future, runner, controller and pool before
 releasing the radio. `device::radio::network()` returns an address snapshot.

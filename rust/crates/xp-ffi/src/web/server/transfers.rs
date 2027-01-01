@@ -145,24 +145,20 @@ mod oracle {
         ws_memory_error: memory_ws,
     };
 }
-impl Context<'_> {
-    pub(super) fn upload(&mut self, event: u32, name: Span, bytes: &[u8]) {
+impl<'s> Context<'s> {
+    fn transfer(&mut self) -> Transfer<'_, 's> {
+        Transfer {
+            r: self.route_request(),
+            #[cfg(not(crust_shipping))]
+            t: &TRANSFERS,
+        }
+    }
+    pub(super) fn upload(&mut self, event: u32, name: &[u8], bytes: &[u8]) {
         if event == 4 && self.app.failed_part && self.app.upload.success {
             self.send(400, b"text/plain", b"An earlier file in this upload failed");
         } else {
             let mut state = mem::take(&mut self.app.upload);
-            unsafe {
-                xp_web_upload(
-                    self.entry(),
-                    #[cfg(not(crust_shipping))]
-                    &TRANSFERS,
-                    &mut state,
-                    event,
-                    name,
-                    bytes.as_ptr(),
-                    bytes.len(),
-                )
-            };
+            self.transfer().upload_event(&mut state, event, name, bytes);
             self.app.failed_part |= event == 3 || (event == 2 && !state.success);
             self.app.upload = state;
         }
@@ -177,18 +173,7 @@ impl Context<'_> {
     pub(super) fn websocket(&mut self, event: u32, bytes: &[u8]) -> wire::Result<()> {
         let mut state = mem::take(&mut self.app.ws);
         let client = self.app.client;
-        unsafe {
-            xp_web_ws(
-                self.entry(),
-                #[cfg(not(crust_shipping))]
-                &TRANSFERS,
-                &mut state,
-                client,
-                event,
-                bytes.as_ptr(),
-                bytes.len(),
-            )
-        };
+        self.transfer().ws_event(&mut state, client, event, bytes);
         self.app.ws = state;
         if self.failed {
             Err(wire::Error::Stalled)
@@ -214,16 +199,17 @@ impl wire::Handler for Handlers {
         bytes: &[u8],
     ) {
         let event = stage as u32;
-        let name = part.map_or(EMPTY, |p| Span::new(p.filename));
         let channel = Channel::Part(req);
         match req.route {
             Route::Dav(wire::Dav::Put) => {
                 Context::new(self, channel, Use::General).dav_raw(event, total, bytes)
             }
             Route::Application(A::UploadPost) => {
+                let name = part.map_or(&[][..], |p| p.filename);
                 Context::new(self, channel, Use::Upload).upload(event, name, bytes)
             }
             Route::Application(A::FontUpload) => {
+                let name = part.map_or(EMPTY, |p| Span::new(p.filename));
                 Context::new(self, channel, Use::Font).font_upload(event, name, bytes)
             }
             Route::Application(A::PluginFs) => {

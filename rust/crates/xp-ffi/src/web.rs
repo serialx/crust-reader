@@ -1551,107 +1551,98 @@ impl Transfer<'_, '_> {
         Ok(())
     }
 }
+impl Transfer<'_, '_> {
+    fn upload_event(&self, state: &mut Upload, status: u32, name: &[u8], bytes: &[u8]) {
+        if self.upload(state, status, name, bytes).is_err() {
+            if status == 4 {
+                self.r.send(503, self.r.memory_error());
+            } else {
+                let open = self.r.file(Io::IsOpen, 0) != 0;
+                let owned = open || state.success;
+                if open {
+                    self.r.file(Io::Close, 0);
+                }
+                self.free_buffer(state);
+                if owned {
+                    self.remove_upload(false);
+                }
+                state.success = false;
+            }
+            self.set(Field::UploadError, self.r.memory_error());
+            self.r.event(Event::Oom, b"", b"");
+        }
+    }
+
+    fn ws_event(&self, state: &mut WsUpload, client: u8, status: u32, bytes: &[u8]) {
+        let was_active = state.active;
+        if self.ws(state, client, status, bytes).is_err() {
+            if was_active || state.active || self.r.file(Io::IsOpen, 0) != 0 {
+                self.abort_ws(state, status == 4);
+            }
+            self.r.event(Event::Oom, b"", b"");
+            if status != 4 && self.memory_ws(client) {
+                self.ws_disconnected(state, client);
+            }
+        }
+    }
+}
+#[cfg(not(crust_shipping))]
 /// # Safety
 /// The state and buffers must be exclusive and callbacks must preserve the descriptor loan.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn xp_web_upload(
     ctx: Entry<'_, '_>,
-    #[cfg(not(crust_shipping))] transfers: *const Transfers,
+    transfers: *const Transfers,
     state: *mut Upload,
     status: u32,
     name: Span,
     data: *const u8,
     len: usize,
 ) {
-    #[cfg(not(crust_shipping))]
     let Some(t) = (unsafe { transfers.as_ref() }) else {
         return;
     };
     let Some(state) = (unsafe { state.as_mut() }) else {
         return;
     };
-    #[cfg(not(crust_shipping))]
     let Some(services) = (unsafe { t.files.as_ref() }) else {
         return;
     };
     let transfer = Transfer {
-        r: Request {
-            ctx,
-            #[cfg(not(crust_shipping))]
-            services,
-        },
-        #[cfg(not(crust_shipping))]
+        r: Request { ctx, services },
         t,
     };
-    if transfer
-        .upload(state, status, unsafe { name.bytes() }, unsafe {
-            Span { data, len }.bytes()
-        })
-        .is_err()
-    {
-        if status == 4 {
-            transfer.r.send(503, transfer.r.memory_error());
-        } else {
-            let open = transfer.r.file(Io::IsOpen, 0) != 0;
-            let owned = open || state.success;
-            if open {
-                transfer.r.file(Io::Close, 0);
-            }
-            transfer.free_buffer(state);
-            if owned {
-                transfer.remove_upload(false);
-            }
-            state.success = false;
-        }
-        transfer.set(Field::UploadError, transfer.r.memory_error());
-        transfer.r.event(Event::Oom, b"", b"");
-    }
+    transfer.upload_event(state, status, unsafe { name.bytes() }, unsafe {
+        Span { data, len }.bytes()
+    });
 }
+#[cfg(not(crust_shipping))]
 /// # Safety
 /// The state and payload must remain valid and exclusive throughout this synchronous call.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn xp_web_ws(
     ctx: Entry<'_, '_>,
-    #[cfg(not(crust_shipping))] transfers: *const Transfers,
+    transfers: *const Transfers,
     state: *mut WsUpload,
     client: u8,
     status: u32,
     data: *const u8,
     len: usize,
 ) {
-    #[cfg(not(crust_shipping))]
     let Some(t) = (unsafe { transfers.as_ref() }) else {
         return;
     };
     let Some(state) = (unsafe { state.as_mut() }) else {
         return;
     };
-    #[cfg(not(crust_shipping))]
     let Some(services) = (unsafe { t.files.as_ref() }) else {
         return;
     };
     let transfer = Transfer {
-        r: Request {
-            ctx,
-            #[cfg(not(crust_shipping))]
-            services,
-        },
-        #[cfg(not(crust_shipping))]
+        r: Request { ctx, services },
         t,
     };
-    let was_active = state.active;
-    if transfer
-        .ws(state, client, status, unsafe { Span { data, len }.bytes() })
-        .is_err()
-    {
-        if was_active || state.active || transfer.r.file(Io::IsOpen, 0) != 0 {
-            transfer.abort_ws(state, status == 4);
-        }
-        transfer.r.event(Event::Oom, b"", b"");
-        if status != 4 && transfer.memory_ws(client) {
-            transfer.ws_disconnected(state, client);
-        }
-    }
+    transfer.ws_event(state, client, status, unsafe { Span { data, len }.bytes() });
 }
 
 /// # Safety

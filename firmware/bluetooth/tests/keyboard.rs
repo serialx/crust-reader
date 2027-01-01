@@ -39,6 +39,7 @@ enum Mode {
     Private,
     Secure,
     Resume,
+    ListOnly,
     PeerFirst,
     Simultaneous,
     WrongKey,
@@ -245,11 +246,16 @@ impl Wire {
                 self.event(0, 5, &[0, 1, 0, 8]);
                 return;
             }
-            6 if handle == 1 && self.mode != Mode::NoHid => {
+            6 if handle == 1 && !matches!(self.mode, Mode::NoHid | Mode::ListOnly) => {
                 assert_eq!(&data[5..], &[0, 0x28, 0x12, 0x18]);
                 &[7, 1, 0, 12, 0]
             }
             6 => &missing,
+            16 if handle == 1 && self.mode == Mode::ListOnly => {
+                assert_eq!(&data[5..], &[0, 0x28]);
+                &[17, 6, 1, 0, 12, 0, 0x12, 0x18, 13, 0, 19, 0, 0x0f, 0x18]
+            }
+            16 => &missing,
             8 if handle == 1 && self.mode == Mode::Boot => &[9, 7, 10, 0, 16, 11, 0, 0x22, 0x2a],
             8 if handle == 1 => {
                 assert!(self.encrypted.get());
@@ -486,6 +492,7 @@ fn keyboard_over_hci() {
         let table = exercise(mode, Bonds::default());
         for reconnect in [
             Mode::Resume,
+            Mode::ListOnly,
             Mode::PeerFirst,
             Mode::Simultaneous,
             Mode::WrongKey,

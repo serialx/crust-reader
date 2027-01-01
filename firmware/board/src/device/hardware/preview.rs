@@ -263,6 +263,12 @@ pub async fn serve(mut b: Board, spawner: embassy_executor::Spawner) {
             32 => 0,
             33 => pad.lock().await.battery().await.map_or(ERROR, u64::from),
             #[cfg(feature = "esp32s3")]
+            34 if r.slot == 1 => {
+                // SAFETY: board_set_calendar lends one initialized value until reply.
+                let date = unsafe { *(r.ptr as *const Calendar) };
+                pad.lock().await.set_calendar(date, r.arg as u8).await as u64
+            }
+            #[cfg(feature = "esp32s3")]
             34 => {
                 if let Some(date) = pad.lock().await.calendar().await {
                     // SAFETY: board_calendar lends a unique Calendar until reply.

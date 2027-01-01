@@ -71,6 +71,37 @@ impl Clock {
         }
         None
     }
+    // Rtc.cpp:220-284. Even a failed block write must restart RX8130.
+    pub async fn set(
+        self,
+        bus: &mut Bus<'_, impl I2c>,
+        addr: u8,
+        mut time: Calendar,
+        weekday: u8,
+    ) -> Option<()> {
+        let century = self == Self::Pcf8563 && time.year < 2000;
+        if century {
+            time.year += 100;
+        }
+        let mut data = time.registers(weekday)?;
+        if self == Self::Rx8130 {
+            data[0] = 0x10;
+            data[4] = 1 << weekday;
+            let control = bus.byte(addr, 0x1e).await?;
+            bus.write(addr, &[0x1e, control | 0x40]).await?;
+            let written = bus.write(addr, &data).await;
+            bus.write(addr, &[0x1e, control & !0x40]).await?;
+            written?;
+            return bus.write(addr, &[0x1d, 0xbd]).await;
+        }
+        data[0] = if self == Self::Pcf8563 { 2 } else { 4 };
+        data[4] = data[5];
+        data[5] = weekday;
+        if century {
+            data[6] |= 0x80;
+        }
+        bus.write(addr, &data).await
+    }
     // Rtc.cpp:145-218. The PCF chips place the weekday after the day.
     pub async fn now(self, bus: &mut Bus<'_, impl I2c>, addr: u8) -> Option<Calendar> {
         let reg = match self {

@@ -118,7 +118,7 @@ pub struct Calendar {
     pub second: u8,
 }
 impl Calendar {
-    fn registers(self, weekday: u8) -> Option<[u8; 8]> {
+    pub(crate) fn registers(self, weekday: u8) -> Option<[u8; 8]> {
         if self.second >= 60
             || self.minute >= 60
             || self.hour >= 24

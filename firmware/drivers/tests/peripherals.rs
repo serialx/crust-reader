@@ -508,3 +508,43 @@ fn paper_mono_power_before_panel_reset() {
         wire.done();
     })
 }
+
+#[test]
+fn set_clock_restarts_the_oscillator_after_a_failed_transfer() {
+    // Rtc.cpp:220-284. Sunday is zero on PCF and bit zero on RX.
+    block_on(async {
+        let date = crust_drivers::sensors::Calendar {
+            year: 2027,
+            month: 12,
+            day: 26,
+            hour: 23,
+            minute: 59,
+            second: 46,
+        };
+        for (chip, start) in [(Clock::Pcf8563, 2), (Clock::Pcf85063, 4)] {
+            let (mut wire, _) = model([
+                w(81, &[start, 0x46, 0x59, 0x23, 0x26, 0, 0x12, 0x27]),
+                Error,
+            ]);
+            let b = &mut Bus(&mut wire);
+            chip.set(b, 81, date, 0).await.unwrap();
+            assert!(chip.set(b, 81, date, 0).await.is_none());
+            wire.done();
+        }
+        let (mut wire, _) = model([
+            r(50, 0x1e, &[8]),
+            w(50, &[0x1e, 0x48]),
+            w(50, &[0x10, 0x46, 0x59, 0x23, 1, 0x26, 0x12, 0x27]),
+            w(50, &[0x1e, 8]),
+            w(50, &[0x1d, 0xbd]),
+            r(50, 0x1e, &[8]),
+            w(50, &[0x1e, 0x48]),
+            Error,
+            w(50, &[0x1e, 8]),
+        ]);
+        let b = &mut Bus(&mut wire);
+        Clock::Rx8130.set(b, 50, date, 0).await.unwrap();
+        assert!(Clock::Rx8130.set(b, 50, date, 0).await.is_none());
+        wire.done();
+    });
+}

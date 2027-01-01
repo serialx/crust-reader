@@ -516,6 +516,20 @@ impl Devices {
         )))]
         false
     }
+    pub async fn set_calendar(&mut self, date: Calendar, weekday: u8) -> bool {
+        let Some(clock) = self.clock else {
+            return false;
+        };
+        clock
+            .set(
+                &mut Registers(&mut self.bus),
+                fact!("sensors.rtcAddr"),
+                date,
+                weekday,
+            )
+            .await
+            .is_some()
+    }
     pub async fn calendar(&mut self) -> Option<Calendar> {
         self.clock?
             .now(&mut Registers(&mut self.bus), fact!("sensors.rtcAddr"))

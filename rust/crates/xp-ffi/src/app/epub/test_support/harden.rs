@@ -1,7 +1,8 @@
+// SAFETY(unsafe_code): The fault fixture holds the test book and its cache for each synchronous query.
 //! Host-only composition of the real load context and query/mapping owners.
 use super::*;
-use core::{ffi::c_void, ptr};
-use xp_core::sync::mapping::{self, Query, Span};
+use core::ptr;
+use xp_core::sync::mapping::{self, Query};
 
 type Fault = unsafe extern "C" fn();
 unsafe extern "C" fn now() -> u32 {
@@ -33,8 +34,8 @@ impl super::super::super::progress_mapping::Chapter for NoChapterRead {
         panic!("zero-page save needs no chapter read")
     }
 }
-struct SaveSource<'a>(&'a ReaderBook);
-impl super::super::super::progress_mapping::Source for SaveSource<'_> {
+struct ProgressSource<'a>(&'a ReaderBook);
+impl super::super::super::progress_mapping::Source for ProgressSource<'_> {
     type Chapter<'a>
         = NoChapterRead
     where
@@ -63,21 +64,26 @@ impl super::super::super::progress_mapping::Source for SaveSource<'_> {
 }
 
 // The same seam compiles against the pre-fix numeric and checked-result APIs.
-#[allow(clippy::useless_conversion)]
-unsafe extern "C" fn query(raw: *mut c_void, kind: u32, spine: i32, arg: usize, _: Span) -> i64 {
-    match kind {
-        x if x == Query::BookSize as u32 => unsafe { queries::size(raw).into() },
-        x if x == Query::SpineCount as u32 => unsafe { queries::spine_count(raw).into() },
-        x if x == Query::SpineForSize as u32 => unsafe {
-            queries::spine_for_size(raw, arg as u32).into()
-        },
-        x if x == Query::CumulativeSize as u32 => {
-            let value: Option<u32> = unsafe { queries::cumulative_size(raw, spine) }.into();
-            value.map_or(-1, i64::from)
+impl mapping::Mapping for ProgressSource<'_> {
+    #[allow(clippy::useless_conversion)]
+    fn q(&mut self, kind: Query, spine: i32, arg: usize, _: &[u8]) -> i64 {
+        let raw = ptr::from_ref(self.0).cast_mut().cast();
+        match kind {
+            Query::BookSize => unsafe { queries::size(raw).into() },
+            Query::SpineCount => unsafe { queries::spine_count(raw).into() },
+            Query::SpineForSize => unsafe { queries::spine_for_size(raw, arg as u32).into() },
+            Query::CumulativeSize => {
+                let value: Option<u32> = unsafe { queries::cumulative_size(raw, spine) }.into();
+                value.map_or(-1, i64::from)
+            }
+            Query::CachedPages => 1,
+            _ => panic!("unexpected mapping query"),
         }
-        x if x == Query::CachedPages as u32 => 1,
-        _ => panic!("unexpected mapping query"),
     }
+    fn read(&mut self, _: i32, _: &mut xp_core::sync::reverse::Reverse) -> bool {
+        panic!("percentage mapping must not read chapter content")
+    }
+    fn diagnose(&mut self, _: &mapping::Position, _: mapping::Event, _: &[u8]) {}
 }
 #[no_mangle]
 #[allow(clippy::useless_conversion)]
@@ -114,34 +120,14 @@ pub unsafe extern "C" fn xp_epub_test_harden_progress(
             pages: 2,
             ..Default::default()
         };
-        return super::super::super::progress_mapping::save(&mut SaveSource(&book), &position)
+        return super::super::super::progress_mapping::save(&mut ProgressSource(&book), &position)
             .map_or(-1, |saved| (saved.percentage * 10000.0 + 0.5) as i32);
     }
     if kind == 0 {
         let value: Option<f32> = unsafe { queries::progress(raw, 64, 0.5) }.into();
         return value.map_or(-1, |value| (value * 10000.0 + 0.5) as i32);
     }
-    unsafe extern "C" fn stream(
-        _: *mut c_void,
-        _: i32,
-        _: *mut xp_core::sync::reverse::Reverse,
-    ) -> u8 {
-        panic!("percentage mapping must not read chapter content")
-    }
-    mapping::map(
-        &mapping::Services {
-            ctx: raw,
-            query,
-            stream,
-            diagnose: None,
-        },
-        b"",
-        0.71,
-        0,
-        1,
-        0,
-    )
-    .spine
+    mapping::map(&mut ProgressSource(&book), b"", 0.71, 0, 1, 0).spine
 }
 
 // Real shipping book/cache queries feed the native percentage boundary under a HAL fault.

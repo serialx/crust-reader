@@ -4,7 +4,7 @@ use bookmark_owner_tests::Text;
 mod progress_mapping;
 use progress_mapping::{diagnostics, Diagnostic};
 use std::io::{self, BufRead};
-use xp_core::sync::mapping::{Event, Position, Span};
+use xp_core::sync::mapping::{Event, Position};
 
 fn main() {
     let mutate = std::env::var_os("XP_BOOKMARK_DIAG_CONTROL").is_some();
@@ -41,7 +41,6 @@ fn main() {
             ratio,
             target: 31,
             total: 97,
-            text: Span::new(text),
         };
         let diagnostic = match kind {
             "M" => Diagnostic::Map {

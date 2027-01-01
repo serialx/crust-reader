@@ -103,7 +103,247 @@ def hashes(binary, *args):
     return lines
 
 
+# Handwritten before running draw. F = 65b393518^ FileBrowserActivity.cpp,
+# L = 23b92ba25^ LibraryListActivity.cpp. The Library leaf owns bitmap and
+# text painting. Observe the forwarded command, clip, text and header token.
+EXPECTED = [
+    "footer Back Open Up Down",        # F 916–918, 943–946
+    "footer Home Select Up Down",      # F 916–918, 943–946
+    "footer Home - - -",               # F 916–918, 943–946
+    "delete 1 11 22 1",                # F 948–957
+    "header 11 folder true",           # F 935–941
+    "header 11 SD true",               # F 935–941
+    "header 11 picker true",           # F 935–941
+    "mask 4 24", "file true 11 22 1", # F 948–957, legacy.inc book
+    "mask 4 24",                       # F 948–957, missing bitmap has no ink
+    "text 1 11 22 row",               # F 959
+    "end files",                       # F 923–930, no text for unknown resource
+    "footer Back Toggle Up Down",      # L 1280–1284, 1306–1309
+    "footer Home Select Search Down",  # L 1280–1284, 1306–1309
+    "footer Back Open Search Down",    # L 1280–1284, 1306–1309
+    "physical 80000210 5 11 22 Library 33", # L 1302–1305
+    "physical 80000008 4 11 22 - 33",       # L 1315–1332
+    "physical 4 4 11 22 book 33",          # L 1315–1332
+    "physical 1 10 11 22 row 33",          # L 1334
+]
+
+
+DRAW = r"""
+use std::{ffi::{c_void, CStr}, ptr};
+mod xp_core { pub mod glyph { pub struct GlyphTarget; } }
+mod xp_ui { pub mod scene {
+    pub type Rect = i32;
+    pub enum Kind { Bitmap = 4 }
+    pub struct Command { pub resource:u32, pub rect:Rect, pub paint:u8, pub kind:u8 }
+}}
+use xp_ui::scene::Command;
+mod abi {
+    pub struct Text;
+    impl Text {
+        pub fn from_bytes(bytes:&[u8]) -> &str { std::str::from_utf8(bytes).unwrap() }
+    }
+    pub struct TerminatedText;
+    impl TerminatedText {
+        pub fn from_cstr(s:&std::ffi::CStr) -> &str {
+            if s.is_empty() {"-"} else {s.to_str().unwrap()}
+        }
+    }
+}
+const STR_BACK:&str="Back";
+const STR_OPEN:&str="Open";
+const STR_SELECT:&str="Select";
+const STR_HOME:&str="Home";
+const STR_DIR_UP:&str="Up";
+const STR_DIR_DOWN:&str="Down";
+const STR_TOGGLE:&str="Toggle";
+const STR_SEARCH:&str="Search";
+#[derive(Clone, Copy)]
+struct Services;
+impl Services {
+    fn translate_terminated(self, s:&str) -> &str {s}
+    fn draw_footer(self, labels:&[&str;4]) {println!("footer {}", labels.join(" "))}
+    unsafe fn draw_text(self, c:*const Command, clip:i32, label:&str) {
+        println!("text {} {} {clip} {label}", (*c).resource, (*c).rect)
+    }
+}
+struct App { resources:Services }
+fn app()->App {App{resources: Services}}
+mod app {
+    pub mod header {
+        pub fn reader(r:i32,s:&str,b:bool) {println!("header {r} {s} {b}")}
+    }
+    pub mod icons {
+        pub fn draw(id:i32,r:i32,c:i32,p:u8) {println!("delete {id} {r} {c} {p}")}
+        pub fn file(bits:*const u8,r:i32,c:i32,p:u8) {
+            println!("file {} {r} {c} {p}",bits==&crate::MASK)
+        }
+    }
+}
+static MASK:u8=7;
+std::thread_local! {static MISSING: std::cell::Cell<bool> = const {std::cell::Cell::new(false)};}
+fn numbered_icon(id:u8,size:u16)->*const u8 {
+    println!("mask {id} {size}");
+    if MISSING.get() {ptr::null()} else {&MASK}
+}
+mod application {
+    pub fn file_icon(name:&[u8])->u8 {if name==b"a.epub" {4} else {5}}
+}
+#[derive(Clone, Copy, Default)]
+struct Feedback { back_home:u8, select_file:u8, has_rows:u8, confirm:u8, search:u8 }
+fn command(resource:u32,kind:u8)->Command {Command{resource,kind,rect:11,paint:1}}
+mod files {
+    use super::*;
+    const FOOTER:u32=0x80000103;
+    const HEADER_FOLDER:u32=0x80000100;
+    const HEADER_ROOT:u32=0x80000101;
+    const HEADER_PICKER:u32=0x80000102;
+    struct Binding<'a> {loan:&'a Loan}
+    struct Loan {feedback:Feedback}
+    fn text(_: *mut c_void, h:u32)->*const u8 {
+        match h {
+            HEADER_FOLDER=>c"folder", HEADER_ROOT=>c"SD", HEADER_PICKER=>c"picker",
+            4=>c"a.epub", 1=>c"row", _=>return ptr::null(),
+        }.as_ptr().cast()
+    }
+    // FILE_DRAW
+    pub fn run() {
+        let send = |h,k,back_home,select_file,has_rows| {
+            let loan = Loan {feedback:Feedback{back_home,select_file,has_rows,..Default::default()}};
+            let b = Binding{loan:&loan};
+            unsafe {draw(ptr::from_ref(&b).cast_mut().cast(),ptr::null(),&command(h,k),22)}
+        };
+        send(FOOTER,5,0,0,1);
+        send(FOOTER,5,1,1,1);
+        send(FOOTER,5,1,0,0);
+        send(0x80000008,4,0,0,1);
+        for h in [HEADER_FOLDER,HEADER_ROOT,HEADER_PICKER] {send(h,5,0,0,1)}
+        send(4,4,0,0,1);
+        MISSING.set(true);
+        send(4,4,0,0,1);
+        send(1,10,0,0,1);
+        send(999,10,0,0,1);
+        println!("end files");
+    }
+}
+mod library {
+    use super::*;
+    const FOOTER:u32=0x80000211;
+    struct Binding {window:*const Window, header:i32}
+    struct Window {feedback:Feedback}
+    impl Window {
+        fn text(&self,h:u32)->&str {
+            match h {0x80000210=>"Library",4=>"book",1=>"row",_=>"-"}
+        }
+    }
+    use super::app as current;
+    struct Physical {draw: unsafe fn(*const Command,i32,&str,i32)}
+    fn physical()->Physical {
+        Physical {draw: |c,clip,s,header| unsafe {
+            println!("physical {:x} {} {} {clip} {s} {header}", (*c).resource, (*c).kind, (*c).rect)
+        }}
+    }
+    // LIBRARY_DRAW
+    pub fn run() {
+        let send = |h,k,back_home,confirm,search| {
+            let window = Window{feedback:Feedback{back_home,confirm,search,..Default::default()}};
+            let b = Binding{window:&window,header:33};
+            unsafe {draw(ptr::from_ref(&b).cast_mut().cast(),ptr::null(),&command(h,k),22)}
+        };
+        send(FOOTER,5,0,0,0);
+        send(FOOTER,5,1,1,1);
+        send(FOOTER,5,0,2,1);
+        for (h,k) in [(0x80000210,5),(0x80000008,4),(4,4),(1,10)] {send(h,k,0,0,0)}
+    }
+}
+fn main() {files::run(); library::run()}
+"""
+
+
+def preview(work):
+    signature = 'unsafe extern "C" fn draw('
+    files = definition((APP / "files/device/paint.rs").read_text(), signature)
+    library = definition((APP / "library_list/session/paint.rs").read_text(), signature)
+
+    def run(f, lib):
+        source = DRAW.replace("// FILE_DRAW", f).replace("// LIBRARY_DRAW", lib)
+        binary = work / "preview"
+        subprocess.run(["rustc", "--edition=2021", "-", "-o", binary],
+                       input=source, text=True, check=True)
+        return subprocess.check_output([binary], text=True).splitlines()
+
+    actual = run(files, library)
+    assert actual == EXPECTED, actual
+    print("preview matched", len(actual), "events")
+    for name, before, after in [
+        ("back", "STR_HOME", "STR_BACK"),
+        ("select", "STR_SELECT", "STR_OPEN"),
+        ("empty", "labels[1..]", "labels[2..]"),
+        ("delete", "icons::draw(1", "icons::draw(2"),
+        ("header", "label, true", "label, false"),
+        ("bitmap", "id, 24", "id, 32"),
+        ("absent mask", "!bits.is_null()", "true"),
+        ("text", "draw_text(cmd, clip", "draw_text(cmd, c.rect"),
+        ("absent text", "return;", "icons::draw(1, c.rect, clip, c.paint); return;"),
+        ("library back", "STR_HOME", "STR_BACK"),
+        ("library toggle", "STR_TOGGLE", "{ let _ = STR_TOGGLE; STR_OPEN }"),
+        ("library select", "STR_SELECT", "STR_OPEN"),
+        ("library open", "_ => STR_OPEN", "_ => STR_SELECT"),
+        ("library search", "STR_SEARCH", "{ let _ = STR_SEARCH; STR_DIR_UP }"),
+        ("library down", "STR_DIR_DOWN", "STR_DIR_UP"),
+        ("library physical", "window.text(h)", "window.text(1)"),
+    ]:
+        target = library if name.startswith("library ") else files
+        assert target.count(before) == 1, name
+        wrong = target.replace(before, after)
+        result = run(files, wrong) if target is library else run(wrong, library)
+        assert result != EXPECTED, name
+        print("caught", name)
+
+
+POPUP = r"""
+#include <cstdio>
+#include <initializer_list>
+struct OptionPopup {
+  int shown = 0;
+  template<class Callback>
+  void show(const char* title, const char* subject, const char* const* labels,
+            int count, int first, Callback callback) {
+    ++shown;
+    printf("[%s] %s %d %s %d ", title, subject, count, labels[count-1], first);
+    callback(count-1);
+  }
+};
+// SHOW
+int main() {
+  const char* labels[] = {"open","delete","rename","extra"};
+  for (int count : {1,2,3,4}) {
+    OptionPopup popup;
+    int choice = -1;
+    xp_browser_popup_show(&popup, "book", labels, count, &choice);
+    printf("%d %d\n", popup.shown, choice);
+  }
+}
+"""
+
+
+def popup(work):
+    show = definition(FILES.read_text(), 'extern "C" void xp_browser_popup_show(')
+    # FilesPhysical.cpp:36–40, at both bounds and just outside them.
+    expected = ["0 -1", "[] book 2 delete 0 1 1", "[] book 3 rename 0 1 2", "0 -1"]
+    for before, after in [(None, None), ("count < 2", "count < 1"),
+                          ("count > 3", "count > 4"), ("*selected = i", "*selected = 0")]:
+        body = show if before is None else show.replace(before, after)
+        binary = work / "popup"
+        subprocess.run([os.getenv("CXX", "c++"), "-std=c++20", "-x", "c++", "-", "-o", binary],
+                       input=POPUP.replace("// SHOW", body), text=True, check=True)
+        actual = subprocess.check_output([binary], text=True).splitlines()
+        assert (actual == expected) == (before is None), actual
+        print("popup", before or "matched", actual)
+
+
 def verify(work):
+    preview(work)
+    popup(work)
     golden = (HERE / "parent.txt").read_text().splitlines()
     assets(work, (HERE / "legacy.inc").read_text())
     code = row_code()

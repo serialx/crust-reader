@@ -197,20 +197,17 @@ struct ConfigRequest<'a, 's> {
     c: &'a Config,
 }
 #[cfg(not(crust_shipping))]
-struct Settings<'a> {
-    ctx: *mut c_void,
-    c: &'a Config,
-}
+struct Settings<'a>(&'a ConfigRequest<'a, 'a>);
 #[cfg(not(crust_shipping))]
 impl Settings<'_> {
     fn setting(&self, i: usize, read: bool, s: &mut Setting) {
-        unsafe { (self.c.setting)(self.ctx, i, read, s) }
+        unsafe { (self.0.c.setting)(self.0.r.ptr(), i, read, s) }
     }
     fn choice(&mut self, i: usize, j: usize) -> Span {
-        unsafe { (self.c.option)(self.ctx, i, j) }
+        unsafe { (self.0.c.option)(self.0.r.ptr(), i, j) }
     }
     fn apply(&self, i: usize, value: i32, text: &[u8]) {
-        unsafe { (self.c.set_setting)(self.ctx, i, value, Span::new(text)) }
+        unsafe { (self.0.c.set_setting)(self.0.r.ptr(), i, value, Span::new(text)) }
     }
 }
 impl Output<'_, '_> {
@@ -735,7 +732,7 @@ pub(super) fn route<'a>(
     rows: Option<&mut Settings>,
     route: u32,
 ) {
-    serve(ConfigRequest { r, page }, rows, route)
+    serve(&ConfigRequest { r, page }, rows, route)
 }
 #[cfg(not(crust_shipping))]
 /// # Safety
@@ -762,9 +759,9 @@ pub unsafe extern "C" fn xp_web_config(
         c,
         page: &c.page,
     };
-    serve(request, Some(&mut Settings { ctx, c }), route);
+    serve(&request, Some(&mut Settings(&request)), route);
 }
-fn serve(request: ConfigRequest<'_, '_>, rows: Option<&mut Settings>, route: u32) {
+fn serve(request: &ConfigRequest<'_, '_>, rows: Option<&mut Settings>, route: u32) {
     match route {
         0 => {
             if let Some(rows) = rows {

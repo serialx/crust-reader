@@ -11,16 +11,16 @@ test = false
 bench = false
 
 [dependencies]
-crust-platform = { path = "../../../rust/crates/crust-platform" }
-crust-sys = { path = "../../../rust/crates/crust-sys" }
-crust-app = { path = "../../../rust/crates/crust-app" }
-xp-ui = { path = "../../../rust/crates/xp-ui" }
-embedded-graphics-core = { path = "../../../rust/vendor/embedded-graphics-core-0.4.0", optional = true }
-xp-core = { path = "../../../rust/crates/xp-core", features = ["web-wire"] }
-xp-layout = { path = "../../../rust/crates/xp-layout" }
-xp-shape = { path = "../../../rust/crates/xp-shape", optional = true }
+crust-platform = { path = "../../shared/rust/crates/crust-platform" }
+crust-sys = { path = "../../shared/rust/crates/crust-sys" }
+crust-app = { path = "../../shared/rust/crates/crust-app" }
+xp-ui = { path = "../../shared/rust/crates/xp-ui" }
+embedded-graphics-core = { path = "../../shared/rust/vendor/embedded-graphics-core-0.4.0", optional = true }
+xp-core = { path = "../../shared/rust/crates/xp-core", features = ["web-wire"] }
+xp-layout = { path = "../../shared/rust/crates/xp-layout" }
+xp-shape = { path = "../../shared/rust/crates/xp-shape", optional = true }
 
-xp-display = { path = "../../../rust/crates/xp-display", optional = true, default-features = false }
+xp-display = { path = "../../shared/rust/crates/xp-display", optional = true, default-features = false }
 
 [features]
 # The shared settings and reader always need the SD catalog on the host.

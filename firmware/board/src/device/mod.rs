@@ -3,6 +3,7 @@ mod console;
 mod hardware;
 mod heap;
 mod power;
+mod probe;
 mod protection;
 mod services;
 mod sync;

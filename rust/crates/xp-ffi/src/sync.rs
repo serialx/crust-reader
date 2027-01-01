@@ -54,6 +54,23 @@ pub struct Event {
     event: mapping::Event,
     text: Span,
 }
+// XpSyncMapEvent in xp_ffi.h is flat. Keep every field at its C offset.
+#[cfg(not(crust_shipping))]
+const _: () = {
+    use core::mem::{offset_of, size_of};
+    let word = size_of::<usize>();
+    assert!(offset_of!(Event, event.id) == 0);
+    assert!(offset_of!(Event, event.a) == 4);
+    assert!(offset_of!(Event, event.b) == 8);
+    assert!(offset_of!(Event, event.c) == 12);
+    assert!(offset_of!(Event, event.d) == 16);
+    assert!(offset_of!(Event, event.ratio) == 20);
+    assert!(offset_of!(Event, event.target) == 24);
+    assert!(offset_of!(Event, event.total) == 24 + word);
+    assert!(offset_of!(Event, text.data) == 24 + 2 * word);
+    assert!(offset_of!(Event, text.len) == 24 + 3 * word);
+    assert!(size_of::<Event>() == 24 + 4 * word);
+};
 #[cfg(not(crust_shipping))]
 #[repr(C)]
 pub struct Services {

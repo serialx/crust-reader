@@ -351,6 +351,22 @@ pub async fn mount<D: BlockWrite>(device: D) -> Result<Card<Disk<D>>, Fault<D::E
         .layout
         .map_or(0, |l| u64::from(l.root_clusters * l.cluster) * 512);
     let mut card = Card::mount(disk).await?;
+    // Check names needed before the first application save. An ambiguous
+    // card uses the existing SD error page, without opening it for writes.
+    if card.unique("/", [".crosspoint"]).await?[0] {
+        card.unique(
+            "/.crosspoint",
+            [
+                "settings.json",
+                "recent.json",
+                "state.json",
+                "reading_sessions.jsonl",
+                "library.idx",
+                "library.dirty",
+            ],
+        )
+        .await?;
+    }
     card.directory_bytes = overhead;
     Ok(card)
 }

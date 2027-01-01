@@ -2,6 +2,9 @@
 // xp-display owns the waveform and request state. Rust owns all GPIO and SPI.
 #include <HalDisplay.h>
 #include "Console.h"
+#if FREEINK_DEVICE_X4PRO || FREEINK_DEVICE_X4CLASSIC
+#include "../../freeink-sdk/libs/display/FreeInkDisplay/src/driver/UltraChipText.h"
+#endif
 
 extern "C" uint32_t board_panel(uint32_t, const uint8_t*, size_t, uint32_t);
 #if FREEINK_BAND_ONLY
@@ -189,6 +192,9 @@ void HalDisplay::begin(bool seamless) {
 #else
   beginBuffered();
   run(XP_DISPLAY_OP_BEGIN, 0, false, BoardConfig::isX4Pro() || BoardConfig::isX4Classic());
+#if FREEINK_DEVICE_X4PRO || FREEINK_DEVICE_X4CLASSIC || FREEINK_DEVICE_EEGO_A4
+  if (usesHistory()) run(XP_DISPLAY_OP_SET_VCOM, 0, false, board_vcom(0, 0));
+#endif
 #endif
   run(seamless ? XP_DISPLAY_OP_SKIP_INITIAL_RESYNC : XP_DISPLAY_OP_RESYNC);
 }
@@ -263,7 +269,32 @@ void Panel::setReaderRefresh(bool enabled) {
   if (BoardConfig::ACTIVE.board == BoardConfig::Board::XteinkX4) run(XP_DISPLAY_OP_READER_REFRESH, 0, false, enabled);
 }
 void Panel::setOverlayFullTone(bool enabled) { run(XP_DISPLAY_OP_OVERLAY_FULL_TONE, 0, false, enabled); }
+#if FREEINK_DEVICE_X4PRO || FREEINK_DEVICE_X4CLASSIC || FREEINK_DEVICE_EEGO_A4
+// RustPanelDriver.cpp:920-959. Keep the active voltage on failed
+// calibration and commit all three newest-first bytes in one operation.
+void Panel::refreshVcom() {
+  if (!usesHistory()) return;
+  if (!BoardConfig::isEegoA4()) run(XP_DISPLAY_OP_SET_VCOM, 0, false, board_vcom(0, 0));
+  if (run(XP_DISPLAY_OP_REFRESH_VCOM) & XP_DISPLAY_RESULT_COMMITTED)
+    run(XP_DISPLAY_OP_SET_VCOM, 1, false, board_vcom(1, 0));
+}
+#if FREEINK_DEVICE_EEGO_A4
+uint8_t Panel::calibrateVcom() {
+  uint32_t readings = 0;
+  for (int i = 2; i >= 0; --i) {
+    if (!(run(XP_DISPLAY_OP_REFRESH_VCOM) & XP_DISPLAY_RESULT_COMMITTED)) break;
+    const auto value = board_vcom(2, 0);
+    if (!value) break;
+    readings |= value << (8 * i);
+  }
+  const auto valid = (readings & 255) ? board_vcom(3, readings) : 0;
+  run(XP_DISPLAY_OP_SET_VCOM, valid ? 0 : 2, false, valid);
+  return valid;
+}
+#endif
+#else
 void Panel::refreshVcom() { run(XP_DISPLAY_OP_REFRESH_VCOM); }
+#endif
 void Panel::imageGrayLevels(uint8_t* levels) const {
   for (int i = 0; i < 4; ++i) levels[i] = i * 85;
 #if !FREEINK_BAND_ONLY

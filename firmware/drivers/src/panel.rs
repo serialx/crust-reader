@@ -4,6 +4,7 @@ use embedded_hal::delay::DelayNs;
 
 pub mod identify;
 pub mod ready;
+pub mod vcom;
 
 /// The guest never gets these pins. The board releases SDA between the
 /// command and response. The SPI driver takes the pads after this call.

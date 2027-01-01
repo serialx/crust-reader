@@ -271,8 +271,11 @@ pub(super) fn connect(p: Peripherals) -> (Board, TIMG0<'static>) {
         Config::default().with_frequency(Rate::from_hz(PANEL_HZ)),
     )
     .unwrap()
-    .with_sck(clock)
-    .with_mosi(data);
+    .with_sck(clock);
+    #[cfg(any(feature = "x4pro", feature = "x4c", feature = "eego_a4"))]
+    let spi = spi.with_sio0(data);
+    #[cfg(not(any(feature = "x4pro", feature = "x4c", feature = "eego_a4")))]
+    let spi = spi.with_mosi(data);
     #[cfg(feature = "sticky")]
     let spi = spi.with_miso(pin!(p, "sd.miso"));
     #[cfg(feature = "eego_a4")]

@@ -33,6 +33,9 @@ mod usb;
 #[cfg(feature = "drive")]
 pub use usb::active as drive_active;
 
+#[cfg(any(feature = "x4pro", feature = "x4c", feature = "eego_a4"))]
+mod vcom;
+
 pub const PANEL_HZ: u32 = match fact!("displaySpiHz") {
     0 => 20_000_000,
     hz => hz,
@@ -279,6 +282,8 @@ pub async fn serve(mut b: Board, spawner: embassy_executor::Spawner) {
             40..=49 => b.panel.operation(r, &mut *bus.lock().await).await,
             #[cfg(feature = "esp32s3")]
             50..=52 => input(pad, r).await,
+            #[cfg(any(feature = "x4pro", feature = "x4c", feature = "eego_a4"))]
+            55 => vcom::request(&mut b.panel, &mut *bus.lock().await, r).await,
             60 => pad.lock().await.usb().await as u64,
             61 => (boot.cause == Wake::Power) as u64,
             62 if boot.start(r.slot != 0, r.arg != 0) != Start::Park => {

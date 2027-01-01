@@ -82,5 +82,22 @@ void beginBuffered() {
 #endif
   pixels = static_cast<uint8_t*>(panelAllocate(nullptr, display.getBufferSize(), XP_DISPLAY_ALLOC_PSRAM_THEN_INTERNAL));
   if (!pixels || xp_display_init_v2(state, sizeof(state), &config, &options) != XP_DISPLAY_OK) abort();
+#if FREEINK_DEVICE_X4PRO || FREEINK_DEVICE_X4CLASSIC
+  // RustPanelDriver.cpp:905-909. The composer is the product's plane
+  // transform and LUT data. xp-display still owns the panel state.
+  if (config.controller == XP_DISPLAY_UC8179 || config.controller == XP_DISPLAY_UC8279_X4) {
+    const auto* text = config.controller == XP_DISPLAY_UC8179 ? &freeink::ultrachip::composer<true>()
+                                                              : &freeink::ultrachip::composer<false>();
+    xp_display_extra(state, 1, &text, sizeof(text), 1);
+  }
+#endif
   display.clearScreen();
 }
+
+#if FREEINK_DEVICE_X4PRO || FREEINK_DEVICE_X4CLASSIC || FREEINK_DEVICE_EEGO_A4
+extern "C" uint32_t board_vcom(uint32_t op, uint32_t readings);
+bool usesHistory() {
+  return BoardConfig::isEegoA4() || display.getController() == HalDisplay::Controller::UC8179 ||
+         display.getController() == HalDisplay::Controller::UC8279;
+}
+#endif

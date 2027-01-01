@@ -128,7 +128,7 @@ def crypto(work, archive, faulty):
     src = ROOT / "rust/crates/xp-ffi/src"
     web = (src / "web.rs").read_text()
     rpc = (src / "web/rpc.rs").read_text()
-    begin = between(rpc, "pub(super) struct RpcRequest", "    pub(super) fn headers")
+    begin = between(rpc, "pub(super) struct RpcCall", "    pub(super) fn headers")
     send = between(rpc, "    pub(super) fn send(&self", "/// # Safety")
     owner = rpc[rpc.index("// SAFETY: All calls below"):]
     owner = change(owner, "let bytes = xp_web_bytes_new(len);",
@@ -147,10 +147,10 @@ def crypto(work, archive, faulty):
         f'#[path="{src}/web/json_output.rs"] mod json_output;',
         "use core::ffi::{c_char, c_void}; type Result<T> = core::result::Result<T, ()>;",
         between(web, "#[repr(C)]\n#[derive(Clone, Copy)]\npub struct Span", "\nunsafe extern"),
-        between(web, "#[repr(u32)]\n#[derive(Clone, Copy)]\nenum Io", "    fn memory_error"),
+        between(web, "#[repr(u32)]\n#[derive(Clone, Copy)]\nenum Io", "    fn arg(&self"),
         between(web, "    fn send(&self, status:", "    #[inline"),
-        between(web, "    fn watchdog(&self)", "    fn stream(&self)"), "}",
-        between(web, "struct Output<'a>", "    fn quoted(&mut self, bytes:"), "}",
+        "}",
+        between(web, "struct Output<'a, 's>", "    fn quoted(&mut self, bytes:"), "}",
         between(web, "fn c_bytes(", "fn component("), "mod rpc { use super::*; use core::ffi::CStr;",
         "use crate::json::Value;", between(rpc, "#[repr(C)]\npub struct Rpc", "#[repr(C)]\n#[derive"),
         begin, send, owner, (HERE / "crypto.rs").read_text(), "}",

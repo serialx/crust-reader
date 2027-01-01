@@ -65,7 +65,15 @@ def upload(ports):
                                     '-F', 'file=@-;filename=test.epub',
                                     f'http://{HOST}:{ports[80]}/upload?path=/'], input=payload)
     assert b'File uploaded successfully' in data
-    assert request(ports, 'GET', '/download?path=/test.epub')[0] == payload
+    path = '/download?path=/test.epub'
+    assert request(ports, 'GET', path)[0] == payload
+    # A browser may retry with Range. This endpoint, like DAV, returns 200
+    # and the complete entity even when the range begins beyond EOF.
+    for value in ('bytes=0-1', 'bytes=-17', 'bytes=1234-', 'bytes=99999-99999'):
+        body, h = request(ports, 'GET', path, headers={'Range': value})
+        assert body == payload and 'Content-Range' not in h
+    request(ports, 'POST', '/upload?path=/', [b'abc'], code=411, chunked=True)
+    assert request(ports, 'GET', path)[0] == payload
 
 
 def websocket(ports):

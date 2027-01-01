@@ -85,12 +85,9 @@ fn main() -> ! {
     );
     #[cfg(feature = "buffered")]
     esp_println::println!(
-        concat!(
-            "Crust ABI {} CROSSPOINT-BOARD-V1:",
-            env!("CRUST_PROFILE"),
-            ";"
-        ),
-        crust_board::xp_abi_version()
+        "Crust ABI {} {}",
+        crust_board::xp_abi_version(),
+        services::updates::BOARD_TAG
     );
     let (io, timer) = hardware::prepare(peripherals);
     #[cfg(not(feature = "power-trace"))]

@@ -44,6 +44,11 @@ class Images(unittest.TestCase):
             bad[offset] ^= 1
             with self.assertRaisesRegex(ValueError, why):
                 check("onepage", bad)
+        double = bytearray(good)
+        other = b"CROSSPOINT-BOARD-V1:x4;"
+        double[320:320 + len(other)] = other
+        with self.assertRaisesRegex(ValueError, "board identifier"):
+            check("onepage", double)
         with self.assertRaisesRegex(ValueError, "ELF digest"):
             compare("onepage", good, good, b"another build")
 

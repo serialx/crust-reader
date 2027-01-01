@@ -6,6 +6,23 @@ use static_cell::StaticCell;
 
 pub(crate) type Nvs<'a> = Settings<FlashRegion<'a, 'static>>;
 
+// The application and the installed-image check must use the same
+// unique marker, including when two different boards share one chip.
+#[cfg(feature = "buffered")]
+pub(crate) const BOARD_TAG: &str = concat!("CROSSPOINT-BOARD-V1:", env!("CRUST_PROFILE"), ";");
+
+#[cfg(feature = "buffered")]
+#[unsafe(no_mangle)]
+extern "C" fn board_update_tag() -> *const u8 {
+    BOARD_TAG.as_ptr()
+}
+
+#[cfg(feature = "buffered")]
+#[unsafe(no_mangle)]
+extern "C" fn board_update_tag_length() -> usize {
+    BOARD_TAG.len()
+}
+
 /// Discover the installed layout once. An unexpected table or mapping must
 /// disable all flash writes, including confirmation of a pending update.
 pub(crate) fn bind(flash: FlashStorage<'static>) {

@@ -10,6 +10,7 @@ from dataclasses import dataclass
 import hashlib
 import json
 from pathlib import Path
+import re
 import struct
 import subprocess
 
@@ -86,7 +87,9 @@ def check(profile, image):
     require(image[208:213] == struct.pack("<HHB", 0, 199, 16), "eFuse revision or MMU page size")
     require(image[213:288] == bytes(75), "reserved application fields")
     marker = f"CROSSPOINT-BOARD-V1:{profile};".encode()
-    require(marker in image, "update board identifier")
+    # The streaming checker can also contain the bare prefix as a constant.
+    require(re.findall(rb"CROSSPOINT-BOARD-V1:[!-:<-~]{1,23};", image) == [marker],
+            "update board identifier")
     pos = 24
     segments = []
     checksum = 0xEF

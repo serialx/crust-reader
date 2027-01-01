@@ -1,6 +1,7 @@
 // The update canvas owns the two strings across check and install. The
 // shared application parses the response, validates the header and invokes
 // progress. The board owns the complete flash transaction.
+#include <BoardConfig.h>
 #include <Memory.h>
 #include "activities/settings/UpdateCanvas.h"
 
@@ -10,6 +11,10 @@ bool board_release_begin(size_t);
 bool board_release_write(const uint8_t*, size_t);
 bool board_release_end(bool);
 uint32_t xp_update_partition();
+#if !FREEINK_MCU_C3
+const uint8_t* board_update_tag();
+size_t board_update_tag_length();
+#endif
 }
 namespace {
 struct Context {
@@ -47,7 +52,7 @@ size_t operation(void* raw, XpOtaOperation op, const uint8_t* data, size_t len) 
       return 0;
     case XP_OTA_END: return !c.active;
     case XP_OTA_SELECT: return !(std::exchange(c.active, false) && board_release_end(true));
-    case XP_OTA_CHIP: return 5;  // ESP32-C3
+    case XP_OTA_CHIP: return FREEINK_MCU_C3 ? 5 : FREEINK_MCU_S3 ? 9 : 20;
     case XP_OTA_PROGRESS:
       c.progress(c.owner);
       return 0;
@@ -55,8 +60,12 @@ size_t operation(void* raw, XpOtaOperation op, const uint8_t* data, size_t len) 
   return 1;
 }
 XpOtaServices services(Context* ctx) {
+#if FREEINK_MCU_C3
   static constexpr uint8_t tag[] = "CROSSPOINT-BOARD-V1:x4;";
   return {ctx, operation, nullptr, nullptr, tag, sizeof(tag)-1, ctx->progress != nullptr};
+#else
+  return {ctx, operation, nullptr, nullptr, board_update_tag(), board_update_tag_length(), ctx->progress != nullptr};
+#endif
 }
 }
 

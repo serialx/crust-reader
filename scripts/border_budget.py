@@ -198,7 +198,7 @@ def replacement_errors(cards, pairs, old, new, after):
                 yield f"{path}: cannot credit replacement when {scope} {key} rises"
 
 
-def evaluate(before, after, base, tip, *, action="check", extra=()):
+def evaluate(before, after, base, tip, *, action="check", extra=(), test_lines_rise=0):
     old, sources = inventory(before)
     new, destinations = inventory(after)
     moves, edits, replacements, additions = compare_sites(sources, destinations, before, after)
@@ -230,6 +230,13 @@ def evaluate(before, after, base, tip, *, action="check", extra=()):
             errors.extend(invalid)
             named = []
     remaining = used.copy()
+    # Test-only lines are a production total. They have no individual sites.
+    if "test_lines" in remaining:
+        amount = remaining.pop("test_lines")
+        if sum(card["counter"] == "test_lines" for card in entries) != 1:
+            errors.append("test_lines: expected one allowance for the production rise")
+        elif amount != test_lines_rise:
+            errors.append(f"test_lines: allowance {amount} must match production rise {test_lines_rise}")
     charged = Counter()
     for item in additions:
         key = item["counter"]

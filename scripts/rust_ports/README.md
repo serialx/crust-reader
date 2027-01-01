@@ -179,6 +179,11 @@ Use the exact counter names in the table. An unsafe allowance covers the
 associated unsafe breakdown. Export, C function and field counts are separate.
 Neither an allowance nor a move permits a forbidden dependency.
 
+A rise in production `test_lines` requires one `test_lines` allowance card
+for the exact increase. Use it only for an arm of an existing test double
+left behind by a typed firmware path or a helper now called only by host
+tests. Put new test code in test files.
+
 ## Updating either lock
 
 Use matching, freshly built default-X3 objects and the linked Rust archive:

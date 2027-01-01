@@ -1512,7 +1512,9 @@ def evaluate(args, base, tip, cache, measured):
         current, paths = cache[tip]
         new["production"]["export_callers"] = current
         growth.extend(callers.growth(previous, current, paths))
-    result, errors, layers = budget.evaluate(before, after, base, tip, action=args.action, extra=growth)
+    test_lines_rise = max(0, totals(new["production"]).get("test_lines", 0) - totals(baseline).get("test_lines", 0))
+    result, errors, layers = budget.evaluate(before, after, base, tip, action=args.action, extra=growth,
+                                             test_lines_rise=test_lines_rise)
     new["grandfathered"] = [p for p in unreasoned(new["fixtures"])
                              if renamed.get(p, p) in fixture_base["grandfathered"]]
     errors.extend(violations(with_import_counts(baseline, before), with_import_counts(new["production"], after),

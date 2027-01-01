@@ -207,7 +207,14 @@ expects the rise and a committed allowance card admits it.
 `unsafe_statements`, `unsafe_lines` and `largest_block` may rise only
 together with sites that an `unsafe` allowance card admits. A replacement
 card (`scripts/rust_ports/replacements/`) never admits a rise of these
-three. `bare_ops` may rise in a crate only with a card for a counter such
+three.
+
+A rise in production `test_lines` requires one `test_lines` allowance card
+for the exact increase. Use it only for an arm of an existing test double
+left behind by a typed firmware path or a helper now called only by host
+tests. Put new test code in test files.
+
+`bare_ops` may rise in a crate only with a card for a counter such
 as `bare_ops:xp-ffi`. CI compares it with the lock for equality. A name
 that enters the group `rust`, `extern`, `tests` or `none` needs a card for
 `export_rust`, `export_extern`, `export_tests` or `export_none`, respectively.

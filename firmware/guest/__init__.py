@@ -77,6 +77,15 @@ def section(source, start, end):
     return source[begin:source.index(end, begin)]
 
 
+def preview_light(source):
+    """Keep the product's wake policy, including the switch's settings writes."""
+    return ("#if FREEINK_MCU_S3\n" +
+            section(source, "static void applySlideSwitchAtWake()", "// Returns instead of rebooting") +
+            "static void restorePreviewLight(bool isSilentReboot, bool silentRebootLightOn) {\n" +
+            section(source, "  const bool restoreLightOn =", '  LOG_DBG("MAIN", "Starting') +
+            "  applySlideSwitchAtWake();\n}\n#endif\n")
+
+
 def translate(path, source):
     if path.name == "UsbPhysical.cpp":
         # Reuse the guest layout and paint callbacks. The Rust disk owner
@@ -108,6 +117,7 @@ def translate(path, source):
                   section(source, "const XpAppRuntime& appRuntime()", "      .ble_restart =") +
                   '      .ble_restart = board_ble_restart, .sleep_enter = board_sleep,\n' +
                   section(source, "      .diagnostic =", "void setup()") +
+                  preview_light(source) +
                   '#include "Application.h"\n')
         source = source.replace('if (!(Serial || FREEINK_LOG_TRANSPORT == FREEINK_LOG_TRANSPORT_ROM_PRINTF)) return;', '')
         source = source.replace(section(source, "    if (logSerial.available() <= 0)", "#endif"),

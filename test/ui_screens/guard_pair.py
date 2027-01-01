@@ -182,7 +182,7 @@ def run_web(cmd, build, root, out, err, gdb, port, bar=False, operation=None, *,
         try:
             deadline = time.monotonic() + 60
             # The session file appears after the last scripted step.
-            while b'heap:server' not in Path(out.name).read_bytes() or not (root / 'run/session.json').exists():
+            while not re.search(rb'(?:heap:|mark:heap-)server', Path(out.name).read_bytes()) or not (root / 'run/session.json').exists():
                 if worker.done() or time.monotonic() >= deadline:
                     raise RuntimeError('Web server did not start')
                 time.sleep(0.1)
@@ -213,7 +213,7 @@ def sd_commands(trace):
     return commands
 
 
-def observe(name, root, cli):
+def observe(name, root, cli, *, check_heap=True):
     board = name.split('/')[1][:2]
     run = root / 'run'
     events = capture.records(run / 'run.jsonl')
@@ -268,7 +268,7 @@ def observe(name, root, cli):
             raise ValueError(f'Expected Wi-Fi and web server, got {shots}')
     if any(h['corrupt'] for e in events if e.get('step') == 'heap' for h in e['heaps']):
         raise ValueError(f'Corrupt heap in {root}')
-    if [h[0] for h in heap] != marks:
+    if check_heap and [h[0] for h in heap] != marks:
         raise ValueError(f'Missing heap observations in {root}')
     for path in paths:
         dest = root / ('saved-' + Path(path).name)

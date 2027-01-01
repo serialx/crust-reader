@@ -72,7 +72,7 @@ def board_steps(steps):
         "shot:about": ["wait:2", "wait-quiet:1"],
         "shot:dictionary-zip": ["wait-log:Entering activity: DictionaryDefinition", "wait-quiet:2"],
         "shot:dictionary-order": ["wait-log:Settings bands=", "wait-quiet:1"],
-        "shot:image-large-gray": ["wait-log:Entering activity: BmpViewer", "wait-quiet:3"],
+        "shot:image-large-gray": ["wait-log:Entering activity: BmpViewer", "wait:16", "wait-quiet:3"],
         "shot:image-large-mono": ["wait:12", "wait-quiet:2"],
         "shot:sleep-daily-home-2-before": ["wait-quiet:3"],
         "shot:sleep-daily-home-3-before": ["wait-quiet:3"],
@@ -80,7 +80,7 @@ def board_steps(steps):
     return [part for step in steps for part in (*waits.get(step, ()), step)]
 
 
-def worker(out, name, build):
+def capture_one(out, name, build, gdb=GDB):
     # Scope the process hook and the harness's theme selection to this child.
     sys.path.insert(0, str(SCREENS))
     import core_set
@@ -93,9 +93,8 @@ def worker(out, name, build):
     capture.steps_for = contracts.steps_for = lambda *args: board_steps(ordinary(*args))
     fault.run_with_breakpoint = partial(fault.run_with_breakpoint, esp_hal=True)
 
-    base = reference(name)
     case = out / name
-    args = argparse.Namespace(plugin=None, names=[name], build=build, emulator_identity=IDENTITY, out=out, gdb=GDB)
+    args = argparse.Namespace(plugin=None, names=[name], build=build, emulator_identity=IDENTITY, out=out, gdb=gdb)
     identity = receipts.environment(args)["emulator"]
 
     class Trace(subprocess.Popen):
@@ -107,8 +106,21 @@ def worker(out, name, build):
             super().__init__(cmd, *rest, **kwargs)
 
     subprocess.Popen = Trace
-    with receipts.slot(range(1, 5)), open(os.devnull, "w") as quiet, redirect_stdout(quiet):
-        core_set.capture_cases(args)
+    with open(os.devnull, "w") as quiet, redirect_stdout(quiet):
+        try:
+            core_set.capture_cases(args)
+        finally:
+            subprocess.Popen = Trace.__base__
+
+
+def worker(out, name, build):
+    sys.path.insert(0, str(SCREENS))
+    import receipts
+
+    base = reference(name)
+    case = out / name
+    with receipts.slot(range(1, 5)):
+        capture_one(out, name, build)
     from card_check import check
     status = check(case / "run/card.img")
     (out / "fsck.txt").write_text(status.stdout + status.stderr)

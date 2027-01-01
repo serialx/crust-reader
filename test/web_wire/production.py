@@ -98,7 +98,13 @@ def build(out, archive, *, loopback=None):
         out,
     ]
     if loopback is not None:
-        flags += ["-DXP_WEB_LOOPBACK"]
+        # Match the label in the current app with the host translation fixture.
+        labels = {
+            re.search(r"const STR_MEMORY_ERROR: u16 = (\d+)", header.read_text())[1]
+            for header in (target / "release/build").glob("xp-core-*/out/i18n_generated.rs")
+        }
+        memory, = labels
+        flags += ["-DXP_WEB_LOOPBACK", "-DXP_MEMORY_LABEL=" + memory]
     sp.run(
         flags
         + ["-I" + str(p) for p in paths]

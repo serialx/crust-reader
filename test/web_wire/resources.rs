@@ -22,9 +22,6 @@ unsafe extern "C" {
     fn xp_test_dirty();
 }
 pub(crate) fn tr(id: u16) -> *const c_char {
-    if id == xp_core::i18n::ids::STR_MEMORY_ERROR {
-        return xp_core::i18n::get(0, id);
-    }
     unsafe { xp_test_label(id) }
 }
 pub(crate) fn cache(_: &[u8]) -> Option<Text> {

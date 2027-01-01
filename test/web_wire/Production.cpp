@@ -42,7 +42,12 @@ void xp_web_sleep_image_changed(const char* p) { sleepImageChanged(p); }
 bool xp_test_cancel() { return host::cancelled; }
 bool xp_test_clip(const uint8_t*, size_t) { return true; }
 void xp_test_dirty() { host::trace.emplace_back("dirty"); }
-const char* xp_test_label(uint16_t id) { return I18N.get(static_cast<StrId>(id)); }
+const char* xp_test_label(uint16_t id) {
+#ifdef XP_WEB_LOOPBACK
+  if (id == XP_MEMORY_LABEL) return tr(STR_MEMORY_ERROR);
+#endif
+  return I18N.get(static_cast<StrId>(id));
+}
 const XpHttpLeaves* xp_test_web_http() {
   static const XpHttpRadioLeaves radio{[](int32_t* mode) {
                                          *mode = 1;

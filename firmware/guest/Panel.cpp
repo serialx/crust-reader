@@ -52,10 +52,18 @@ void waitPanel(unsigned op, unsigned tag) {
     return;
   }
   // The USB and emulator tools both observe these controller milestones.
-  const char* name = tag == XP_DISPLAY_TAG_X3_DRF ? "X3_DRF" :
-                     tag == XP_DISPLAY_TAG_X3_PON ? "X3_PON" :
-                     tag == XP_DISPLAY_TAG_X3_POF ? "X3_POF" : nullptr;
-  if (name) LOG_DBG("EPD", "Wait complete:  %s (%u ms)", name, unsigned(board_millis() - start));
+  const char* name;
+  switch (tag) {
+    case XP_DISPLAY_TAG_X3_DRF: name = "X3_DRF"; break;
+    case XP_DISPLAY_TAG_X3_PON: name = "X3_PON"; break;
+    case XP_DISPLAY_TAG_X3_POF: name = "X3_POF"; break;
+    case XP_DISPLAY_TAG_UC8279_X3_DRF: name = "8279_DRF"; break;
+    case XP_DISPLAY_TAG_UC8279_X4_DRF: name = "8279x4_DRF"; break;
+    case XP_DISPLAY_TAG_UC8179_DRF: name = "8179_DRF"; break;
+    case XP_DISPLAY_TAG_SSD_REFRESH: name = "refresh"; break;
+    default: return;  // Other waits are not readiness milestones.
+  }
+  LOG_DBG("EPD", "Wait complete:  %s (%u ms)", name, unsigned(board_millis() - start));
 }
 void diagnostic(void*, uint32_t event, uint32_t mode, uint32_t ms, uint32_t ctrl, uint32_t sequence,
                 const uint8_t*, uint32_t) {
@@ -152,7 +160,12 @@ void HalDisplay::begin(bool seamless) {
   XpDisplayConfig config{XP_DISPLAY_ABI_VERSION, sizeof(XpDisplayConfig), 0, BoardConfig::ACTIVE.displayControllerVariant,
                          getDisplayWidth(), getDisplayHeight(), 0, nullptr, 0};
   switch (getController()) {
-    case Controller::SSD1677: config.controller = XP_DISPLAY_SSD1677; break;
+    case Controller::SSD1677:
+      config.controller = XP_DISPLAY_SSD1677;
+#ifdef CROSSPOINT_UI_ORACLE
+      config.flags |= XP_DISPLAY_SSD1677_DIAGNOSTICS;
+#endif
+      break;
     case Controller::UC8253: config.controller = XP_DISPLAY_UC8253_X3; break;
     case Controller::UC8179:
       config.controller = XP_DISPLAY_UC8179;

@@ -45,13 +45,25 @@ uint32_t plane(void* p, uint8_t cmd, const uint8_t* bytes, uint32_t n, uint16_t 
   endTx(p);
   return XP_DISPLAY_OK;
 }
+void waitPanel(unsigned op, unsigned tag) {
+  const auto start = board_millis();
+  if (!board_panel(op, nullptr, 0, 30000)) {
+    LOG_ERR("EPD", "Panel wait timed out (tag %u)", tag);
+    return;
+  }
+  // The USB and emulator tools both observe these controller milestones.
+  const char* name = tag == XP_DISPLAY_TAG_X3_DRF ? "X3_DRF" :
+                     tag == XP_DISPLAY_TAG_X3_PON ? "X3_PON" :
+                     tag == XP_DISPLAY_TAG_X3_POF ? "X3_POF" : nullptr;
+  if (name) LOG_DBG("EPD", "Wait complete:  %s (%u ms)", name, unsigned(board_millis() - start));
+}
 const XpDisplayBus bus{
     XP_DISPLAY_BUS_VERSION, sizeof(XpDisplayBus), nullptr, sendCmd,
     [](void* p, uint8_t b) { sendData(p, &b, 1); }, sendData, sendPair,
     beginTx, command, byteTx, span, endTx, reset, resetLevel,
     [](void*) -> uint8_t { return board_panel(6, nullptr, 0, 0); },
-    [](void*, uint32_t, uint32_t) { board_panel(7, nullptr, 0, 30000); },
-    [](void*, uint32_t) { board_panel(8, nullptr, 0, 30000); },
+    [](void*, uint32_t, uint32_t tag) { waitPanel(7, tag); },
+    [](void*, uint32_t tag) { waitPanel(8, tag); },
     [](void*, uint32_t ms) { board_delay(ms); },
     [](void*, uint32_t us) { board_panel(9, nullptr, 0, us); },
     [](void*) { return board_millis(); },
@@ -150,7 +162,9 @@ const char* Panel::getControllerName() const {
   return BoardConfig::ACTIVE.board == BoardConfig::Board::XteinkX3 ? "UC8253" : "SSD1677";
 }
 const char* Panel::getPanelName() const { return getControllerName(); }
-void Panel::setReaderRefresh(bool enabled) { run(XP_DISPLAY_OP_READER_REFRESH, 0, false, enabled); }
+void Panel::setReaderRefresh(bool enabled) {
+  if (BoardConfig::ACTIVE.board == BoardConfig::Board::XteinkX4) run(XP_DISPLAY_OP_READER_REFRESH, 0, false, enabled);
+}
 void Panel::setOverlayFullTone(bool enabled) { run(XP_DISPLAY_OP_OVERLAY_FULL_TONE, 0, false, enabled); }
 void Panel::refreshVcom() { run(XP_DISPLAY_OP_REFRESH_VCOM); }
 void Panel::imageGrayLevels(uint8_t* levels) const {

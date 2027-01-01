@@ -8,7 +8,7 @@ use core::{cell::Cell, ffi::CStr};
 use critical_section::Mutex as Critical;
 use crust_drivers::{
     card::Card,
-    keys::{Frame, Keys},
+    keys::{Frame, Inbox, Keys},
     power::{Start, Wake},
     sd,
     sensors::{self, Calendar, Sensors},
@@ -159,6 +159,9 @@ impl Request {
             }
             21 => c.atomic(self.path(id)?, self.input()).await.is_ok() as u64,
             20 => c.rename_handle(id, path()?).await.is_ok() as u64,
+            22 => u64::from(c.metadata(id).await.map_or(0, |(_, stamp)| stamp)),
+            23 => u64::from(c.metadata(id).await.map_or(0, |(cluster, _)| cluster)),
+            24 => c.used().await.ok()?,
             _ => return None,
         })
     }
@@ -205,13 +208,34 @@ unsafe extern "C" fn board_panel(op: u32, ptr: usize, len: usize, arg: u32) -> u
     }
     value as u32
 }
+static KEYS: OnceLock<Critical<core::cell::RefCell<Inbox>>> = OnceLock::new();
+
+type Pad = Mutex<CriticalSectionRawMutex, Contacts>;
+#[embassy_executor::task]
+async fn scan_keys(pad: &'static Pad, mut keys: Keys) {
+    let queue = KEYS.get_or_init(|| Critical::new(core::cell::RefCell::new(Inbox::default())));
+    loop {
+        let raw = pad.lock().await.sample().await;
+        let frame = keys.sample(raw, super::millis());
+        critical_section::with(|cs| queue.borrow(cs).borrow_mut().push(raw, frame));
+        Timer::after_millis(10).await;
+    }
+}
+
 #[unsafe(no_mangle)]
 extern "C" fn board_sample(frame: &mut Frame, advance: bool) -> u32 {
-    call(30, 0, core::ptr::from_mut(frame).addr(), 0, advance as u64) as u32
+    critical_section::with(|cs| {
+        let mut queue = KEYS.try_get().unwrap().borrow(cs).borrow_mut();
+        if advance {
+            *frame = queue.take();
+        }
+        let raw = queue.raw();
+        u32::from(raw.first) | (u32::from(raw.second) << 16)
+    })
 }
 #[unsafe(no_mangle)]
 extern "C" fn board_power_pressed() -> bool {
-    call(31, 0, 0, 0, 0) != 0
+    critical_section::with(|cs| KEYS.try_get().unwrap().borrow(cs).borrow().raw().power)
 }
 #[unsafe(no_mangle)]
 extern "C" fn board_x3() -> bool {
@@ -234,13 +258,13 @@ extern "C" fn board_retain(click: bool, splash: bool) -> bool {
     call(62, click as usize, 0, 0, splash as u64) == 1
 }
 #[unsafe(no_mangle)]
-extern "C" fn board_standby() {
-    call(63, 0, 0, 0, 0);
-}
-#[unsafe(no_mangle)]
 extern "C" fn board_park() -> ! {
     call(64, 0, 0, 0, 0);
     unreachable!()
+}
+#[unsafe(no_mangle)]
+extern "C" fn board_imu(op: u32, xy: &mut [f32; 2]) -> bool {
+    call(39, op as usize, core::ptr::from_mut(xy).addr(), 0, 0) == 1
 }
 #[unsafe(no_mangle)]
 extern "C" fn board_calendar(t: &mut Calendar) -> bool {
@@ -295,7 +319,7 @@ impl Panel {
 }
 
 #[embassy_executor::task]
-pub async fn serve(mut b: Board) {
+pub async fn serve(mut b: Board, spawner: embassy_executor::Spawner) {
     GATE.get_or_init(|| Gate {
         secret: Sem::new(SemaphoreKind::Mutex),
         owner: Sem::new(SemaphoreKind::RecursiveMutex),
@@ -350,11 +374,21 @@ pub async fn serve(mut b: Board) {
     let mut keys = Keys::default();
     let boot = contacts.boot(&mut keys, battery.usb().await).await;
     esp_println::println!("Wake {:?} held={}", boot.cause, boot.verified);
-    let mut initial = (boot.cause == Wake::Power).then_some(boot.keys);
+    let mut inbox = Inbox::default();
+    if boot.cause == Wake::Power {
+        // The app's initial poll consumes the held wake chord, never a second press.
+        let mut initial = boot.keys;
+        initial.pressed = initial.down;
+        inbox.push(contacts.sample().await, initial);
+    }
+    KEYS.get_or_init(|| Critical::new(core::cell::RefCell::new(inbox)));
     if let Battery::Gauge(gauge) = &mut battery {
-        gauge.standby().await;
         gauge.start_clock().await;
     }
+    static PAD: static_cell::StaticCell<Pad> = static_cell::StaticCell::new();
+    let pad: &'static Pad = PAD.init(Mutex::new(contacts));
+    spawner.spawn(scan_keys(pad, keys).unwrap());
+    let mut imu = None;
     let bus = Mutex::<CriticalSectionRawMutex, _>::new(b.spi);
     sd::send_init_clocks(&mut *bus.lock().await).await.unwrap();
     let card = sd::SpiSdCard::new(SpiDevice::new(&bus, b.sd_cs), Delay).await;
@@ -384,25 +418,24 @@ pub async fn serve(mut b: Board) {
                 Some(c) => r.file(c).await.unwrap_or(ERROR),
                 None => ERROR,
             },
-            30 => {
-                let raw = contacts.sample().await;
-                let frame = if r.arg != 0 {
-                    initial
-                        .take()
-                        .unwrap_or_else(|| keys.sample(raw, super::millis()))
-                } else {
-                    Frame::default()
-                };
-                // SAFETY: board_sample lends a unique Frame until reply.
-                unsafe { (r.ptr as *mut Frame).write(frame) };
-                u64::from(raw.first) | (u64::from(raw.second) << 16)
-            }
-            31 => contacts.button.is_low() as u64,
             32 => x3 as u64,
-            33 => battery
-                .percent(&mut contacts.adc)
-                .await
-                .map_or(ERROR, u64::from),
+            33 => match &mut battery {
+                Battery::Gauge(gauge) => gauge.percent().await,
+                Battery::Divider { pin, .. } => {
+                    if let Some(pin) = pin {
+                        pad.lock()
+                            .await
+                            .adc
+                            .read_oneshot(pin)
+                            .await
+                            .ok()
+                            .map(crust_drivers::power::divider_percent)
+                    } else {
+                        None
+                    }
+                }
+            }
+            .map_or(ERROR, u64::from),
             34 if x3 => {
                 if let Battery::Gauge(gauge) = &mut battery
                     && let Some(date) = gauge.calendar().await
@@ -438,16 +471,36 @@ pub async fn serve(mut b: Board) {
                     0
                 }
             }
+            39 if x3 => {
+                let Battery::Gauge(sensors) = &mut battery else {
+                    unreachable!()
+                };
+                let ok = match (r.slot, imu) {
+                    (0, _) => {
+                        imu = sensors.begin_imu().await;
+                        imu.is_some()
+                    }
+                    (1, Some(addr)) => sensors.sleep_imu(addr).await,
+                    (2, Some(addr)) => sensors.wake_imu(addr).await,
+                    (3, Some(_)) => true,
+                    (4, Some(addr)) => {
+                        if let Some(xy) = sensors.rotation(addr).await {
+                            // SAFETY: board_imu lends the caller's two floats to this request.
+                            unsafe { (r.ptr as *mut [f32; 2]).write(xy) };
+                            true
+                        } else {
+                            false
+                        }
+                    }
+                    _ => false,
+                };
+                u64::from(ok)
+            }
+            39 => 0,
             60 => battery.usb().await as u64,
             61 => (boot.cause == Wake::Power) as u64,
             62 if boot.start(r.slot != 0, r.arg != 0) != Start::Park => {
                 (boot.start(r.slot != 0, r.arg != 0) == Start::Retain) as u64
-            }
-            63 => {
-                if let Battery::Gauge(gauge) = &mut battery {
-                    gauge.standby().await;
-                }
-                0
             }
             62 | 64 => {
                 if let Some(card) = storage.take()
@@ -460,7 +513,7 @@ pub async fn serve(mut b: Board) {
                     b.lpwr,
                     &mut b.sd_power,
                     &mut b.panel.reset,
-                    &mut contacts.button,
+                    &mut pad.lock().await.button,
                 )
                 .await
             }

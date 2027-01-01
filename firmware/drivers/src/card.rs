@@ -1,7 +1,9 @@
 //! One mounted card. Only the storage task can access the volume or its
 //! cursors. Handles cross the guest boundary as positive integer indices.
+mod metadata;
 use crate::sd::{BlockWrite, Directory, Error, File, Volume};
 use alloc::{string::String, vec::Vec};
+use metadata::{Geometry, Media};
 
 pub const CREATE: u32 = 1;
 pub const EXCLUSIVE: u32 = 2;
@@ -27,9 +29,10 @@ struct Entry {
     node: Node,
 }
 pub struct Card<D: BlockWrite> {
-    volume: Volume<D>,
+    volume: Volume<Media<D>>,
     slots: Vec<Option<Entry>>,
-    bytes: u64,
+    geometry: Geometry,
+    media: Media<D>,
 }
 
 type Result<T, E> = core::result::Result<T, Error<E>>;
@@ -45,17 +48,61 @@ fn string<E>(parts: &[&str]) -> Result<String, E> {
 }
 
 impl<D: BlockWrite> Card<D> {
-    pub async fn mount(mut device: D) -> Result<Self, D::Error> {
-        let bytes = u64::from(device.num_blocks().await.map_err(Error::Device)?) * 512;
-        let volume = Volume::mount(device).await?;
+    pub async fn mount(device: D) -> Result<Self, D::Error> {
+        let mut media = Media::new(device);
+        let volume = Volume::mount(media.reader()).await?;
+        let geometry = Geometry::load(&mut media).await?;
         Ok(Self {
             volume,
             slots: Vec::new(),
-            bytes,
+            geometry,
+            media,
         })
     }
     pub fn bytes(&self) -> u64 {
-        self.bytes
+        self.geometry.bytes()
+    }
+    pub async fn used(&mut self) -> Result<u64, D::Error> {
+        self.geometry.used(&mut self.media).await
+    }
+    pub async fn metadata(&mut self, id: usize) -> Result<(u32, u32), D::Error> {
+        let entry = self
+            .slots
+            .get(id.wrapping_sub(1))
+            .and_then(Option::as_ref)
+            .ok_or(Error::InvalidOperation)?;
+        let mut parent = self.geometry.root;
+        let mut pieces = entry.path.split('/').filter(|s| !s.is_empty()).peekable();
+        let mut prefix = 0;
+        while let Some(name) = pieces.next() {
+            let mut dir = if prefix == 0 {
+                self.volume.open_root()
+            } else {
+                self.volume.open_dir(&entry.path[..prefix]).await?
+            };
+            let mut ordinal = 0;
+            let item = loop {
+                let item = self
+                    .volume
+                    .next_entry(&mut dir)
+                    .await?
+                    .ok_or(Error::NotFound)?;
+                if item.name.as_str().eq_ignore_ascii_case(name) {
+                    break item;
+                }
+                ordinal += 1;
+            };
+            if pieces.peek().is_none() {
+                let stamp = self
+                    .geometry
+                    .modified(&mut self.media, parent, ordinal)
+                    .await?;
+                return Ok((item.first_cluster, stamp));
+            }
+            parent = item.first_cluster;
+            prefix += entry.path[prefix..].find(name).ok_or(Error::NotFound)? + name.len();
+        }
+        Err(Error::NotFound)
     }
 
     pub async fn is_dir(&mut self, path: &str) -> bool {
@@ -92,7 +139,7 @@ impl<D: BlockWrite> Card<D> {
     fn entry(&self, id: usize) -> Option<&Entry> {
         self.slots.get(id.checked_sub(1)?)?.as_ref()
     }
-    fn split(&mut self, id: usize) -> Result<(&mut Volume<D>, &mut Entry), D::Error> {
+    fn split(&mut self, id: usize) -> Result<(&mut Volume<Media<D>>, &mut Entry), D::Error> {
         let entry = self
             .slots
             .get_mut(id.wrapping_sub(1))

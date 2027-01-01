@@ -1,7 +1,7 @@
 //! Only the hardware task can cut the rail or arm the wake contact.
 use crust_drivers::{
     keys::{Frame, Keys, Sample},
-    power::{Boot, Check, Verify, Wake, divider_percent},
+    power::{Boot, Check, Verify, Wake},
     sensors::Sensors,
 };
 use embassy_time::Timer;
@@ -34,15 +34,6 @@ pub enum Battery {
 }
 
 impl Battery {
-    pub async fn percent(&mut self, adc: &mut Adc<'static, Analog, Async>) -> Option<u16> {
-        match self {
-            Self::Gauge(gauge) => gauge.percent().await,
-            Self::Divider { pin, .. } => {
-                Some(divider_percent(adc.read_oneshot(pin.as_mut()?).await.ok()?))
-            }
-        }
-    }
-
     pub async fn usb(&mut self) -> bool {
         match self {
             Self::Gauge(gauge) => gauge.charging().await,

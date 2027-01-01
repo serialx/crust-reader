@@ -8,7 +8,7 @@ extern "C" uint64_t board_file(uint32_t, uintptr_t, const void*, size_t, uint64_
 namespace {
 enum FileOp : uint32_t {
   Open, Exists, Directory, Make, Remove, Rename, Replace, Capacity, Next, Close, Read, Write,
-  Flush, Seek, Truncate, Position, Size, Error, IsDir, Name, Move, Atomic, Modification, Identity
+  Flush, Seek, Truncate, Position, Size, Error, IsDir, Name, Move, Atomic, Modification, Cluster, Used
 };
 uint64_t file(FileOp op, uintptr_t slot = 0, const void* p = nullptr, size_t n = 0, uint64_t arg = 0) {
   return board_file(op, slot, p, n, arg);
@@ -41,7 +41,12 @@ size_t HalFile::getName(char* out, size_t cap) {
 uint64_t HalFile::fileSize64() { return isOpen() ? file(Size, impl->slot) : 0; }
 size_t HalFile::size() { return fileSize64(); }
 size_t HalFile::fileSize() { return size(); }
-uint32_t HalFile::sourceIdentity() { return isOpen() ? file(Identity, impl->slot) : 0; }
+uint32_t HalFile::sourceIdentity() {
+  if (!isOpen()) return 0;
+  const uint64_t size = fileSize64();
+  const uint32_t words[]{uint32_t(file(Cluster, impl->slot)), uint32_t(size), uint32_t(size >> 32), modificationTime()};
+  return esp_rom_crc32_le(0, reinterpret_cast<const uint8_t*>(words), sizeof(words));
+}
 uint32_t HalFile::modificationTime() { return isOpen() ? file(Modification, impl->slot) : 0; }
 bool HalFile::seek64(uint64_t pos) { return isOpen() && file(Seek, impl->slot, nullptr, 0, pos) == 1; }
 bool HalFile::seek(size_t pos) { return seek64(pos); }
@@ -105,7 +110,7 @@ bool HalStorage::rename(const char* a, const char* b) { return pathOp(Rename, a,
 bool HalStorage::replaceFile(const char* a, const char* b) { return pathOp(Replace, a, b); }
 uint64_t HalStorage::sdTotalBytes() { return file(Capacity); }
 bool HalStorage::sdUsedBytes(uint64_t& used) {
-  used = board_file(24, 0, nullptr, 0, 0);
+  used = file(Used);
   return used != UINT64_MAX;
 }
 bool HalStorage::removeDir(const char* p) {

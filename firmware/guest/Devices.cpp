@@ -84,10 +84,26 @@ unsigned long HalGPIO::lastTouchHeldMs() const { return 0; }
 void HalGPIO::suppressTouchContact() {}
 void HalGPIO::setSharedConfirmPowerShortPressEmitsPower(bool) {}
 
+void HalPowerManager::begin() {
+  static BoardLock idle;
+  modeMutex = board_lock_init(&idle);
+  state.normal_freq = 160;
+}
 XpHalPowerServices HalPowerManager::services() {
-  return {nullptr, [](void*, XpHalPowerOp op, int32_t) -> int32_t {
-    return op == XP_HAL_POWER_WIFI ? board_wifi_active() : 1;
-  }, event, 0};
+  // The app tracks idle transitions even when both frequencies are the
+  // same. esp-rtos waits for interrupts between deadlines.
+  return {modeMutex, [](void* raw, XpHalPowerOp op, int32_t requested) -> int32_t {
+    auto* lock = static_cast<BoardLock*>(raw);
+    switch (op) {
+      case XP_HAL_POWER_WIFI: return board_wifi_active();
+      case XP_HAL_POWER_LOCK: return board_lock_take(lock, UINT32_MAX);
+      case XP_HAL_POWER_UNLOCK: board_lock_give(lock); return 0;
+      case XP_HAL_POWER_FREQUENCY: return requested == 160;
+    }
+    return 0;
+  }, [](void*, uint32_t transition, uint32_t, uint32_t, uint32_t, uint32_t) {
+    if (transition == 0) LOG_DBG("PWR", "Going to low-power mode (WFI)");
+  }, state.normal_freq};
 }
 XpHalBattery* HalPowerManager::batteryContext(XpHalBatteryServices& s, bool& gauge) const {
   gauge = gpio.deviceIsX3();
@@ -153,12 +169,26 @@ bool HalClock::formatTime(char* buf, size_t n, bool use12, bool cachedOnly) cons
   struct tm t;
   return n >= (use12 ? 9u : 6u) && localTime(t, cachedOnly) && xp_hal_clock_format(buf, n, use12, t.tm_hour, t.tm_min);
 }
+extern "C" bool board_imu(uint32_t, float*);
 XpHalTiltServices HalTiltSensor::services() {
-  return {nullptr, [](void*, XpHalImuOp) { return false; },
-          [](void*, float*, float*) { return false; }, board_millis, event};
+  return {nullptr, [](void*, XpHalImuOp op) {
+            float unused[2];
+            return board_imu(op, unused);
+          }, [](void*, float* x, float* y) {
+            float xy[2];
+            if (!board_imu(4, xy)) return false;
+            *x = xy[0];
+            *y = xy[1];
+            return true;
+          }, board_millis, event};
 }
 void HalTiltSensor::begin() {
   const auto s = services();
   xp_hal_tilt_begin(&state, &s);
 }
 const char* HalSystem::panicReason() { return ""; }
+
+bool HalTiltSensor::deepSleep() {
+  const auto s = services();
+  return xp_hal_tilt_sleep(&state, &s);
+}

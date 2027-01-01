@@ -45,7 +45,6 @@ bool sleepJoin(SleepResources& resources, bool popup) {
 }
 }
 
-extern "C" void board_standby();
 extern "C" [[noreturn]] void board_park();
 extern "C" bool board_retain(bool click, bool splash);
 extern "C" bool board_button_wake();
@@ -89,7 +88,7 @@ extern "C" bool board_sleep(bool timeout, uintptr_t* slot, uint8_t phase) {
       return true;
     case Finish:
       if (board_wifi_active()) board_disconnect(true);
-      board_standby();
+      halTiltSensor.deepSleep();
       display.deepSleep();
       board_park();
     default:

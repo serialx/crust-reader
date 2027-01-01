@@ -5,6 +5,7 @@ bool retainScreen, recovery;
 }
 extern "C" void guest_bind(bool mounted) {
   gpio.begin();
+  powerManager.begin();
   halClock.begin();
   halTiltSensor.begin();
   if (mounted) {

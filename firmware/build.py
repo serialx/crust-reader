@@ -33,16 +33,20 @@ def workspace():
     return WORK if CHIP == "esp32c3" else WORK / "preview"
 
 
+def sysroot_map(sysroot):
+    # build-std records source paths in panic locations. The accepted C3
+    # images use rustup's default spelling, even if the kit lives elsewhere.
+    target = Path("/crust-rust")
+    if CHIP == "esp32c3":
+        target = Path.home() / ".rustup/toolchains" / Path(sysroot).name
+    return "" if Path(sysroot) == target else f"{sysroot}={target}"
+
+
 def offline_sources():
     # Cargo replaces the registry as a whole. Combine the cached
     # dependencies with rust-src's own vendored sysroot dependencies.
     sysroot = subprocess.check_output([*CARGO[:3], "rustc", "--print", "sysroot"], text=True).strip()
-    # build-std embeds the local Rust source path in panic locations.
-    # Keep the accepted C3 locations and give previews a stable sysroot.
-    if CHIP != "esp32c3":
-        os.environ["CRUST_PREVIEW_SYSROOT"] = sysroot
-    else:
-        os.environ.pop("CRUST_PREVIEW_SYSROOT", None)
+    os.environ["CRUST_RUST_PATH_MAP"] = sysroot_map(sysroot)
     library = Path(sysroot) / "lib/rustlib/src/rust/library"
     locks = (workspace() / "Cargo.lock").read_bytes() + (library / "Cargo.lock").read_bytes()
     dest = WORK / "target" / ("vendor-" + hashlib.sha256(locks).hexdigest()[:16])

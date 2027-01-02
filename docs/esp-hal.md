@@ -239,8 +239,9 @@ can change the ELF. The application header contains the ELF digest.
    loader maps flash, RAM and the entry point. Keep the guest and TLS
    compiler prefix maps. The [Rust wrapper](../firmware/remap.sh) maps
    the checkout to `/crust` and the preview sysroot to `/crust-rust`.
-   Use the same pinned Rust installation for both C3 builds because the
-   accepted C3 image includes Rust source paths in panic diagnostics.
+   For C3, panic diagnostics keep the accepted rustup spelling under
+   `~/.rustup/toolchains/` even if `RUSTUP_HOME` moves. Use the same home
+   directory and pinned toolchain name when comparing with those images.
 3. Bind new peripherals in the [preview board](../firmware/board/src/device/hardware/preview.rs).
    Put portable drivers behind the preview features. Test bus bytes and
    errors with fakes. Share the application, storage queue and radio

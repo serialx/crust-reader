@@ -36,17 +36,24 @@ class CommandTests(unittest.TestCase):
             with mock.patch.object(build.subprocess, "check_output", return_value="abcdef1234" * 4):
                 self.assertEqual(build.development_version(root), label)
 
-    def test_preview_rust_paths_are_one_argument_even_with_spaces(self):
+    def test_rust_paths_are_one_argument_even_with_spaces(self):
         wrapper = build.WORK / "remap.sh"
         checkout = f"--remap-path-prefix={build.ROOT}=/crust"
         # Capture the compiler arguments, including paths in panic diagnostics.
         def arguments():
             return subprocess.check_output([wrapper, "printf", "%s\\n", "source.rs"], text=True).splitlines()
 
-        with mock.patch.dict(os.environ, CRUST_PREVIEW_SYSROOT="/tool kit/rust"):
-            self.assertEqual(arguments(), ["source.rs", "--remap-path-prefix=/tool kit/rust=/crust-rust", checkout])
-            del os.environ["CRUST_PREVIEW_SYSROOT"]
+        sysroot = "/tool kit/rust"
+        default = Path.home() / ".rustup/toolchains/rust"
+        with mock.patch.dict(os.environ), mock.patch.object(build, "CHIP", "esp32c3"):
+            os.environ["CRUST_RUST_PATH_MAP"] = build.sysroot_map(sysroot)
+            self.assertEqual(arguments(), ["source.rs", f"--remap-path-prefix={sysroot}={default}", checkout])
+            os.environ["CRUST_RUST_PATH_MAP"] = build.sysroot_map(str(default))
             self.assertEqual(arguments(), ["source.rs", checkout])
+        for chip in ("esp32s3", "esp32c61"):
+            with mock.patch.dict(os.environ), mock.patch.object(build, "CHIP", chip):
+                os.environ["CRUST_RUST_PATH_MAP"] = build.sysroot_map(sysroot)
+                self.assertEqual(arguments(), ["source.rs", f"--remap-path-prefix={sysroot}=/crust-rust", checkout])
 
     def test_card_year_uses_build_date_only_in_releases(self):
         self.assertEqual(build.card_year(False, "1767225600"), 1970)

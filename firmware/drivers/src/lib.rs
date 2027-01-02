@@ -13,3 +13,10 @@ pub mod restart;
 pub mod sensors;
 pub use sdmmc_async as sd;
 pub mod x4;
+
+#[cfg(feature = "drive")]
+pub mod drive;
+#[cfg(feature = "sdmmc")]
+pub mod native_sd;
+#[cfg(feature = "preview")]
+pub mod peripherals;

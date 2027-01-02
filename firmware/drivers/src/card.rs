@@ -499,3 +499,14 @@ impl<D: BlockWrite> Card<D> {
         Err(Error::InvalidOperation)
     }
 }
+
+#[cfg(any(feature = "preview", not(target_os = "none")))]
+impl<D: BlockWrite> Card<D> {
+    /// Hold the only surviving reference through the normal close and sync.
+    /// No raw media escapes when shutdown fails or another cursor remains.
+    pub async fn unmount(self) -> Result<D, D::Error> {
+        let media = self.media.reader();
+        self.shutdown().await?;
+        media.release().ok_or(Error::InvalidOperation)
+    }
+}

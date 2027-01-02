@@ -1,28 +1,26 @@
-//! The C3's two clients share SPI2. A single Embassy task owns the bus,
-//! pins and open files. Reply before the calling thread releases its borrow.
+#[cfg(not(feature = "buffered"))]
 use crate::device::{
     font,
     power::{Battery, Contacts},
     probe::BusPins,
-    services::updates,
-    sync,
 };
+use crate::device::{services::updates, sync};
 use core::{cell::Cell, ffi::CStr};
 use critical_section::Mutex as Critical;
 use crust_drivers::{
     card::Card,
     keys::{Frame, Inbox, Keys},
-    power::{Start, Wake},
     sd,
-    sensors::{self, Calendar, Sensors},
-    x4::Controller,
+    sensors::Calendar,
 };
+#[cfg(not(feature = "buffered"))]
 use embassy_embedded_hal::shared_bus::asynch::spi::SpiDevice;
 use embassy_sync::{
     blocking_mutex::raw::CriticalSectionRawMutex, channel::Channel, mutex::Mutex,
     once_lock::OnceLock,
 };
 use embassy_time::{Delay, Duration, Timer, with_timeout};
+#[cfg(not(feature = "buffered"))]
 use esp_hal::{
     Async,
     analog::adc::{Adc, AdcConfig, Attenuation},
@@ -35,12 +33,14 @@ use esp_hal::{
 };
 use esp_radio_rtos_driver::semaphore::{SemaphoreHandle as Sem, SemaphoreKind};
 
+#[cfg(not(feature = "buffered"))]
 pub(super) struct Panel {
     pub(super) cs: Output<'static>,
     pub(super) dc: Output<'static>,
     pub(super) reset: Output<'static>,
     pub(super) busy: Input<'static>,
 }
+#[cfg(not(feature = "buffered"))]
 pub struct Board {
     #[cfg_attr(feature = "device_control", allow(dead_code))]
     sd_power: Output<'static>,
@@ -58,7 +58,7 @@ pub struct Board {
     side: GPIO2<'static>,
     lpwr: LPWR<'static>,
 }
-
+#[cfg(not(feature = "buffered"))]
 impl Board {
     // Each pass releases both pins, including after a bus error. X4 later
     // uses GPIO20 for USB and GPIO0 for the battery divider.
@@ -74,7 +74,7 @@ impl Board {
         Sensors(bus).probe().await
     }
 }
-
+#[cfg(not(feature = "buffered"))]
 pub fn prepare(p: Peripherals) -> (Board, TIMG0<'static>) {
     // Some X4 boards lose power when Power is released without this latch.
     let out = OutputConfig::default();
@@ -275,7 +275,7 @@ pub fn next_sample() {
     assert!(scanned.take(None));
 }
 
-type Pad = Mutex<CriticalSectionRawMutex, Contacts>;
+#[cfg(not(feature = "buffered"))]
 #[embassy_executor::task]
 async fn scan_keys(pad: &'static Pad, mut keys: Keys) {
     let queue = KEYS.get_or_init(|| Critical::new(core::cell::RefCell::new(Inbox::default())));
@@ -305,7 +305,7 @@ extern "C" fn board_sample(frame: &mut Frame, advance: bool) -> u32 {
 extern "C" fn board_power_pressed() -> bool {
     critical_section::with(|cs| KEYS.try_get().unwrap().borrow(cs).borrow().raw().power)
 }
-// Returned by value to HalGPIO::begin, before any display or input call.
+#[cfg(not(feature = "buffered"))]
 #[repr(u8)]
 #[derive(Clone, Copy)]
 enum Model {
@@ -315,16 +315,16 @@ enum Model {
     Uc8179,
     Uc8279,
 }
-
+#[cfg(not(feature = "buffered"))]
 #[repr(C)]
 #[derive(Clone, Copy)]
 struct Identity {
     model: Model,
     variant: u8,
 }
-
+#[cfg(not(feature = "buffered"))]
 static IDENTITY: OnceLock<Identity> = OnceLock::new();
-
+#[cfg(not(feature = "buffered"))]
 #[unsafe(no_mangle)]
 extern "C" fn board_identity() -> Identity {
     *IDENTITY.try_get().unwrap()
@@ -362,13 +362,13 @@ extern "C" fn board_imu(op: u32, xy: &mut [f32; 2]) -> bool {
 extern "C" fn board_calendar(t: &mut Calendar) -> bool {
     call(34, 0, core::ptr::from_mut(t).addr(), 0, 0) != 0
 }
-// SDCardManager chooses 40 MHz for both Xteink boards after init.
+// Both Xteink devices use a 40 MHz clock after card initialization.
 fn sd_config() -> Config {
-    Config::default().with_frequency(Rate::from_mhz(40))
+    Config::default().with_frequency(Rate::from_mhz(SD))
 }
 impl Panel {
     async fn operation(&mut self, r: Request, bus: &mut Spi<'static, Async>) -> u64 {
-        use embedded_hal_async::spi::SpiBus;
+        #[cfg(not(feature = "buffered"))]
         match r.op {
             40 => {
                 // BoardConfig::XTEINK_DISPLAY_SPI_HZ. Only change clocks
@@ -445,10 +445,10 @@ impl Panel {
             49 => Timer::after_micros(r.arg).await,
             _ => return 0,
         }
-        1
+        panel_reply!(self, r, bus)
     }
 }
-
+#[cfg(not(feature = "buffered"))]
 #[embassy_executor::task]
 pub async fn serve(mut b: Board, spawner: embassy_executor::Spawner) {
     GATE.get_or_init(|| Gate {
@@ -770,7 +770,7 @@ pub(super) fn confirm_start() {
         esp_println::println!("Startup confirmation failed");
     }
 }
-
+#[cfg(not(feature = "buffered"))]
 fn stored_board(nvs: &mut updates::Nvs<'_>) -> (Option<sensors::Board>, bool) {
     let mut valid = true;
     let mut read = |value: Result<Option<u8>, _>| match value {
@@ -836,8 +836,40 @@ extern "C" fn board_clock_floor(seconds: i64, ram: bool) -> i64 {
 extern "C" fn board_set_calendar(t: &Calendar, weekday: u8) -> bool {
     call(34, 1, core::ptr::from_ref(t).addr(), 0, u64::from(weekday)) == 1
 }
-
+#[cfg(not(feature = "buffered"))]
 #[unsafe(no_mangle)]
 unsafe extern "C" fn board_font(op: u32, offset: u32, address: usize, length: u32) -> u32 {
     call(op + 50, offset as usize, address, length as usize, 0) as u32
 }
+
+// The band path above completes synchronously with status 1 after a
+// successful command. Buffered panels supply their own operation and reply.
+#[cfg(not(feature = "buffered"))]
+macro_rules! panel_reply {
+    ($panel:expr, $request:expr, $bus:expr) => {
+        1
+    };
+}
+#[cfg(feature = "buffered")]
+macro_rules! panel_reply {
+    ($panel:expr, $request:expr, $bus:expr) => {
+        $panel.buffered_operation($request, $bus).await
+    };
+}
+use panel_reply;
+const SD: u32 = if cfg!(feature = "buffered") { 20 } else { 40 };
+#[cfg(not(feature = "buffered"))]
+use embedded_hal_async::spi::SpiBus;
+#[cfg(not(feature = "buffered"))]
+type Pad = Mutex<CriticalSectionRawMutex, Contacts>;
+#[cfg(not(feature = "buffered"))]
+use crust_drivers::{
+    power::{Start, Wake},
+    sensors::{self, Sensors},
+    x4::Controller,
+};
+
+#[cfg(feature = "buffered")]
+mod preview;
+#[cfg(feature = "buffered")]
+include!("hardware/buffered.rs");

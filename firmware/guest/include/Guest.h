@@ -122,3 +122,8 @@ extern "C" bool board_wrap(const void*);
 extern "C" void* board_client_open(bool);
 extern "C" void board_client_close(void*);
 void board_md5_hex(const uint8_t*, size_t, char*);
+
+#if !FREEINK_MCU_C3
+extern "C" bool board_probe_panel();
+extern "C" uint16_t board_chip_revision();
+#endif

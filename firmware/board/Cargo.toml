@@ -61,3 +61,7 @@ edition = "2021"
 
 [target.'cfg(not(target_os = "none"))'.dev-dependencies]
 critical-section = { version = "1.2", features = ["std"] }
+
+# The preview workspace compiles the same services for the other chips.
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(feature, values("buffered", "esp32s3", "esp32c61", "drive"))'] }

@@ -354,3 +354,11 @@ pub async fn mount<D: BlockWrite>(device: D) -> Result<Card<Disk<D>>, Fault<D::E
     card.directory_bytes = overhead;
     Ok(card)
 }
+
+#[cfg(any(feature = "preview", not(target_os = "none")))]
+impl<D> Disk<D> {
+    /// A USB host must see the physical sectors, never the FAT16 view.
+    pub fn into_inner(self) -> D {
+        self.device
+    }
+}

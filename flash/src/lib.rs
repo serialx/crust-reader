@@ -51,3 +51,8 @@ extern crate std;
 
 #[cfg(test)]
 mod tests;
+
+// The installed Picco layout has a factory recovery slot in place of OTA1.
+#[cfg(all(feature = "adapter", target_os = "none"))]
+#[path = "preview.rs"]
+pub mod c3;

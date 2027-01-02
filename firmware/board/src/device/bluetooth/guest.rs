@@ -9,7 +9,7 @@ use esp_rtos::thread::ThreadSpawner;
 unsafe extern "C" {
     fn xp_ble_start_task();
 }
-
+#[cfg(not(feature = "esp32c61"))]
 #[esp_hal::ram(unstable(rtc_fast, persistent))]
 static mut MEMO: u32 = 0;
 
@@ -278,3 +278,9 @@ extern "C" fn board_ble_failure() -> *const c_char {
     }
     .as_ptr()
 }
+
+// The C61 has no RTC fast RAM. Only software resets preserve these words.
+// SAFETY: preview/runtime.x reserves the section outside the cleared BSS.
+#[cfg(feature = "esp32c61")]
+#[unsafe(link_section = ".boot_memo")]
+static mut MEMO: u32 = 0;

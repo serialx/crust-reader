@@ -4,6 +4,9 @@ jobs = 3
 [target.riscv32imc-unknown-none-elf]
 rustflags = ["-Cllvm-args=--force-dwarf-frame-section", "-C", "target-feature=+relax"]
 
+[target.riscv32imac-unknown-none-elf]
+rustflags = ["-C", "target-feature=+relax"]
+
 [env]
 RUSTC_BOOTSTRAP = "1"
 XP_LOG_LEVEL = "2"

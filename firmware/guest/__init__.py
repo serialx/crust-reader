@@ -11,9 +11,11 @@ import shutil
 import subprocess
 import sys
 
+from profiles import BOARDS
+
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
-OUT = HERE.parent / "target/native"
+OUT = Path(os.getenv("CRUST_NATIVE", HERE.parent / "target/native"))
 VIEW = OUT / "guest"
 JPEG = OUT / "JPEGDEC"
 
@@ -75,8 +77,28 @@ def section(source, start, end):
     return source[begin:source.index(end, begin)]
 
 
-def translate(path, source):
+def preview_light(source):
+    """Keep the product's wake policy, including the switch's settings writes."""
+    return ("#if FREEINK_MCU_S3\n" +
+            section(source, "static void applySlideSwitchAtWake()", "// Returns instead of rebooting") +
+            "static void restorePreviewLight(bool isSilentReboot, bool silentRebootLightOn) {\n" +
+            section(source, "  const bool restoreLightOn =", '  LOG_DBG("MAIN", "Starting') +
+            "  applySlideSwitchAtWake();\n}\n#endif\n")
+
+
+def translate(path, source, *, preview=False):
+    if path.name == "UsbPhysical.cpp":
+        # Reuse the guest layout and paint callbacks. The Rust disk owner
+        # exports the five mode calls directly and hands off before reset.
+        source = source.replace(section(source, "bool xp_usb_begin()", "bool xp_usb_prepare_restart()"), "")
+        source = source.replace("return prepareStorageHandoffRestart();", "return true;")
+        source = source.replace("finishStorageHandoffRestart();", "board_delay(50); board_restart();")
+    if path.name == "Txt.cpp":
+        source = source.replace("getFileNameWithoutExtension(filepath)", "getFileNameWithoutExtension(std::string_view(filepath))")
+    if path.name == "MappedInputManager.h":
+        source = '#include <BoardConfig.h>\n' + source
     if path.name == "BoardConfig.h":
+        source = source.replace('#include "MetalioEInk4Board.h"', '')
         source = source.replace(section(source, "#if FREEINK_DEVICE_STICKY\ninline HardwareSerial", "// Physical device family"), "")
         # Board facts, not the SDK's GPIO functions.
         source = source.replace(section(source, "inline void holdPowerRails();", "inline bool usesSsd1677BandPath"), "")
@@ -87,6 +109,7 @@ def translate(path, source):
         source = (source[:source.index("// Definitions for SilentRestart")] +
                   section(source, "namespace pageturner {", "#if !FREEINK_BAND_ONLY") +
                   section(source, '#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3\nextern "C" bool xp_screen_restore', 'class SleepNetwork') +
+                  section(source, "#if FREEINK_DEVICE_PICCO\n// Charge strip", "enum class SleepPhase") +
                   '#include "Sleep.h"\n' +
                   section(source, "namespace {\nvoid mappedSnapshot", "uint8_t serviceConsole") +
                   '#include "Console.h"\n' +
@@ -94,10 +117,13 @@ def translate(path, source):
                   section(source, "const XpAppRuntime& appRuntime()", "      .ble_restart =") +
                   '      .ble_restart = board_ble_restart, .sleep_enter = board_sleep,\n' +
                   section(source, "      .diagnostic =", "void setup()") +
+                  preview_light(source) +
                   '#include "Application.h"\n')
         source = source.replace('if (!(Serial || FREEINK_LOG_TRANSPORT == FREEINK_LOG_TRANSPORT_ROM_PRINTF)) return;', '')
         source = source.replace(section(source, "    if (logSerial.available() <= 0)", "#endif"),
                                 "    if (!board_screenshot_requested()) return 0;\n")
+        source = source.replace("SET_LOOP_TASK_STACK_SIZE(24 * 1024)", "")
+        source = source.replace("freeink::applyXteinkDisplayController()", "board_probe_panel()")
         source = source.replace('BatteryMonitor::loadDesignCapacity()', 'board_capacity()')
         source = source.replace('#include <XteinkDetect.h>', '').replace('#include "platform/UsbSerialJtagHandoff.h"', '')
     elif path.name == "UiOracleEntry.cpp":
@@ -174,6 +200,17 @@ def translate(path, source):
             "inputMgr.isPowerButtonPhysicallyPressed()", "board_power_pressed()")
     elif path.name in ("HalTiltSensor.h", "HalClock.h"):
         source = source.replace("  mutable Rtc _sdkRtc;", "").replace("  mutable Imu _sdkImu;", "")
+    elif path.name == "HalHaptics.h" and preview:
+        source = source.replace("#include <HapticManager.h>", 'extern "C" bool board_haptic(uint8_t, uint8_t);')
+        source = source.replace(section(source, "    auto& motor =", "    return true;"),
+                                "    return board_haptic(static_cast<uint8_t>(op), value);\n").replace("    return true;\n  }\n#endif", "  }\n#endif", 1)
+    elif path.name == "HalFrontlight.h" and preview:
+        source = '#include <BoardConfig.h>\nextern "C" bool board_light(uint8_t, uint8_t, uint8_t);\n' + source
+        source = source.replace("FrontlightManager manager;", "bool available = false; uint8_t warmthValue = 0;")
+        source = source.replace("manager.present()", "available").replace("manager.hasColorTemperature()", "available && !BoardConfig::isPaperMono()")
+        source = source.replace("manager.setBrightness(brightness)", "if (available) board_light(1, brightness, warmthValue)")
+        source = source.replace("manager.setColorTemperature(warmth)", "warmthValue = warmth; writeOutput(xp_hal_light_output(&state))")
+        source = source.replace("manager.colorTemperature()", "warmthValue")
     elif path.name == "HalFrontlight.h":
         source = source.replace("FrontlightManager manager;", "uint8_t warmthValue = 0;")
         source = source.replace("manager.present()", "false").replace("manager.hasColorTemperature()", "false")
@@ -182,6 +219,11 @@ def translate(path, source):
         source = source.replace("manager.colorTemperature()", "warmthValue")
     elif path.name == "HalDisplay.h":
         source = source.replace("#include <EInkDisplay.h>", '#include "Panel.h"').replace("EInkDisplay", "Panel")
+        if preview:
+            # Buffered targets use the fitted panel geometry. The C3 reserves
+            # the maximum band dimensions across its two supported displays.
+            source = source.replace("Panel::DISPLAY_WIDTH", "BoardConfig::DEFAULT_DEVICE.displayWidth")
+            source = source.replace("Panel::DISPLAY_HEIGHT", "BoardConfig::DEFAULT_DEVICE.displayHeight")
     elif path.name == "HalStorage.h":
         source = source.replace("  SemaphoreHandle_t storageMutex = nullptr;", "")
     source = PLATFORM.sub("", source).replace("logSerial.", "console.").replace(", logSerial,", ", console,").replace("(logSerial,", "(console,")
@@ -200,7 +242,7 @@ def stage(path):
     target = VIEW / path.relative_to(ROOT)
     if not target.exists() or max(path.stat().st_mtime_ns, Path(__file__).stat().st_mtime_ns) > target.stat().st_mtime_ns:
         target.parent.mkdir(parents=True, exist_ok=True)
-        data = translate(path, path.read_text())
+        data = translate(path, path.read_text(), preview=OUT.name in BOARDS)
         if not target.is_file() or target.read_text() != data:
             target.write_text(data)
     return target
@@ -232,11 +274,16 @@ def compile_guest(keys, profile, prefix, arch, version):
                                   for p in [script, *inputs.rglob("*.h")]):
         subprocess.run([sys.executable, script, inputs, fonts], check=True)
 
+    if profile in BOARDS:
+        CALLS["ESP.getChipRevision()"] = "board_chip_revision()"
+        CALLS["ESP.getChipModel()"] = '"ESP32-' + BOARDS[profile].chip[5:].upper() + '"'
     paths = [ROOT / p for p in kit.SOURCES if not p.startswith(("rust/", "freeink-sdk/libs/display/"))
              and p not in {"lib/hal/HalDisplay.cpp", "lib/hal/HalClock.cpp"}]
     for pattern in GUEST:
         paths.extend(sorted(ROOT.glob(pattern)))
 
+    if profile in BOARDS and BOARDS[profile].device not in {"STICKY", "ONEPAGE"}:
+        paths.append(ROOT / "src/activities/network/UsbPhysical.cpp")
     if profile == "ui_oracle":
         paths.append(ROOT / "test/ui_screens/firmware/UiOracleEntry.cpp")
         paths.append(ROOT / "test/ui_updates/UiUpdateOracle.cpp")
@@ -246,17 +293,48 @@ def compile_guest(keys, profile, prefix, arch, version):
                     "freeink-sdk/libs/hardware/BoardConfig/include/*.h"):
         for path in ROOT.glob(pattern):
             if "builtinFonts" not in path.parts and "vendor" not in path.parts and not ("html" in path.parts and path.name.endswith(".generated.h")):
+                if profile in BOARDS and path.name in ("I18nKeys.h", "I18nStrings.h"):
+                    continue
                 stage(path)
+    if profile in BOARDS:
+        # A previous product build can leave a different board's stripped
+        # enum beside I18n.h. Quoted includes search that directory first.
+        for name in ("I18nKeys.h", "I18nStrings.h"):
+            header = VIEW / "lib/I18n" / name
+            data = (keys / name).read_bytes()
+            if not header.exists() or header.read_bytes() != data:
+                header.write_bytes(data)
     subprocess.run([Path.home() / "pio-slots/slot-hybrid/penv/bin/python3",
                     "scripts/build_html.py", "--output-root", VIEW],
                    cwd=ROOT, stdout=subprocess.DEVNULL, check=True)
+    if profile in BOARDS:
+        paths = [p for p in paths if p.name != "BookFontSystem.cpp"
+                 and not p.match("**/Epub/converters/PortraitImage*.cpp")]
     staged = [stage(p) for p in dict.fromkeys(paths)]
     staged += [p for p in sorted(HERE.glob("*.cpp"))
                if p.name != "ClientProbe.cpp" or profile in ("client_probe", "client_loopback")]
     staged.append(decoder())
-    flags = [f"-I{VIEW}/lib/BlePageTurner/src", f"-I{HERE}/include", f"-I{JPEG}/src", "-DNO_SIMD", "-DCRUST_DEVICE", "-D__MCUXPRESSO",
-             "-DFLASH_BLOB_CACHE_EXTERNAL_BACKEND", "-include", "Guest.h"]
+    flags = [f"-I{VIEW}/lib/BlePageTurner/src", f"-I{HERE}/include", f"-I{JPEG}/src", "-DNO_SIMD", "-DCRUST_DEVICE", "-D__MCUXPRESSO"]
+    # FlashBlobCache.cpp only maps shaping data on boards without PSRAM.
+    if profile not in BOARDS:
+        flags.append("-DFLASH_BLOB_CACHE_EXTERNAL_BACKEND")
+    flags += ["-include", "Guest.h"]
+    if profile in BOARDS:
+        flags.extend(BOARDS[profile].guest_flags())
+        if BOARDS[profile].chip == "esp32s3":
+            staged.extend(sorted((ROOT / "lib/ImageOps/src/arch/esp32s3").glob("*.S")))
+        # Keep the same rasterizer as the product for the glyph cache and
+        # 2-bit coverage. The source and allocation callbacks belong to Rust.
+        font = ROOT / "freeink-sdk/libs/font/FreeInkFont"
+        flags += [f"-I{font}/third_party/freetype/include",
+                  "-DFREEINK_FONT_ENABLE_AUTOHINT=1", "-DFREEINK_FONT_ENABLE_CFF=1"]
+        staged.append(stage(ROOT / "lib/hal/VectorFontPhysical.cpp"))
+        staged.append(stage(ROOT / "lib/Txt/Txt.cpp"))
+        staged.extend(font / "src" / name for name in ("FtFont.cpp", "Gpos.cpp", "Gsub.cpp"))
+        staged.extend(sorted((font / "src/freetype").glob("*.c")))
     for flag in kit.board_flags(fonts, keys):
+        if profile in BOARDS and flag.startswith(("-DFREEINK_", "-DCONFIG_IDF_TARGET_")):
+            continue
         if flag.startswith("-D") and "=kit_" not in flag and flag != "-DARDUINO":
             if flag.startswith("-DCROSSPOINT_VERSION") and version:
                 flag = f'-DCROSSPOINT_VERSION="{version}"'
@@ -274,14 +352,21 @@ def compile_guest(keys, profile, prefix, arch, version):
     # GCC records the resolved header directory in DWARF. The application
     # descriptor contains the ELF digest, including those debug sections.
     toolchain = Path(prefix).parent.parent.resolve()
-    arch = [*arch, f"-fdebug-prefix-map={toolchain}=/crust-toolchain"]
-    cxx = [prefix + "g++", *arch, f"-ffile-prefix-map={ROOT}=/crust", "-fno-rtti", "-std=gnu++20", "-Os", "-ffunction-sections",
+    arch = [*arch, f"-fdebug-prefix-map={toolchain}=/crust-toolchain", f"-ffile-prefix-map={ROOT}=/crust"]
+    cxx = [prefix + "g++", *arch, "-fno-rtti", "-std=gnu++20", "-Os", "-ffunction-sections",
            "-fdata-sections", "-fno-exceptions", "-fmax-errors=6", "-fstack-protector", *flags]
 
     def compile_one(source):
         directory = OUT / "obj" / source.parent.relative_to(ROOT)
         directory.mkdir(parents=True, exist_ok=True)
         compiler = cxx + (["-g"] if source.name in ("UITheme.cpp", "CrossPointSettings.cpp") else [])
+        if source.suffix == ".S":
+            compiler = [prefix + "gcc", *arch, "-DCONFIG_IDF_TARGET_ESP32S3=1",
+                        f"-I{ROOT}/lib/ImageOps/include"]
+        if source.suffix == ".c":
+            compiler = [prefix + "gcc", *arch, "-Os", "-ffunction-sections", "-fdata-sections",
+                        "-DFREEINK_FONT_ENABLE_AUTOHINT=1", "-DFREEINK_FONT_ENABLE_CFF=1",
+                        f"-I{font}/third_party/freetype/include"]
         try:
             return kit.compile_object(compiler, source, directory)
         except subprocess.CalledProcessError:

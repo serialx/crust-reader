@@ -1,4 +1,8 @@
-use crate::{Error, Settings, Vcom, format::*, nvs::Store};
+use crate::{
+    Error, Settings, Vcom,
+    format::*,
+    nvs::{PAGES, Store},
+};
 use embedded_storage::nor_flash::{
     ErrorType, MultiwriteNorFlash, NorFlash, NorFlashErrorKind, ReadNorFlash,
 };
@@ -63,7 +67,11 @@ impl NorFlash for Model {
 impl MultiwriteNorFlash for Model {}
 
 fn blank() -> Model {
-    Model::new(0x5000)
+    Model::new(if cfg!(feature = "picco-nvs") {
+        0xc000
+    } else {
+        0x5000
+    })
 }
 
 fn cut_each(
@@ -91,6 +99,36 @@ fn load(flash: &mut Model, ns: &[u8], key: &[u8], kind: u8) -> Option<Vec<u8>> {
     let size = store.get(ns, key, kind, &mut buf).unwrap()?;
     buf.truncate(size);
     Some(buf)
+}
+
+#[cfg(feature = "picco-nvs")]
+#[test]
+fn picco_reopens_the_last_stock_sector_after_each_interrupted_update() {
+    // partitions_picco.csv:5. A used sector can be anywhere in the
+    // twelve-sector store, including the last one after collection.
+    let mut flash = Model::new(0xc000);
+    Settings(&mut flash).raise_clock_floor(41).unwrap();
+    flash.bytes.copy_within(..4096, 0xb000);
+    flash.bytes[..4096].fill(255);
+    assert_eq!(Settings(&mut flash).clock_floor(), Ok(Some(41)));
+    cut_each(
+        &flash,
+        |f| Settings(f).raise_clock_floor(42),
+        |f| {
+            assert!(matches!(Settings(&mut *f).clock_floor(), Ok(Some(41 | 42))));
+            assert!(f.bytes[..0xb000].iter().all(|byte| *byte == 255));
+        },
+    );
+    Settings(&mut flash).raise_clock_floor(42).unwrap();
+    assert_eq!(Settings(&mut flash).clock_floor(), Ok(Some(42)));
+    for size in [0x5000, 0xb000, 0xd000] {
+        let mut wrong = Model::new(size);
+        assert_eq!(
+            Settings(&mut wrong).raise_clock_floor(1),
+            Err(Error::Layout)
+        );
+        assert_eq!(wrong.writes, 0);
+    }
 }
 
 #[test]
@@ -177,8 +215,8 @@ fn blob_publication_at_bitmap_boundaries() {
 fn collection_between_blob_data_and_index() {
     let mut flash = blank();
     let mut db = Store::open(&mut flash).unwrap();
-    for n in 0..3 {
-        db.set(b"a", &[b'x' + n], INDEX, &[10; 2992]).unwrap();
+    for n in 0..PAGES as u8 - 2 {
+        db.set(b"a", &[b'h' + n], INDEX, &[10; 2992]).unwrap();
         for i in 0..(30 - u8::from(n == 0)) {
             db.set(b"a", b"counter", U8, &[i]).unwrap();
         }
@@ -194,8 +232,9 @@ fn collection_between_blob_data_and_index() {
             // After compaction but before publishing the new index, the
             // second chunk cannot be the final written row on an active
             // page (IDF's CHUNK_ANY recovery would erase the first one).
-            let page = &m.bytes[4 * 4096..];
-            if m.bytes[3 * 4096..4 * 4096].iter().all(|b| *b == 255)
+            let spare = (PAGES - 1) * 4096;
+            let page = &m.bytes[spare..];
+            if m.bytes[spare - 4096..spare].iter().all(|b| *b == 255)
                 && word(page) == ACTIVE
                 && page[33] & 15 == 10
                 && page[64 + 4 * 32 + 1] == DATA
@@ -307,7 +346,7 @@ fn move_with_one_spare_preserves_foreign_rows_and_recovers_at_every_step() {
     store.set(b"other", b"key", INDEX, &foreign).unwrap();
     // Retain a different live record on every page. Force collection of the
     // first page, so that the foreign blob actually moves.
-    for i in 0..4 {
+    for i in 0..PAGES as u8 - 1 {
         if i != 0 {
             store.set(b"other", &[b'0' + i], INDEX, &[i; 256]).unwrap();
         }
@@ -322,7 +361,7 @@ fn move_with_one_spare_preserves_foreign_rows_and_recovers_at_every_step() {
         let v = load(f, b"other", b"value", U8).unwrap();
         assert!(v == old || v == [239]);
         assert_eq!(load(f, b"other", b"key", INDEX).unwrap(), foreign);
-        for i in 1..4 {
+        for i in 1..PAGES as u8 - 1 {
             assert_eq!(load(f, b"other", &[b'0' + i], INDEX).unwrap(), [i; 256]);
         }
         set(f).unwrap();
@@ -336,12 +375,14 @@ fn move_with_one_spare_preserves_foreign_rows_and_recovers_at_every_step() {
 fn full_pages_and_corruption_are_bounded() {
     let mut flash = blank();
     let mut db = Store::open(&mut flash).unwrap();
-    for i in 0..503 {
+    let keys = (PAGES - 1) * SLOTS - 1;
+    for i in 0..keys {
         db.set(b"x", std::format!("k{i}").as_bytes(), U8, &[9])
             .unwrap();
     }
     assert_eq!(db.set(b"x", b"overflow", U8, &[3]), Err(Error::Full));
-    assert_eq!(load(&mut flash, b"x", b"k502", U8), Some(vec![9]));
+    let last = std::format!("k{}", keys - 1);
+    assert_eq!(load(&mut flash, b"x", last.as_bytes(), U8), Some(vec![9]));
     assert_eq!(load(&mut flash, b"x", b"k0", U8), Some(vec![9]));
     assert_eq!(Settings(Model::new(4096)).clock_floor(), Err(Error::Layout));
     let mut flash = blank();

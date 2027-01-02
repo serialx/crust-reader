@@ -354,3 +354,10 @@ impl Geometry {
         Ok(self.bytes_for(used))
     }
 }
+
+#[cfg(any(feature = "preview", not(target_os = "none")))]
+impl<D> Media<D> {
+    pub(super) fn release(self) -> Option<D> {
+        Some(Rc::try_unwrap(self.0).ok()?.into_inner().card)
+    }
+}

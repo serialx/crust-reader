@@ -29,7 +29,12 @@ extern "C" void guest_bind(bool mounted) {
   halClock.begin();
   halTiltSensor.begin();
   if (mounted) {
+    // src/main.cpp:941-947. GPIO0 is a strap on the S3 X4 models.
+#if FREEINK_DEVICE_X4PRO || FREEINK_DEVICE_X4CLASSIC
+    recovery = board_button_wake() && mappedInputManager.isPressed(MappedInputManager::Button::Down);
+#elif !FREEINK_DEVICE_PAPERMONO && !FREEINK_DEVICE_PICCO
     recovery = board_button_wake() && mappedInputManager.isPressed(MappedInputManager::Button::Up);
+#endif
     APP_STATE.loadFromFile();
     SETTINGS.loadFromFile();
     timezones::applyToClock();
@@ -48,10 +53,14 @@ extern "C" void guest_bind(bool mounted) {
     bleturner::begin(pageturner::host, SETTINGS.ble);
     retainScreen = !networkBoot && board_retain(SETTINGS.shortPwrBtn == CrossPointSettings::SHORT_PWRBTN::SLEEP,
                                                 APP_STATE.showBootScreen);
+#if FREEINK_MCU_S3
+    restorePreviewLight(networkBoot != 0, (networkBoot & LightOn) != 0);
+#else
     Frontlight.begin(SETTINGS.frontlightBrightness, SETTINGS.frontlightWarmth, (networkBoot & LightOn) != 0);
     if (!Frontlight.present() && SETTINGS.doublePwrBtn == CrossPointSettings::PWR_FRONTLIGHT) {
       SETTINGS.doublePwrBtn = CrossPointSettings::IGNORE;
     }
+#endif
   }
   setupDisplayAndFonts(retainScreen || networkBoot);
 }
@@ -68,7 +77,18 @@ extern "C" void guest_launch(bool mounted, bool crash) {
     cleanHome = !Storage.exists(SLEEP_FRAME_FILE) || !loadSleepFrameBuffer();
   } else if (!networkBoot) {
     activityManager.goToBoot();
+#if FREEINK_DEVICE_EEGO_A4
+    cleanHome = BoardConfig::isEegoA4();
+#endif
   }
+  // The WS397 wake key is also Back. Holding it to wake must still resume
+  // the reader (src/main.cpp:1123-1124,1147-1154).
+#if FREEINK_MCU_S3
+  const auto& keys = BoardConfig::ACTIVE.input;
+  const bool sharedBackPower = keys.back == keys.power && keys.back != BoardConfig::PIN_UNASSIGNED;
+#else
+  constexpr bool sharedBackPower = false;
+#endif
   if (recovery) {
     xp_app_sd_recovery();
   } else if (crash) {
@@ -82,7 +102,8 @@ extern "C" void guest_launch(bool mounted, bool crash) {
   } else if (networkBoot) {
     activityManager.goHome();
   } else if (APP_STATE.openEpubPath.empty() || !APP_STATE.lastSleepFromReader ||
-             mappedInputManager.isPressed(MappedInputManager::Button::Back) || APP_STATE.readerActivityLoadCount) {
+             (!sharedBackPower && mappedInputManager.isPressed(MappedInputManager::Button::Back)) ||
+             APP_STATE.readerActivityLoadCount) {
     activityManager.goHome(HomeMenuItem::NONE, cleanHome);
   } else {
     auto path = std::move(APP_STATE.openEpubPath);

@@ -94,3 +94,10 @@ mod tests {
         }
     }
 }
+
+#[cfg(feature = "preview")]
+pub mod identify;
+#[cfg(feature = "preview")]
+pub mod ready;
+#[cfg(feature = "preview")]
+pub mod vcom;

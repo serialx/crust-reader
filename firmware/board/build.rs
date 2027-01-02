@@ -24,22 +24,39 @@ fn main() {
     if !chip {
         return;
     }
+    println!("cargo:rerun-if-env-changed=CRUST_NATIVE");
+    let native = env::var("CRUST_NATIVE").unwrap_or_else(|_| "../target/native".into());
+    if env::var_os("CRUST_NATIVE").is_some() {
+        let profile = std::path::Path::new(&native)
+            .file_name()
+            .unwrap()
+            .to_str()
+            .unwrap();
+        println!("cargo:rustc-env=CRUST_PROFILE={profile}");
+    }
     if cfg!(feature = "power-trace") {
         println!("cargo:rustc-link-arg=--wrap=handle_interrupts");
     }
-    let recipe = "../target/native/link.txt";
+    let recipe = format!("{native}/link.txt");
+    let recipe = recipe.as_str();
     for input in [
         recipe,
         "runtime.x",
-        "order.py",
+        "../board/mapped.x",
+        "../board/c61.x",
+        "../board/s3.x",
+        "../board/order.py",
         "../../scripts/c3_jump_layout.py",
     ] {
         println!("cargo:rerun-if-changed={input}");
     }
     if let Ok(inputs) = fs::read_to_string(recipe) {
         for arg in inputs.lines() {
-            if arg.ends_with(".o") || arg.ends_with(".a") {
-                println!("cargo:rerun-if-changed={arg}");
+            if arg.ends_with(".o") || arg.ends_with(".a") || arg.starts_with("-T/") {
+                println!(
+                    "cargo:rerun-if-changed={}",
+                    arg.strip_prefix("-T").unwrap_or(arg)
+                );
             }
             println!("cargo:rustc-link-arg={arg}");
         }

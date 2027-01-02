@@ -67,12 +67,14 @@ size_t HalFile::getName(char* out, size_t cap) {
 uint64_t HalFile::fileSize64() { return isOpen() ? file(Size, impl->slot) : 0; }
 size_t HalFile::size() { return fileSize64(); }
 size_t HalFile::fileSize() { return size(); }
+#if CONFIG_IDF_TARGET_ESP32C3
 uint32_t HalFile::sourceIdentity() {
   if (!isOpen()) return 0;
   const uint64_t size = fileSize64();
   const uint32_t words[]{uint32_t(file(Cluster, impl->slot)), uint32_t(size), uint32_t(size >> 32), modificationTime()};
   return esp_rom_crc32_le(0, reinterpret_cast<const uint8_t*>(words), sizeof(words));
 }
+#endif
 uint32_t HalFile::modificationTime() { return isOpen() ? file(Modification, impl->slot) : 0; }
 bool HalFile::seek64(uint64_t pos) { return isOpen() && file(Seek, impl->slot, nullptr, 0, pos) == 1; }
 bool HalFile::seek(size_t pos) { return seek64(pos); }

@@ -3,7 +3,7 @@
 use embassy_sync::{
     blocking_mutex::raw::CriticalSectionRawMutex, channel::Channel, signal::Signal,
 };
-use esp_hal::{Async, usb::usb_serial_jtag::UsbSerialJtag};
+use esp_hal::{self as hal, Async, usb::usb_serial_jtag::UsbSerialJtag};
 
 static RX: Channel<CriticalSectionRawMutex, u8, 192> = Channel::new();
 
@@ -14,7 +14,7 @@ pub async fn shutdown() {
     STOP.signal(());
     STOPPED.wait().await;
 }
-
+#[cfg(not(feature = "drive"))]
 #[embassy_executor::task]
 pub async fn receive(port: UsbSerialJtag<'static, Async>) {
     // Cancelling either pending read or queue backpressure releases both
@@ -23,7 +23,7 @@ pub async fn receive(port: UsbSerialJtag<'static, Async>) {
     STOPPED.signal(());
 }
 
-async fn packets(mut port: UsbSerialJtag<'static, Async>) {
+async fn packets(mut port: UsbSerialJtag<'_, hal::Async>) {
     let mut bytes = [0u8; 64];
     loop {
         match port.read_async(&mut bytes).await {
@@ -61,4 +61,11 @@ extern "C" fn board_screenshot_requested() -> bool {
         }
     }
     false
+}
+
+// The USB owner lends the JTAG channel only while OTG is disconnected.
+#[cfg(feature = "drive")]
+pub async fn until_stopped(port: UsbSerialJtag<'_, Async>) {
+    embassy_futures::select::select(STOP.wait(), packets(port)).await;
+    STOPPED.signal(());
 }

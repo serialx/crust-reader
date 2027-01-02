@@ -3,8 +3,10 @@ mod bluetooth;
 mod client_probe;
 mod codec;
 mod console;
+#[cfg(not(feature = "buffered"))]
 mod font;
 mod hardware;
+#[cfg_attr(feature = "buffered", path = "heap/preview.rs")]
 mod heap;
 #[cfg(any(
     feature = "ui_oracle",
@@ -12,9 +14,11 @@ mod heap;
     feature = "client_probe"
 ))]
 mod marks;
+#[cfg(not(feature = "buffered"))]
 mod power;
 #[cfg(feature = "power-trace")]
 mod power_trace;
+#[cfg(not(feature = "buffered"))]
 mod probe;
 mod protection;
 mod radio;
@@ -24,11 +28,7 @@ mod wall;
 
 use core::sync::atomic::{AtomicBool, Ordering};
 use embassy_sync::{blocking_mutex::raw::CriticalSectionRawMutex, signal::Signal};
-use esp_hal::{
-    clock::CpuClock,
-    time::{Duration, Instant},
-    timer::timg::TimerGroup,
-};
+use esp_hal::time::{Duration, Instant};
 use esp_rtos::{
     CurrentThreadHandle,
     embassy::Executor,
@@ -36,7 +36,7 @@ use esp_rtos::{
 };
 use static_cell::{ConstStaticCell, StaticCell};
 
-use esp_bootloader_esp_idf as bootloader;
+#[cfg(not(feature = "buffered"))]
 bootloader::esp_app_desc!(
     match option_env!("CRUST_BUILD_VERSION") {
         Some(version) => version,
@@ -62,7 +62,7 @@ unsafe extern "C" {
 }
 
 static PAINT: Signal<CriticalSectionRawMutex, ()> = Signal::new();
-
+#[cfg(not(feature = "buffered"))]
 #[esp_hal::main]
 fn main() -> ! {
     let peripherals = esp_hal::init(esp_hal::Config::default().with_cpu_clock(CpuClock::max()));
@@ -106,7 +106,7 @@ fn main() -> ! {
 // The application ABI is synchronous. Give each of its two independent
 // call stacks a thread, so a borrowed buffer can outlive an awaited transfer.
 fn start_guest(mounted: bool) {
-    static APP: ConstStaticCell<Stack<16384>> = ConstStaticCell::new(Stack::new());
+    static APP: ConstStaticCell<Stack<STACK>> = ConstStaticCell::new(Stack::new());
     let stack = APP.take();
     #[cfg(any(
         feature = "ui_oracle",
@@ -172,7 +172,7 @@ fn start_guest(mounted: bool) {
         })
         .detach();
 }
-
+#[cfg(not(feature = "esp32s3"))]
 fn constructors() {
     let mut init = (&raw const __init_array_start).cast::<unsafe extern "C" fn()>();
     while init.addr() < (&raw const __init_array_end).addr() {
@@ -298,7 +298,7 @@ extern "C" fn board_is_render() -> bool {
     CurrentThreadHandle::get().name() == Some("render")
 }
 static SERIAL_OPEN: AtomicBool = AtomicBool::new(false);
-
+#[cfg(not(feature = "drive"))]
 #[unsafe(no_mangle)]
 unsafe extern "C" fn board_write(p: *const u8, len: usize) {
     if len == 0 || !SERIAL_OPEN.load(Ordering::Acquire) {
@@ -329,8 +329,8 @@ unsafe extern "C" fn board_fill_random(p: *mut u8, n: usize) {
 extern "C" fn board_restart() -> ! {
     esp_hal::system::software_reset()
 }
-#[unsafe(naked)]
-#[unsafe(no_mangle)]
+#[cfg(target_arch = "riscv32")]
+#[cfg_attr(target_arch = "riscv32", unsafe(naked), unsafe(no_mangle))]
 extern "C" fn abort() -> ! {
     core::arch::naked_asm!("mv a0, ra", "tail {report}", report = sym abort_at);
 }
@@ -343,7 +343,7 @@ extern "C" fn abort_at(caller: usize) -> ! {
     esp_println::println!("Crust abort at {caller:08x}");
     board_restart()
 }
-
+#[cfg(not(feature = "drive"))]
 #[panic_handler]
 fn panic(info: &core::panic::PanicInfo<'_>) -> ! {
     let (file, line) = info.location().map_or(("", 0), |at| (at.file(), at.line()));
@@ -353,3 +353,17 @@ fn panic(info: &core::panic::PanicInfo<'_>) -> ! {
     }
     board_restart()
 }
+
+#[cfg(not(feature = "buffered"))]
+use esp_bootloader_esp_idf as bootloader;
+use esp_hal::{clock::CpuClock, timer::timg::TimerGroup};
+
+// Buffered panel drawing needs the larger application stack.
+const STACK: usize = if cfg!(feature = "buffered") {
+    24576
+} else {
+    16384
+};
+
+#[cfg(feature = "buffered")]
+include!("preview.rs");

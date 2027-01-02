@@ -8,6 +8,7 @@ struct Board {
     app: Model,
     data: Model,
     running: Slot,
+    target: Target,
 }
 
 impl Device for Board {
@@ -15,7 +16,7 @@ impl Device for Board {
         self.running
     }
     fn target(&self) -> Target {
-        Target::xteink(3)
+        self.target
     }
     fn inactive(&mut self) -> Result<impl NorFlash> {
         Ok(&mut self.app)
@@ -32,6 +33,7 @@ fn board() -> Board {
         app: Model::new(SLOT_SIZE),
         data,
         running: Slot::First,
+        target: Target::xteink(3),
     }
 }
 
@@ -180,5 +182,63 @@ fn interrupted_install_keeps_a_bootable_selector() {
         let selected = if cut == 1 { Slot::First } else { Slot::Second };
         assert!(Selection::read(&mut b.data, selected).is_ok());
         assert_eq!(b.app.bytes[..bytes.len()], bytes);
+    }
+}
+
+/// Exercise the real installer on the Mac for either a published release
+/// directory or the output from firmware/build.py. Picco has no inactive
+/// OTA slot, so only check its stream and identity.
+#[test]
+#[ignore = "set FLASH_PREVIEW_DIR to the local preview images"]
+fn preview_images() {
+    let dir = std::path::PathBuf::from(std::env::var_os("FLASH_PREVIEW_DIR").unwrap());
+    for name in [
+        "sticky",
+        "ws397",
+        "x4pro",
+        "x4c",
+        "metalio_eink4",
+        "papermono",
+        "eego_a4",
+        "picco",
+        "onepage",
+    ] {
+        let file = [
+            dir.join(name).join("firmware.bin"),
+            dir.join(std::format!("{name}.bin")),
+            dir.join(std::format!("crust-2.1.0-crust.11-{name}.bin")),
+        ]
+        .into_iter()
+        .find(|f| f.is_file())
+        .expect("missing preview image");
+        let bytes = std::fs::read(file).unwrap();
+        let target = Target {
+            chip: if name == "onepage" { 20 } else { 9 },
+            revision: 0,
+            board: name.as_bytes(),
+        };
+        let check = |t| block_on(validate(t, &mut &bytes[..], bytes.len(), &mut [0; BLOCK]));
+        check(target).unwrap();
+        assert!(matches!(
+            check(Target {
+                board: b"x4",
+                ..target
+            }),
+            Err(UpdateError::Image(Error::Board))
+        ));
+        assert!(matches!(
+            check(Target { chip: 5, ..target }),
+            Err(UpdateError::Image(Error::Chip))
+        ));
+        if name == "picco" {
+            continue;
+        }
+        let mut b = board();
+        b.target = target;
+        assert_eq!(write(&mut b, &bytes), Ok(Slot::Second));
+        assert_eq!(b.app.bytes[..bytes.len()], bytes);
+        assert_eq!(confirm(&mut b), Err(Error::BootSelection));
+        b.running = Slot::Second;
+        assert_eq!(Selection::read(&mut b.data, b.running).unwrap().seq(), 2);
     }
 }

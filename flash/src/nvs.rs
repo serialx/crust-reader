@@ -4,7 +4,7 @@
 use crate::{Error, Result, format::*};
 use embedded_storage::nor_flash::MultiwriteNorFlash;
 
-const PAGES: usize = 5;
+pub(super) const PAGES: usize = if cfg!(feature = "picco-nvs") { 12 } else { 5 };
 
 /// For the dedicated hardware test only. Remove the temporary namespace too.
 /// A collision or insufficient tail space must leave the live store alone.

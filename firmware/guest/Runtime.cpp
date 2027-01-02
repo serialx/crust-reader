@@ -30,7 +30,7 @@ void _free_r(_reent*, void* p) { free(p); }
 void* heap_caps_aligned_alloc(size_t, size_t, uint32_t);
 void* aligned_alloc(size_t align, size_t size) { return heap_caps_aligned_alloc(align, size, 0); }
 void* _memalign_r(_reent*, size_t align, size_t size) { return aligned_alloc(align, size); }
-void* fiFontMalloc(size_t bytes) { return malloc(bytes); }
+#include "FontMemory.inc"
 void fiFontFree(void* ptr) { free(ptr); }
 }
 
@@ -100,4 +100,15 @@ bool RenderLock::peek() {
     return false;
   }
   return true;
+}
+
+extern "C" {
+#ifdef __XTENSA__
+// GCC reconstructs the caller PC from the windowed ABI's encoded A0.
+[[noreturn]] void abort_at(uintptr_t caller);
+void abort() {
+  auto pc = __builtin_extract_return_addr(__builtin_return_address(0));
+  abort_at(reinterpret_cast<uintptr_t>(pc));
+}
+#endif
 }

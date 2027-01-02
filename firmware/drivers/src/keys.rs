@@ -237,3 +237,8 @@ mod tests {
         assert_eq!(keys.sample(idle, 20).released, 0);
     }
 }
+
+#[cfg(feature = "preview")]
+mod digital;
+#[cfg(feature = "preview")]
+pub use digital::{Digital, onepage};

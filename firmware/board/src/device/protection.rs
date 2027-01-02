@@ -9,8 +9,8 @@ use esp_hal::{
 };
 use portable_atomic::{AtomicU32, Ordering};
 
-// Word zero commits the rest. On C3 an aligned word is the smallest
-// atomic persistence unit. Check the complete record even after a soft reset.
+// Word zero commits the record. See the retained words in preview/runtime.x.
+#[cfg(not(feature = "esp32c61"))]
 #[esp_hal::ram(unstable(rtc_fast, persistent))]
 static RTC: [AtomicU32; 5] = [const { AtomicU32::new(0) }; 5];
 static LAST: AtomicU32 = AtomicU32::new(0);
@@ -26,7 +26,7 @@ pub fn remember(record: Record) {
 }
 
 pub fn previous() -> Option<Record> {
-    use SocResetReason::{CoreMwdt1, Cpu0Mwdt1};
+    use SocResetReason::CoreMwdt1;
     let record = if matches!(esp_hal::system::reset_reason(), Some(CoreMwdt1 | Cpu0Mwdt1)) {
         let timeout = Record {
             cause: Cause::Watchdog,
@@ -114,3 +114,14 @@ pub fn exercise() {
         _ => (),
     }
 }
+
+#[cfg(not(feature = "esp32s3"))]
+use esp_hal::rtc_cntl::SocResetReason::Cpu0Mwdt1;
+#[cfg(feature = "esp32s3")]
+use esp_hal::rtc_cntl::SocResetReason::CpuMwdt1 as Cpu0Mwdt1;
+
+// The C61 has no RTC fast RAM. Only software resets preserve these words.
+// SAFETY: preview/runtime.x reserves the section outside the cleared BSS.
+#[cfg(feature = "esp32c61")]
+#[unsafe(link_section = ".boot_memo")]
+static RTC: [AtomicU32; 5] = [const { AtomicU32::new(0) }; 5];

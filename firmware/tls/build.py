@@ -2,6 +2,7 @@
 
 from pathlib import Path
 import runpy
+import os
 import shutil
 import subprocess
 import sys
@@ -14,9 +15,15 @@ OUT.mkdir(parents=True, exist_ok=True)
 KIT = Path.home() / "pio-slots"
 LIB = KIT / "crust-offline-kit/libdeps/default/Arduino-wolfSSL"
 SRC = LIB / "src"
-TOOLS = KIT / "slot-hybrid/packages/toolchain-riscv32-esp/bin"
-PREFIX = str(TOOLS / "riscv32-esp-elf-")
-CC = ["cc", "-DCRUST_TLS_HOST"] if HOST else [PREFIX + "gcc", "-march=rv32imc_zicsr_zifencei", "-mabi=ilp32"]
+TARGET = os.getenv("TARGET")
+XTENSA = TARGET == "xtensa-esp32s3-none-elf"
+if XTENSA:
+    PREFIX = str(KIT / "slot-hybrid/packages/toolchain-xtensa-esp-elf/bin/xtensa-esp32s3-elf-")
+    CC = [PREFIX + "gcc", "-mlongcalls", "-mtext-section-literals"]
+else:
+    PREFIX = str(KIT / "slot-hybrid/packages/toolchain-riscv32-esp/bin/riscv32-esp-elf-")
+    arch = "rv32imac" if TARGET == "riscv32imac-unknown-none-elf" else "rv32imc"
+    CC = ["cc", "-DCRUST_TLS_HOST"] if HOST else [PREFIX + "gcc", "-march=" + arch + "_zicsr_zifencei", "-mabi=ilp32"]
 
 
 class Patch:
@@ -67,7 +74,7 @@ def build():
     runpy.run_path(str(ROOT / "scripts/patch_wolfssl.py"),
                    init_globals={"Import": lambda name: None, "env": patch})
 
-    flags = ["-Os", "-ffunction-sections", "-fdata-sections", *(() if HOST else ("-msmall-data-limit=0",)),
+    flags = ["-Os", "-ffunction-sections", "-fdata-sections", *(() if HOST or XTENSA else ("-msmall-data-limit=0",)),
              "-I", settings, "-I", SRC, "-include", HERE / "port.h"]
     if not HOST:
         flags.append(f"-fdebug-prefix-map={Path(PREFIX).parent.parent.resolve()}=/crust-toolchain")

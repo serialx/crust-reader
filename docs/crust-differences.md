@@ -1321,8 +1321,8 @@ logs that the page behind the picture is unavailable.
 
 ## The esp-hal firmware (in development)
 
-Settings shows a development version with the short Git commit. Requests
-that include the reader version use that text too.
+On the X3 and X4, Settings shows a development version with the short Git
+commit. Requests that include the reader version use that text too.
 
 On the X3 and X4 the [Wi-Fi client](esp-hal.md#wi-fi-client) uses a different
 radio driver and TCP stack. Connecting and scanning can take a different
@@ -1393,6 +1393,25 @@ Remotes** and select it. Its name appears under the switch when connected.
 Open a book and press a page key. On later visits the reader reconnects
 to the selected remote. A remote that remembers only one reader may need
 pairing again when you switch back.
+
+### Preview readers
+
+The [nine preview profiles](esp-hal.md#preview-boards) use the installed
+bootloader and settings. They keep the `2.1.0-crust.11` version text for
+the installed application checks. Use the board name and file digest to
+identify a preview image. S3 models with USB file transfer give the card
+and USB pins to the drive until disconnect. The serial console is unavailable during that time.
+Sticky and OnePage have serial only.
+
+On Picco the charging screen stays visible while the cable is connected.
+Between checks the processor waits for an interrupt. The Arduino image
+uses light sleep here. The difference in current has not been measured.
+
+No preview image has run on a reader or in the emulator. The Mac
+comparisons check image structure, wiring and modelled bus traffic.
+See the [ten checks for each reader](preview-boards.md) for the expected
+hardware results. The earlier user reports for X4 Pro and MetalIO
+in [Devices](../README.md#devices) concern the Arduino firmware.
 
 ## Known gaps
 

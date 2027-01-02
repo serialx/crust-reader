@@ -6,7 +6,7 @@ use embassy_futures::block_on;
 
 // A small superfloppy with two FATs, an empty root, one sector per cluster
 // and no optional FSInfo sector. Data sectors start at sector 48.
-fn blank() -> RamCard {
+fn fixture() -> RamCard {
     let mut disk = vec![0; 512 * 512];
     disk[..3].copy_from_slice(&[0xeb, 0x58, 0x90]);
     disk[11..17].copy_from_slice(&[0, 2, 1, 32, 0, 2]);
@@ -105,9 +105,97 @@ fn cache_identity_preserves_dos_time_and_first_cluster() {
     });
 }
 
+#[cfg(not(feature = "sdmmc"))]
+type Media = RamCard;
+#[cfg(feature = "sdmmc")]
+type Media = crust_drivers::native_sd::Slot<Model>;
+
+fn media(disk: RamCard) -> Media {
+    #[cfg(feature = "sdmmc")]
+    return crust_drivers::native_sd::Slot(Model(disk));
+    #[cfg(not(feature = "sdmmc"))]
+    disk
+}
+
+fn image(disk: &Media) -> &[u8] {
+    #[cfg(feature = "sdmmc")]
+    return disk.0.0.image();
+    #[cfg(not(feature = "sdmmc"))]
+    disk.image()
+}
+
+fn blank() -> Media {
+    media(fixture())
+}
+
+#[cfg(feature = "sdmmc")]
+struct Model(RamCard);
+
+#[cfg(feature = "sdmmc")]
+impl block_device_driver::BlockDevice<512> for Model {
+    type Error = ();
+    type Align = aligned::A4;
+    async fn size(&mut self) -> Result<u64, Self::Error> {
+        Ok(self.0.image().len() as u64)
+    }
+    async fn read(
+        &mut self,
+        lba: u32,
+        data: &mut [aligned::Aligned<Self::Align, [u8; 512]>],
+    ) -> Result<(), Self::Error> {
+        if lba as usize >= self.0.image().len() / 512 {
+            return Err(());
+        }
+        assert_eq!(data.len(), 1);
+        assert_eq!(data.as_ptr().addr() % 4, 0);
+        self.0.read_block(lba, &mut data[0]).await.map_err(|_| ())
+    }
+    async fn write(
+        &mut self,
+        lba: u32,
+        data: &[aligned::Aligned<Self::Align, [u8; 512]>],
+    ) -> Result<(), Self::Error> {
+        if lba as usize >= self.0.image().len() / 512 {
+            return Err(());
+        }
+        assert_eq!(data.len(), 1);
+        assert_eq!(data.as_ptr().addr() % 4, 0);
+        self.0.write_block(lba, &data[0]).await.map_err(|_| ())
+    }
+}
+
+#[test]
+fn raw_owner_sees_the_drained_writer_and_block_errors() {
+    block_on(async {
+        let mut card = Card::mount(blank()).await.unwrap();
+        let file = card.open("/file", CREATE | WRITE).await.unwrap();
+        card.write(file, b"writer").await.unwrap();
+        let mut device = card.unmount().await.unwrap();
+        assert_eq!(device.num_blocks().await.unwrap(), 512);
+        let mut sector = [0; 512];
+        // Only the native slot can signal a bus error. The ordinary
+        // sdmmc-async test disk is infallible and pads past EOF with zero.
+        #[cfg(feature = "sdmmc")]
+        {
+            assert!(device.read_block(512, &mut sector).await.is_err());
+            assert!(device.write_block(512, &sector).await.is_err());
+        }
+        #[cfg(not(feature = "sdmmc"))]
+        {
+            sector.fill(0xff);
+            device.read_block(512, &mut sector).await.unwrap();
+            assert_eq!(sector, [0; 512]);
+        }
+        let mut card = Card::mount(device).await.unwrap();
+        let file = card.open("/file", 0).await.unwrap();
+        assert_eq!(card.read(file, &mut sector).await.unwrap(), 6);
+        assert_eq!(&sector[..6], b"writer");
+    });
+}
+
 // Keep the medium alive across unmount so the next boot sees only flushed data.
 struct Shared<'a> {
-    disk: &'a mut RamCard,
+    disk: &'a mut Media,
     reject: &'a std::cell::Cell<bool>,
     writes: &'a std::cell::Cell<usize>,
 }
@@ -192,8 +280,8 @@ fn fat16_keeps_physical_clusters_and_both_mirrors_across_remount() {
     use crust_drivers::card::mount;
     block_on(async {
         for start in [0, 63] {
-            let mut disk = fat16(start);
-            let boot = disk.image()[..(start + 1) * 512].to_vec();
+            let mut disk = media(fat16(start));
+            let boot = image(&disk)[..(start + 1) * 512].to_vec();
             let mut card = mount(&mut disk).await.unwrap();
             assert_eq!(card.format(), "FAT16");
             assert_eq!(card.bytes(), (8192 - 97) * 512);
@@ -204,9 +292,12 @@ fn fat16_keeps_physical_clusters_and_both_mirrors_across_remount() {
             card.atomic("/book/folder/cache", b"first").await.unwrap();
             card.atomic("/book/folder/cache", b"second").await.unwrap();
             assert!(card.remove("/book", true).await.is_err());
-            drop(card);
-            assert_eq!(&disk.image()[..boot.len()], boot);
-            let physical = &disk.image()[start * 512..];
+            let raw = card.unmount().await.unwrap().into_inner();
+            let mut block = [0; 512];
+            raw.read_block(start as u32, &mut block).await.unwrap();
+            assert_eq!(&block[54..62], b"FAT16   ");
+            assert_eq!(&image(&disk)[..boot.len()], boot);
+            let physical = &image(&disk)[start * 512..];
             assert_eq!(&physical[512..33 * 512], &physical[33 * 512..65 * 512]);
             assert_eq!(&physical[97 * 512..97 * 512 + bytes.len()], bytes);
             assert!(physical[8192 * 512..].iter().all(|&b| b == 0x96));
@@ -229,9 +320,9 @@ fn fat16_rejects_bad_geometry_without_a_write() {
     block_on(async {
         let mut bytes = fat16(63).into_image();
         bytes[458..462].copy_from_slice(&10u32.to_le_bytes());
-        let mut disk = RamCard::new(bytes.clone());
+        let mut disk = media(RamCard::new(bytes.clone()));
         assert!(crust_drivers::card::mount(&mut disk).await.is_err());
-        assert_eq!(disk.image(), bytes);
+        assert_eq!(image(&disk), bytes);
     });
 }
 
@@ -292,7 +383,7 @@ fn reader_state_survives_long_name_replacement_at_every_sector_offset() {
 // SdFat enumeration can list a file by a long name that its lookup skips
 // (two adjacent LAST fragments). A later, well-formed set then resolves by
 // that same name. Give the two files distinct clusters and short aliases.
-async fn ambiguous(parent: &str, extra_fragment: bool) -> RamCard {
+async fn ambiguous(parent: &str, extra_fragment: bool) -> Media {
     let mut disk = blank();
     let mut card = Card::mount(&mut disk).await.unwrap();
     card.mkdir(parent, false).await.unwrap();
@@ -376,9 +467,9 @@ fn repeated_long_name_saves_the_entry_found_by_sdfat() {
                 card.close(id).await.unwrap();
             }
             card.atomic(path, b"saved").await.unwrap();
-            drop(card);
+            let raw = card.unmount().await.unwrap().into_inner();
             let mut after = [0; 512];
-            disk.read_block(49, &mut after).await.unwrap();
+            raw.read_block(49, &mut after).await.unwrap();
             assert_eq!(before[..160], after[..160]);
         }
     });
@@ -482,14 +573,14 @@ fn sdfat_directory_dates_across_writes_and_renames() {
     let [lo, hi] = expected().to_le_bytes();
     let default = [0, 0, lo, hi];
     block_on(async {
-        for (mut disk, root) in [(blank(), 48), (fat16(0), 65)] {
+        for (mut disk, root) in [(blank(), 48), (media(fat16(0)), 65)] {
             {
                 let mut card = mount(&mut disk).await.unwrap();
                 card.mkdir("/DIR", false).await.unwrap();
                 let f = card.open("/OLD.TXT", WRITE | CREATE).await.unwrap();
                 card.close(f).await.unwrap();
             }
-            let mut bytes = disk.image().to_vec();
+            let mut bytes = image(&disk).to_vec();
             let dir = &mut bytes[root * 512..][..64];
             assert_eq!(&dir[14..18], &default);
             assert_eq!(&dir[18..20], &[lo, hi]);
@@ -500,7 +591,7 @@ fn sdfat_directory_dates_across_writes_and_renames() {
             file[14..18].copy_from_slice(&stamp);
             file[18..20].copy_from_slice(&[0x21, 0x58]);
             file[22..26].copy_from_slice(&[3, 0, 0x21, 0x50]);
-            let mut disk = RamCard::new(bytes);
+            let mut disk = media(RamCard::new(bytes));
             {
                 let mut card = mount(&mut disk).await.unwrap();
                 let f = card.open("/OLD.TXT", WRITE).await.unwrap();
@@ -510,7 +601,7 @@ fn sdfat_directory_dates_across_writes_and_renames() {
                 card.rename("/OLD.TXT", "/NEW.TXT").await.unwrap();
                 assert!(card.rename("/MISSING", "/NEW.TXT").await.is_err());
             }
-            let file = disk.image()[root * 512..]
+            let file = image(&disk)[root * 512..]
                 .as_chunks::<32>()
                 .0
                 .iter()
@@ -520,7 +611,7 @@ fn sdfat_directory_dates_across_writes_and_renames() {
             assert_eq!(&file[22..26], &[3, 0, 0x21, 0x50]);
         }
 
-        let mut disk = RamCard::new(exfat_image_writable(&[]));
+        let mut disk = media(RamCard::new(exfat_image_writable(&[])));
         {
             let mut volume = Volume::mount(&mut disk).await.unwrap();
             volume.set_clock(old);
@@ -529,9 +620,8 @@ fn sdfat_directory_dates_across_writes_and_renames() {
             volume.flush_file(&mut f).await.unwrap();
             volume.sync().await.unwrap();
         }
-        let entry = |disk: &RamCard| {
-            let raw = disk
-                .image()
+        let entry = |disk: &Media| {
+            let raw = image(disk)
                 .as_chunks::<32>()
                 .0
                 .iter()

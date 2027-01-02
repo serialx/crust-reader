@@ -22,4 +22,7 @@ class Panel {
   void refreshVcom();
   bool displayRetainedGrayscaleOverlay(uint16_t, uint16_t, uint16_t, uint16_t, bool);
   void controllerIdle();
+#if !FREEINK_BAND_ONLY
+  uint8_t calibrateVcom();
+#endif
 };

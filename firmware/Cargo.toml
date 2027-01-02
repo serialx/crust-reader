@@ -1,6 +1,6 @@
 [workspace]
 members = ["board", "drivers", "bluetooth", "crates/application"]
-exclude = ["shared", "vendor/sdmmc-async"]
+exclude = ["shared", "vendor/sdmmc-async", "preview"]
 default-members = ["board", "drivers", "bluetooth"]
 resolver = "2"
 

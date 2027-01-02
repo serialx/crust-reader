@@ -229,6 +229,12 @@ dependencies. Keep them in the preview lock file. The build uses the lock
 digest in the vendor path, so even an unused dependency in the C3 lock
 can change the ELF. The application header contains the ELF digest.
 
+Keep local package paths relative to the preview workspace. Its links to
+the shared sources let Cargo assign the same crate IDs in different
+checkouts. Paths starting with `../` for those dependencies can change
+the IDs before the compiler remaps source paths. The linked packages keep
+their original workspaces and host tests.
+
 1. Add the profile, chip and [size ceiling](decisions/05-budgets.md) in
    [profiles.py](../firmware/profiles.py). Add its SDK pin and bus values
    to [wiring.json](../firmware/wiring.json). Select its panel, card,

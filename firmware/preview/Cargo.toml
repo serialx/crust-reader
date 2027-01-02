@@ -1,6 +1,9 @@
 # The C3 firmware has its own dependency graph and vendor directory.
 [workspace]
 members = ["drivers"]
+# Local links keep dependency IDs relative to this workspace. Leave their
+# membership and host test dependencies in the original workspaces.
+exclude = ["shared", "vendor", "bluetooth", "crates"]
 resolver = "2"
 
 [package]
@@ -74,9 +77,9 @@ embedded-hal = "1"
 embedded-hal-async = "1"
 
 [target.'cfg(target_os = "none")'.dependencies]
-crust-flash = { path = "../shared/flash", features = ["adapter"] }
+crust-flash = { path = "shared/flash", features = ["adapter"] }
 allocator-api2 = { version = "0.3.1", default-features = false, features = ["alloc"] }
-crust-bluetooth = { path = "../bluetooth" }
+crust-bluetooth = { path = "bluetooth" }
 base64 = { version = "=0.13.1", default-features = false }
 esp-hal = { version = "=1.3.0", features = ["unstable"] }
 esp-rtos = { version = "=0.5.0", features = ["embassy", "esp-radio", "esp-alloc"] }
@@ -92,7 +95,7 @@ embassy-time = "=0.5.2"
 static_cell = "2.1"
 critical-section = "1.2"
 portable-atomic = "1"
-crust-application = { path = "../crates/application", default-features = false, features = [
+crust-application = { path = "crates/application", default-features = false, features = [
     "sd-font-catalog", "complex-shaping",
 ] }
 esp-radio = { version = "=1.0.0-rc.0", features = ["wifi", "ble", "esp-alloc", "unstable"] }
@@ -102,7 +105,7 @@ embassy-usb = { version = "=0.7.0", default-features = false, features = ["devic
 
 # SdFat's directory timestamps differ from upstream's clock policy.
 [patch.crates-io]
-sdmmc-async = { path = "../vendor/sdmmc-async" }
+sdmmc-async = { path = "vendor/sdmmc-async" }
 
 [profile.release]
 opt-level = "s"

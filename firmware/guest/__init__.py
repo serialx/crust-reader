@@ -352,8 +352,8 @@ def compile_guest(keys, profile, prefix, arch, version):
     # GCC records the resolved header directory in DWARF. The application
     # descriptor contains the ELF digest, including those debug sections.
     toolchain = Path(prefix).parent.parent.resolve()
-    arch = [*arch, f"-fdebug-prefix-map={toolchain}=/crust-toolchain"]
-    cxx = [prefix + "g++", *arch, f"-ffile-prefix-map={ROOT}=/crust", "-fno-rtti", "-std=gnu++20", "-Os", "-ffunction-sections",
+    arch = [*arch, f"-fdebug-prefix-map={toolchain}=/crust-toolchain", f"-ffile-prefix-map={ROOT}=/crust"]
+    cxx = [prefix + "g++", *arch, "-fno-rtti", "-std=gnu++20", "-Os", "-ffunction-sections",
            "-fdata-sections", "-fno-exceptions", "-fmax-errors=6", "-fstack-protector", *flags]
 
     def compile_one(source):

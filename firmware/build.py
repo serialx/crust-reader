@@ -37,6 +37,12 @@ def offline_sources():
     # Cargo replaces the registry as a whole. Combine the cached
     # dependencies with rust-src's own vendored sysroot dependencies.
     sysroot = subprocess.check_output([*CARGO[:3], "rustc", "--print", "sysroot"], text=True).strip()
+    # build-std embeds the local Rust source path in panic locations.
+    # Keep the accepted C3 locations and give previews a stable sysroot.
+    if CHIP != "esp32c3":
+        os.environ["CRUST_PREVIEW_SYSROOT"] = sysroot
+    else:
+        os.environ.pop("CRUST_PREVIEW_SYSROOT", None)
     library = Path(sysroot) / "lib/rustlib/src/rust/library"
     locks = (workspace() / "Cargo.lock").read_bytes() + (library / "Cargo.lock").read_bytes()
     dest = WORK / "target" / ("vendor-" + hashlib.sha256(locks).hexdigest()[:16])

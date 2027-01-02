@@ -1,11 +1,12 @@
 // Run the actual firmware guest with a recording board_panel callback.
 // Test-only SDK headers and allocator bindings come from test/display_trace.
+#include <BoardConfig.h>
+
 #include <algorithm>
 #include <cassert>
 #include <cstdio>
 #include <cstring>
 #include <utility>
-#include <BoardConfig.h>
 
 static uint16_t selection;
 extern "C" uint16_t board_display_id() { return selection; }
@@ -48,12 +49,20 @@ extern "C" uint32_t board_panel(uint32_t op, const uint8_t* data, size_t n, uint
       for (size_t i = 0; i < n; ++i) printf("%02x", data[i]);
       puts("");
       break;
-    case 5: printf("reset %u\n", unsigned(arg)); break;
-    case 6: return 1;
+    case 5:
+      printf("reset %u\n", unsigned(arg));
+      break;
+    case 6:
+      return 1;
     case 7:
-    case 8: printf("wait %u %u\n", op, unsigned(arg & 255)); break;
-    case 9: now += arg / 1000; break;
-    default: std::abort();
+    case 8:
+      printf("wait %u %u\n", op, unsigned(arg & 255));
+      break;
+    case 9:
+      now += arg / 1000;
+      break;
+    default:
+      std::abort();
   }
   return 1;
 }

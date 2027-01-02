@@ -3,4 +3,4 @@
 // The AXP2101 driver transactions have their own test in drivers/tests.
 namespace freeink::axp2101 {
 inline void setEpdPower(bool) {}
-}
+}  // namespace freeink::axp2101

@@ -37,7 +37,9 @@ void bind(int networkBoot) {
 namespace BoardConfig {
 constexpr int PIN_UNASSIGNED = -1;
 struct {
-  struct { int back = 0, power = 0; } input;
+  struct {
+    int back = 0, power = 0;
+  } input;
 } ACTIVE;
 bool isEegoA4() { return FREEINK_DEVICE_EEGO_A4; }
 }  // namespace BoardConfig

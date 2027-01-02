@@ -50,6 +50,16 @@ class Images(unittest.TestCase):
             mappings("esp32s3", [desc, Segment(0x10020, 0x42000020, 256), vectors],
                      vectors.address)
 
+    def test_xtensa_partial_data_page_stays_reserved(self):
+        # Sticky's unwind header put the last 192 bytes of data on page 30.
+        data = Segment(0x20, 0x3C000020, 0x1E00A0)
+        vectors = Segment(0x510020, 0x40378000, 0x400)
+        code = Segment(0x1F0020, 0x421F0020, 0x320000)
+        mappings("esp32s3", [data, code, vectors], vectors.address)
+        early = Segment(code.offset, 0x421E0020, code.size)
+        with self.assertRaisesRegex(ValueError, "overlapping flash"):
+            mappings("esp32s3", [data, early, vectors], vectors.address)
+
     def test_installed_slots_and_drive_name(self):
         dual = (ROOT.parent / "partitions.csv").read_text()
         vendor = (ROOT.parent / "partitions_picco.csv").read_text()

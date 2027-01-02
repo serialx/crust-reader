@@ -11,7 +11,7 @@ Rust 1.101.0, its rust-src component and C3 target, the shared Embassy Cargo
 cache, the offline kit and the hybrid slot's RISC-V GCC and esptool. It
 builds offline with the lock file. The application descriptor uses the
 Unix epoch. The builder remaps source paths for reproducible builds.
-Settings and the descriptor identify a development build by the first
+On X3/X4, Settings and the descriptor identify a development build by the first
 nine digits of its Git commit, for example `2.1.0-crust.11-dev-c8d58a06d`.
 The UI oracle uses the version in the product recordings so screens
 and requests have the same version text. Each C3 image directory contains the
@@ -20,7 +20,7 @@ for the emulator.
 
 ```sh
 export CARGO_HOME="$HOME/pio-slots/slot-embassy/cargo"
-export PYTHONPATH="$PWD/firmware:$HOME/pio-slots/crust-offline-kit/pylib:$PWD/test/ui_screens:$PWD/rust/crates/crust-sim:$PWD/scripts:$HOME/.platformio/penv/lib/python3.14/site-packages"
+export PYTHONPATH="$PWD/firmware:$HOME/pio-slots/crust-offline-kit/pylib:$PWD/test/ui_screens:$PWD/rust/crates/crust-sim:$PWD/scripts:$HOME/.platformio/penv/lib/python3.13/site-packages"
 python3.13 firmware/build.py default
 python3.13 firmware/build.py ui_oracle
 # Match the archived device_control build from 2026 in the card walk.
@@ -198,12 +198,12 @@ fixed root directory to that filesystem. It leaves the boot sector and
 cluster numbers on the card intact. FAT32 and exFAT pass through. USB
 gets the physical sectors after the filesystem closes the volume.
 
-[The allocator](../firmware/board/src/device/heap.rs) adds the detected
+[The preview allocator](../firmware/board/src/device/heap/preview.rs) adds the detected
 external RAM to the heap, nominally 8 MiB octal on S3 and 2 MiB quad on
 C61. After startup the HAL makes 64 KiB of bootloader RAM available to
 the internal heap on both chips. The build reserves three allocator
 regions for the main heap, reclaimed RAM and PSRAM. A compile-time check in
-`heap.rs` rejects a build with fewer regions. Explicit internal and DMA allocations
+that module rejects a build with fewer regions. Explicit internal and DMA allocations
 stay in internal RAM. General allocations over 16 KiB and requests that
 would leave under 64 KiB of internal heap prefer external RAM.
 
@@ -220,19 +220,80 @@ peripheral. On disconnect the task waits for the current sector operation
 and releases OTG before restoring the Serial/JTAG PHY. The application
 restarts before returning the card to Files.
 
+### Adding a chip or board without changing X3/X4
+
+The [preview workspace](../firmware/preview/Cargo.toml) builds the same
+Rust sources as the [C3 workspace](../firmware/Cargo.toml). Its manifest and the
+[driver manifest](../firmware/preview/drivers/Cargo.toml) select the extra
+dependencies. Keep them in the preview lock file. The build uses the lock
+digest in the vendor path, so even an unused dependency in the C3 lock
+can change the ELF. The application header contains the ELF digest.
+
+1. Add the profile, chip and [size ceiling](decisions/05-budgets.md) in
+   [profiles.py](../firmware/profiles.py). Add its SDK pin and bus values
+   to [wiring.json](../firmware/wiring.json). Select its panel, card,
+   light and USB features in the preview manifest. Keep the board tag
+   distinct even for two boards with the same chip.
+2. For another chip, select the Rust target, guest compiler and linker
+   layout in [build.py](../firmware/build.py). Check how the installed
+   loader maps flash, RAM and the entry point. Keep the guest and TLS
+   compiler prefix maps. The [Rust wrapper](../firmware/remap.sh) maps
+   the checkout to `/crust` and the preview sysroot to `/crust-rust`.
+   Use the same pinned Rust installation for both C3 builds because the
+   accepted C3 image includes Rust source paths in panic diagnostics.
+3. Bind new peripherals in the [preview board](../firmware/board/src/device/hardware/preview.rs).
+   Put portable drivers behind the preview features. Test bus bytes and
+   errors with fakes. Share the application, storage queue and radio
+   tasks. Keep the C3 panel, font mappings and allocator on their existing
+   paths. Build the new profile twice in separate clean directories, run
+   the comparisons below and add the owner's hardware checks.
+
+To check C3, make two fresh Git archives in different directories, one
+from the accepted X3/X4 commit and one from the proposed commit. In each
+archive unpack the pinned SDK and its Lucide submodule at their original
+paths. Check that `firmware/revision` expanded to that archive's full
+commit ID. Set `BASE` and `TIP` to the absolute archive directories.
+Use the accepted revision text in both copies for this comparison only.
+The following example uses the same release year and oracle version as
+the accepted builds. Run from the repository root with the kit above.
+
+```sh
+cp "$BASE/firmware/revision" "$TIP/firmware/revision" || exit 1
+for tree in "$BASE" "$TIP"; do
+  (
+    cd "$tree" || exit 1
+    export SOURCE_DATE_EPOCH=1798844302
+    python3.13 firmware/build.py default --release &&
+    python3.13 firmware/build.py device_control --release &&
+    SOURCE_DATE_EPOCH=0 python3.13 firmware/build.py ui_oracle
+  ) || exit 1
+done
+for profile in default device_control ui_oracle; do
+  for ext in bin elf; do
+    file="firmware/target/$profile/firmware.$ext"
+    python3.13 scripts/compare_firmware.py "$BASE/$file" "$TIP/$file" || exit 1
+  done
+done
+```
+
+Expect `identical firmware` six times. If an ELF differs, use
+`scripts/compare_firmware.py --loaded` to locate the difference. Check
+source paths, line numbers and the selected dependency graph before
+assuming that the original X3/X4 tests still apply.
+
 ### Comparing a preview build
 
-Run the following from the repository root. Use the configured host test
-build tree for `HOST`, after building its `display_trace` tests. Set
+Run the following from the repository root. Keep the Python path from [Build and test](#build-and-test).
+Use the configured host build tree for `HOST`, after building its `display_trace` tests. Set
 `PUBLISHED` to the folder of published crust.11 binaries and `RESULTS` to a
 fresh output folder.
 
 ```sh
 python3.13 firmware/check_boards.py
 python3.13 firmware/check_panels.py "$HOST"
-PYTHONPATH="$HOME/pio-slots/crust-offline-kit/pylib" python3.13 firmware/check_images.py --published "$PUBLISHED" --out "$RESULTS"
+python3.13 firmware/check_images.py --published "$PUBLISHED" --out "$RESULTS"
 (cd flash && FLASH_PREVIEW_DIR="$PWD/../firmware/target" CARGO_HOME="$HOME/pio-slots/slot-embassy/cargo" rustup run 1.101.0 cargo test --release --locked --offline preview_images -- --ignored)
-(cd firmware && CARGO_HOME="$HOME/pio-slots/slot-embassy/cargo" rustup run 1.101.0 cargo test --locked --offline -p crust-drivers --features sdmmc,drive,card-check)
+(cd firmware/preview && CARGO_HOME="$HOME/pio-slots/slot-embassy/cargo" rustup run 1.101.0 cargo test --locked --offline -p crust-drivers --features sdmmc,drive,card-check)
 (cd flash && CARGO_HOME="$HOME/pio-slots/slot-embassy/cargo" rustup run 1.101.0 cargo test --locked --offline --features picco-nvs)
 ```
 
@@ -241,7 +302,7 @@ aggregates with the profile flags. It also changes every field separately
 to check that each difference is detected. [The panel check](../firmware/check_panels.py)
 compares command and data transactions, payloads and wait requests at
 begin, full refresh, fast refresh and sleep for each selected controller.
-Probe bytes have [a separate test](../firmware/drivers/tests/panel_id.rs).
+Probe bytes have [a separate test](../firmware/preview/drivers/tests/panel_id.rs).
 [The image check](../firmware/check_images.py) reads both files with
 esptool and verifies the header, application identity, page mappings,
 load addresses, entry point, size and integrity fields. It checks every

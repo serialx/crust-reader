@@ -3,8 +3,9 @@
 These checks describe expected results for the [esp-hal build](esp-hal.md).
 There is no model of either chip in the reader emulator. A host comparison
 cannot measure rail timing, current, touch accuracy or the picture on glass.
-Record the board revision and controller, the profile, both image hashes
-and the first step whose result differs.
+The preview and the published application share the same version text.
+Record the board revision and controller, the profile, the SHA-256 of
+each application and the first step whose result differs.
 
 Use the same card, charged battery, settings, orientation and two-page
 test book for the published build and for the matching preview application.

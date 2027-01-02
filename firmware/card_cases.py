@@ -219,6 +219,10 @@ def steps():
         for i, key in enumerate(sequence):
             if key != "-":
                 command("PRESS", "INPUT_DONE", f" {keys[key.lower()]} {1200 if key == 'B' else 80}")
+                # The display can be quiet while the EPUB loads. STATE
+                # reports an unavailable snapshot until the render ends.
+                if activity == reader and key == "c":
+                    script.append("wait-log:Rendered page in")
                 script.append("wait-quiet:2")
             if i == 1 and key == "f":
                 script.append("wait:18")

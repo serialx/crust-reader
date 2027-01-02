@@ -1,4 +1,6 @@
 #pragma once
+#include <fcntl.h>
+
 #include <algorithm>
 #include <cassert>
 #include <cmath>
@@ -7,7 +9,6 @@
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
-#include <fcntl.h>
 #include <string>
 #include <utility>
 
@@ -30,7 +31,10 @@ struct GuestText : std::string {
   using std::string::string;
   GuestText() = default;
   GuestText(std::string s) : std::string(std::move(s)) {}
-  bool reserve(size_t n) { std::string::reserve(n); return capacity() >= n; }
+  bool reserve(size_t n) {
+    std::string::reserve(n);
+    return capacity() >= n;
+  }
   bool endsWith(const char* suffix) const { return ends_with(suffix); }
   operator const char*() const { return c_str(); }
   bool concat(const char* data, size_t n) {
@@ -40,8 +44,12 @@ struct GuestText : std::string {
   }
 };
 
-struct BoardGuard { uintptr_t state; };
-struct BoardLock { void* handle; };
+struct BoardGuard {
+  uintptr_t state;
+};
+struct BoardLock {
+  void* handle;
+};
 constexpr uint32_t MALLOC_CAP_INTERNAL = 1 << 11, MALLOC_CAP_8BIT = 4, MALLOC_CAP_SPIRAM = 1 << 10,
                    MALLOC_CAP_DEFAULT = 1 << 12;
 extern "C" {
@@ -76,7 +84,9 @@ void logPrintf(const char*, const char*, const char*, ...);
 #define LOG_ERR(...) logPrintf("ERR", __VA_ARGS__)
 using BoardLockHandle = BoardLock*;
 constexpr int O_WRITE = O_WRONLY, O_AT_END = 0x100000;
-struct md5_context_t { uint32_t words[22]; };
+struct md5_context_t {
+  uint32_t words[22];
+};
 extern "C" {
 void esp_rom_md5_init(md5_context_t*);
 void esp_rom_md5_update(md5_context_t*, const uint8_t*, uint32_t);
@@ -100,6 +110,7 @@ class GuestCaches {
   void registerSink(Sink);
   bool ensureFree(size_t);
   size_t freeBytes() const { return heap_caps_get_free_size(0); }
+
  private:
   Sink sinks[4]{};
   unsigned count = 0;

@@ -1,7 +1,8 @@
 // GCC's C++ runtime uses the newlib pthread ABI for once flags and local
 // static guards. Bind only that ABI here. esp-rtos owns the actual locks.
-#include <cerrno>
 #include <pthread.h>
+
+#include <cerrno>
 extern "C" void board_signal(BoardLock*);
 
 namespace {
@@ -35,7 +36,7 @@ struct Wait {
 Wait* waiters(pthread_cond_t* condition) {
   return *condition == PTHREAD_COND_INITIALIZER ? nullptr : reinterpret_cast<Wait*>(*condition);
 }
-}
+}  // namespace
 extern "C" {
 int pthread_mutex_init(pthread_mutex_t* m, const pthread_mutexattr_t*) {
   *m = PTHREAD_MUTEX_INITIALIZER;
@@ -49,7 +50,10 @@ int pthread_mutex_destroy(pthread_mutex_t* m) {
   }
   return 0;
 }
-int pthread_mutexattr_init(pthread_mutexattr_t* attr) { *attr = {}; return 0; }
+int pthread_mutexattr_init(pthread_mutexattr_t* attr) {
+  *attr = {};
+  return 0;
+}
 int pthread_mutexattr_settype(pthread_mutexattr_t*, int) { return 0; }
 int pthread_mutexattr_destroy(pthread_mutexattr_t*) { return 0; }
 int pthread_mutex_lock(pthread_mutex_t* m) {
@@ -74,7 +78,10 @@ int pthread_once(pthread_once_t* once, void (*init)()) {
   }
   return pthread_mutex_unlock(&lock);
 }
-int pthread_cond_init(pthread_cond_t* c, const pthread_condattr_t*) { *c = 0; return 0; }
+int pthread_cond_init(pthread_cond_t* c, const pthread_condattr_t*) {
+  *c = 0;
+  return 0;
+}
 int pthread_cond_broadcast(pthread_cond_t* c) {
   Wait* list;
   {

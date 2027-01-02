@@ -1,7 +1,9 @@
 #include <HalMemory.h>
+
 #include <cstdarg>
 #include <cstring>
 #include <new>
+
 #include "activities/ActivityManager.h"
 #include "activities/RenderLock.h"
 
@@ -54,10 +56,10 @@ void logPrintf(const char* level, const char* module, const char* format, ...) {
 }
 namespace {
 HalMemory::HeapStats stats(uint32_t caps) {
-  return {heap_caps_get_free_size(caps), heap_caps_get_total_size(caps),
-          heap_caps_get_minimum_free_size(caps), heap_caps_get_largest_free_block(caps)};
+  return {heap_caps_get_free_size(caps), heap_caps_get_total_size(caps), heap_caps_get_minimum_free_size(caps),
+          heap_caps_get_largest_free_block(caps)};
 }
-}
+}  // namespace
 HalMemory::HeapStats HalMemory::getDefaultHeap() { return stats(0); }
 HalMemory::HeapStats HalMemory::getInternalHeap() { return stats(MALLOC_CAP_INTERNAL); }
 HalMemory::HeapStats HalMemory::getPsramHeap() { return stats(MALLOC_CAP_SPIRAM); }
@@ -71,7 +73,7 @@ GuestCaches& guestCaches() {
   return caches;
 }
 void GuestCaches::registerSink(Sink sink) {
-  assert(count < std::size(sinks) && (!count || sinks[count-1].priority < sink.priority));
+  assert(count < std::size(sinks) && (!count || sinks[count - 1].priority < sink.priority));
   sinks[count++] = std::move(sink);
 }
 bool GuestCaches::ensureFree(size_t bytes) {

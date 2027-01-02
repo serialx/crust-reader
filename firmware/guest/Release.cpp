@@ -3,6 +3,7 @@
 // progress. The board owns the complete flash transaction.
 #include <BoardConfig.h>
 #include <Memory.h>
+
 #include "activities/settings/UpdateCanvas.h"
 
 extern "C" {
@@ -40,7 +41,8 @@ size_t operation(void* raw, XpOtaOperation op, const uint8_t* data, size_t len) 
       c.latest = c.parser->tag;
       c.url = c.parser->url;
       return 0;
-    case XP_OTA_PARTITION: return xp_update_partition() >= c.size;
+    case XP_OTA_PARTITION:
+      return xp_update_partition() >= c.size;
     case XP_OTA_BEGIN:
       c.active = board_release_begin(c.size);
       return !c.active;
@@ -50,9 +52,12 @@ size_t operation(void* raw, XpOtaOperation op, const uint8_t* data, size_t len) 
     case XP_OTA_ABORT:
       if (std::exchange(c.active, false)) board_release_end(false);
       return 0;
-    case XP_OTA_END: return !c.active;
-    case XP_OTA_SELECT: return !(std::exchange(c.active, false) && board_release_end(true));
-    case XP_OTA_CHIP: return FREEINK_MCU_C3 ? 5 : FREEINK_MCU_S3 ? 9 : 20;
+    case XP_OTA_END:
+      return !c.active;
+    case XP_OTA_SELECT:
+      return !(std::exchange(c.active, false) && board_release_end(true));
+    case XP_OTA_CHIP:
+      return FREEINK_MCU_C3 ? 5 : FREEINK_MCU_S3 ? 9 : 20;
     case XP_OTA_PROGRESS:
       c.progress(c.owner);
       return 0;
@@ -81,12 +86,12 @@ void diagnostic(void*, uint32_t event, size_t bytes, size_t, const char*) {
 XpOtaServices services(Context* ctx) {
 #if FREEINK_MCU_C3
   static constexpr uint8_t tag[] = "CROSSPOINT-BOARD-V1:x4;";
-  return {ctx, operation, nullptr, diagnostic, tag, sizeof(tag)-1, ctx->progress != nullptr};
+  return {ctx, operation, nullptr, diagnostic, tag, sizeof(tag) - 1, ctx->progress != nullptr};
 #else
   return {ctx, operation, nullptr, diagnostic, board_update_tag(), board_update_tag_length(), ctx->progress != nullptr};
 #endif
 }
-}
+}  // namespace
 
 void OtaUpdater::prepareCheck(void* storage, XpReleaseCheck* job) {
   auto* ctx = new (storage) Context{latestVersion, otaUrl, nullptr};

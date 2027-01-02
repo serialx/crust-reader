@@ -1,7 +1,9 @@
 #pragma once
 #include <GrayscaleCapabilities.h>
 #include <xp_display.h>
-namespace freeink { struct X3BandTransfer; }
+namespace freeink {
+struct X3BandTransfer;
+}
 class Panel {
  public:
   struct DeferredBaseline {

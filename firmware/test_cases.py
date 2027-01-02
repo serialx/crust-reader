@@ -47,10 +47,11 @@ class CaseTests(unittest.TestCase):
         other = ["shot:sleep-daily-reader-before", "shot:sleep-daily-home-2-awake", "shot:panel"]
         self.assertEqual(cases.board_steps(other), other)
 
-    def test_reader_waits_for_the_last_home_cover_before_opening_the_book(self):
-        mark = "mark:before-sleep-daily-reader-before"
-        steps = ["wait-quiet:1", mark, "press:confirm", "shot:sleep-daily-reader-before"]
-        self.assertEqual(cases.board_steps(steps), [steps[0], "wait-quiet:3", *steps[1:]])
+    def test_daily_walks_wait_for_the_last_cover_before_leaving_home(self):
+        for activity, key in (("reader", "confirm"), ("settings", "up")):
+            name = f"sleep-daily-{activity}-before"
+            steps = ["wait-quiet:1", f"mark:before-{name}", f"press:{key}", f"shot:{name}"]
+            self.assertEqual(cases.board_steps(steps), [steps[0], "wait-quiet:3", *steps[1:]])
 
 
 class BreakpointTests(unittest.TestCase):

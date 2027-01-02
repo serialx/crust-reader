@@ -6,7 +6,7 @@ uint8_t networkBoot;
 enum class WifiExit : uint8_t { Home = 1, Join = 2, Reader = 16, Settings = 32 };
 constexpr uint8_t SuppressPower = 4, LightOn = 8;
 bool returningTo(WifiExit page) { return networkBoot & static_cast<uint8_t>(page); }
-}
+}  // namespace
 extern "C" uint8_t board_network_boot();
 extern "C" void board_network_arm(uint8_t, bool, bool);
 
@@ -52,7 +52,7 @@ extern "C" void guest_bind(bool mounted) {
     trustedtime::init();
     bleturner::begin(pageturner::host, SETTINGS.ble);
     retainScreen = !networkBoot && board_retain(SETTINGS.shortPwrBtn == CrossPointSettings::SHORT_PWRBTN::SLEEP,
-                                APP_STATE.showBootScreen);
+                                                APP_STATE.showBootScreen);
 #if FREEINK_MCU_S3
     restorePreviewLight(networkBoot != 0, (networkBoot & LightOn) != 0);
 #else
@@ -123,7 +123,8 @@ extern "C" void guest_launch(bool mounted, bool crash) {
   const bool held = mappedInputManager.isPowerHeld();
   mappedInputManager.setPowerSuppressed(held && suppress);
   XpAppEvent input{.kind = XP_APP_BOOT_INPUT_STATE};
-  input.value.boot_input = {board_millis() + (networkBoot ? 0u : 2000u), static_cast<uint8_t>(suppress), static_cast<uint8_t>(held)};
+  input.value.boot_input = {board_millis() + (networkBoot ? 0u : 2000u), static_cast<uint8_t>(suppress),
+                            static_cast<uint8_t>(held)};
   xp_app_event(&input);
 #ifdef CROSSPOINT_UI_ORACLE
   uiOracleEnter(renderer, mappedInputManager);

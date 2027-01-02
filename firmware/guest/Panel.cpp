@@ -1,6 +1,7 @@
 // The renderer owns XpDisplaySource until finish (including deferred DTM1).
 // xp-display owns the waveform and request state. Rust owns all GPIO and SPI.
 #include <HalDisplay.h>
+
 #include "Console.h"
 #if FREEINK_DEVICE_X4PRO || FREEINK_DEVICE_X4CLASSIC
 #include "../../freeink-sdk/libs/display/FreeInkDisplay/src/driver/UltraChipText.h"
@@ -27,10 +28,21 @@ void endTx(void*) { board_panel(1, nullptr, 0, 0); }
 void command(void*, uint8_t byte) { board_panel(2, &byte, 1, 0); }
 void span(void*, const uint8_t* data, uint16_t n) { board_panel(3, data, n, 0); }
 void byteTx(void* p, uint8_t data) { span(p, &data, 1); }
-void sendCmd(void* p, uint8_t byte) { beginTx(p); command(p, byte); endTx(p); }
-void sendData(void* p, const uint8_t* data, uint16_t n) { beginTx(p); span(p, data, n); endTx(p); }
+void sendCmd(void* p, uint8_t byte) {
+  beginTx(p);
+  command(p, byte);
+  endTx(p);
+}
+void sendData(void* p, const uint8_t* data, uint16_t n) {
+  beginTx(p);
+  span(p, data, n);
+  endTx(p);
+}
 void sendPair(void* p, uint8_t cmd, const uint8_t* data, uint16_t n) {
-  beginTx(p); command(p, cmd); span(p, data, n); endTx(p);
+  beginTx(p);
+  command(p, cmd);
+  span(p, data, n);
+  endTx(p);
 }
 void resetLevel(void*, uint8_t high) { board_panel(5, nullptr, 0, high); }
 void reset(void* p, uint16_t extra) {
@@ -39,11 +51,15 @@ void reset(void* p, uint16_t extra) {
   resetLevel(p, 1);
   return;
 #endif
-  resetLevel(p, 1); board_delay(10);
-  resetLevel(p, 0); board_delay(10);
-  resetLevel(p, 1); board_delay(10 + extra);
+  resetLevel(p, 1);
+  board_delay(10);
+  resetLevel(p, 0);
+  board_delay(10);
+  resetLevel(p, 1);
+  board_delay(10 + extra);
 }
-uint32_t plane(void* p, uint8_t cmd, const uint8_t* bytes, uint32_t n, uint16_t stride, uint8_t dir, uint8_t transform) {
+uint32_t plane(void* p, uint8_t cmd, const uint8_t* bytes, uint32_t n, uint16_t stride, uint8_t dir,
+               uint8_t transform) {
   if (!n || !stride || !bytes || n % stride) return XP_DISPLAY_INVALID;
   if (dir > XP_DISPLAY_ROWS_REVERSE || transform != XP_DISPLAY_BYTES_IDENTITY) return XP_DISPLAY_UNSUPPORTED;
   sendCmd(p, cmd);
@@ -85,21 +101,40 @@ void waitPanel(unsigned op, unsigned tag, unsigned polarity = 2) {
   // The USB and emulator tools both observe these controller milestones.
   const char* name;
   switch (tag) {
-    case XP_DISPLAY_TAG_X3_DRF: name = "X3_DRF"; break;
-    case XP_DISPLAY_TAG_X3_PON: name = "X3_PON"; break;
-    case XP_DISPLAY_TAG_X3_POF: name = "X3_POF"; break;
-    case XP_DISPLAY_TAG_UC8279_X3_DRF: name = "8279_DRF"; break;
-    case XP_DISPLAY_TAG_UC8279_X3_PON: name = "8279_PON"; break;
-    case XP_DISPLAY_TAG_UC8279_X3_POF: name = "8279_POF"; break;
-    case XP_DISPLAY_TAG_UC8279_X4_DRF: name = "8279x4_DRF"; break;
-    case XP_DISPLAY_TAG_UC8179_DRF: name = "8179_DRF"; break;
-    case XP_DISPLAY_TAG_SSD_REFRESH: name = "refresh"; break;
-    default: return;  // Other waits are not readiness milestones.
+    case XP_DISPLAY_TAG_X3_DRF:
+      name = "X3_DRF";
+      break;
+    case XP_DISPLAY_TAG_X3_PON:
+      name = "X3_PON";
+      break;
+    case XP_DISPLAY_TAG_X3_POF:
+      name = "X3_POF";
+      break;
+    case XP_DISPLAY_TAG_UC8279_X3_DRF:
+      name = "8279_DRF";
+      break;
+    case XP_DISPLAY_TAG_UC8279_X3_PON:
+      name = "8279_PON";
+      break;
+    case XP_DISPLAY_TAG_UC8279_X3_POF:
+      name = "8279_POF";
+      break;
+    case XP_DISPLAY_TAG_UC8279_X4_DRF:
+      name = "8279x4_DRF";
+      break;
+    case XP_DISPLAY_TAG_UC8179_DRF:
+      name = "8179_DRF";
+      break;
+    case XP_DISPLAY_TAG_SSD_REFRESH:
+      name = "refresh";
+      break;
+    default:
+      return;  // Other waits are not readiness milestones.
   }
   LOG_DBG("EPD", "Wait complete:  %s (%u ms)", name, unsigned(board_millis() - start));
 }
-void diagnostic(void*, uint32_t event, uint32_t mode, uint32_t ms, uint32_t ctrl, uint32_t sequence,
-                const uint8_t*, uint32_t) {
+void diagnostic(void*, uint32_t event, uint32_t mode, uint32_t ms, uint32_t ctrl, uint32_t sequence, const uint8_t*,
+                uint32_t) {
 #ifdef CROSSPOINT_UI_ORACLE
   static constexpr const char* names[] = {"FULL", "HALF", "FAST"};
   if (event == XP_DISPLAY_DIAG_SSD_REFRESH && mode < 3) {
@@ -108,23 +143,35 @@ void diagnostic(void*, uint32_t event, uint32_t mode, uint32_t ms, uint32_t ctrl
   }
 #endif
 }
-const XpDisplayBus bus{
-    XP_DISPLAY_BUS_VERSION, sizeof(XpDisplayBus), nullptr, sendCmd,
-    [](void* p, uint8_t b) { sendData(p, &b, 1); }, sendData, sendPair,
-    beginTx, command, byteTx, span, endTx, reset, resetLevel,
-    [](void*) -> uint8_t { return board_panel(6, nullptr, 0, 0); },
+const XpDisplayBus bus{XP_DISPLAY_BUS_VERSION,
+                       sizeof(XpDisplayBus),
+                       nullptr,
+                       sendCmd,
+                       [](void* p, uint8_t b) { sendData(p, &b, 1); },
+                       sendData,
+                       sendPair,
+                       beginTx,
+                       command,
+                       byteTx,
+                       span,
+                       endTx,
+                       reset,
+                       resetLevel,
+                       [](void*) -> uint8_t { return board_panel(6, nullptr, 0, 0); },
 #if FREEINK_BAND_ONLY
-    [](void*, uint32_t, uint32_t tag) { waitPanel(7, tag); },
+                       [](void*, uint32_t, uint32_t tag) { waitPanel(7, tag); },
 #else
-    [](void*, uint32_t polarity, uint32_t tag) { waitPanel(7, tag, polarity); },
+                       [](void*, uint32_t polarity, uint32_t tag) { waitPanel(7, tag, polarity); },
 #endif
-    [](void*, uint32_t tag) { waitPanel(8, tag); },
-    [](void*, uint32_t ms) { board_delay(ms); },
-    [](void*, uint32_t us) { board_panel(9, nullptr, 0, us); },
-    [](void*) { return board_millis(); },
-    [](void*, uint32_t, uint32_t) -> uint32_t { return 0; },
-    diagnostic, plane};
-alignas(XP_DISPLAY_STATE_ALIGN) uint8_t state[FREEINK_DEVICE_PAPERMONO ? size_t(XP_DISPLAY_PAPER_MONO_STATE_BYTES) : size_t(XP_DISPLAY_STATE_BYTES)];
+                       [](void*, uint32_t tag) { waitPanel(8, tag); },
+                       [](void*, uint32_t ms) { board_delay(ms); },
+                       [](void*, uint32_t us) { board_panel(9, nullptr, 0, us); },
+                       [](void*) { return board_millis(); },
+                       [](void*, uint32_t, uint32_t) -> uint32_t { return 0; },
+                       diagnostic,
+                       plane};
+alignas(XP_DISPLAY_STATE_ALIGN) uint8_t
+    state[FREEINK_DEVICE_PAPERMONO ? size_t(XP_DISPLAY_PAPER_MONO_STATE_BYTES) : size_t(XP_DISPLAY_STATE_BYTES)];
 #if !FREEINK_BAND_ONLY
 #include "Buffered.inc"
 #endif
@@ -140,12 +187,17 @@ bool residentOp(uint32_t op, uint32_t mode) {
     case XP_DISPLAY_OP_GRAY_BASE_START:
     case XP_DISPLAY_OP_GRAY_LSB:
     case XP_DISPLAY_OP_GRAY_MSB:
-    case XP_DISPLAY_OP_GRAY_CLEANUP: return true;
+    case XP_DISPLAY_OP_GRAY_CLEANUP:
+      return true;
     case XP_DISPLAY_OP_GRAY_DISPLAY:
-    case XP_DISPLAY_OP_GRAY_CALIBRATE: return BoardConfig::usesUltraChipX4BandPath();
-    case XP_DISPLAY_OP_GRAY_BEGIN: return mode <= 1;
-    case XP_DISPLAY_OP_DISPLAY_WINDOW: return display.getController() != HalDisplay::Controller::UC8253;
-    default: return false;
+    case XP_DISPLAY_OP_GRAY_CALIBRATE:
+      return BoardConfig::usesUltraChipX4BandPath();
+    case XP_DISPLAY_OP_GRAY_BEGIN:
+      return mode <= 1;
+    case XP_DISPLAY_OP_DISPLAY_WINDOW:
+      return display.getController() != HalDisplay::Controller::UC8253;
+    default:
+      return false;
   }
 }
 uint32_t execute(XpDisplayRequest r) {
@@ -195,9 +247,10 @@ void finish(XpDisplaySource* replacement = nullptr, bool cleanup = false) {
   }
 }
 void resync(HalDisplay::RefreshMode mode, uint32_t passes = 1) {
-  if (mode == HalDisplay::HALF_REFRESH && BoardConfig::ACTIVE.board == BoardConfig::Board::XteinkX3) run(XP_DISPLAY_OP_RESYNC, 0, false, passes);
+  if (mode == HalDisplay::HALF_REFRESH && BoardConfig::ACTIVE.board == BoardConfig::Board::XteinkX3)
+    run(XP_DISPLAY_OP_RESYNC, 0, false, passes);
 }
-}
+}  // namespace
 HalDisplay display;
 HalDisplay::HalDisplay() = default;
 HalDisplay::~HalDisplay() = default;
@@ -210,13 +263,18 @@ void HalDisplay::begin(bool seamless) {
 #if FREEINK_BAND_ONLY
   // RustPanelDriver.cpp:94–96, 135–201. xp-display borrows these for the panel lifetime.
   static constexpr XpDisplayUltraChipConfig uc8179{
-      0x3f, 0x0a, 0x20, 0, {0x25, 0x25, 0x3c, 0x25}, 2, 2, 0x1e, 0x5a, 0x29, 0xa9, 0x29, 0x22,
-      600, 0, 0, 0, 1, 0};
-  static constexpr XpDisplayUltraChipConfig uc8279{
-      0x37, 0x4d, 0x20, 0x0e, {}, 2, 2, 0x1e, 0x5a, 0x97, 0x97, 0xd7, 0,
-      600, 120, 0, 0, 0, 0};
-  XpDisplayConfig config{XP_DISPLAY_ABI_VERSION, sizeof(XpDisplayConfig), 0, BoardConfig::ACTIVE.displayControllerVariant,
-                         getDisplayWidth(), getDisplayHeight(), 0, nullptr, 0};
+      0x3f, 0x0a, 0x20, 0, {0x25, 0x25, 0x3c, 0x25}, 2, 2, 0x1e, 0x5a, 0x29, 0xa9, 0x29, 0x22, 600, 0, 0, 0, 1, 0};
+  static constexpr XpDisplayUltraChipConfig uc8279{0x37, 0x4d, 0x20, 0x0e, {},  2, 2, 0x1e, 0x5a, 0x97,
+                                                   0x97, 0xd7, 0,    600,  120, 0, 0, 0,    0};
+  XpDisplayConfig config{XP_DISPLAY_ABI_VERSION,
+                         sizeof(XpDisplayConfig),
+                         0,
+                         BoardConfig::ACTIVE.displayControllerVariant,
+                         getDisplayWidth(),
+                         getDisplayHeight(),
+                         0,
+                         nullptr,
+                         0};
   switch (getController()) {
     case Controller::SSD1677:
       config.controller = XP_DISPLAY_SSD1677;
@@ -224,7 +282,9 @@ void HalDisplay::begin(bool seamless) {
       config.flags |= XP_DISPLAY_SSD1677_DIAGNOSTICS;
 #endif
       break;
-    case Controller::UC8253: config.controller = XP_DISPLAY_UC8253_X3; break;
+    case Controller::UC8253:
+      config.controller = XP_DISPLAY_UC8253_X3;
+      break;
     case Controller::UC8179:
       config.controller = XP_DISPLAY_UC8179;
       config.controller_config = &uc8179;
@@ -239,7 +299,8 @@ void HalDisplay::begin(bool seamless) {
         config.controller = XP_DISPLAY_UC8279_X3;
       }
       break;
-    default: abort();  // No other BoardConfig controllers belong to the C3 image.
+    default:
+      abort();  // No other BoardConfig controllers belong to the C3 image.
   }
   if (xp_display_init_v2(state, sizeof(state), &config, nullptr) != XP_DISPLAY_OK) abort();
   run(XP_DISPLAY_OP_BEGIN);
@@ -358,8 +419,8 @@ bool Panel::displayRetainedGrayscaleOverlay(uint16_t x, uint16_t y, uint16_t w, 
   if (inverted || !pixels || !w || !h || x + w > display.getDisplayWidth() || y + h > display.getDisplayHeight())
     return false;
   finish();
-  return execute({sizeof(XpDisplayRequest), XP_DISPLAY_OP_SSD_OVERLAY, 0, 0, 0,
-                  x, y, w, h, restore ? nullptr : pixels, restore ? 0 : display.getBufferSize()}) != 0;
+  return execute({sizeof(XpDisplayRequest), XP_DISPLAY_OP_SSD_OVERLAY, 0, 0, 0, x, y, w, h, restore ? nullptr : pixels,
+                  restore ? 0 : display.getBufferSize()}) != 0;
 }
 #endif
 void Panel::imageGrayLevels(uint8_t* levels) const {
@@ -380,8 +441,14 @@ void Panel::imageGrayLevels(uint8_t* levels) const {
     levels[2] = first ? 179 : 125;
   }
 }
-void HalDisplay::deepSleep() { finish(); run(XP_DISPLAY_OP_SLEEP); }
-void Panel::controllerIdle() { finish(); run(XP_DISPLAY_OP_IDLE); }
+void HalDisplay::deepSleep() {
+  finish();
+  run(XP_DISPLAY_OP_SLEEP);
+}
+void Panel::controllerIdle() {
+  finish();
+  run(XP_DISPLAY_OP_IDLE);
+}
 void HalDisplay::setInverted(bool value) {
   if (value == inverted) return;
   finish();
@@ -433,15 +500,14 @@ HalDisplay::GrayscaleCapabilities HalDisplay::grayscaleCapabilities(GrayscaleMod
   // Neither Xteink controller can overlay gray on an inverted base.
   if (inverted) return {};
   const auto bits = xp_display_capabilities(state, uint32_t(mode));
-  return {bits & XP_DISPLAY_CAP_ABSOLUTE ? GrayscaleEncoding::AbsolutePlanes :
-          bits & XP_DISPLAY_CAP_OVERLAY ? GrayscaleEncoding::OverlayMasks : GrayscaleEncoding::Unsupported,
+  return {bits & XP_DISPLAY_CAP_ABSOLUTE  ? GrayscaleEncoding::AbsolutePlanes
+          : bits & XP_DISPLAY_CAP_OVERLAY ? GrayscaleEncoding::OverlayMasks
+                                          : GrayscaleEncoding::Unsupported,
           bits & XP_DISPLAY_CAP_COMBINED ? GrayscaleBase::Combined : GrayscaleBase::Separate,
           bool(bits & XP_DISPLAY_CAP_STRIPS), !dirty && bool(bits & XP_DISPLAY_CAP_ASYNC_BASE),
           bool(bits & XP_DISPLAY_CAP_BUSY_STAGING)};
 }
-void HalDisplay::preconditionGrayscale() {
-  preconditionGrayscale(0, 0, getDisplayWidth(), getDisplayHeight());
-}
+void HalDisplay::preconditionGrayscale() { preconditionGrayscale(0, 0, getDisplayWidth(), getDisplayHeight()); }
 void HalDisplay::preconditionGrayscale(uint16_t x, uint16_t y, uint16_t w, uint16_t h) {
   if (inverted) return;
   finish();
@@ -470,16 +536,15 @@ bool HalDisplay::displayGrayscaleBase(GrayscaleMode mode, RefreshMode fallback, 
 }
 #if !FREEINK_BAND_ONLY
 void HalDisplay::copyGrayscaleLsbBuffers(const uint8_t* bytes) {
-  execute({sizeof(XpDisplayRequest), XP_DISPLAY_OP_GRAY_LSB, 0, 0, 0,
-           0, 0, 0, 0, bytes, bytes ? getBufferSize() : 0});
+  execute({sizeof(XpDisplayRequest), XP_DISPLAY_OP_GRAY_LSB, 0, 0, 0, 0, 0, 0, 0, bytes, bytes ? getBufferSize() : 0});
 }
 void HalDisplay::copyGrayscaleMsbBuffers(const uint8_t* bytes) {
-  execute({sizeof(XpDisplayRequest), XP_DISPLAY_OP_GRAY_MSB, 0, 0, 0,
-           0, 0, 0, 0, bytes, bytes ? getBufferSize() : 0});
+  execute({sizeof(XpDisplayRequest), XP_DISPLAY_OP_GRAY_MSB, 0, 0, 0, 0, 0, 0, 0, bytes, bytes ? getBufferSize() : 0});
 }
 void HalDisplay::cleanupGrayscaleBuffers(const uint8_t* bytes) {
-  finish(); execute({sizeof(XpDisplayRequest), XP_DISPLAY_OP_GRAY_CLEANUP, 0, 0, 0,
-           0, 0, 0, 0, bytes, bytes ? getBufferSize() : 0});
+  finish();
+  execute(
+      {sizeof(XpDisplayRequest), XP_DISPLAY_OP_GRAY_CLEANUP, 0, 0, 0, 0, 0, 0, 0, bytes, bytes ? getBufferSize() : 0});
 }
 #else
 void HalDisplay::copyGrayscaleLsbBuffers(const uint8_t*) {
@@ -512,6 +577,6 @@ void HalDisplay::displayGrayBuffer(bool off) {
 void HalDisplay::writeGrayscalePlaneStrip(bool lsb, const uint8_t* data, uint16_t y, uint16_t rows) {
   if (inverted) return;
   finish();
-  execute({sizeof(XpDisplayRequest), XP_DISPLAY_OP_GRAY_STRIP, unsigned(!lsb), 0, 0,
-           0, y, getDisplayWidth(), rows, data, uint32_t(getDisplayWidthBytes()) * rows});
+  execute({sizeof(XpDisplayRequest), XP_DISPLAY_OP_GRAY_STRIP, unsigned(!lsb), 0, 0, 0, y, getDisplayWidth(), rows,
+           data, uint32_t(getDisplayWidthBytes()) * rows});
 }

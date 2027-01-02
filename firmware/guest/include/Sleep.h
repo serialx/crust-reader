@@ -61,7 +61,7 @@ bool sleepJoin(SleepResources& resources, bool popup) {
   };
   return xp_sleep_network_join(&radio, resources.radioAllowed, &resources.attempted, popup);
 }
-}
+}  // namespace
 
 extern "C" [[noreturn]] void board_park();
 extern "C" bool board_retain(bool click, bool splash);
@@ -88,8 +88,8 @@ extern "C" bool board_sleep(bool timeout, uintptr_t* slot, uint8_t phase) {
     case BeforeSave: {
       auto& resources = *std::launder(reinterpret_cast<SleepResources*>(slot));
       resources.quick = SETTINGS.sleepScreen == CrossPointSettings::SLEEP_SCREEN_MODE::QUICK_RESUME ||
-          (timeout && SETTINGS.quickResumeSleepScreen ==
-                          CrossPointSettings::QUICK_RESUME_SLEEP_SCREEN::QUICK_RESUME_AFTER_TIMEOUT);
+                        (timeout && SETTINGS.quickResumeSleepScreen ==
+                                        CrossPointSettings::QUICK_RESUME_SLEEP_SCREEN::QUICK_RESUME_AFTER_TIMEOUT);
       APP_STATE.showBootScreen = false;
       return true;
     }

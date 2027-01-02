@@ -127,10 +127,12 @@ request for the clock cases. It injects the recorded popup after freezing
 the sleep background for the two `sl3-exit` cases. Use the regular oracle
 for all other cases. Both images run the application code of the same commit.
 
-The OPDS cancellation, service reader and sync sleep checks enable the
-emulator's idle pacing. Otherwise the guest can advance several seconds
-while a local server answers. The service reader waits ten seconds at
-Home so that the first cached clock sample expires before opening the book.
+OPDS cancellation, the service reader and all sync cases that start
+Wi-Fi enable the emulator's idle pacing. Otherwise the guest can exhaust
+a 15-second request timeout while a local server answers. When sync
+reopens a book, the runner waits for the reader to open, draw a page and
+return to idle before the final picture. The service reader waits ten
+seconds at Home so that the first cached clock sample expires before opening the book.
 The [sync lane](../test/ui_screens/sync_lane.py) checks the session times
 on the card against the upload and accepts 15 or 16 seconds for that walk.
 
@@ -142,8 +144,12 @@ The [replay adapter](../firmware/matrix_replay.py) uses the store's rules
 for time-dependent names, event IDs and service data. It checks the actual
 thumbnail reference before normalizing its time. A worker runs the product
 on a clone of the resulting card through its first activity after Boot and
-checks the persistence log. The separate card walk above checks individual
-books, page positions, working files and damaged directory entries.
+checks the persistence log. The two `opds-legacy` cases deliberately put a
+nonempty directory at the temporary file path. The runner requires the
+recorded migration failure, unchanged server file and blocker, and the
+same two errors when the product boots again. Any other persistence error
+fails readback. The separate card walk above checks individual books,
+page positions, working files and damaged directory entries.
 
 ## Preview boards
 

@@ -1,10 +1,10 @@
+#include <BoardConfig.h>
 #include <HalClock.h>
-#include <HalGPIO.h>
 #include <HalFrontlight.h>
+#include <HalGPIO.h>
 #include <HalPowerManager.h>
 #include <HalSystem.h>
 #include <HalTiltSensor.h>
-#include <BoardConfig.h>
 #ifdef ENABLE_SERIAL_CONTROL
 #include <SerialInput.h>
 #endif
@@ -39,7 +39,7 @@ extern "C" void board_shared_power(bool);
 bool physicalActive;
 #endif
 void event(void*, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t) {}
-}
+}  // namespace
 extern "C" uint32_t board_sample(Frame*, bool);
 extern "C" int32_t board_battery();
 extern "C" bool board_usb();
@@ -57,11 +57,18 @@ void HalGPIO::begin() {
   _deviceType = (id.model == Model::X3 || id.model == Model::X3Uc8279) ? DeviceType::X3 : DeviceType::X4;
   BoardConfig::ACTIVE = deviceIsX3() ? BoardConfig::XTEINK_X3 : BoardConfig::XTEINK_X4;
   switch (id.model) {
-    case Model::X3Uc8279: BoardConfig::ACTIVE = BoardConfig::XTEINK_X3_UC8279; break;
+    case Model::X3Uc8279:
+      BoardConfig::ACTIVE = BoardConfig::XTEINK_X3_UC8279;
+      break;
     case Model::X3:
-    case Model::Ssd1677: break;
-    case Model::Uc8179: BoardConfig::ACTIVE.displayController = BoardConfig::DisplayController::UC8179; break;
-    case Model::Uc8279: BoardConfig::ACTIVE.displayController = BoardConfig::DisplayController::UC8279; break;
+    case Model::Ssd1677:
+      break;
+    case Model::Uc8179:
+      BoardConfig::ACTIVE.displayController = BoardConfig::DisplayController::UC8179;
+      break;
+    case Model::Uc8279:
+      BoardConfig::ACTIVE.displayController = BoardConfig::DisplayController::UC8279;
+      break;
   }
   BoardConfig::ACTIVE.displayControllerVariant = id.variant;
 #endif
@@ -117,7 +124,9 @@ bool HalGPIO::isXteinkDevice() const { return true; }
 bool HalGPIO::hasEdgeSideButtons() const { return deviceIsX3(); }
 #else
 bool HalGPIO::isXteinkDevice() const { return false; }
-bool HalGPIO::hasEdgeSideButtons() const { return deviceIsX3() || BoardConfig::isX4Pro() || BoardConfig::isX4Classic(); }
+bool HalGPIO::hasEdgeSideButtons() const {
+  return deviceIsX3() || BoardConfig::isX4Pro() || BoardConfig::isX4Classic();
+}
 #endif
 #if FREEINK_MCU_S3
 bool HalGPIO::hasToggleSwitch() const { return BoardConfig::ACTIVE.input.toggleSwitch >= 0; }
@@ -209,18 +218,26 @@ void HalPowerManager::begin() {
 XpHalPowerServices HalPowerManager::services() {
   // The app tracks idle transitions even when both frequencies are the
   // same. esp-rtos waits for interrupts between deadlines.
-  return {modeMutex, [](void* raw, XpHalPowerOp op, int32_t requested) -> int32_t {
-    auto* lock = static_cast<BoardLock*>(raw);
-    switch (op) {
-      case XP_HAL_POWER_WIFI: return board_wifi_active();
-      case XP_HAL_POWER_LOCK: return board_lock_take(lock, UINT32_MAX);
-      case XP_HAL_POWER_UNLOCK: board_lock_give(lock); return 0;
-      case XP_HAL_POWER_FREQUENCY: return requested == 160;
-    }
-    return 0;
-  }, [](void*, uint32_t transition, uint32_t, uint32_t, uint32_t, uint32_t) {
-    if (transition == 0) LOG_DBG("PWR", "Going to low-power mode (WFI)");
-  }, state.normal_freq};
+  return {modeMutex,
+          [](void* raw, XpHalPowerOp op, int32_t requested) -> int32_t {
+            auto* lock = static_cast<BoardLock*>(raw);
+            switch (op) {
+              case XP_HAL_POWER_WIFI:
+                return board_wifi_active();
+              case XP_HAL_POWER_LOCK:
+                return board_lock_take(lock, UINT32_MAX);
+              case XP_HAL_POWER_UNLOCK:
+                board_lock_give(lock);
+                return 0;
+              case XP_HAL_POWER_FREQUENCY:
+                return requested == 160;
+            }
+            return 0;
+          },
+          [](void*, uint32_t transition, uint32_t, uint32_t, uint32_t, uint32_t) {
+            if (transition == 0) LOG_DBG("PWR", "Going to low-power mode (WFI)");
+          },
+          state.normal_freq};
 }
 XpHalBattery* HalPowerManager::batteryContext(XpHalBatteryServices& s, bool& gauge) const {
   gauge = gpio.deviceIsX3() || (FREEINK_MCU_S3 && !BoardConfig::isPicco());
@@ -230,7 +247,8 @@ XpHalBattery* HalPowerManager::batteryContext(XpHalBatteryServices& s, bool& gau
          if (percent < 0 || percent > 100) return false;
          *out = percent;
          return true;
-       }, [](void*) -> uint16_t { return std::max<int32_t>(0, board_battery()); }};
+       },
+       [](void*) -> uint16_t { return std::max<int32_t>(0, board_battery()); }};
   return &batteryState;
 }
 uint16_t HalPowerManager::getBatteryPercentage() const {
@@ -246,16 +264,21 @@ bool HalPowerManager::readBatteryPercentage(uint16_t& out) const {
   return true;
 }
 bool HalPowerManager::cachedGaugePercentage(uint16_t& out) const {
-  return (gpio.deviceIsX3() || (FREEINK_MCU_S3 && !BoardConfig::isPicco())) && xp_hal_power_cached_gauge(&batteryState, board_millis(), &out);
+  return (gpio.deviceIsX3() || (FREEINK_MCU_S3 && !BoardConfig::isPicco())) &&
+         xp_hal_power_cached_gauge(&batteryState, board_millis(), &out);
 }
 
-void HalClock::begin() { state.available = FREEINK_MCU_C3 ? gpio.deviceIsX3() : BoardConfig::ACTIVE.sensors.rtcAddr != 0; }
+void HalClock::begin() {
+  state.available = FREEINK_MCU_C3 ? gpio.deviceIsX3() : BoardConfig::ACTIVE.sensors.rtcAddr != 0;
+}
 XpHalClock* HalClock::readContext(XpHalClockServices& s) const {
-  s = {const_cast<HalClock*>(this), [](void* ctx, XpHalCalendar* out) {
-    if (!board_calendar(out)) return false;
-    static_cast<HalClock*>(ctx)->lastReadMs = board_millis();
-    return true;
-  }, board_millis};
+  s = {const_cast<HalClock*>(this),
+       [](void* ctx, XpHalCalendar* out) {
+         if (!board_calendar(out)) return false;
+         static_cast<HalClock*>(ctx)->lastReadMs = board_millis();
+         return true;
+       },
+       board_millis};
   return &state;
 }
 void HalClock::setTimezone(const char* rule) {
@@ -287,16 +310,19 @@ bool HalClock::formatTime(char* buf, size_t n, bool use12, bool cachedOnly) cons
 }
 extern "C" bool board_imu(uint32_t, float*);
 XpHalTiltServices HalTiltSensor::services() {
-  return {nullptr, [](void*, XpHalImuOp op) {
+  return {nullptr,
+          [](void*, XpHalImuOp op) {
             float unused[2];
             return board_imu(op, unused);
-          }, [](void*, float* x, float* y) {
+          },
+          [](void*, float* x, float* y) {
             float xy[2];
             if (!board_imu(4, xy)) return false;
             *x = xy[0];
             *y = xy[1];
             return true;
-          }, board_millis, event};
+          },
+          board_millis, event};
 }
 void HalTiltSensor::begin() {
   const auto s = services();

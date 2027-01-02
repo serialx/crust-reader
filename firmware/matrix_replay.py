@@ -126,18 +126,35 @@ def adapt(cmd, cli, out, ready, name=None):
     if "--trace" in cmd:
         cmd.remove("--trace")
     script = Path(cmd[cmd.index("--script") + 1])
-    # Fast-forwarding through host I/O can fire the next progress update
-    # before Back is released, exhaust the service budget, or lengthen the
-    # timed reading session before the sleep upload.
+    # A local server runs in wall time. Fast-forwarding a waiting guest
+    # can use its entire HTTP timeout before the reply reaches the reader.
     reader = name == "service/x3-o0-d0-reader"
-    if reader or name in ("opds/x3-o0-d0-cancel", "sync/x3-o0-d0-sleep"):
+    online_sync = "--wifi" in cmd and (name or "").startswith("sync/")
+    if online_sync or reader or name == "opds/x3-o0-d0-cancel":
         cmd[cmd.index("--sleep") + 1] = "on"
-    # The server fixture needs a marker before issuing client requests.
-    # The IDF heap inspector cannot interpret the esp-hal allocator.
+    reopens_book = name in (
+        "sync/x3-o0-d0-server-ahead", "sync/x3-o0-d0-device-ahead",
+        "sync/x3-o0-d0-first", "sync/x3-o0-d0-pull", "sync/x3-o0-d0-push",
+    )
+    steps = script.read_text().splitlines()
     lines = []
-    for line in script.read_text().splitlines():
+    for i, line in enumerate(steps):
+        # Wait after the last choice. The display can be quiet while the
+        # reader opens, or between the first page and the restored page.
+        if reopens_book and line.startswith("wait-quiet:") and steps[i + 1:i + 2] == ["shot:end"]:
+            lines.extend([
+                "wait-log:Entering activity: EpubReader",
+                "wait-log:Rendered page in",
+                "wait-log:Going to low-power mode",
+            ])
+        # With SD menu fonts the panel can be quiet for a second while
+        # the reader is still drawing the page after leaving the menu.
+        if line == "shot:bookmark-saved":
+            lines.append("wait-log:Rendered page in")
         if line == "ready":
             line = "wait-log:" + ready + " bands="
+        # The server fixture needs a marker before issuing client requests.
+        # The IDF heap inspector cannot interpret the esp-hal allocator.
         if line.startswith("heap:"):
             line = "mark:heap-" + line[5:]
         lines.append(line)
